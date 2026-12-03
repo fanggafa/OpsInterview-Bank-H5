@@ -52,8 +52,7 @@ import AppHeader from '@/components/AppHeader.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import SwipeBoundaryToast from '@/components/SwipeBoundaryToast.vue'
 import { useSwipeBoundaryToast } from '@/utils/swipeBoundary'
-import DifficultyBadge from '@/components/DifficultyBadge.vue'
-import FrequencyBadge from '@/components/FrequencyBadge.vue'
+import QuestionMeta from '@/components/QuestionMeta.vue'
 import ChoiceOptions from '@/components/ChoiceOptions.vue'
 import AnswerText from '@/components/AnswerText.vue'
 import Ring from '@/components/Ring.vue'
@@ -1495,10 +1494,11 @@ const emptyDesc = computed(() => {
         <article class="card qcard-p">
           <!-- 题头：滚动区外的固定信息 -->
           <div class="qcard-p__meta">
-            <span class="badge qcard-p__cat">{{ current.category }}</span>
-            <span class="badge qcard-p__type" :class="{ 'qcard-p__type--choice': !short }">{{ typeLabel }}</span>
-            <DifficultyBadge :difficulty="current.difficulty" />
-            <FrequencyBadge :frequency="current.frequency" />
+            <!--
+              分类/维度/题型/难度/频率由 `QuestionMeta` 统一渲染，
+              与题库页、详情页同一个组件（早先三处各写一遍，加维度时漏了两处）。
+            -->
+            <QuestionMeta :question="current" />
             <!--
               **不再显示历史的「答对 / 答错」标签**。
               它标的是这道题以前的状态，但这里是答题语境：没作答时顶着一个「答错」，
@@ -2277,18 +2277,7 @@ const emptyDesc = computed(() => {
 .qcard-p__fav--on {
   color: var(--c-warning);
 }
-.qcard-p__cat {
-  color: var(--c-text-2);
-  background: var(--c-bg);
-}
-.qcard-p__type {
-  color: var(--c-text-2);
-  background: var(--c-bg);
-}
-.qcard-p__type--choice {
-  color: var(--c-primary);
-  background: var(--c-primary-weak);
-}
+/* 分类/维度/题型/难度/频率的样式已移入 QuestionMeta 组件 */
 /* 错题本连对进度：用 warning 色，和结果条的绿/红区分开 */
 .qcard-p__wrong {
   color: var(--c-warning);

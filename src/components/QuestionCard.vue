@@ -1,8 +1,7 @@
 <script setup>
 import { computed } from 'vue'
 import { useRouter } from 'vue-router'
-import DifficultyBadge from '@/components/DifficultyBadge.vue'
-import FrequencyBadge from '@/components/FrequencyBadge.vue'
+import QuestionMeta from '@/components/QuestionMeta.vue'
 import { useStudyStore } from '@/stores/studyStore'
 import { STATUS, TYPE_LABEL, categoryColor } from '@/utils/constants'
 import { truncate } from '@/utils/format'
@@ -119,20 +118,12 @@ function toggleFavorite(e) {
     </div>
 
     <div class="qcard__meta">
-      <span class="badge qcard__cat">{{ question.category }}</span>
       <!--
-        能力维度（2026-12 新增）。
-
-        维度与分类正交：分类答「考哪个技术栈」，维度答「考哪种能力」。
-        题库页可按维度筛选，卡片上也该显示，否则用户筛完不知道凭什么是这条。
-
-        数据来自索引的 `m` 字段（dataService 映射为 question.dimension）。
-        旧数据可能为空串，此时不渲染 —— 不显示空标签。
+        分类/维度/题型/难度/频率由 `QuestionMeta` 统一渲染 ——
+        详情页、刷题页用的是同一个组件，改一处三处生效。
+        （早先三处各写一遍，加维度标签时漏了两处。）
       -->
-      <span v-if="question.dimension" class="badge qcard__dim">{{ question.dimension }}</span>
-      <span class="badge qcard__type" :class="{ 'qcard__type--choice': choice }">{{ typeLabel }}</span>
-      <DifficultyBadge :difficulty="question.difficulty" />
-      <FrequencyBadge :frequency="question.frequency" />
+      <QuestionMeta :question="question" />
       <span v-if="showStatus" class="badge qcard__status" :class="`qcard__status--${status || 'none'}`">
         {{ statusText }}
       </span>
@@ -224,30 +215,13 @@ function toggleFavorite(e) {
   margin-top: 8px;
 }
 
-.qcard__cat {
-  color: var(--qcard-hue, var(--c-primary));
-  background: color-mix(in srgb, var(--qcard-hue, var(--c-primary)) 12%, transparent);
-}
 /**
- * 能力维度标签：**中性灰**，刻意不用分类的色相。
+ * 分类/维度/题型/难度/频率的样式已移入 `QuestionMeta` 组件。
  *
- * 分类标签已经占用了该分类的主题色（`--qcard-hue`），
- * 维度若也用彩色会与分类抢视觉、且两者无对应关系容易混淆。
- * 灰色表明它是「元信息」性质，与题型/难度/频率一致。
+ * 这里只保留卡片特有的「掌握状态」标签样式。
+ * 早先三处各写一套（`qcard__` / `detail__` / `qcard-p__`），
+ * 加维度时漏改两处，所以统一收进组件。
  */
-.qcard__dim {
-  color: var(--c-text-3);
-  background: color-mix(in srgb, var(--c-text-3) 10%, transparent);
-}
-
-.qcard__type {
-  color: var(--c-text-2);
-  background: var(--c-bg);
-}
-.qcard__type--choice {
-  color: var(--c-primary);
-  background: var(--c-primary-weak);
-}
 
 .qcard__status {
   margin-left: auto;
