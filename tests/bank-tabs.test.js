@@ -173,7 +173,7 @@ describe('分类 Tab · 折叠与展开', () => {
     const block = src.match(/\.bank-cats__more\s*\{[^}]*\}/)
     expect(block).toBeTruthy()
     const decl = block[0].replace(/\/\*[\s\S]*?\*\//g, '')
-    expect(decl).toMatch(/top:\s*\d+px/)
+    expect(decl).toMatch(/top:\s*[\d.]+px/)
     expect(decl).not.toMatch(/bottom:/)
   })
 
@@ -598,5 +598,57 @@ describe('筛选布局 · 视觉规范（2026-12）', () => {
     expect(scrollBlock).toBeTruthy()
     const rule = scrollBlock[0].replace(/\/\*[\s\S]*?\*\//g, '')
     expect(rule).not.toMatch(/padding-right/)
+  })
+})
+
+describe('筛选组 · 五组规格统一（2026-12）', () => {
+  const SRC = read('src/views/BankView.vue')
+
+  it('五组 chip 都挂 chip--sm（高度一致 27px）', () => {
+    /**
+     * ## 踩过的坑
+     *
+     * 分类 chip 原本是 `.chip`（32px 高、12px 内边距），
+     * 而题型/维度/频率/难度用 `.chip--sm`（27px 高、9px 内边距）——
+     * **分类明显比其它组高一头**（用户反馈「分类的筛选项高低比其它几个区大」）。
+     *
+     * 统一挂 `chip--sm` 后五组高度完全一致。
+     */
+    for (const label of ['分类筛选', '题型筛选', '能力维度筛选', '频率筛选', '难度筛选']) {
+      const idx = SRC.indexOf(`aria-label="${label}"`)
+      expect(idx, `找不到 ${label}`).toBeGreaterThan(-1)
+      // 该 nav 之后 600 字符内应有 chip--sm
+      const section = SRC.slice(idx, idx + 600)
+      expect(section, `${label} 的 chip 没挂 chip--sm`).toContain('chip chip--sm')
+    }
+  })
+
+  it('分类与维度箭头纵向位置一致（chip 同高 → top 同值）', () => {
+    /**
+     * 箭头 24px，chip 27px → `top = (27-24)/2 = 1.5px`。
+     *
+     * 早先分类 chip 是 32px 时写的 `top: 4px`，统一 chip 高度后
+     * 分类箭头没有同步，导致**偏下 2.5px**（用户反馈「维度的箭头没对齐」，
+     * 实测是分类那个偏了）。
+     *
+     * `.bank-cats__more--sm` 现在只是语义标记，不应再覆盖 top ——
+     * 两组 chip 同高，位置自然相同。
+     */
+    const block = SRC.match(/\.bank-cats__more\s*\{[^}]*\}/)
+    expect(block).toBeTruthy()
+    expect(block[0]).toMatch(/top:\s*1\.5px/)
+  })
+
+  it('点空白处同时收起分类与维度（两组行为一致）', () => {
+    /**
+     * 早先 `onDocClick` 只处理 `catsExpanded`，
+     * 导致**维度展开后点空白处不收起**，与分类行为不一致。
+     */
+    const fn = SRC.slice(SRC.indexOf('function onDocClick'), SRC.indexOf('function resetAll'))
+    expect(fn).toContain('catsExpanded')
+    expect(fn).toContain('dimsExpanded')
+    // 两组都要能被置为 false
+    expect(fn).toMatch(/catsExpanded\.value\s*=\s*false/)
+    expect(fn).toMatch(/dimsExpanded\.value\s*=\s*false/)
   })
 })

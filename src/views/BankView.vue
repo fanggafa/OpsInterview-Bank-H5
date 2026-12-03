@@ -180,28 +180,43 @@ async function toggleCats() {
 
 
 /**
- * 点空白处收起分类（展开状态下）。
+ * 点空白处收起**展开中的筛选组**（分类 / 维度）。
  *
  * ## 为什么需要
  *
  * 展开后分类区占好几行，手指正停在屏幕中间 —— 此时要收起，
- * 得先把手指移到右侧那个 26px 的小箭头上，很别扭。
+ * 得先把手指移到右侧那个 24px 的小箭头上，很别扭。
  * 点任意空白处收起符合「点外面就关掉」的通用直觉（弹窗、下拉都这样）。
+ *
+ * ## 两个组共用这一处逻辑（2026-12）
+ *
+ * 早先只处理 `catsExpanded`，导致**维度展开后点空白处不收起**，
+ * 与分类的行为不一致。
  *
  * ## 三个边界
  *
- * ① **点分类区内部不收起** —— 那里有 chip 和箭头，各自有自己的 click 逻辑。
+ * ① **点该组内部不收起** —— 那里有 chip 和箭头，各自有自己的 click 逻辑。
  *    箭头靠它自己的 `@click` toggle；若这里也处理会变成「点一次切换两次」。
  * ② **只在展开状态监听** —— 折叠态没有可收起的东西，不必拦事件。
  * ③ **用 capture 阶段** —— 保证在其它 click 处理前判断，
  *    避免某个 handler 先 `stopPropagation` 导致这里收不到。
  */
 function onDocClick(e) {
-  if (!catsExpanded.value) return
-  const root = document.querySelector('.bank-cats')
-  // 点在分类区内（chip / 箭头）→ 交给它们自己的处理
-  if (root && e.target instanceof Node && root.contains(e.target)) return
-  catsExpanded.value = false
+  const inside = (sel) => {
+    const el = document.querySelector(sel)
+    return !!(el && e.target instanceof Node && el.contains(e.target))
+  }
+
+  // 分类
+  if (catsExpanded.value && !inside('.bank-filters__group .bank-cats')) {
+    catsExpanded.value = false
+  }
+  // 维度：只认它自己那个容器（:nth-of-type 不可靠，用 nav id 反查）
+  if (dimsExpanded.value) {
+    const dimsWrap = document.getElementById('bank-dims')?.closest('.bank-cats')
+    const hitDims = !!(dimsWrap && e.target instanceof Node && dimsWrap.contains(e.target))
+    if (!hitDims) dimsExpanded.value = false
+  }
 }
 
 function resetAll() {
@@ -649,7 +664,7 @@ const resultText = computed(() => {
           @scroll.passive="onCatsScroll"
         >
         <button
-          class="chip"
+          class="chip chip--sm"
           :class="{ 'chip--active': !state.category }"
           @click="selectCategory('')"
         >
@@ -658,7 +673,7 @@ const resultText = computed(() => {
         <button
           v-for="cat in visibleCategories"
           :key="cat"
-          class="chip"
+          class="chip chip--sm"
           :class="{ 'chip--active': state.category === cat }"
           :title="cat"
           @click="selectCategory(cat)"
@@ -784,10 +799,17 @@ const resultText = computed(() => {
         </button>
       </nav>
 
-      <!-- 展开/收起箭头：与分类同款，浮动在右上角 -->
+      <!--
+        展开/收起箭头：与分类同款，但**垂直位置单独修正**。
+
+        箭头 `top: 4px` 是按分类 chip 高 32px 算的（(32-24)/2）。
+        维度 chip 挂 `chip--sm` 只有 27px，同一个 4px 会让箭头中心
+        比 chip 中心低 2.5px —— 用户反馈「维度的箭头横向没对齐」
+        （其实是纵向偏低）。维度用 `--sm` 修正到 (27-24)/2 = 1.5px。
+      -->
       <button
         v-if="dimsCollapsible"
-        class="bank-cats__more"
+        class="bank-cats__more bank-cats__more--sm"
         :class="{ 'bank-cats__more--open': dimsExpanded }"
         :aria-expanded="dimsExpanded"
         aria-controls="bank-dims"
@@ -1130,16 +1152,19 @@ const resultText = computed(() => {
    *
    * ## 尺寸 26 → 24px（2026-12）
    *
-   * 箭头占掉右侧 26px 后，nav 只剩 292px —— 放不下「6 列 × 45px + 5 × 6px = 300px」，
-   * 而用户看到的是「明明还能多放两个」。
-   *
-   * 收到 24px 后 nav 变 294px……仍差 6px，所以同时把 `.bank-cats` 的
-   * `padding-right` 从 32px 收到 24px（箭头正好填满，不再多留 8px 死空隙），
+   * 箭头占掉右侧 26px 后，nav 只剩 292px —— 放不下「6 列 × 45px + 5 × 6px = 300px」。
+   * 收到 24px 后同时把 `.bank-cats` 的 `padding-right` 从 32 收到 24（箭头正好填满），
    * nav 达到 **300px，6 列刚好放下**。
    *
-   * 数值：箭头高 24px，chip 高 32px → 垂直居中 → top = (32-24)/2 = 4px。
+   * ## 垂直位置：现在两组统一 1.5px
+   *
+   * 分类 chip 原本是 `.chip`（32px），`top: 4px`；2026-12 统一成 `chip--sm`
+   * （27px，与其他四组一致）后，正确值变为 `(27-24)/2 = 1.5px`。
+   *
+   * 分类与维度 chip 高度相同，箭头位置也应相同 —— 所以
+   * `.bank-cats__more--sm` 现在只是语义标记，不再需要覆盖 `top`。
    */
-  top: 4px;
+  top: 1.5px;
   right: 0;
   width: 24px;
   height: 24px;
@@ -1166,6 +1191,19 @@ const resultText = computed(() => {
 /* 展开后箭头翻转，提示「点它收起」 */
 .bank-cats__more--open {
   transform: rotate(180deg);
+}
+
+/**
+ * 维度组的箭头：**垂直位置单独修正**。
+ *
+ * 分类 chip 高 32px → 箭头 `top: (32-24)/2 = 4px` 才垂直居中。
+ * 维度 chip 挂 `chip--sm` 只有 27px，沿用 4px 会让箭头中心比 chip 中心
+ * **低 2.5px**（用户反馈「维度的箭头横向没对齐」，实为纵向偏低）。
+ *
+ * 这里 top = (27-24)/2 = **1.5px**。
+ */
+.bank-cats__more--sm {
+  top: 1.5px;
 }
 
 /**
