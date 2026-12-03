@@ -653,35 +653,82 @@ describe('筛选组 · 五组规格统一（2026-12）', () => {
   })
 })
 
-describe('卡片显示能力维度（2026-12）', () => {
-  const CARD = read('src/components/QuestionCard.vue')
+describe('题目元信息 · 三处同一组件（2026-12 重构）', () => {
+  const META = read('src/components/QuestionMeta.vue')
 
-  it('卡片渲染维度标签', () => {
+  it('元信息组件渲染维度标签', () => {
     /**
-     * 维度筛选已经在题库页生效，但卡片上只显示「分类/题型/难度/频率」四个标签
-     * —— 用户按维度筛完，看不出这条题凭什么是「排查」类（用户反馈「维度筛选只有题目标签，我框的地方没得」）。
+     * 维度筛选已生效，但标签一开始只加在题库卡片上，
+     * 详情页 / 刷题页还是旧的四个标签 —— 用户一眼看出不一致。
      *
-     * 维度数据来自索引的 `m` 字段（`dataService` 映射为 `question.dimension`）。
+     * 根因是三个页面各写一遍同样的元信息（`qcard__` / `detail__` / `qcard-p__`
+     * 三套类名前缀），改一处必然漏两处。现在统一由 `QuestionMeta` 渲染。
      */
-    expect(CARD).toContain('qcard__dim')
-    expect(CARD).toContain('question.dimension')
+    expect(META).toContain('qmeta__dim')
+    expect(META).toContain('question.dimension')
   })
 
   it('维度为空时不渲染空标签', () => {
-    // 旧数据可能没有 `m` 字段，不能显示一个空灰块
-    const m = CARD.match(/<span[^>]*qcard__dim[^>]*>/)
+    const m = META.match(/<span[^>]*qmeta__dim[^>]*>/)
     expect(m).toBeTruthy()
     expect(m[0]).toContain('v-if')
     expect(m[0]).toContain('question.dimension')
   })
 
-  it('维度标签用中性灰，不抢分类的主题色', () => {
+  it('所有标签都有颜色，没有灰色', () => {
     /**
-     * 分类标签已占用该分类的主题色（`--qcard-hue`），
-     * 维度若也用彩色会与分类抢视觉、且两者无对应关系容易混淆。
+     * 用户反馈过两次「太丑 / 也是灰色」：
+     * ① 维度用中性灰 → 显得是次要信息
+     * ② 题型「简答」和频率「中/低频」也是灰 → 与难度混成一片
+     *
+     * 色相分配（分类已占 13 种 200°–350°，难度占绿/橙/红）：
+     *
+     * | 标签 | 变量 | 浅色 | 深色 |
+     * |---|---|---|---|
+     * | 维度 | `--c-dim` | `#ec4899` 玫红 | `#f472b6` |
+     * | 简答 | `--c-short` | `#0d9488` 青绿 | `#2dd4bf` |
+     * | 中频 | `--c-freq-mid` | `#0891b2` 青蓝 | `#22d3ee` |
+     * | 低频 | `--c-freq-low` | `#64748b` 蓝灰 | `#94a3b8` |
+     *
+     * 维度原本试过 `#6366f1`，与分类 DNS 的 indigo 完全撞色（实测同屏无法分辨），
+     * 换成玫红后才拉开距离。
      */
-    const block = CARD.match(/\.qcard__dim\s*\{[^}]*\}/)
+    const css = read('src/assets/styles.css')
+    for (const token of ['--c-dim', '--c-short', '--c-freq-mid', '--c-freq-low']) {
+      expect(css, `缺少 ${token}`).toContain(token)
+    }
+    // 维度不该再用 `--c-text-3`（灰）
+    const block = META.match(/\.qmeta__dim\s*\{[^}]*\}/)
     expect(block).toBeTruthy()
-    expect(block[0]).toContain('--c-text-3')
+    expect(block[0]).toContain('var(--c-dim)')
+    expect(block[0]).not.toContain('--c-text-3')
+  })
+
+  it('三个页面都用 QuestionMeta，不再各写一遍', () => {
+    /**
+     * 这是本次重构的核心断言：漏一处就会重新变成「有的有、有的没有」。
+     */
+    for (const f of [
+      'src/components/QuestionCard.vue',
+      'src/views/QuestionView.vue',
+      'src/views/PracticeView.vue',
+    ]) {
+      const src = read(f)
+      expect(src, `${f} 没用 QuestionMeta`).toContain('QuestionMeta')
+      // 旧的三套类名不该再出现（避免有人改回去）
+      expect(src, `${f} 仍残留 detail__type`).not.toContain('detail__type')
+      expect(src, `${f} 仍残留 qcard__type`).not.toContain('qcard__type')
+      expect(src, `${f} 仍残留 qcard-p__type`).not.toContain('qcard-p__type')
+    }
+  })
+
+  it('筛选组顺序为 分类 → 维度 → 题型 → 难度 → 频率', () => {
+    /**
+     * 用户指定：从上往下依次是分类、维度、题型、难度、频率。
+     * 维度紧跟分类（都是「多选一」的横向维度），题型/难度/频率在后。
+     */
+    const src = read('src/views/BankView.vue')
+    const labels = [...src.matchAll(/class="bank-filters__label">([^<]+)</g)].map((m) => m[1].trim())
+    expect(labels).toEqual(['分类', '维度', '题型', '难度', '频率'])
   })
 })

@@ -732,26 +732,6 @@ const resultText = computed(() => {
       放在频率与难度**之前** —— 题型是「这道题要不要我自己判对错」这种最前置的区分，
       比频率、难度更影响用户在不在这一页停留。
     -->
-    <div class="bank-filters__group">
-      <span class="bank-filters__label">题型</span>
-      <nav class="chip-wrap bank-tabs" aria-label="题型筛选">
-      <button
-        class="chip chip--sm"
-        :class="{ 'chip--active': !state.type }"
-        @click="selectType('')"
-      >全部</button>
-      <button
-        v-for="t in TYPES"
-        :key="t.value"
-        class="chip chip--sm"
-        :class="{ 'chip--active': state.type === t.value }"
-        @click="selectType(t.value)"
-      >
-        {{ t.label }}
-      </button>
-      </nav>
-    </div>
-
     <!--
       能力维度筛选（2026-12 新增）。
 
@@ -836,27 +816,27 @@ const resultText = computed(() => {
       </div>
     </div>
 
-    <!-- 频率筛选 -->
     <div class="bank-filters__group">
-      <span class="bank-filters__label">频率</span>
-      <nav class="chip-wrap bank-tabs" aria-label="频率筛选">
+      <span class="bank-filters__label">题型</span>
+      <nav class="chip-wrap bank-tabs" aria-label="题型筛选">
       <button
         class="chip chip--sm"
-        :class="{ 'chip--active': !state.frequency }"
-        @click="selectFrequency('')"
+        :class="{ 'chip--active': !state.type }"
+        @click="selectType('')"
       >全部</button>
       <button
-        v-for="freq in FREQUENCIES"
-        :key="freq"
+        v-for="t in TYPES"
+        :key="t.value"
         class="chip chip--sm"
-        :class="{ 'chip--active': state.frequency === freq }"
-        @click="selectFrequency(freq)"
+        :class="{ 'chip--active': state.type === t.value }"
+        @click="selectType(t.value)"
       >
-        {{ freq }}
+        {{ t.label }}
       </button>
       </nav>
     </div>
 
+    <!-- 频率筛选 -->
     <div class="bank-filters__group">
       <span class="bank-filters__label">难度</span>
       <nav class="chip-wrap bank-tabs" aria-label="难度筛选">
@@ -875,6 +855,26 @@ const resultText = computed(() => {
         {{ diff }}
       </button>
       <button v-if="hasFilter" class="chip chip--sm chip--reset" @click="resetAll">重置</button>
+      </nav>
+    </div>
+
+    <div class="bank-filters__group">
+      <span class="bank-filters__label">频率</span>
+      <nav class="chip-wrap bank-tabs" aria-label="频率筛选">
+      <button
+        class="chip chip--sm"
+        :class="{ 'chip--active': !state.frequency }"
+        @click="selectFrequency('')"
+      >全部</button>
+      <button
+        v-for="freq in FREQUENCIES"
+        :key="freq"
+        class="chip chip--sm"
+        :class="{ 'chip--active': state.frequency === freq }"
+        @click="selectFrequency(freq)"
+      >
+        {{ freq }}
+      </button>
       </nav>
     </div>
       </div>

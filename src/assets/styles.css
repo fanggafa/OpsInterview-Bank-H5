@@ -22,8 +22,30 @@
   --c-success: #34c759;
   --c-warning: #ff9f0a;
   --c-danger: #ff3b30;
-  --c-freq: #7a8ba8;
-  --c-freq-weak: rgba(122, 139, 168, 0.12);
+  /**
+   * 频率三档色（2026-12 改）。
+   *
+   * 原来是单一的灰蓝 #7a8ba8 —— 低/中/高三档长得一样，
+   * 用户反馈「中频也是灰色」。改成递进色：
+   *
+   * | 档位 | 色 | 理由 |
+   * |---|---|---|
+   * | 低频 | 蓝灰 #64748b | 冷、不抢眼 |
+   * | 中频 | 紫 #8b5cf6 | 中间档，与高低都不同 |
+   * | 高频 | 主色蓝（.freq--high 覆盖）| 最醒目 |
+   */
+  --c-freq-low: #64748b;
+  --c-freq-low-weak: rgba(100, 116, 139, 0.12);
+  --c-freq-mid: #0891b2;
+  --c-freq-mid-weak: rgba(8, 145, 178, 0.13);
+  --c-freq: #64748b;
+  --c-freq-weak: rgba(100, 116, 139, 0.12);
+  /* 能力维度色：紫罗兰，与分类 13 种色相中最近的一档仍有明度差 */
+  --c-dim: #ec4899;
+  --c-dim-weak: rgba(236, 72, 153, 0.12);
+  /* 简答题型色：青绿（原来用灰色，与难度/频率混在一起分不清） */
+  --c-short: #0d9488;
+  --c-short-weak: rgba(13, 148, 136, 0.12);
   --c-success-weak: rgba(52, 199, 89, 0.14);
   --c-danger-weak: rgba(255, 59, 48, 0.13);
   /* 警告色底：倒计时告警、超时提示这类「注意但非错误」的场景 */
@@ -176,8 +198,16 @@
   --c-success: #30d158;
   --c-warning: #ffd60a;
   --c-danger: #ff6961;
-  --c-freq: #8fa1bd;
-  --c-freq-weak: rgba(143, 161, 189, 0.16);
+  --c-freq-low: #94a3b8;
+  --c-freq-low-weak: rgba(148, 163, 184, 0.16);
+  --c-freq-mid: #22d3ee;
+  --c-freq-mid-weak: rgba(34, 211, 238, 0.18);
+  --c-freq: #94a3b8;
+  --c-freq-weak: rgba(148, 163, 184, 0.16);
+  --c-dim: #f472b6;
+  --c-dim-weak: rgba(244, 114, 182, 0.16);
+  --c-short: #2dd4bf;
+  --c-short-weak: rgba(45, 212, 191, 0.16);
   --c-success-weak: rgba(48, 209, 88, 0.16);
   --c-danger-weak: rgba(255, 105, 97, 0.16);
   --c-warning-weak: rgba(255, 214, 10, 0.18);

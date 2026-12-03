@@ -134,7 +134,7 @@ describe('详情页 · 单选题', () => {
 
   it('显示「单选」题型徽标', async () => {
     const { wrapper } = await mountDetail(1)
-    expect(wrapper.find('.detail__type').text()).toBe('单选')
+    expect(wrapper.find('.qmeta__type').text()).toBe('单选')
   })
 
   it('点对选项立即判定：显示正确、记 know、绿标', async () => {
@@ -210,7 +210,7 @@ describe('详情页 · 单选题', () => {
 describe('详情页 · 多选题', () => {
   it('显示「多选」徽标且有提交按钮', async () => {
     const { wrapper } = await mountDetail(2)
-    expect(wrapper.find('.detail__type').text()).toBe('多选')
+    expect(wrapper.find('.qmeta__type').text()).toBe('多选')
     expect(wrapper.find('.detail__submit').exists()).toBe(true)
   })
 
@@ -420,11 +420,11 @@ describe('题库卡片 · 题型标识', () => {
 
     const single = mountCard(SINGLE, router)
     expect(single.find('.qcard__status').text()).toBe('答对')
-    expect(single.find('.qcard__type').text()).toBe('单选')
+    expect(single.find('.qmeta__type').text()).toBe('单选')
 
     const multi = mountCard(MULTIPLE, router)
     expect(multi.find('.qcard__status').text()).toBe('答错')
-    expect(multi.find('.qcard__type').text()).toBe('多选')
+    expect(multi.find('.qmeta__type').text()).toBe('多选')
   })
 
   it('简答题卡片状态仍是「会/不会」', async () => {
@@ -435,6 +435,6 @@ describe('题库卡片 · 题型标识', () => {
 
     const wrapper = mountCard(SHORT, router)
     expect(wrapper.find('.qcard__status').text()).toBe('会')
-    expect(wrapper.find('.qcard__type').text()).toBe('简答')
+    expect(wrapper.find('.qmeta__type').text()).toBe('简答')
   })
 })

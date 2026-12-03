@@ -5,8 +5,7 @@ import AppHeader from '@/components/AppHeader.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import SwipeBoundaryToast from '@/components/SwipeBoundaryToast.vue'
 import { useSwipeBoundaryToast } from '@/utils/swipeBoundary'
-import DifficultyBadge from '@/components/DifficultyBadge.vue'
-import FrequencyBadge from '@/components/FrequencyBadge.vue'
+import QuestionMeta from '@/components/QuestionMeta.vue'
 import ChoiceOptions from '@/components/ChoiceOptions.vue'
 import AnswerText from '@/components/AnswerText.vue'
 import { useBankStore } from '@/stores/bankStore'
@@ -349,10 +348,7 @@ const statusText = computed(() => {
       <div ref="stageRef" class="stage">
       <article class="card detail">
         <div class="detail__meta">
-          <span class="badge detail__cat">{{ question.category }}</span>
-          <span class="badge detail__type" :class="{ 'detail__type--choice': !short }">{{ typeLabel }}</span>
-          <DifficultyBadge :difficulty="question.difficulty" />
-          <FrequencyBadge :frequency="question.frequency" />
+          <QuestionMeta :question="question" />
           <!-- 只有简答题可收藏（选择题的价值在选项里，收进收藏页无意义） -->
           <button
             v-if="short"
@@ -509,18 +505,10 @@ const statusText = computed(() => {
   gap: 5px;
   flex-wrap: wrap;
 }
-.detail__cat {
-  color: var(--c-text-2);
-  background: var(--c-bg);
-}
-.detail__type {
-  color: var(--c-text-2);
-  background: var(--c-bg);
-}
-.detail__type--choice {
-  color: var(--c-primary);
-  background: var(--c-primary-weak);
-}
+/**
+ * 分类/维度/题型/难度/频率的样式已移入 `QuestionMeta` 组件。
+ * 详情页只负责这一行里的**收藏星标**（其它页面没有）。
+ */
 .detail__star {
   margin-left: auto;
   width: 32px;
