@@ -802,7 +802,9 @@ ul {
  * chip 溢出格子、相邻列被挤压，就是「列方向没对齐」。
  */
 .chip-grid--dims {
-  grid-template-columns: repeat(5, 45px);
+  grid-template-columns: repeat(6, 45px);
+  /* gap 5px：6×45+5×5 = 295px ≤ 296px，给右侧箭头留 4px 呼吸空间 */
+  column-gap: 5px;
 }
 /**
  * 展开态限高：**8 行**，滚动反馈由自定义指示条负责（见 BankView 的 `.bank-cats__bar`）。

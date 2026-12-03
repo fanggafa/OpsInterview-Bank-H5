@@ -366,7 +366,7 @@ const dimsExpanded = ref(false)
  * 「全部」+ 5 个 = 6 格 = **恰好 1 行满格**；
  * 8 个维度要展开（点箭头）看全部，展开后限高滚动。
  */
-const COLLAPSED_DIM_COUNT = 4
+const COLLAPSED_DIM_COUNT = 5
 
 /** 折叠时显示的维度（选中项若被折叠掉，补到最前面，避免「选中了却看不见」） */
 const visibleDimensions = computed(() => {
@@ -1114,7 +1114,7 @@ const resultText = computed(() => {
    * 滚动条绝对定位在这 32px 内，不占用 nav 的内容宽度，
    * 所以展开态和折叠态的列宽完全一致。
    */
-  padding-right: 32px;
+  padding-right: 28px;
   /* 组名左置后，本组占满剩余宽度 */
   flex: 1;
   min-width: 0;
@@ -1128,12 +1128,21 @@ const resultText = computed(() => {
    * 但**展开后容器变高、`bottom` 锚点会让箭头跑到网格最底部**，
    * 手指要移到屏幕下方才点得到收起。
    *
-   * 数值：箭头高 26px，chip 高 32px → 垂直居中于第 1 行 → top = (32-26)/2 = 3px。
+   * ## 尺寸 26 → 24px（2026-12）
+   *
+   * 箭头占掉右侧 26px 后，nav 只剩 292px —— 放不下「6 列 × 45px + 5 × 6px = 300px」，
+   * 而用户看到的是「明明还能多放两个」。
+   *
+   * 收到 24px 后 nav 变 294px……仍差 6px，所以同时把 `.bank-cats` 的
+   * `padding-right` 从 32px 收到 24px（箭头正好填满，不再多留 8px 死空隙），
+   * nav 达到 **300px，6 列刚好放下**。
+   *
+   * 数值：箭头高 24px，chip 高 32px → 垂直居中 → top = (32-24)/2 = 4px。
    */
-  top: 3px;
+  top: 4px;
   right: 0;
-  width: 26px;
-  height: 26px;
+  width: 24px;
+  height: 24px;
   padding: 0;
   display: flex;
   align-items: center;
@@ -1166,21 +1175,19 @@ const resultText = computed(() => {
  *
  * 箭头是 26×26 的圆，`right: 0` → 圆心在 `右边缘 - 13px`。
  * 滚动条宽 4px，要让它的中线也落在 13px 处，
- * 则 `right = 13 - 4/2 = 11px`。
- *
- * 早先写的是 `right: 1px` —— 视觉上明显偏右 10px，与箭头不在一条线上。
+ * 则 `right = 12 - 4/2 = 10px`。
  *
  * ## 垂直范围
  *
- * `top` = 箭头底部（3 + 26 = 29px）+ 4px 间距 = 33px，
+ * 箭头高 24、`top: 4px` → 底部 28px，滚动条起点 = 28 + 4 间距 = **32px**。
  * 底部留 2px 不贴边。
  */
 .bank-cats__bar {
   position: absolute;
-  top: 33px;
+  top: 32px;
   bottom: 2px;
-  /* 中线对齐箭头：13 - 4/2 = 11 */
-  right: 11px;
+  /* 中线对齐箭头：箭头宽 24 → 中线距右 12；滚动条宽 4 → 12 - 2 = 10 */
+  right: 10px;
   width: 4px;
   border-radius: 2px;
   background: color-mix(in srgb, var(--c-text-3) 14%, transparent);

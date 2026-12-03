@@ -538,7 +538,7 @@ describe('分类 Tab · 从题库动态推导（可扩展）', () => {
 describe('筛选布局 · 视觉规范（2026-12）', () => {
   const CSS = read('src/assets/styles.css')
 
-  it('维度用 5 列 × 45px，chip 与其他组同尺寸', () => {
+  it('维度用 6 列 × 45px，chip 与其他组同尺寸', () => {
     /**
      * ## 三条硬约束
      *
@@ -564,7 +564,7 @@ describe('筛选布局 · 视觉规范（2026-12）', () => {
      */
     const block = CSS.match(/\.chip-grid--dims\s*\{[^}]*\}/)
     expect(block).toBeTruthy()
-    expect(block[0]).toMatch(/repeat\(5, 45px\)/)
+    expect(block[0]).toMatch(/repeat\(6, 45px\)/)
     // 不能用 1fr（会按可用宽度均分，把 chip 挤变形）
     expect(block[0]).not.toMatch(/1fr/)
 
