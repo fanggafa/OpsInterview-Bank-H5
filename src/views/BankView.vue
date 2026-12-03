@@ -362,11 +362,11 @@ const dimsExpanded = ref(false)
 /**
  * 折叠时显示的维度数（不含「全部」）。
  *
- * 维度用 4 列网格（标准 chip 尺寸，与其他筛选一致）。
- * 「全部」+ 3 个 = 4 格 = **恰好 1 行满格**；
+ * 维度用 6 列网格、chip 挂 `chip--sm`（与题型/频率/难度同尺寸）。
+ * 「全部」+ 5 个 = 6 格 = **恰好 1 行满格**；
  * 8 个维度要展开（点箭头）看全部，展开后限高滚动。
  */
-const COLLAPSED_DIM_COUNT = 3
+const COLLAPSED_DIM_COUNT = 5
 
 /** 折叠时显示的维度（选中项若被折叠掉，补到最前面，避免「选中了却看不见」） */
 const visibleDimensions = computed(() => {
@@ -766,21 +766,21 @@ const resultText = computed(() => {
         @scroll.passive="onDimsScroll"
       >
         <button
-          class="chip"
+          class="chip chip--sm"
           :class="{ 'chip--active': !state.dimension }"
           @click="selectDimension('')"
         >
-          <span class="chip__label">全部</span>
+          全部
         </button>
         <button
           v-for="dim in visibleDimensions"
           :key="dim"
-          class="chip"
+          class="chip chip--sm"
           :class="{ 'chip--active': state.dimension === dim }"
           :title="dim"
           @click="selectDimension(dim)"
         >
-          <span class="chip__label">{{ dim }}</span>
+          {{ dim }}
         </button>
       </nav>
 

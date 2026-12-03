@@ -538,35 +538,40 @@ describe('分类 Tab · 从题库动态推导（可扩展）', () => {
 describe('筛选布局 · 视觉规范（2026-12）', () => {
   const CSS = read('src/assets/styles.css')
 
-  it('维度用 4 列（标准尺寸，其余靠箭头展开）', () => {
+  it('维度用 6 列，chip 与其他组同尺寸（自然宽度）', () => {
     /**
-     * ## 演进
+     * ## 三条限制同时满足
      *
-     * 试过 6 列 → 每列 51px，而 2 字 chip 需要 52px，文字被截成「全...」。
-     * 试过 5 列 → 每列 62px 可用，但 chip 明显比其它组小，视觉不齐。
+     * 1. **尺寸与其它组一致** —— 维度 chip 必须挂 `chip--sm`
+     *    （27px 高、12.5px 字号、9px 内边距），不能是 `.chip` 的 32px/12px。
+     * 2. **按列对齐** —— 用 grid 而非 flex，`justify-self: center` 让 chip
+     *    在自己的格子里居中，列起点对齐。
+     * 3. **自然宽度** —— 必须覆盖 `.chip-grid .chip` 的 `width: 100%`
+     *    （那是给分类用的：2 列等宽、题量靠右），否则维度 chip 会被拉满
+     *    格子变成 79px，而其它组是 45px，肉眼看出不一致。
      *
-     * 最终用户要求「做成和其他一样的大小，如果列显示不下可以放进下拉箭头」：
-     * **4 列、每列 79px**，标准 13px 字号 + 12px 内边距（需求 52px）绰绰有余，
-     * 折叠显示「全部 + 3 个」，其余点箭头展开看。
+     * ## 6 列的依据
+     *
+     * 小号 chip 放 2 个汉字需约 43px，nav 可用 334px：
+     * 5 列 62px（偏松）、**6 列 51px（刚好）**、7 列 43px（无余量）。
      */
     const block = CSS.match(/\.chip-grid--dims\s*\{[^}]*\}/)
     expect(block).toBeTruthy()
-    expect(block[0]).toMatch(/repeat\(4,/)
+    expect(block[0]).toMatch(/repeat\(6,/)
+
+    // 维度 chip 与其它组同尺寸
+    const src = read('src/views/BankView.vue')
+    const dimStart = src.indexOf('id="bank-dims"')
+    const dimSection = src.slice(dimStart, dimStart + 1200)
+    expect(dimSection).toContain('chip chip--sm')
+
+    // 自然宽度 + 列内居中（覆盖 width:100%）
+    const naturalBlock = CSS.match(/\.chip-grid--dims \.chip\s*\{[^}]*\}/)
+    expect(naturalBlock).toBeTruthy()
+    expect(naturalBlock[0]).toMatch(/width:\s*auto/)
+    expect(naturalBlock[0]).toMatch(/justify-self:\s*center/)
   })
 
-  it('维度居中规则排在「分类左对齐」之后（否则被覆盖）', () => {
-    /**
-     * `.chip-grid .chip` 设了 `space-between`（分类：名称左/题量右）。
-     * 维度组也带 `.chip-grid`，选择器优先级相同 ——
-     * 只能靠**定义顺序**决定胜负，居中规则必须在后面。
-     *
-     * 早先写在文件中部，导致维度文字仍是左对齐。
-     */
-    const spaceBetweenIdx = CSS.indexOf('justify-content: space-between')
-    const dimCenterIdx = CSS.lastIndexOf('.chip-grid--dims .chip')
-    expect(spaceBetweenIdx).toBeGreaterThan(-1)
-    expect(dimCenterIdx).toBeGreaterThan(spaceBetweenIdx)
-  })
 
   it('非分类区（题型/频率/难度）文字居中', () => {
     expect(CSS).toMatch(/\.chip-wrap \.chip \{[^}]*justify-content:\s*center/)
