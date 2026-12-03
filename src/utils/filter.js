@@ -59,17 +59,35 @@ export function filterByType(questions, type) {
 }
 
 /**
- * 组合筛选：分类 → 题型 → 频率 → 难度 → 关键词。
+ * 按能力维度筛选。dimension 为空表示「全部维度」。
+ *
+ * 维度来自索引的 `m` 字段（见 `dataService.loadIndex`），
+ * 与分类正交 —— 分类是技术栈，维度是能力类型。
+ *
+ * 老数据可能没有 `dimension`（空串），筛任何具体维度时都不命中，
+ * 这是预期行为：没有维度信息的题不该被错误归入某一类。
+ *
+ * @param {Array} questions
+ * @param {string|null|undefined} dimension
+ */
+export function filterByDimension(questions, dimension) {
+  if (!dimension) return questions.slice()
+  return questions.filter((q) => q.dimension === dimension)
+}
+
+/**
+ * 组合筛选：分类 → 题型 → 维度 → 频率 → 难度 → 关键词。
  * 顺序固定，保证行为可预测。
  * @param {Array} questions
- * @param {{category?: string, type?: string, frequency?: string, difficulty?: string, keyword?: string}} filters
+ * @param {{category?: string, type?: string, dimension?: string, frequency?: string, difficulty?: string, keyword?: string}} filters
  */
 export function applyFilters(
   questions,
-  { category = '', type = '', frequency = '', difficulty = '', keyword = '' } = {}
+  { category = '', type = '', dimension = '', frequency = '', difficulty = '', keyword = '' } = {}
 ) {
   let result = filterByCategory(questions, category)
   result = filterByType(result, type)
+  result = filterByDimension(result, dimension)
   result = filterByFrequency(result, frequency)
   result = filterByDifficulty(result, difficulty)
   result = filterByKeyword(result, keyword)
@@ -103,14 +121,16 @@ export function parseQueryState(
   categories = [],
   frequencies = [],
   difficulties = [],
-  types = []
+  types = [],
+  dimensions = []
 ) {
   const category = categories.includes(query.category) ? query.category : ''
   const frequency = frequencies.includes(query.frequency) ? query.frequency : ''
   const difficulty = difficulties.includes(query.difficulty) ? query.difficulty : ''
   const type = types.includes(query.type) ? query.type : ''
+  const dimension = dimensions.includes(query.dimension) ? query.dimension : ''
   const keyword = typeof query.q === 'string' ? query.q : ''
-  return { category, type, frequency, difficulty, keyword }
+  return { category, type, dimension, frequency, difficulty, keyword }
 }
 
 /**
@@ -118,10 +138,11 @@ export function parseQueryState(
  * @param {Object} state
  * @param {number} [page] 页码，1 时省略
  */
-export function toQueryState({ category, type, frequency, difficulty, keyword }, page = 1) {
+export function toQueryState({ category, type, dimension, frequency, difficulty, keyword }, page = 1) {
   const query = {}
   if (category) query.category = category
   if (type) query.type = type
+  if (dimension) query.dimension = dimension
   if (frequency) query.frequency = frequency
   if (difficulty) query.difficulty = difficulty
   if (keyword && keyword.trim()) query.q = keyword.trim()

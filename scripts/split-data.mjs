@@ -62,15 +62,32 @@ console.log(`源题库 ${bank.length} 题`)
  *   - 列表卡片与筛选都不用它，只有详情页/刷题页显示标签，而那两个场景本来就要拉答案分片
  *   - 它占索引原始体积约 106 KB（2823 题、8592 个标签），是首屏预算的最大单笔开销
  *   - 代价：搜索不再能按标签命中（占位文案已同步改为「搜索题干」）
+ *
+ * ## 2026-12：新增 `m` 字段（能力维度）
+ *
+ * 标签体系规范化后，每道题的**首个标签是能力维度**（原理/排查/优化/选型/
+ * 设计/运维/安全/成本）。题库页要支持「按维度筛选」，就必须在索引里有它 ——
+ * 不能每筛一次都去拉 28 个分片。
+ *
+ * 只存**一个词**（不是整个 tags 数组）：实测全库加 `m` 字段索引仅增 41 KB
+ *（471 KB → 512 KB，约 +8.6%），gzip 后约 +10 KB，可以接受。
+ *
+ * 而把整个 tags 数组放进索引是 106 KB 的开销，两者不是一回事。
  */
-const index = bank.map((q) => ({
-  i: q.id,
-  t: q.type || 'short',
-  c: q.category,
-  d: q.difficulty,
-  f: q.frequency,
-  q: q.question,
-}))
+const index = bank.map((q) => {
+  const o = {
+    i: q.id,
+    t: q.type || 'short',
+    c: q.category,
+    d: q.difficulty,
+    f: q.frequency,
+    q: q.question,
+  }
+  // 首个标签即能力维度（见 scripts/normalize-tags.mjs）
+  const dim = Array.isArray(q.tags) ? q.tags[0] : ''
+  if (dim) o.m = dim
+  return o
+})
 
 writeFileSync(INDEX, JSON.stringify(index), 'utf8')
 
