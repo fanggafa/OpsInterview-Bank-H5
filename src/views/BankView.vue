@@ -366,7 +366,7 @@ const dimsExpanded = ref(false)
  * 「全部」+ 5 个 = 6 格 = **恰好 1 行满格**；
  * 8 个维度要展开（点箭头）看全部，展开后限高滚动。
  */
-const COLLAPSED_DIM_COUNT = 5
+const COLLAPSED_DIM_COUNT = 4
 
 /** 折叠时显示的维度（选中项若被折叠掉，补到最前面，避免「选中了却看不见」） */
 const visibleDimensions = computed(() => {

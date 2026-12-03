@@ -538,26 +538,35 @@ describe('分类 Tab · 从题库动态推导（可扩展）', () => {
 describe('筛选布局 · 视觉规范（2026-12）', () => {
   const CSS = read('src/assets/styles.css')
 
-  it('维度用 6 列，chip 与其他组同尺寸（自然宽度）', () => {
+  it('维度用 5 列 × 45px，chip 与其他组同尺寸', () => {
     /**
-     * ## 三条限制同时满足
+     * ## 三条硬约束
      *
-     * 1. **尺寸与其它组一致** —— 维度 chip 必须挂 `chip--sm`
-     *    （27px 高、12.5px 字号、9px 内边距），不能是 `.chip` 的 32px/12px。
-     * 2. **按列对齐** —— 用 grid 而非 flex，`justify-self: center` 让 chip
-     *    在自己的格子里居中，列起点对齐。
-     * 3. **自然宽度** —— 必须覆盖 `.chip-grid .chip` 的 `width: 100%`
-     *    （那是给分类用的：2 列等宽、题量靠右），否则维度 chip 会被拉满
-     *    格子变成 79px，而其它组是 45px，肉眼看出不一致。
+     * 1. **chip 尺寸与其他组一致** —— 必须挂 `chip--sm`（45×27px）
+     * 2. **gap 与其他组一致（6px）** —— 列距都是 51px，列方向才严格对齐
+     * 3. **不撞箭头** —— nav 只有 292px（组名左置占 42px），
+     *    空间要留给右侧 32px 的展开箭头
      *
-     * ## 6 列的依据
+     * ## 为什么是 5 列
      *
-     * 小号 chip 放 2 个汉字需约 43px，nav 可用 334px：
-     * 5 列 62px（偏松）、**6 列 51px（刚好）**、7 列 43px（无余量）。
+     * | 列数 | 需求 | 292px 内 |
+     * |---|---|---|
+     * | **5** | **5×45 + 4×6 = 249** | ✓ 余 43px |
+     * | 6 | 6×45 + 5×6 = 300 | ✗ 超 8px，第 6 个 chip 压住箭头 |
+     * | 7 | 7×45 + 6×6 = 351 | ✗ 超 59px |
+     *
+     * ## 为什么不能用 1fr
+     *
+     * `1fr` 把 292px 均分成 43.66px/列，**比 chip 的 45px 还窄** ——
+     * chip 溢出格子、相邻列被挤压，就是用户反馈的「列方向没对齐」。
+     *
+     * 实测修正后四组前 4 列左边缘均为 `54 / 105 / 156 / 207`，偏差 0px。
      */
     const block = CSS.match(/\.chip-grid--dims\s*\{[^}]*\}/)
     expect(block).toBeTruthy()
-    expect(block[0]).toMatch(/repeat\(6,/)
+    expect(block[0]).toMatch(/repeat\(5, 45px\)/)
+    // 不能用 1fr（会按可用宽度均分，把 chip 挤变形）
+    expect(block[0]).not.toMatch(/1fr/)
 
     // 维度 chip 与其它组同尺寸
     const src = read('src/views/BankView.vue')
@@ -565,7 +574,7 @@ describe('筛选布局 · 视觉规范（2026-12）', () => {
     const dimSection = src.slice(dimStart, dimStart + 1200)
     expect(dimSection).toContain('chip chip--sm')
 
-    // 自然宽度 + 列内居中（覆盖 width:100%）
+    // 自然宽度 + 列起点对齐（覆盖 width:100%）
     const naturalBlock = CSS.match(/\.chip-grid--dims \.chip\s*\{[^}]*\}/)
     expect(naturalBlock).toBeTruthy()
     expect(naturalBlock[0]).toMatch(/width:\s*auto/)
