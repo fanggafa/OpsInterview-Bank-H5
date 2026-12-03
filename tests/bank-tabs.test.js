@@ -152,13 +152,13 @@ describe('分类 Tab · 展开后全部可见（回归）', () => {
 })
 
 describe('分类 Tab · 折叠与展开', () => {
-  it('默认折叠：只渲染 2 行（全部 + 3 个分类）', async () => {
+  it('默认折叠：只渲染 1 行（全部 + 1 个分类）', async () => {
     const { wrapper } = await mountBank()
     /**
      * 2 列 × 2 行 = 4 格，「全部」占 1 格 → 3 个分类。
      * 展开箭头是绝对定位的浮动按钮，不占网格格子，所以不在 categoryChips 里。
      */
-    expect(categoryChips(wrapper)).toHaveLength(4)
+    expect(categoryChips(wrapper)).toHaveLength(2)
   })
 
   it('箭头位置固定，展开后不跟着跑（手机端好点）', () => {
@@ -189,7 +189,7 @@ describe('分类 Tab · 折叠与展开', () => {
     outside.dispatchEvent(new MouseEvent('click', { bubbles: true }))
     await wrapper.vm.$nextTick()
 
-    expect(categoryChips(wrapper)).toHaveLength(4)
+    expect(categoryChips(wrapper)).toHaveLength(2)
     outside.remove()
   })
 
@@ -337,7 +337,7 @@ describe('分类 Tab · 折叠与展开', () => {
     await categoryChips(wrapper)[1].trigger('click')
     await wrapper.vm.$nextTick()
 
-    expect(categoryChips(wrapper)).toHaveLength(4)
+    expect(categoryChips(wrapper)).toHaveLength(2)
   })
 
   it('选中的分类即使被折叠也仍然可见（补到第一位）', async () => {
@@ -412,12 +412,20 @@ describe('分类 Tab · 折叠与展开', () => {
     expect(arrow.attributes('aria-label')).toContain('展开全部')
   })
 
-  it('分类不足一屏时不出折叠按钮', async () => {
+  it('分类不足折叠阈值时不出折叠按钮', async () => {
     const bank = useBankStore()
-    bank.questions = ALL_CATEGORIES_FIXTURE.slice(0, 3)
+    /**
+     * 折叠阈值是 1（`COLLAPSED_CAT_COUNT`），所以题库里只有 1 个分类时
+     * 折叠态就能显示全部，不需要箭头。
+     *
+     * ⚠️ 断言必须限定在**分类组内** —— 页面上还有一个维度的箭头，
+     * 全局查 `.bank-cats__more` 会命中维度那个。
+     */
+    bank.questions = ALL_CATEGORIES_FIXTURE.slice(0, 1)
     const { wrapper } = await mountBank()
-    expect(wrapper.find('.bank-cats__more').exists()).toBe(false)
-    expect(categoryChips(wrapper)).toHaveLength(4)
+    const catGroup = wrapper.findAll('.bank-filters__group')[0]
+    expect(catGroup.find('.bank-cats__more').exists()).toBe(false)
+    expect(categoryChips(wrapper)).toHaveLength(2) // 全部 + 1 个分类
   })
 
   it('展开后仍可点击分类并写入 URL', async () => {
@@ -434,11 +442,11 @@ describe('分类 Tab · 折叠与展开', () => {
 })
 
 describe('难度筛选', () => {
-  it('渲染「全部难度」+ 三个难度', async () => {
+  it('渲染「全部」+ 三个难度', async () => {
     const { wrapper } = await mountBank()
     const chips = wrapper.findAll('nav[aria-label="难度筛选"] .chip')
     expect(chips).toHaveLength(DIFFICULTIES.length + 1)
-    expect(chips[0].text()).toBe('全部难度')
+    expect(chips[0].text()).toBe('全部')
   })
 
   it('点击难度写入 URL', async () => {
@@ -514,8 +522,67 @@ describe('分类 Tab · 从题库动态推导（可扩展）', () => {
     // 打乱顺序，但 Tab 顺序应仍按枚举
     bank.questions = [...ALL_CATEGORIES_FIXTURE].reverse()
     const { wrapper } = await mountBank()
+    /**
+     * 折叠态只显示 1 个分类（`COLLAPSED_CAT_COUNT`），
+     * 所以要展开后才能验证完整顺序。
+     */
+    await wrapper.find('.bank-cats__more').trigger('click')
+    await wrapper.vm.$nextTick()
+
     const tabs = wrapper.findAll('nav[aria-label="分类筛选"] .chip')
     expect(tabs[1].text()).toContain(CATEGORIES[0])
     expect(tabs[2].text()).toContain(CATEGORIES[1])
+  })
+})
+
+describe('筛选布局 · 视觉规范（2026-12）', () => {
+  const CSS = read('src/assets/styles.css')
+
+  it('维度用 4 列（标准尺寸，其余靠箭头展开）', () => {
+    /**
+     * ## 演进
+     *
+     * 试过 6 列 → 每列 51px，而 2 字 chip 需要 52px，文字被截成「全...」。
+     * 试过 5 列 → 每列 62px 可用，但 chip 明显比其它组小，视觉不齐。
+     *
+     * 最终用户要求「做成和其他一样的大小，如果列显示不下可以放进下拉箭头」：
+     * **4 列、每列 79px**，标准 13px 字号 + 12px 内边距（需求 52px）绰绰有余，
+     * 折叠显示「全部 + 3 个」，其余点箭头展开看。
+     */
+    const block = CSS.match(/\.chip-grid--dims\s*\{[^}]*\}/)
+    expect(block).toBeTruthy()
+    expect(block[0]).toMatch(/repeat\(4,/)
+  })
+
+  it('维度居中规则排在「分类左对齐」之后（否则被覆盖）', () => {
+    /**
+     * `.chip-grid .chip` 设了 `space-between`（分类：名称左/题量右）。
+     * 维度组也带 `.chip-grid`，选择器优先级相同 ——
+     * 只能靠**定义顺序**决定胜负，居中规则必须在后面。
+     *
+     * 早先写在文件中部，导致维度文字仍是左对齐。
+     */
+    const spaceBetweenIdx = CSS.indexOf('justify-content: space-between')
+    const dimCenterIdx = CSS.lastIndexOf('.chip-grid--dims .chip')
+    expect(spaceBetweenIdx).toBeGreaterThan(-1)
+    expect(dimCenterIdx).toBeGreaterThan(spaceBetweenIdx)
+  })
+
+  it('非分类区（题型/频率/难度）文字居中', () => {
+    expect(CSS).toMatch(/\.chip-wrap \.chip \{[^}]*justify-content:\s*center/)
+  })
+
+  it('滚动条不挤压内容宽度（展开/折叠列宽一致）', () => {
+    /**
+     * `chip-grid--scroll` 若用 `padding-right` 给滚动条让位，
+     * 会把可用宽度从 334 压到 325，导致**展开态列宽比折叠态窄 2px**。
+     *
+     * 改成滚动条绝对定位在容器 padding 内（`.bank-cats` 的
+     * `padding-right: 32px`），不占内容宽度。
+     */
+    const scrollBlock = CSS.match(/\.chip-grid--scroll\s*\{[^}]*\}/)
+    expect(scrollBlock).toBeTruthy()
+    const rule = scrollBlock[0].replace(/\/\*[\s\S]*?\*\//g, '')
+    expect(rule).not.toMatch(/padding-right/)
   })
 })
