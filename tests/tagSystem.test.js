@@ -1,0 +1,147 @@
+import { describe, expect, it } from 'vitest'
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+import { DIMENSIONS } from '@/utils/constants'
+
+/**
+ * 标签体系守卫（2026-12 规范化后）。
+ *
+ * ## 规范化做了什么
+ *
+ * 原状：4057 个唯一标签，**2597 个只出现一次（64%）**。
+ * 同义词散乱：`排查`(100) / `排障`(52) / `定位`(13) / `故障排查`(3) 各写各的。
+ *
+ * 现在的方案是**两层标签**：
+ *
+ * ```
+ * 标签 = [能力维度, ...专业术语]
+ *        ^^^^^^^^  ^^^^^^^^^^^
+ *        8 选 1     保留精确检索点（AXFR / DoT / glibc 这类）
+ * ```
+ *
+ * 维度与分类正交：分类是「考哪个技术栈」，维度是「考哪种能力」。
+ *
+ * ## 这个测试守什么
+ *
+ * 1. 每题**首位必须是能力维度**（否则「按维度筛选」会漏题）
+ * 2. 一道题**只能有一个**能力维度（否则筛选重复计数）
+ * 3. 标签总数仍在 2–5（schema 约束）
+ * 4. 同义词不能再散开（`排障` 不该再出现）
+ * 5. 索引里必须带 `m` 字段（题库页按维度筛的依据）
+ */
+
+const DATA = JSON.parse(readFileSync(resolve(__dirname, '../public/data/questions.json'), 'utf8'))
+const INDEX = JSON.parse(
+  readFileSync(resolve(__dirname, '../public/data/questions-index.json'), 'utf8'),
+)
+
+const DIM_VALUES = DIMENSIONS.map((d) => d.value)
+const DIM_VALS_SET = new Set(DIM_VALUES)
+
+describe('标签体系 · 能力维度', () => {
+  it('每道题首个标签都是能力维度', () => {
+    const bad = DATA.filter((q) => !DIM_VALUES.includes((q.tags || [])[0]))
+    expect(bad.slice(0, 5).map((q) => `id=${q.id} [${q.tags}]`)).toEqual([])
+    expect(bad.length).toBe(0)
+  })
+
+  it('一道题只能有一个能力维度', () => {
+    /**
+     * 有两个维度的话，「按维度筛选」会把同一道题算进两类，
+     * 导致各维度题数之和大于总题数。
+     */
+    const bad = DATA.filter((q) => (q.tags || []).filter((t) => DIM_VALUES.includes(t)).length > 1)
+    expect(bad.slice(0, 5).map((q) => `id=${q.id} [${q.tags}]`)).toEqual([])
+    expect(bad.length).toBe(0)
+  })
+
+  it('标签总数仍在 2–5 之间', () => {
+    const bad = DATA.filter((q) => !Array.isArray(q.tags) || q.tags.length < 2 || q.tags.length > 5)
+    expect(bad.slice(0, 5).map((q) => `id=${q.id} len=${q.tags?.length}`)).toEqual([])
+    expect(bad.length).toBe(0)
+  })
+
+  it('每个维度都有足够的题可筛（≥20）', () => {
+    const counts = {}
+    for (const q of DATA) {
+      const d = (q.tags || [])[0]
+      if (DIM_VALS_SET.has(d)) counts[d] = (counts[d] || 0) + 1
+    }
+    const thin = DIM_VALUES.filter((d) => (counts[d] || 0) < 20)
+    expect(thin, `题数不足 20 的维度：${thin.join(', ')}`).toEqual([])
+  })
+
+  it('维度枚举没有重复', () => {
+    expect(new Set(DIM_VALUES).size).toBe(DIM_VALUES.length)
+  })
+})
+
+describe('标签体系 · 同义词已归一', () => {
+  it('不再出现明确被合并的同义写法', () => {
+    /**
+     * 这些写法在规范化时被映射到标准词（见 scripts/tag-vocabulary.mjs 的 ALIASES）。
+     * 若再次出现，说明有新增题目没走规范化流程。
+     */
+    const BANNED = ['排障', '排错', '故障排查', '故障定位', '基础概念', '核心概念', '性能调优', '参数调优']
+    const hits = new Set()
+    for (const q of DATA) {
+      for (const t of q.tags || []) {
+        if (BANNED.includes(t)) hits.add(t)
+      }
+    }
+    expect([...hits]).toEqual([])
+  })
+
+  it('技术名词大小写已归一', () => {
+    // 同一概念不该两种写法并存
+    const PAIRS = [
+      ['Nginx', 'nginx'],
+      ['Redis', 'redis'],
+      ['Kubernetes', 'K8s'],
+      ['Elasticsearch', 'elasticsearch'],
+      ['HAProxy', 'haproxy'],
+    ]
+    const all = new Set()
+    for (const q of DATA) for (const t of q.tags || []) all.add(t)
+
+    const conflicts = []
+    for (const [canonical, variant] of PAIRS) {
+      if (all.has(canonical) && all.has(variant)) conflicts.push(`${canonical}/${variant}`)
+    }
+    expect(conflicts).toEqual([])
+  })
+})
+
+describe('标签体系 · 索引带维度字段', () => {
+  it('索引里每道题都有 m 字段', () => {
+    const missing = INDEX.filter((r) => !r.m)
+    expect(missing.slice(0, 5).map((r) => r.i)).toEqual([])
+    expect(missing.length).toBe(0)
+  })
+
+  it('索引的 m 值与题目首标签一致', () => {
+    /**
+     * 两处数据必须同步 —— 索引供列表页筛选，题目供详情页展示，
+     * 不一致会导致「筛出来是排查题，点进去标签写着原理」。
+     */
+    const byId = new Map(DATA.map((q) => [q.id, q]))
+    const mismatch = []
+    for (const r of INDEX) {
+      const q = byId.get(r.i)
+      if (q && q.tags && q.tags[0] !== r.m) {
+        mismatch.push(`id=${r.i} index=${r.m} data=${q.tags[0]}`)
+      }
+    }
+    expect(mismatch.slice(0, 5)).toEqual([])
+    expect(mismatch.length).toBe(0)
+  })
+
+  it('索引体积没有失控（< 600KB）', () => {
+    /**
+     * 加 `m` 字段让索引从 471KB 涨到 512KB（+8.6%）。
+     * 这是可接受的代价，但要守住上限 —— 索引是首屏预算的大头。
+     */
+    const size = readFileSync(resolve(__dirname, '../public/data/questions-index.json')).length
+    expect(size).toBeLessThan(600 * 1024)
+  })
+})

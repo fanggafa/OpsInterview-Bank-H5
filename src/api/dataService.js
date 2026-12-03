@@ -130,6 +130,13 @@ export async function fetchIndex({ force = false } = {}) {
     difficulty: r.d,
     frequency: r.f,
     question: r.q,
+    /**
+     * `m` = 能力维度（原理/排查/优化/选型/设计/运维/安全/成本）。
+     *
+     * 2026-12 加进索引，为了让题库页能**按维度筛选**而不必拉 28 个分片。
+     * 只存一个词，索引仅 +41 KB。
+     */
+    dimension: r.m || '',
     // 索引不再包含 tags（体积考虑），标签改由答案分片提供；
     // 这里给空数组占位，hydrate 时再补。
     tags: [],

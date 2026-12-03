@@ -6,7 +6,15 @@ import QuestionCard from '@/components/QuestionCard.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import Pagination from '@/components/Pagination.vue'
 import { useBankStore } from '@/stores/bankStore'
-import { CATEGORIES, DIFFICULTIES, FREQUENCIES, TYPES, PAGE_SIZE, SEARCH_DEBOUNCE_MS } from '@/utils/constants'
+import {
+  CATEGORIES,
+  DIFFICULTIES,
+  DIMENSIONS,
+  FREQUENCIES,
+  TYPES,
+  PAGE_SIZE,
+  SEARCH_DEBOUNCE_MS,
+} from '@/utils/constants'
 import { applyFilters, parseQueryState, toQueryState } from '@/utils/filter'
 import { pageMeta, paginate } from '@/utils/paginate'
 import { buildRetryHint } from '@/utils/retryHint'
@@ -19,9 +27,19 @@ const bank = useBankStore()
 /** 题型筛选的合法枚举（URL 里存的是 `short` / `single` / `multiple`） */
 const TYPE_VALUES = TYPES.map((t) => t.value)
 
+/** 能力维度的合法枚举（索引字段 `m`） */
+const DIMENSION_VALUES = DIMENSIONS.map((d) => d.value)
+
 /** URL 是筛选态的唯一来源：刷新 / 返回都能恢复 */
 const state = computed(() =>
-  parseQueryState(route.query, CATEGORIES, FREQUENCIES, DIFFICULTIES, TYPE_VALUES)
+  parseQueryState(
+    route.query,
+    CATEGORIES,
+    FREQUENCIES,
+    DIFFICULTIES,
+    TYPE_VALUES,
+    DIMENSION_VALUES,
+  )
 )
 
 /** 搜索框本地值（输入时即时响应，防抖后才写 URL） */
@@ -84,6 +102,16 @@ function selectCategory(cat) {
  */
 function selectType(type) {
   pushState({ type: state.value.type === type ? '' : type })
+}
+
+/**
+ * 能力维度筛选（2026-12 新增）。
+ *
+ * 维度来自标签体系规范化：每题首个标签是「原理/排查/优化/选型/设计/运维/安全/成本」。
+ * 与分类正交，可组合出「MySQL 里所有排查题」这类筛选。
+ */
+function selectDimension(dim) {
+  pushState({ dimension: state.value.dimension === dim ? '' : dim })
 }
 
 function selectFrequency(freq) {
@@ -295,6 +323,7 @@ const hasFilter = computed(
   () =>
     Boolean(state.value.category) ||
     Boolean(state.value.type) ||
+    Boolean(state.value.dimension) ||
     Boolean(state.value.frequency) ||
     Boolean(state.value.difficulty) ||
     Boolean(state.value.keyword)
@@ -534,6 +563,34 @@ const resultText = computed(() => {
         @click="selectType(t.value)"
       >
         {{ t.label }}
+      </button>
+    </nav>
+
+    <!--
+      能力维度筛选（2026-12 新增）。
+
+      与「分类」正交：分类是「考哪个技术栈」，维度是「考哪种能力」。
+      组合起来可以筛「MySQL 里所有排查题」这类精确范围。
+
+      维度来自标签体系规范化 —— 每道题的首个标签就是能力维度，
+      已放进索引的 `m` 字段（只存一个词，索引仅 +41KB）。
+    -->
+    <nav class="chip-wrap bank-tabs" aria-label="能力维度筛选">
+      <button
+        class="chip chip--sm"
+        :class="{ 'chip--active': !state.dimension }"
+        @click="selectDimension('')"
+      >
+        全部维度
+      </button>
+      <button
+        v-for="d in DIMENSIONS"
+        :key="d.value"
+        class="chip chip--sm"
+        :class="{ 'chip--active': state.dimension === d.value }"
+        @click="selectDimension(d.value)"
+      >
+        {{ d.label }}
       </button>
     </nav>
 

@@ -10,7 +10,7 @@ import {
   parseQueryState,
   toQueryState,
 } from '@/utils/filter'
-import { TYPES } from '@/utils/constants'
+import { DIMENSIONS, TYPES } from '@/utils/constants'
 
 /**
  * 题型原值数组（`short` / `single` / `multiple`）。
@@ -20,6 +20,9 @@ import { TYPES } from '@/utils/constants'
  * 从同一份常量推导，避免两处各写一份。
  */
 const TYPE_VALUES = TYPES.map((t) => t.value)
+
+/** 能力维度原值数组 */
+const DIMENSION_VALUES = DIMENSIONS.map((d) => d.value)
 
 const QUESTIONS = [
   { id: 1, category: 'A', difficulty: '简单', question: 'q1 tcp', answer: 'a1', tags: ['网络'], frequency: '高频' },
@@ -145,15 +148,17 @@ describe('parseQueryState', () => {
   it('合法值原样采用', () => {
     expect(
       parseQueryState(
-        { category: 'A', type: 'single', frequency: '高频', difficulty: '中等', q: 'tcp' },
+        { category: 'A', type: 'single', dimension: '排查', frequency: '高频', difficulty: '中等', q: 'tcp' },
         CATS,
         FREQS,
         DIFFS,
-        TYPE_VALUES
+        TYPE_VALUES,
+        DIMENSION_VALUES
       )
     ).toEqual({
       category: 'A',
       type: 'single',
+      dimension: '排查',
       frequency: '高频',
       difficulty: '中等',
       keyword: 'tcp',
@@ -172,6 +177,7 @@ describe('parseQueryState', () => {
     ).toEqual({
       category: '',
       type: '',
+      dimension: '',
       frequency: '',
       difficulty: '',
       keyword: '',
@@ -182,6 +188,7 @@ describe('parseQueryState', () => {
     expect(parseQueryState({}, CATS, FREQS, DIFFS, TYPE_VALUES)).toEqual({
       category: '',
       type: '',
+      dimension: '',
       frequency: '',
       difficulty: '',
       keyword: '',
@@ -192,6 +199,7 @@ describe('parseQueryState', () => {
     expect(parseQueryState({ difficulty: '中等', type: 'single' }, CATS, FREQS)).toEqual({
       category: '',
       type: '',
+      dimension: '',
       frequency: '',
       difficulty: '',
       keyword: '',
@@ -232,12 +240,13 @@ describe('toQueryState', () => {
     const state = {
       category: 'A',
       type: 'single',
+      dimension: '排查',
       frequency: '高频',
       difficulty: '中等',
       keyword: 'tcp',
     }
     expect(
-      parseQueryState(toQueryState(state), ['A'], ['高频'], ['简单', '中等', '困难'], TYPE_VALUES)
+      parseQueryState(toQueryState(state), ['A'], ['高频'], ['简单', '中等', '困难'], TYPE_VALUES, DIMENSION_VALUES)
     ).toEqual(state)
   })
 
