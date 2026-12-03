@@ -120,6 +120,16 @@ function toggleFavorite(e) {
 
     <div class="qcard__meta">
       <span class="badge qcard__cat">{{ question.category }}</span>
+      <!--
+        能力维度（2026-12 新增）。
+
+        维度与分类正交：分类答「考哪个技术栈」，维度答「考哪种能力」。
+        题库页可按维度筛选，卡片上也该显示，否则用户筛完不知道凭什么是这条。
+
+        数据来自索引的 `m` 字段（dataService 映射为 question.dimension）。
+        旧数据可能为空串，此时不渲染 —— 不显示空标签。
+      -->
+      <span v-if="question.dimension" class="badge qcard__dim">{{ question.dimension }}</span>
       <span class="badge qcard__type" :class="{ 'qcard__type--choice': choice }">{{ typeLabel }}</span>
       <DifficultyBadge :difficulty="question.difficulty" />
       <FrequencyBadge :frequency="question.frequency" />
@@ -217,6 +227,17 @@ function toggleFavorite(e) {
 .qcard__cat {
   color: var(--qcard-hue, var(--c-primary));
   background: color-mix(in srgb, var(--qcard-hue, var(--c-primary)) 12%, transparent);
+}
+/**
+ * 能力维度标签：**中性灰**，刻意不用分类的色相。
+ *
+ * 分类标签已经占用了该分类的主题色（`--qcard-hue`），
+ * 维度若也用彩色会与分类抢视觉、且两者无对应关系容易混淆。
+ * 灰色表明它是「元信息」性质，与题型/难度/频率一致。
+ */
+.qcard__dim {
+  color: var(--c-text-3);
+  background: color-mix(in srgb, var(--c-text-3) 10%, transparent);
 }
 
 .qcard__type {
