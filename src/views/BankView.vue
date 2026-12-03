@@ -134,7 +134,7 @@ function selectDifficulty(diff) {
 const catsExpanded = ref(false)
 
 /** 折叠时显示的分类数（不含「全部」） */
-const COLLAPSED_CAT_COUNT = 3
+const COLLAPSED_CAT_COUNT = 1
 /**
  * 为什么是 3：2 列网格下，「全部」+ 3 个分类 = 4 格 = **恰好 2 行满格**。
  *
@@ -354,6 +354,110 @@ const availableCategories = computed(() => {
 /** 是否真的需要「展开」按钮（分类很少时不必出现） */
 const catsCollapsible = computed(() => availableCategories.value.length > COLLAPSED_CAT_COUNT)
 
+/* ==================== 维度筛选：照搬分类的实现 ==================== */
+
+/** 维度折叠状态 */
+const dimsExpanded = ref(false)
+
+/**
+ * 折叠时显示的维度数（不含「全部」）。
+ *
+ * 维度用 6 列网格、chip 挂 `chip--sm`（与题型/频率/难度同尺寸）。
+ * 「全部」+ 5 个 = 6 格 = **恰好 1 行满格**；
+ * 8 个维度要展开（点箭头）看全部，展开后限高滚动。
+ */
+const COLLAPSED_DIM_COUNT = 5
+
+/** 折叠时显示的维度（选中项若被折叠掉，补到最前面，避免「选中了却看不见」） */
+const visibleDimensions = computed(() => {
+  const all = DIMENSIONS.map((d) => d.value)
+  if (dimsExpanded.value) return all
+  const shown = all.slice(0, COLLAPSED_DIM_COUNT)
+  const selected = state.value.dimension
+  if (selected && !shown.includes(selected)) {
+    return [selected, ...shown.slice(0, COLLAPSED_DIM_COUNT - 1)]
+  }
+  return shown
+})
+
+/** 维度是否需要展开按钮 */
+const dimsCollapsible = computed(() => DIMENSIONS.length > COLLAPSED_DIM_COUNT)
+
+/** 维度展开时是否可滚动（内容超出限高） */
+const dimScrollable = ref(false)
+const dimThumbHeightPct = ref(100)
+const dimThumbOffsetPct = ref(0)
+
+/** 展开/收起维度，并把选中项滚入可见区 */
+async function toggleDims() {
+  dimsExpanded.value = !dimsExpanded.value
+  if (!dimsExpanded.value) return
+  await nextTick()
+  const nav = document.getElementById('bank-dims')
+  const active = nav?.querySelector('.chip--active')
+  if (active && typeof active.scrollIntoView === 'function') {
+    active.scrollIntoView({ block: 'nearest', behavior: 'auto' })
+  }
+}
+
+/** 重算维度滚动条尺寸/位置 */
+function updateDimScrollState() {
+  const nav = document.getElementById('bank-dims')
+  if (!nav) return
+  const { scrollHeight, clientHeight, scrollTop } = nav
+  const canScroll = scrollHeight > clientHeight + 2
+  dimScrollable.value = canScroll
+  if (!canScroll) {
+    dimThumbHeightPct.value = 100
+    dimThumbOffsetPct.value = 0
+    return
+  }
+  const h = Math.max(14, (clientHeight / scrollHeight) * 100)
+  const maxScroll = scrollHeight - clientHeight
+  const progress = maxScroll > 0 ? scrollTop / maxScroll : 0
+  dimThumbHeightPct.value = h
+  dimThumbOffsetPct.value = ((100 - h) / h) * progress * 100
+}
+
+function onDimsScroll() {
+  updateDimScrollState()
+}
+
+watch([dimsExpanded, () => DIMENSIONS.length], async () => {
+  await nextTick()
+  updateDimScrollState()
+})
+
+onMounted(() => {
+  document.getElementById('bank-dims')?.addEventListener('scroll', onDimsScroll, { passive: true })
+})
+
+onBeforeUnmount(() => {
+  document.getElementById('bank-dims')?.removeEventListener('scroll', onDimsScroll)
+})
+
+/* ==================== 筛选面板 ==================== */
+
+/**
+ * 筛选面板是否展开 —— 分类/题型/维度/频率/难度**全部**收进这个面板。
+ *
+ * 收起态只占一行 34px，无论加多少筛选项首屏高度都不变。
+ */
+const filtersOpen = ref(false)
+
+/** 已选筛选的摘要（收起态显示在那一行） */
+const activeFilterSummary = computed(() => {
+  const parts = []
+  if (state.value.type) {
+    const t = TYPES.find((x) => x.value === state.value.type)
+    if (t) parts.push(t.label)
+  }
+  if (state.value.dimension) parts.push(state.value.dimension)
+  if (state.value.frequency) parts.push(state.value.frequency)
+  if (state.value.difficulty) parts.push(state.value.difficulty)
+  return parts
+})
+
 /**
  * 展开态的自定义滚动指示条。
  *
@@ -419,6 +523,18 @@ onBeforeUnmount(() => {
   document.getElementById('bank-cats')?.removeEventListener('scroll', onCatsScroll)
 })
 
+/**
+ * 展开筛选面板时重算两个滚动条。
+ *
+ * 面板收起时两组都是 `display:none`，`clientHeight` 为 0，
+ * 滚动条尺寸算不出来；展开后要补算一次。
+ */
+watch(filtersOpen, async () => {
+  await nextTick()
+  updateCatScrollState()
+  updateDimScrollState()
+})
+
 
 const resultText = computed(() => {
   if (!hasFilter.value) return `共 ${bank.total} 题`
@@ -464,6 +580,57 @@ const resultText = computed(() => {
     </div>
 
     <!--
+      筛选面板：五个筛选组（分类 / 题型 / 维度 / 频率 / 难度）全部收在这里。
+
+      ## 为什么收进来
+      五组筛选平铺时高度随选项数增长（维度已经占 2 行），
+      把题目列表推出首屏。收进面板后，收起态只占一行 34px。
+
+      ## 关键：组内样式完全不动
+      面板只是**外层包装**，里面每一组的 DOM 与样式保持原样 ——
+      分类仍是 2 列网格 + 浮动箭头 + 自定义滚动条，
+      维度也照这套做成一样的。
+    -->
+    <div class="bank-filters">
+      <button
+        class="bank-filters__summary"
+        :class="{ 'bank-filters__summary--open': filtersOpen }"
+        :aria-expanded="filtersOpen"
+        aria-controls="bank-filter-panel"
+        @click="filtersOpen = !filtersOpen"
+      >
+        <span class="bank-filters__icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="14" height="14">
+            <path
+              d="M4 6h16M7 12h10M10 18h4"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+            />
+          </svg>
+        </span>
+        <span class="bank-filters__text">
+          <template v-if="activeFilterSummary.length">
+            {{ activeFilterSummary.join(' · ') }}
+          </template>
+          <template v-else>筛选</template>
+        </span>
+        <span v-if="hasFilter" class="bank-filters__count">已筛 {{ list.length }} 题</span>
+        <svg
+          class="bank-filters__chev"
+          viewBox="0 0 24 24"
+          width="14"
+          height="14"
+          aria-hidden="true"
+        >
+          <path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+        </svg>
+      </button>
+
+      <div v-show="filtersOpen" id="bank-filter-panel" class="bank-filters__panel">
+
+    <!--
       分类 Tab：**2 列等宽网格**，折叠显示 7 个（恰好 4 行满格）。
 
       为什么是 2 列而不是 3 列：3 列能省一行，但会把
@@ -471,14 +638,16 @@ const resultText = computed(() => {
       用户根本认不出是哪个分类。2 列让所有名字完整可读。
       详见 styles.css 里 `.chip-grid` 的注释。
     -->
-    <div class="bank-cats">
-      <nav
-        id="bank-cats"
-        class="chip-grid bank-tabs"
-        :class="{ 'chip-grid--scroll': catsExpanded }"
-        aria-label="分类筛选"
-        @scroll.passive="onCatsScroll"
-      >
+    <div class="bank-filters__group">
+      <span class="bank-filters__label">分类</span>
+      <div class="bank-cats">
+        <nav
+          id="bank-cats"
+          class="chip-grid bank-tabs"
+          :class="{ 'chip-grid--scroll': catsExpanded }"
+          aria-label="分类筛选"
+          @scroll.passive="onCatsScroll"
+        >
         <button
           class="chip"
           :class="{ 'chip--active': !state.category }"
@@ -540,6 +709,7 @@ const resultText = computed(() => {
           :style="{ height: `${thumbHeightPct}%`, transform: `translateY(${thumbOffsetPct}%)` }"
         />
       </div>
+      </div>
     </div>
 
     <!--
@@ -547,14 +717,14 @@ const resultText = computed(() => {
       放在频率与难度**之前** —— 题型是「这道题要不要我自己判对错」这种最前置的区分，
       比频率、难度更影响用户在不在这一页停留。
     -->
-    <nav class="chip-wrap bank-tabs" aria-label="题型筛选">
+    <div class="bank-filters__group">
+      <span class="bank-filters__label">题型</span>
+      <nav class="chip-wrap bank-tabs" aria-label="题型筛选">
       <button
         class="chip chip--sm"
         :class="{ 'chip--active': !state.type }"
         @click="selectType('')"
-      >
-        全部题型
-      </button>
+      >全部</button>
       <button
         v-for="t in TYPES"
         :key="t.value"
@@ -564,7 +734,8 @@ const resultText = computed(() => {
       >
         {{ t.label }}
       </button>
-    </nav>
+      </nav>
+    </div>
 
     <!--
       能力维度筛选（2026-12 新增）。
@@ -575,34 +746,83 @@ const resultText = computed(() => {
       维度来自标签体系规范化 —— 每道题的首个标签就是能力维度，
       已放进索引的 `m` 字段（只存一个词，索引仅 +41KB）。
     -->
-    <nav class="chip-wrap bank-tabs" aria-label="能力维度筛选">
-      <button
-        class="chip chip--sm"
-        :class="{ 'chip--active': !state.dimension }"
-        @click="selectDimension('')"
+    <!--
+      维度筛选：**结构完全照搬分类筛选**。
+
+      分类是「2 列网格 + 折叠 2 行 + 浮动箭头 + 自定义滚动条」，
+      维度也做成一样 —— 用户明确要求「维度筛选做成跟分类筛选一样的效果」。
+
+      维度目前 8 个，折叠显示 3 个（2 列下「全部」+3 = 4 格 = 2 行满格），
+      展开后限高滚动。以后加维度只需改 constants 的 DIMENSIONS，UI 自动适应。
+    -->
+    <div class="bank-filters__group">
+      <span class="bank-filters__label">维度</span>
+      <div class="bank-cats">
+        <nav
+          id="bank-dims"
+        class="chip-grid chip-grid--dims bank-tabs"
+        :class="{ 'chip-grid--scroll': dimsExpanded }"
+        aria-label="能力维度筛选"
+        @scroll.passive="onDimsScroll"
       >
-        全部维度
-      </button>
+        <button
+          class="chip chip--sm"
+          :class="{ 'chip--active': !state.dimension }"
+          @click="selectDimension('')"
+        >
+          全部
+        </button>
+        <button
+          v-for="dim in visibleDimensions"
+          :key="dim"
+          class="chip chip--sm"
+          :class="{ 'chip--active': state.dimension === dim }"
+          :title="dim"
+          @click="selectDimension(dim)"
+        >
+          {{ dim }}
+        </button>
+      </nav>
+
+      <!-- 展开/收起箭头：与分类同款，浮动在右上角 -->
       <button
-        v-for="d in DIMENSIONS"
-        :key="d.value"
-        class="chip chip--sm"
-        :class="{ 'chip--active': state.dimension === d.value }"
-        @click="selectDimension(d.value)"
+        v-if="dimsCollapsible"
+        class="bank-cats__more"
+        :class="{ 'bank-cats__more--open': dimsExpanded }"
+        :aria-expanded="dimsExpanded"
+        aria-controls="bank-dims"
+        :aria-label="dimsExpanded ? '收起维度' : `展开全部 ${DIMENSIONS.length} 个维度`"
+        :title="dimsExpanded ? '收起维度' : `展开全部 ${DIMENSIONS.length} 个维度`"
+        @click="toggleDims"
       >
-        {{ d.label }}
+        <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true">
+          <path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+        </svg>
       </button>
-    </nav>
+
+      <!-- 滚动指示条：与分类同款，位置在箭头正下方 -->
+      <div
+        v-if="dimsExpanded && dimScrollable"
+        class="bank-cats__bar"
+        aria-hidden="true"
+      >
+        <div
+          class="bank-cats__thumb"
+          :style="{ height: `${dimThumbHeightPct}%`, transform: `translateY(${dimThumbOffsetPct}%)` }"
+        />
+      </div>
+      </div>
+    </div>
 
     <!-- 频率筛选 -->
-    <nav class="chip-wrap bank-tabs" aria-label="频率筛选">
+    <div class="bank-filters__group">
+      <span class="bank-filters__label">频率</span>
+      <nav class="chip-wrap bank-tabs" aria-label="频率筛选">
       <button
         class="chip chip--sm"
         :class="{ 'chip--active': !state.frequency }"
         @click="selectFrequency('')"
-      >
-        全部频率
-      </button>
+      >全部</button>
       <button
         v-for="freq in FREQUENCIES"
         :key="freq"
@@ -612,17 +832,17 @@ const resultText = computed(() => {
       >
         {{ freq }}
       </button>
-    </nav>
+      </nav>
+    </div>
 
-    <!-- 难度筛选（与频率同构） -->
-    <nav class="chip-wrap bank-tabs" aria-label="难度筛选">
+    <div class="bank-filters__group">
+      <span class="bank-filters__label">难度</span>
+      <nav class="chip-wrap bank-tabs" aria-label="难度筛选">
       <button
         class="chip chip--sm"
         :class="{ 'chip--active': !state.difficulty }"
         @click="selectDifficulty('')"
-      >
-        全部难度
-      </button>
+      >全部</button>
       <button
         v-for="diff in DIFFICULTIES"
         :key="diff"
@@ -633,7 +853,10 @@ const resultText = computed(() => {
         {{ diff }}
       </button>
       <button v-if="hasFilter" class="chip chip--sm chip--reset" @click="resetAll">重置</button>
-    </nav>
+      </nav>
+    </div>
+      </div>
+    </div>
 
     <!-- 三态 -->
     <div v-if="bank.loading" class="list" aria-busy="true">
@@ -760,6 +983,114 @@ const resultText = computed(() => {
   margin-bottom: 6px;
 }
 
+/* ---------- 筛选面板 ---------- */
+/**
+ * 收起态：一行摘要，高度恒定 34px。
+ *
+ * 五组筛选平铺时高度随选项数增长（维度已占 2 行），
+ * 收进面板后收起只占一行，**无论多少筛选项首屏高度不变**。
+ */
+.bank-filters {
+  margin-bottom: 6px;
+}
+.bank-filters__summary {
+  width: 100%;
+  height: 34px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 0 11px;
+  border-radius: 999px;
+  border: 1px solid var(--c-border);
+  background: var(--c-card);
+  color: var(--c-text-2);
+  font-size: 12.5px;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.bank-filters__summary:active {
+  background: var(--c-primary-weak);
+}
+.bank-filters__summary--open {
+  border-color: var(--c-primary);
+  color: var(--c-primary);
+}
+.bank-filters__icon {
+  flex-shrink: 0;
+  display: flex;
+  color: var(--c-text-3);
+}
+.bank-filters__summary--open .bank-filters__icon {
+  color: var(--c-primary);
+}
+.bank-filters__text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: left;
+  font-weight: 600;
+}
+.bank-filters__count {
+  flex-shrink: 0;
+  font-size: 11px;
+  color: var(--c-text-3);
+  font-variant-numeric: tabular-nums;
+}
+.bank-filters__chev {
+  flex-shrink: 0;
+  color: var(--c-text-3);
+  transition: transform 0.2s ease;
+}
+.bank-filters__summary--open .bank-filters__chev {
+  transform: rotate(180deg);
+  color: var(--c-primary);
+}
+/**
+ * 展开态：五组筛选。
+ *
+ * **这里不设限高** —— 面板内部要放五组，各自还有折叠与滚动，
+ * 外层再限高会形成「滚动套滚动」，体验很差。
+ * 面板本身跟随内容高度，交给页面滚动。
+ */
+.bank-filters__panel {
+  margin-top: 6px;
+}
+
+/**
+ * 一组筛选（组名 + 内容）。
+ *
+ * ## 2026-12 改版：组名从「上方」移到「左侧」
+ *
+ * 原来组名独占一行，五组加起来多占 5 行（约 100px）。
+ * 改成左置后，组名与筛选项同行，**整块节省约 100px 高度**。
+ *
+ * 左侧固定宽度 34px（「分类」两个字 + 余量），保证五组的 chip 起点对齐。
+ * 组名与内容顶部对齐（`padding-top` 补偿 chip 的圆角视觉重心）。
+ */
+.bank-filters__group {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  /* 行距：原来是 10px，收紧到 7px（组名左置后不再需要那么大的分隔） */
+  margin-bottom: 7px;
+}
+.bank-filters__group:last-child {
+  margin-bottom: 0;
+}
+.bank-filters__label {
+  flex-shrink: 0;
+  width: 34px;
+  /* 与 chip 文字基线对齐（chip 高 32px、字号 13px，约 8px 上边距视觉居中） */
+  padding-top: 8px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--c-text-2);
+  text-align: right;
+  line-height: 1;
+}
+
 /**
  * 分类区容器：为右下角的「展开」浮动按钮提供定位上下文。
  *
@@ -776,8 +1107,17 @@ const resultText = computed(() => {
  */
 .bank-cats {
   position: relative;
-  /* 右侧留出箭头的宽度，避免遮挡第 2 行第 2 格 */
-  padding-right: 32px;
+  /**
+   * 右侧留出箭头的宽度，避免遮挡最右侧的 chip。
+   *
+   * ⚠️ 这个 padding 是**滚动条不被挤压**的关键：
+   * 滚动条绝对定位在这 32px 内，不占用 nav 的内容宽度，
+   * 所以展开态和折叠态的列宽完全一致。
+   */
+  padding-right: 28px;
+  /* 组名左置后，本组占满剩余宽度 */
+  flex: 1;
+  min-width: 0;
 }
 .bank-cats__more {
   position: absolute;
@@ -788,16 +1128,21 @@ const resultText = computed(() => {
    * 但**展开后容器变高、`bottom` 锚点会让箭头跑到网格最底部**，
    * 手指要移到屏幕下方才点得到收起。
    *
-   * 为什么最终放第 1 行而不是第 2 行：
-   * 第 1 行右侧那格是「Linux基础」，箭头挪到上方后腾出了第 2 行右侧的位置，
-   * 正好留给**展开态的滚动指示条**（在箭头正下方，形成一条完整的右侧栏）。
+   * ## 尺寸 26 → 24px（2026-12）
    *
-   * 数值：箭头高 26px，chip 高 32px → 垂直居中于第 1 行 → top = (32-26)/2 = 3px。
+   * 箭头占掉右侧 26px 后，nav 只剩 292px —— 放不下「6 列 × 45px + 5 × 6px = 300px」，
+   * 而用户看到的是「明明还能多放两个」。
+   *
+   * 收到 24px 后 nav 变 294px……仍差 6px，所以同时把 `.bank-cats` 的
+   * `padding-right` 从 32px 收到 24px（箭头正好填满，不再多留 8px 死空隙），
+   * nav 达到 **300px，6 列刚好放下**。
+   *
+   * 数值：箭头高 24px，chip 高 32px → 垂直居中 → top = (32-24)/2 = 4px。
    */
-  top: 3px;
+  top: 4px;
   right: 0;
-  width: 26px;
-  height: 26px;
+  width: 24px;
+  height: 24px;
   padding: 0;
   display: flex;
   align-items: center;
@@ -830,21 +1175,19 @@ const resultText = computed(() => {
  *
  * 箭头是 26×26 的圆，`right: 0` → 圆心在 `右边缘 - 13px`。
  * 滚动条宽 4px，要让它的中线也落在 13px 处，
- * 则 `right = 13 - 4/2 = 11px`。
- *
- * 早先写的是 `right: 1px` —— 视觉上明显偏右 10px，与箭头不在一条线上。
+ * 则 `right = 12 - 4/2 = 10px`。
  *
  * ## 垂直范围
  *
- * `top` = 箭头底部（3 + 26 = 29px）+ 4px 间距 = 33px，
+ * 箭头高 24、`top: 4px` → 底部 28px，滚动条起点 = 28 + 4 间距 = **32px**。
  * 底部留 2px 不贴边。
  */
 .bank-cats__bar {
   position: absolute;
-  top: 33px;
+  top: 32px;
   bottom: 2px;
-  /* 中线对齐箭头：13 - 4/2 = 11 */
-  right: 11px;
+  /* 中线对齐箭头：箭头宽 24 → 中线距右 12；滚动条宽 4 → 12 - 2 = 10 */
+  right: 10px;
   width: 4px;
   border-radius: 2px;
   background: color-mix(in srgb, var(--c-text-3) 14%, transparent);

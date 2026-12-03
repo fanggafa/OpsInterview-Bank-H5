@@ -80,6 +80,13 @@ describe('题库页 · 渲染', () => {
 
   it('分类 Tab = 全部 + 题库中实际存在的分类', async () => {
     const { wrapper } = await mountBank()
+    /**
+     * 2026-12：分类折叠阈值改为 1（折叠态只显示「全部 + 1 个」），
+     * 所以要先展开才能看到全部分类。
+     */
+    await wrapper.find('.bank-cats__more').trigger('click')
+    await wrapper.vm.$nextTick()
+
     const tabs = wrapper.findAll('nav[aria-label="分类筛选"] .chip')
     // 夹具只有 Linux 基础 与 MySQL 两个分类
     expect(tabs).toHaveLength(3)
