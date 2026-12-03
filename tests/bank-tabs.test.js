@@ -652,3 +652,36 @@ describe('筛选组 · 五组规格统一（2026-12）', () => {
     expect(fn).toMatch(/dimsExpanded\.value\s*=\s*false/)
   })
 })
+
+describe('卡片显示能力维度（2026-12）', () => {
+  const CARD = read('src/components/QuestionCard.vue')
+
+  it('卡片渲染维度标签', () => {
+    /**
+     * 维度筛选已经在题库页生效，但卡片上只显示「分类/题型/难度/频率」四个标签
+     * —— 用户按维度筛完，看不出这条题凭什么是「排查」类（用户反馈「维度筛选只有题目标签，我框的地方没得」）。
+     *
+     * 维度数据来自索引的 `m` 字段（`dataService` 映射为 `question.dimension`）。
+     */
+    expect(CARD).toContain('qcard__dim')
+    expect(CARD).toContain('question.dimension')
+  })
+
+  it('维度为空时不渲染空标签', () => {
+    // 旧数据可能没有 `m` 字段，不能显示一个空灰块
+    const m = CARD.match(/<span[^>]*qcard__dim[^>]*>/)
+    expect(m).toBeTruthy()
+    expect(m[0]).toContain('v-if')
+    expect(m[0]).toContain('question.dimension')
+  })
+
+  it('维度标签用中性灰，不抢分类的主题色', () => {
+    /**
+     * 分类标签已占用该分类的主题色（`--qcard-hue`），
+     * 维度若也用彩色会与分类抢视觉、且两者无对应关系容易混淆。
+     */
+    const block = CARD.match(/\.qcard__dim\s*\{[^}]*\}/)
+    expect(block).toBeTruthy()
+    expect(block[0]).toContain('--c-text-3')
+  })
+})
