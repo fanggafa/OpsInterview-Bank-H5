@@ -378,6 +378,16 @@ import ShadowTrafficFlow from './ShadowTrafficFlow.vue'
 import IncidentResponseTimeline from './IncidentResponseTimeline.vue'
 import LogSurgeTriage from './LogSurgeTriage.vue'
 import LogTraceLinkage from './LogTraceLinkage.vue'
+import GatewayLatencyTradeoff from './GatewayLatencyTradeoff.vue'
+import IncidentResponseStages from './IncidentResponseStages.vue'
+import SreAdoptionLadder from './SreAdoptionLadder.vue'
+import StabilityInvestmentCase from './StabilityInvestmentCase.vue'
+import CrossTimezoneIncident from './CrossTimezoneIncident.vue'
+import BuildVsBuyDecision from './BuildVsBuyDecision.vue'
+import ObservabilityGovernance from './ObservabilityGovernance.vue'
+import ObservabilityPlatformTradeoffs from './ObservabilityPlatformTradeoffs.vue'
+import CapacityPlanningCalc from './CapacityPlanningCalc.vue'
+import LowImpactBugDecision from './LowImpactBugDecision.vue'
 
 /** @type {Record<string, object>} */
 export const FIGURES = {
@@ -750,6 +760,16 @@ export const FIGURES = {
   'incident-response-timeline': IncidentResponseTimeline,
   'log-surge-triage': LogSurgeTriage,
   'log-trace-linkage': LogTraceLinkage,
+  'gateway-latency-tradeoff': GatewayLatencyTradeoff,
+  'incident-response-stages': IncidentResponseStages,
+  'sre-adoption-ladder': SreAdoptionLadder,
+  'stability-investment-case': StabilityInvestmentCase,
+  'cross-timezone-incident': CrossTimezoneIncident,
+  'build-vs-buy-decision': BuildVsBuyDecision,
+  'observability-governance': ObservabilityGovernance,
+  'observability-platform-tradeoffs': ObservabilityPlatformTradeoffs,
+  'capacity-planning-calc': CapacityPlanningCalc,
+  'low-impact-bug-decision': LowImpactBugDecision,
 }
 
 /**
