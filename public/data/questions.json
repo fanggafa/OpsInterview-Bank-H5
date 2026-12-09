@@ -93217,6 +93217,987 @@
     ]
   },
   {
+    "id": 14030,
+    "type": "single",
+    "category": "可观测性",
+    "difficulty": "中等",
+    "frequency": "中频",
+    "question": "OpenTelemetry Collector 的 `receiver → processor → exporter` 三段式里，`processor` 主要解决什么问题？",
+    "options": [
+      {
+        "key": "A",
+        "text": "把不同格式的遥测数据统一成 OTLP，并做批处理、过滤、采样、脱敏等中间加工"
+      },
+      {
+        "key": "B",
+        "text": "负责从被采集端拉取或接收数据，如 otlp / prometheus / filelog receiver"
+      },
+      {
+        "key": "C",
+        "text": "负责把数据发往后端，如 otlphttp / prometheusremotewrite exporter"
+      },
+      {
+        "key": "D",
+        "text": "负责存储时序数据并提供查询语言"
+      }
+    ],
+    "answer": [
+      "A"
+    ],
+    "explanation": "**三段式各自的职责**：\n\n| 段 | 职责 | 例子 |\n|---|---|---|\n| receiver | **进**：接受或拉取数据 | `otlp`、`prometheus`、`filelog` |\n| processor | **加工**：批次、过滤、采样、脱敏、补标签 | `batch`、`memory_limiter`、`filter`、`attributes` |\n| exporter | **出**：发送到后端 | `otlphttp`、`prometheusremotewrite`、`logging` |\n\nB 描述的是 receiver，C 是 exporter，D 是后端（Prometheus / Tempo / Loki）的事，不是 Collector 的职责。\n\n**processor 才是 Collector 真正的价值所在** —— 它让「采集」和「发送」解耦：\n- 应用侧只需要发 OTLP，不用关心后端是 Prometheus 还是别的\n- 采样、脱敏、加环境标签这些横切逻辑集中在一处配置，不用改每个应用\n\n**生产上两个必配的 processor**：\n1. `memory_limiter` —— 必须放在**第一个**，防止 Collector 自己 OOM\n2. `batch` —— 批量发送，能显著降低后端请求数和网络开销",
+    "tags": [
+      "原理",
+      "OpenTelemetry",
+      "Collector",
+      "processor"
+    ]
+  },
+  {
+    "id": 14031,
+    "type": "single",
+    "category": "可观测性",
+    "difficulty": "中等",
+    "frequency": "中频",
+    "question": "OTel Collector 的 `batch` processor 参数配成 `timeout: 1s, send_batch_size: 100000`，会有什么问题？",
+    "options": [
+      {
+        "key": "A",
+        "text": "几乎没影响，参数大一点更省网络请求"
+      },
+      {
+        "key": "B",
+        "text": "攒满 10 万条才发，低流量时数据延迟高；而超时 1s 又会让高流量时批次过大，内存峰值飙升"
+      },
+      {
+        "key": "C",
+        "text": "会导致 Collector 无法启动"
+      },
+      {
+        "key": "D",
+        "text": "会把后端打挂，因为请求太多"
+      }
+    ],
+    "answer": [
+      "B"
+    ],
+    "explanation": "`batch` 的两个参数是**「先到者触发」**关系：\n\n```yaml\nbatch:\n  timeout: 1s              # 最多等 1 秒\n  send_batch_size: 100000  # 或攒够 10 万条\n  send_batch_max_size: 0   # 0 = 不限制\n```\n\n**这组配置的问题是两头不讨好**：\n\n| 场景 | 行为 | 后果 |\n|---|---|---|\n| 低流量（每秒 10 条）| 靠 `timeout: 1s` 触发 | 每次只发 10 条，**批处理形同虚设** |\n| 高流量（每秒 20 万条）| 1 秒内就攒够 10 万 | 单批巨大，**内存峰值高**，且没有 `send_batch_max_size` 兜底 |\n\n**推荐配置**（经验值，按流量调）：\n\n```yaml\nbatch:\n  timeout: 5s\n  send_batch_size: 8192\n  send_batch_max_size: 10000   # 一定要设上限\n```\n\n`send_batch_max_size` 是**安全阀**：不设的话，流量突增时单批可能远超预期，导致后端拒绝（413）或 Collector 内存暴涨。\n\n**排查线索**：如果后端出现大量 `413 Request Entity Too Large`，或 Collector 内存在流量高峰时呈锯齿状飙升，先看 `batch` 配置。",
+    "tags": [
+      "运维",
+      "OpenTelemetry",
+      "Collector",
+      "batch"
+    ]
+  },
+  {
+    "id": 14032,
+    "type": "single",
+    "category": "可观测性",
+    "difficulty": "中等",
+    "frequency": "中频",
+    "question": "OTel 里的 `Resource` 和 `Attribute` 有什么区别，下面哪个该放在 `Resource` 里？",
+    "options": [
+      {
+        "key": "A",
+        "text": "`http.status_code`，因为是请求的核心信息"
+      },
+      {
+        "key": "B",
+        "text": "`service.name`、`service.version`、`deployment.environment`，因为是整个进程/服务共有的标识"
+      },
+      {
+        "key": "C",
+        "text": "`user.id`，因为需要按用户维度分析"
+      },
+      {
+        "key": "D",
+        "text": "`db.statement`，因为 SQL 语句很长"
+      }
+    ],
+    "answer": [
+      "B"
+    ],
+    "explanation": "**Resource = 产生遥测数据的实体**（哪个服务、哪个实例、哪个环境），**Attribute = 单条遥测数据的属性**（这次请求发生了什么）。\n\n判断标准很简单：**这个值在整个进程生命周期内变不变？**\n\n| 放 Resource | 放 Attribute |\n|---|---|\n| `service.name` | `http.method`、`http.status_code` |\n| `service.version` | `db.statement`、`db.system` |\n| `deployment.environment` | `user.id`、`session.id` |\n| `k8s.pod.name`、`host.name` | `messaging.kafka.partition` |\n\n**为什么必须分清**：\n\n1. **存储效率** —— Resource 在每个 Span 里只存一次（OTLP 有 ResourceSpans 结构做去重），而 Attribute 每条都带。把 `service.name` 放 Attribute 会让数据量翻倍。\n2. **查询体验** —— 后端通常按 Resource 建索引，`service.name` 放错位置会导致「按服务筛选」失效。\n3. **语义约定** —— OTel 有官方 [Semantic Conventions](https://opentelemetry.io/docs/specs/semconv/)，字段名和归属都是规定好的，不该自创。\n\n**A 是典型错误**：`http.status_code` 每条请求都不同，放 Resource 会导致每个状态码都产生一个「新服务」。\n\n**C 的错误更严重**：`user.id` 放 Resource 会让服务实例数爆炸，放 Attribute 也要谨慎（高基数 + 隐私问题）。",
+    "tags": [
+      "原理",
+      "OpenTelemetry",
+      "Resource",
+      "语义约定"
+    ]
+  },
+  {
+    "id": 14033,
+    "type": "single",
+    "category": "可观测性",
+    "difficulty": "中等",
+    "frequency": "中频",
+    "question": "自动埋点（auto-instrumentation）和手动埋点的取舍，下面哪种说法**最准确**？",
+    "options": [
+      {
+        "key": "A",
+        "text": "全用自动埋点即可，手动埋点是重复劳动"
+      },
+      {
+        "key": "B",
+        "text": "自动埋点覆盖框架层（HTTP/gRPC/DB 调用），零改造快速铺开；手动埋点补充业务语义（订单号、业务阶段），两者互补"
+      },
+      {
+        "key": "C",
+        "text": "必须全用手动埋点，自动埋点数据不准"
+      },
+      {
+        "key": "D",
+        "text": "两者不能混用，同一个服务只能选一种"
+      }
+    ],
+    "answer": [
+      "B"
+    ],
+    "explanation": "**它们解决的是不同层次的问题**：\n\n| | 自动埋点 | 手动埋点 |\n|---|---|---|\n| 覆盖 | 框架/库层（HTTP server/client、gRPC、JDBC、Redis） | 业务逻辑内部 |\n| 成本 | 零代码改造，加个 agent 或 `-javaagent` | 要改代码 |\n| 能拿到 | `http.status_code`、`db.statement` | `order.id`、`payment.stage` |\n| 盲区 | **业务语义完全看不到** | 容易遗漏、各团队写法不一 |\n\n**正确的组合方式**：\n\n```\n自动埋点打底（覆盖 80% 的框架调用）\n    + 手动埋点补 20% 的业务关键节点\n```\n\n**手动埋点该埋什么**（按诊断价值排序）：\n1. **业务主键** —— `order.id`、`user.id`（注意脱敏），排查时能按业务 ID 反查\n2. **业务阶段** —— 「校验库存 → 扣减 → 生成订单」各一段 Span，一眼看出卡在哪\n3. **外部依赖调用** —— 自动埋点覆盖不到的第三方 SDK\n4. **关键分支决策** —— 走了哪条降级逻辑\n\n**A 的问题**：只有自动埋点时，Trace 只能告诉你「调了哪些接口、花了多久」，但**答不出「这单为什么失败」**。\n\n**D 是错的**：两者天然可以混用，OTel SDK 的自动埋点本就是基于同一套上下文传播，手动创建的 Span 会自动挂到当前 Trace 上。",
+    "tags": [
+      "选型",
+      "OpenTelemetry",
+      "自动埋点",
+      "手动埋点"
+    ]
+  },
+  {
+    "id": 14034,
+    "type": "single",
+    "category": "可观测性",
+    "difficulty": "困难",
+    "frequency": "中频",
+    "question": "OTel Collector 部署为「Agent 模式」（每台机器一个）还是「Gateway 模式」（集中式集群），主要看什么？",
+    "options": [
+      {
+        "key": "A",
+        "text": "只看成本，Agent 模式一定更便宜"
+      },
+      {
+        "key": "B",
+        "text": "Agent 模式省网络、能做本地聚合但难统一管控；Gateway 模式易统一治理和脱敏但多一跳。常见是**两者结合**"
+      },
+      {
+        "key": "C",
+        "text": "Gateway 模式是唯一推荐做法，Agent 已废弃"
+      },
+      {
+        "key": "D",
+        "text": "取决于后端是 Prometheus 还是其他，跟部署形态无关"
+      }
+    ],
+    "answer": [
+      "B"
+    ],
+    "explanation": "**两种形态的权衡**：\n\n| | Agent（DaemonSet / sidecar） | Gateway（独立集群） |\n|---|---|---|\n| 网络 | 数据本地聚合后再出，**省跨区流量** | 每台机器的数据都要发到 gateway |\n| 管控 | 配置分散在上千个 DaemonSet，**难统一** | 配置集中一处，改一次全生效 |\n| 脱敏 | 每台机器都要有脱敏规则，**易漏** | 集中在 gateway 做，一致性好 |\n| 故障域 | 单机故障只影响本机 | **gateway 挂了全站遥测中断**（要冗余） |\n| 资源 | 分散在各节点 | 需要独立机器，成本可见 |\n\n**生产上最常见的架构是两层**：\n\n```\n应用 → [Agent: 批次/压缩/基础过滤] → [Gateway: 脱敏/采样/路由/分账] → 后端\n```\n\n- Agent 做**轻量、无状态**的事：批处理、压缩、丢弃调试日志、补 `host.name`\n- Gateway 做**需要全局视图**的事：尾部采样、敏感信息脱敏、按团队分账路由\n\n**为什么尾部采样必须在 Gateway**：尾部采样要等整条 Trace 的所有 Span 都到齐才能决定留不留（比如「有 5xx 就留」），这个决策需要**全局收集点**，Agent 做不到。\n\n**A 错在只看成本**：Agent 省流量但运维成本高（配置漂移、版本不一致），总成本未必低。\n\n**C 是错的**：Agent 模式依然广泛使用，尤其边缘/混合云场景。",
+    "tags": [
+      "选型",
+      "OpenTelemetry",
+      "Collector",
+      "部署架构"
+    ]
+  },
+  {
+    "id": 14035,
+    "type": "single",
+    "category": "可观测性",
+    "difficulty": "中等",
+    "frequency": "高频",
+    "question": "W3C `traceparent` 头里的 `trace-id` 用的是 128 位随机数，为什么还需要 `span-id` 和 `parent-span-id`？",
+    "options": [
+      {
+        "key": "A",
+        "text": "为了兼容老系统，实际只用到 `trace-id`"
+      },
+      {
+        "key": "B",
+        "text": "`trace-id` 标识整条链路，`span-id` 标识当前这段，`parent-span-id` 记录调用关系，三者才能还原成树"
+      },
+      {
+        "key": "C",
+        "text": "`span-id` 用于加密 `trace-id`"
+      },
+      {
+        "key": "D",
+        "text": "`parent-span-id` 只是冗余字段，可以省略"
+      }
+    ],
+    "answer": [
+      "B"
+    ],
+    "explanation": "**一条 Trace 是一棵树，不是一个列表**。三个字段各司其职：\n\n```\ntraceparent: 00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01\n             │  └────────── trace-id ──────────┘ └── span-id ──┘ └ 标志位\n             │\nspan-level 才有 parent-span-id（不在 traceparent 里，在 Span 结构里）\n```\n\n| 字段 | 作用 |\n|---|---|\n| `trace-id` | 整条链路的唯一标识（128 位），所有 Span 共享 |\n| `span-id` | 当前这段操作的标识（64 位） |\n| `parent-span-id` | 谁调用了我，靠它把 Span 连成树 |\n\n**只有 trace-id 会怎样**：你知道「这些 Span 属于同一次请求」，但**不知道谁调用了谁**。\n\n```\n有 parent-span-id：          只有 trace-id：\n  gateway                     gateway\n    ├─ order-service           order-service\n    │    └─ mysql              mysql\n    └─ user-service            user-service\n         └─ redis              redis\n  （能看出耗时归谁）            （一团散沙，无法算 self-time）\n```\n\n**`parent-span-id` 的实际用途**：\n- 计算 **self time**（Span 总耗时减去子 Span 耗时），这才是「代码自己花的钱」\n- 识别**串行 vs 并行**调用\n- 在瀑布图里正确缩进\n\n**D 错得离谱**：省略 `parent-span-id` 后所有 Span 都是根节点，链路追踪直接失去意义。",
+    "tags": [
+      "原理",
+      "链路追踪",
+      "traceparent",
+      "上下文传播"
+    ]
+  },
+  {
+    "id": 14036,
+    "type": "single",
+    "category": "可观测性",
+    "difficulty": "困难",
+    "frequency": "中频",
+    "question": "跨服务链路追踪「断链」（Trace 在某个环节断掉，下游变成新 Trace）最常见的原因是什么？",
+    "options": [
+      {
+        "key": "A",
+        "text": "采样率设得太低"
+      },
+      {
+        "key": "B",
+        "text": "中间环节没有透传 `traceparent` 头 —— 如自研网关、老版本 SDK、异步消息、跨语言 RPC"
+      },
+      {
+        "key": "C",
+        "text": "TraceID 长度不够"
+      },
+      {
+        "key": "D",
+        "text": "后端存储容量不足"
+      }
+    ],
+    "answer": [
+      "B"
+    ],
+    "explanation": "**断链的本质：上下文传递丢失**。Trace 靠每个环节把 `traceparent` 往下传，断在哪一环，那里就成了新的根。\n\n**四个高频断点**：\n\n| 断点 | 现象 | 修法 |\n|---|---|---|\n| **自研网关 / Nginx 代理** | 网关前后的 Span 分属两个 Trace | 网关透传 `traceparent`（Nginx 要显式配置 `proxy_pass_request_headers`）|\n| **异步消息（Kafka/RabbitMQ）** | 生产者一个 Trace、消费者另一个 | 把 `traceparent` 写进消息 header，消费端取出后继续 |\n| **线程池 / 协程切换** | 同一服务内的子线程变成新 Trace | 显式传递上下文（OTel 的 Context 需要手动 propagate）|\n| **老版本 / 未接入 SDK** | 中间某个服务没埋点 | 该服务至少透传 header，不做怪 |\n\n**怎么定位断链**：\n\n1. 在链路系统里按 `trace_id` 搜，看 Span 是不是突然变少\n2. 对可疑环节抓包 / 打日志，确认 `traceparent` 是否还在\n3. **最快的方法**：找一个已知的完整请求，逐跳打印 header\n\n**A 不是断链**：采样率低是「整条链路没被采到」，断链是「采到了但不完整」，两者现象完全不同 —— 断链时你会看到**下游有独立的新 TraceID**。\n\n**一个容易忽略的点**：`tracestate` 头也要一起透传，多 vendor 场景下丢了它会导致部分字段解析失败。",
+    "tags": [
+      "排查",
+      "链路追踪",
+      "断链",
+      "上下文传播"
+    ]
+  },
+  {
+    "id": 14037,
+    "type": "single",
+    "category": "可观测性",
+    "difficulty": "中等",
+    "frequency": "高频",
+    "question": "「头部采样」（head-based）和「尾部采样」（tail-based）最本质的区别是什么？",
+    "options": [
+      {
+        "key": "A",
+        "text": "头部采样在请求开始时决定，开销小但**无法基于结果决策**；尾部采样收齐全部 Span 后再决定，能保证 5xx / 慢请求不丢"
+      },
+      {
+        "key": "B",
+        "text": "尾部采样一定比头部采样省钱"
+      },
+      {
+        "key": "C",
+        "text": "头部采样只能用于同步请求，尾部采样只能用于异步"
+      },
+      {
+        "key": "D",
+        "text": "两者只是名字不同，实现一样"
+      }
+    ],
+    "answer": [
+      "A"
+    ],
+    "explanation": "**关键区别在于「决策时机」**：\n\n```\n头部采样：请求入口做决定\n  入口 → [采样率 1%] → 决定留/丢 → 后续 Span 全部丢弃\n  ⚠️ 问题：这一刻还不知道这个请求会不会 5xx、会不会慢\n\n尾部采样：等所有 Span 到齐再决定\n  各服务 Span → 汇聚 → [判断: 有 5xx? 耗时>2s?] → 留/丢\n  ✓ 能保证「所有错误和慢请求都被保留」\n```\n\n| | 头部采样 | 尾部采样 |\n|---|---|---|\n| 决策时机 | 请求开始 | 全部 Span 到齐后 |\n| 资源开销 | **低**（早丢早省） | 高（要先全量收进来） |\n| 能保错误请求 | ❌ 不能 | ✅ 能 |\n| 实现位置 | 应用内 SDK | 需要集中式 Collector |\n| 状态 | 无状态 | 需要缓冲 + 决策窗口 |\n\n**尾部采样的代价**：\n- 必须在 Gateway 层做，且要**缓冲整条 Trace** 直到超时\n- 内存消耗大，需要按流量规划\n- 决策窗口（`decision_wait`）设置要大于最长链路耗时\n\n**实践建议**：\n\n```yaml\n# 低流量服务：全量采集，不用采样\n# 高流量服务：尾部采样，策略优先级\n  1. 有 error → 100% 留\n  2. 耗时 > 阈值 → 100% 留\n  3. 其他 → 按 1% 留\n```\n\n**B 错**：尾部采样要先收全量数据，**成本更高**，它的价值是「采样质量」不是「省钱」。",
+    "tags": [
+      "原理",
+      "链路追踪",
+      "采样",
+      "尾部采样"
+    ]
+  },
+  {
+    "id": 14038,
+    "type": "single",
+    "category": "可观测性",
+    "difficulty": "中等",
+    "frequency": "中频",
+    "question": "给 Span 加属性时，下面哪个**最该加**（诊断价值高且基数可控）？",
+    "options": [
+      {
+        "key": "A",
+        "text": "`user.id`，因为能按用户查问题"
+      },
+      {
+        "key": "B",
+        "text": "`http.status_code`、`db.system`、`rpc.method`，因为是有限枚举且诊断价值高"
+      },
+      {
+        "key": "C",
+        "text": "`timestamp`，因为要知道时间"
+      },
+      {
+        "key": "D",
+        "text": "`request.body`，因为信息最全"
+      }
+    ],
+    "answer": [
+      "B"
+    ],
+    "explanation": "**Span 属性设计的两条原则**：诊断价值高 + 基数可控（有限枚举）。\n\n| 候选 | 诊断价值 | 基数 | 评价 |\n|---|---|---|---|\n| A `user.id` | 高 | **百万级** ❌ | 高基数，查询会爆；且有隐私问题 |\n| **B 状态码/系统/方法** | 高 | 几十 ⭐ | **优质属性** |\n| C `timestamp` | — | 无限 | 时间已在 Span 的 start/end 里，重复 |\n| D `request.body` | 中 | 无限 + 体积大 | 存储成本爆炸，且有敏感信息 |\n\n**该加什么**（按 OTel 语义约定）：\n\n```\n✅ 有限枚举        http.status_code、http.method、db.system\n✅ 有诊断意义的 ID  order.id（业务可回查，但要能接受高基数）\n✅ 决策分支        cache.hit、fallback.used\n❌ 超高基数        user.id、session.id、request.id\n❌ 大文本          SQL 全文（用摘要）、request.body\n❌ 重复信息        timestamp、service.name（该放 Resource）\n```\n\n**`user.id` 的正确用法**：不放在 Span 属性里，而是：\n1. 记录到**结构化日志**中（日志系统对高基数的容忍度更高）\n2. 或做哈希后放 Span（`user.hash`），既能聚合又不泄露\n\n**排查启示**：如果发现链路系统的存储暴涨、查询变慢，先看有没有人在 Span 里塞了大文本或高基数字段 —— 这和指标的高基数问题同源。",
+    "tags": [
+      "设计",
+      "链路追踪",
+      "Span",
+      "基数"
+    ]
+  },
+  {
+    "id": 14039,
+    "type": "single",
+    "category": "可观测性",
+    "difficulty": "困难",
+    "frequency": "中频",
+    "question": "异步场景（Kafka 生产 → 消费）里，链路要怎么串起来？",
+    "options": [
+      {
+        "key": "A",
+        "text": "异步没法串，生产者和消费者只能是两条独立链路"
+      },
+      {
+        "key": "B",
+        "text": "生产时把当前上下文（`traceparent`）写进消息 header，消费时取出并作为父上下文继续 —— 但要定义「一次消费」的 Span 边界"
+      },
+      {
+        "key": "C",
+        "text": "靠消息体的某个业务字段关联即可，不需要 trace 上下文"
+      },
+      {
+        "key": "D",
+        "text": "必须让生产者和消费者共用同一个 TraceID 生成器"
+      }
+    ],
+    "answer": [
+      "B"
+    ],
+    "explanation": "**异步链路的本质：用消息本身携带上下文**。\n\n```\n生产者                        消息 header                消费者\n───────                       ──────────                ───────\nspan(produce)  ──写入──>  traceparent: 00-abc...  ──读取──>  span(consume)\n                                                              └─ 作为父 Span\n```\n\n**关键设计点：Span 边界怎么划**\n\n| 方案 | Span 结构 | 适用 |\n|---|---|---|\n| A. 生产者-消费者为**同一 Trace** | produce → consume（父子）| 想看端到端全貌 |\n| B. 消费者**新建 Trace**，靠 `links` 关联 | produce ←link→ consume | 消费延迟可能长达几分钟，混在一个 Trace 里时间轴会失真 |\n\n**推荐 B（links）的场景**：\n- 消息积压严重，生产到消费隔了几小时 —— 塞进一个 Trace 会让瀑布图完全没法看\n- 一个生产对应多个消费（广播），不是简单的父子关系\n\n**推荐 A（父子）的场景**：\n- 实时流处理，延迟在秒级\n- 需要严格追踪「这条消息的完整生命周期」\n\n**C 是常见误区**：靠业务字段（如 order_id）关联只能做**事后 join**，丢失了耗时分解能力 —— 你不知道消费端哪个环节慢。\n\n**D 无意义**：TraceID 由入口生成并通过上下文传播，不需要「共享生成器」。\n\n**实现提示**：Kafka 用 message header，RabbitMQ 用 headers property，HTTP 用请求头。OTel 对各消息中间件都有官方 instrument，配好即可自动传递。",
+    "tags": [
+      "设计",
+      "链路追踪",
+      "异步",
+      "消息队列"
+    ]
+  },
+  {
+    "id": 14040,
+    "type": "single",
+    "category": "可观测性",
+    "difficulty": "中等",
+    "frequency": "中频",
+    "question": "Prometheus 的 Recording Rules 主要在什么时候必须用？",
+    "options": [
+      {
+        "key": "A",
+        "text": "任何时候都应该用，能加速所有查询"
+      },
+      {
+        "key": "B",
+        "text": "当查询表达式复杂/耗时长、被仪表盘或告警高频复用时 —— 预计算成新指标，把成本从「每次查询」变成「一次计算」"
+      },
+      {
+        "key": "C",
+        "text": "只在告警时用，仪表盘不需要"
+      },
+      {
+        "key": "D",
+        "text": "用来替代告警规则"
+      }
+    ],
+    "answer": [
+      "B"
+    ],
+    "explanation": "**Recording Rules 的本质：把昂贵的即时查询变成预计算的指标。**\n\n```yaml\ngroups:\n  - name: slo_rules\n    interval: 30s\n    rules:\n      - record: job:http_requests:rate5m\n        expr: sum by (job) (rate(http_requests_total[5m]))\n```\n\n**该用的三个信号**：\n\n| 信号 | 说明 |\n|---|---|\n| 查询慢 | 仪表盘加载 >5s，尤其是 7d/30d 大范围查询 |\n| 重复执行 | 同一个表达式被 10 个面板、5 条告警反复跑 |\n| 表达式复杂 | 多层 `sum by` + `histogram_quantile` 嵌套 |\n\n**典型收益**：\n\n```\n改造前：仪表盘 8 个面板 × 每个跑 10s = 每次刷新打 80s 的查询量\n改造后：rule 每 30s 算一次，面板直接查预计算指标 = 秒开\n```\n\n**代价与注意**：\n- 预计算指标**同样占用存储**，而且比原始指标更「贵」（基数往往更大）\n- `interval` 设短了，Prometheus 计算压力上升；设长了，图表有「台阶感」\n- 命名要规范：`level:metric:operations`，如 `job:http_requests:rate5m`\n\n**A 错在「都该用」**：简单的 `up`、`node_cpu_seconds_total` 直接查就行，加 rule 反而多占存储。\n\n**D 完全错**：告警规则（`alerting rules`）和记录规则（`recording rules`）是两回事，前者产出告警，后者产出新指标。",
+    "tags": [
+      "优化",
+      "Prometheus",
+      "Recording Rules",
+      "性能"
+    ]
+  },
+  {
+    "id": 14041,
+    "type": "single",
+    "category": "可观测性",
+    "difficulty": "困难",
+    "frequency": "中频",
+    "question": "用 `histogram_quantile(0.99, rate(http_request_duration_bucket[5m]))` 算 P99 时，最容易踩的坑是？",
+    "options": [
+      {
+        "key": "A",
+        "text": "必须先用 `sum by (le)` 聚合所有实例的桶，否则算出来是「各实例 P99 的平均」，不是全局 P99"
+      },
+      {
+        "key": "B",
+        "text": "`histogram_quantile` 不能用于 rate"
+      },
+      {
+        "key": "C",
+        "text": "桶边界越多越准确，应该设 100 个桶"
+      },
+      {
+        "key": "D",
+        "text": "P99 超过最大桶边界时会报错"
+      }
+    ],
+    "answer": [
+      "A"
+    ],
+    "explanation": "**分位数不可跨实例平均** —— 这是 statistics 101，但极容易在实际查询里犯错。\n\n```promql\n❌ 错误：avg(histogram_quantile(0.99, rate(http_request_duration_bucket[5m])))\n   → 这是「各实例 P99 的平均值」，没有任何统计意义\n\n✅ 正确：histogram_quantile(0.99, sum by (le) (rate(http_request_duration_bucket[5m])))\n   → 先按 le 桶聚合所有实例的计数，再算分位\n```\n\n**为什么**：分位数是**基于分布**计算的，必须先合并分布（各桶的计数相加），才能求出整体的 99 分位点。\n\n**其他几个真实的坑**：\n\n| 坑 | 现象 | 说明 |\n|---|---|---|\n| **超出最大桶** | P99 恒等于最大桶边界 | 比如最大桶是 `+Inf`，但倒数第二桶是 5s，那 P99 显示 5s 其实可能真实值 30s |\n| **桶边界设计不合理** | 精度差 | 桶应该覆盖 SLO 阈值附近，如 SLO=200ms，桶要有 100/150/200/300ms |\n| **`le` 标签丢失** | 查询无结果 | `sum()` 时忘了 `by (le)` |\n\n**C 是常见误解**：桶越多精度越高但**存储和计算成本线性增长**。一般 10–15 个桶足够，关键是**在关心的区间加密**。\n\n**D 不报错，但会静默失真** —— 这是更危险的情况：`histogram_quantile` 遇到超出边界的值返回最大桶的上界，看起来「有数据」但严重偏低。\n\n**验证方法**：同时查 `histogram_quantile(1, ...)`（最大值），如果它等于某个桶边界，说明有数据超出范围。",
+    "tags": [
+      "排查",
+      "Prometheus",
+      "histogram_quantile",
+      "分位数"
+    ]
+  },
+  {
+    "id": 14042,
+    "type": "single",
+    "category": "可观测性",
+    "difficulty": "中等",
+    "frequency": "中频",
+    "question": "Prometheus 的 Exemplar 是做什么的？",
+    "options": [
+      {
+        "key": "A",
+        "text": "一种压缩算法，用来减小指标体积"
+      },
+      {
+        "key": "B",
+        "text": "在指标样本上附带一条 trace_id/span_id，从而能从「指标异常」一键跳到「具体那条慢请求的链路」"
+      },
+      {
+        "key": "C",
+        "text": "Prometheus 的高可用方案"
+      },
+      {
+        "key": "D",
+        "text": "用于替代 Recording Rules"
+      }
+    ],
+    "answer": [
+      "B"
+    ],
+    "explanation": "**Exemplar = 指标样本上的「示例链接」**，打通 Metrics → Traces 的最后一公里。\n\n**要解决的问题**：\n\n```\n传统流程：\n  仪表盘看到 P99 飙升 → 大概是 auth 服务 → \n  但不知道是哪条请求 → 只能去链路系统盲搜\n\n有 Exemplar：\n  P99 飙升的那个数据点 → 附带 trace_id=abc123 → 点一下直达那条慢请求\n```\n\n**数据格式**：\n\n```\nhttp_request_duration_bucket{le=\"1\"} 42 # {trace_id=\"abc123\"} 1.8 1699999999\n                                      ↑            ↑      ↑\n                                    计数       exemplar  时间戳\n```\n\n**怎么产生**：应用侧在记录 histogram 时附带：\n\n```go\n// Go 示例\nhistogram.(prometheus.ExemplarObserver).ObserveWithExemplar(\n    duration.Seconds(),\n    prometheus.Labels{\"trace_id\": span.SpanContext().TraceID().String()},\n)\n```\n\n**限制（重要）**：\n- 只对 **histogram / summary** 有意义（counter/gauge 没这个需求）\n- Exemplar 存的是**稀疏数据**，Prometheus 默认只在内存保留最近的一批\n- 查询要显式开启：Grafana 里配 `exemplarTraceIdDestinations`\n- **remote write 才会保留**，普通查询 API 拿不到\n\n**C 错**：高可用靠多副本 + Thanos 之类，与 Exemplar 无关。\n\n**实际价值**：这是「三支柱联动」里成本最低、收益最直接的一个 —— 不用改架构，只是记录时多传一个字段。",
+    "tags": [
+      "原理",
+      "Prometheus",
+      "Exemplar",
+      "三支柱联动"
+    ]
+  },
+  {
+    "id": 14043,
+    "type": "single",
+    "category": "可观测性",
+    "difficulty": "困难",
+    "frequency": "中频",
+    "question": "Prometheus 单机（不带远程存储）的经验容量上限大概是多少，超过后怎么办？",
+    "options": [
+      {
+        "key": "A",
+        "text": "能存上百 TB，永远不用考虑扩容"
+      },
+      {
+        "key": "B",
+        "text": "单机约百万级活跃时序、每天百万级样本摄入；超过后需要 Thanos / VictoriaMetrics / Mimir 做分片与长期存储"
+      },
+      {
+        "key": "C",
+        "text": "只能存 1000 条指标"
+      },
+      {
+        "key": "D",
+        "text": "容量只取决于磁盘，加盘就行"
+      }
+    ],
+    "answer": [
+      "B"
+    ],
+    "explanation": "**Prometheus 单机的瓶颈不在磁盘，而在「内存 + 查询」**。\n\n**经验量级**（32C/64G 机器）：\n\n| 指标 | 舒适区 | 极限 |\n|---|---|---|\n| 活跃时序（series）| **100–200 万** | 500 万（查询会很慢）|\n| 每秒摄入样本 | 50–100 万 | 200 万 |\n| 磁盘（本地 TSDB）| 1–2 TB | 更大但查询变慢 |\n\n**为什么有上限**：\n1. **Head block 全在内存** —— 最近 2 小时的样本常驻内存，series 越多内存越吃紧\n2. **查询要扫 TSDB** —— 单机查询没有分布式并行，大范围聚合会超时\n3. **没有副本** —— 单机挂了数据就没了\n\n**超过后的方案对比**：\n\n| 方案 | 特点 | 适合 |\n|---|---|---|\n| **Thanos** | Sidecar 上传对象存储，Query 层聚合多 Prometheus | 已有 Prometheus，要长期存储与全局查询 |\n| **VictoriaMetrics** | 单机性能强（宣称 10× Prometheus），兼容 PromQL | 追求性价比，可接受运维成本 |\n| **Grafana Mimir** | 云原生分片，多租户 | 大规模、多团队 |\n| **Cortex** | Mimir 的前身，已合并 | 新项目不建议 |\n\n**D 是最危险的误解**：加磁盘解决不了内存和查询瓶颈，反而可能因为 series 太多触发 **OOM**。\n\n**排查线索**：`prometheus_tsdb_head_series` 超过 200 万、`prometheus_engine_query_duration_seconds` P99 持续上升，就该考虑扩展了 —— 而不是等它挂。",
+    "tags": [
+      "选型",
+      "Prometheus",
+      "容量规划",
+      "扩展性"
+    ]
+  },
+  {
+    "id": 14044,
+    "type": "single",
+    "category": "可观测性",
+    "difficulty": "中等",
+    "frequency": "高频",
+    "question": "结构化日志里，下面哪组字段设计**最利于检索与关联**？",
+    "options": [
+      {
+        "key": "A",
+        "text": "只记录一条拼好的 message 字符串，信息最全"
+      },
+      {
+        "key": "B",
+        "text": "`timestamp`（ISO8601）+ `level` + `service` + `trace_id` + `message` + 结构化业务字段（如 `order_id`）"
+      },
+      {
+        "key": "C",
+        "text": "记录整个 request 对象和 response 对象"
+      },
+      {
+        "key": "D",
+        "text": "只记录 error 级别的日志，减少数据量"
+      }
+    ],
+    "answer": [
+      "B"
+    ],
+    "explanation": "**结构化日志的核心：字段可被单独索引与过滤**。\n\n**B 的字段各有不可替代的作用**：\n\n| 字段 | 为什么必须有 |\n|---|---|\n| `timestamp` | 排序与范围查询；**必须 ISO8601 带时区**，否则跨时区排错会错乱 |\n| `level` | 过滤噪音，`level:ERROR` 是最高频查询 |\n| `service` | 多服务混在一处时切分 |\n| **`trace_id`** | **一键从日志跳到链路**，这是三支柱联动的关键 |\n| `message` | 人类可读的摘要（**不要把所有信息塞这里**）|\n| 业务字段 | `order_id`、`user_id` 等，支撑按业务维度检索 |\n\n**A 的问题**：\n\n```\n❌ \"订单 12345 创建失败，用户 678，原因 库存不足\"\n✅ {\"order_id\":\"12345\",\"user_id\":\"678\",\"reason\":\"out_of_stock\",\"level\":\"ERROR\"}\n```\n\n拼字符串后**无法按字段过滤**（想查所有 `reason=out_of_stock` 只能全文搜，慢且不准），也无法聚合统计。\n\n**C 的问题**：\n- 体积暴涨（日志成本 90% 来自这里）\n- 敏感信息泄露风险（手机号、身份证、token）\n- 大部分字段永远用不到\n\n**D 的问题**：故障排查恰恰需要 WARN 和 INFO —— 比如「用户登录了但没下单」，这是 INFO 级的关键路径信息。\n\n**实践建议**：\n- 用 `reason` / `error.code` 这类**有限枚举**字段代替自由文本\n- 日志框架里全局注入 `trace_id`，不要靠开发者记得传",
+    "tags": [
+      "设计",
+      "日志",
+      "结构化日志",
+      "检索"
+    ]
+  },
+  {
+    "id": 14045,
+    "type": "single",
+    "category": "可观测性",
+    "difficulty": "中等",
+    "frequency": "中频",
+    "question": "关于日志采样，下面哪个做法**正确**？",
+    "options": [
+      {
+        "key": "A",
+        "text": "所有日志都应该采样，能省则省"
+      },
+      {
+        "key": "B",
+        "text": "ERROR 级别与关键业务事件（支付、登录）必须全量保留；高频 INFO/DEBUG 可按比例采样；采样时保留 `trace_id` 以便还原"
+      },
+      {
+        "key": "C",
+        "text": "采样率越高越好，最好 100%"
+      },
+      {
+        "key": "D",
+        "text": "采样只适用于指标，日志不能采样"
+      }
+    ],
+    "answer": [
+      "B"
+    ],
+    "explanation": "**采样的原则：宁可少采，不可漏采关键信息。**\n\n| 日志类型 | 采样策略 | 理由 |\n|---|---|---|\n| **ERROR / FATAL** | **全量** | 故障时每一条都是证据 |\n| **关键业务事件** | **全量** | 支付、登录、下单，漏了无法对账 |\n| WARN | 全量或高比例 | 量通常不大 |\n| INFO（访问日志等）| 按比例，如 10% | 量最大，且可容忍遗漏 |\n| DEBUG | 生产默认关闭 | 只在排障时临时开 |\n\n**采样必须保留 `trace_id`**：\n\n```\n如果只采 10%，但每条都带 trace_id：\n  → 拿到一个错误请求 → 按 trace_id 反查，能看到这 10% 里同链路的其它日志\n  → 虽然不全，但能拼出大致路径\n\n如果采样时把 trace_id 也丢了：\n  → 日志变成孤岛，无法关联\n```\n\n**更高级的做法：尾部采样**\n\n单位时间内先全收，再按「这个 trace 里有 ERROR 吗」决定留不留 —— 保证**错误链路完整保留**，正常链路大量丢弃。这正是 OTel Collector 的 `tail_sampling` processor 做的事。\n\n**A 错在「都该采」**：采样 ERROR 日志会导致故障时证据缺失，得不偿失。那种情况下省下的存储成本，远小于排查时的时间成本。\n\n**C 的问题**：100% 采集在高流量下成本失控，且大多数 INFO 日志事后根本没人看。\n\n**D 错**：日志不仅能采样，而且是**最该采样**的一类数据 —— 它通常占可观测性总成本的一半以上。",
+    "tags": [
+      "选型",
+      "日志",
+      "采样",
+      "降本"
+    ]
+  },
+  {
+    "id": 14046,
+    "type": "single",
+    "category": "可观测性",
+    "difficulty": "中等",
+    "frequency": "高频",
+    "question": "日志里**绝对不能**出现的内容是？",
+    "options": [
+      {
+        "key": "A",
+        "text": "请求耗时、状态码"
+      },
+      {
+        "key": "B",
+        "text": "密码、token、身份证号、银行卡号、完整手机号的明文"
+      },
+      {
+        "key": "C",
+        "text": "trace_id 和 span_id"
+      },
+      {
+        "key": "D",
+        "text": "服务名和环境标识"
+      }
+    ],
+    "answer": [
+      "B"
+    ],
+    "explanation": "**日志泄密是最常见的合规事故来源** —— 日志往往权限管控松散、留存期长、还会被同步到多个系统。\n\n**必须脱敏的字段清单**：\n\n| 类型 | 例子 | 处理 |\n|---|---|---|\n| 认证凭据 | password、token、secret、AK/SK | **完全不记录** |\n| 个人身份 | 身份证、护照号 | 掩码或哈希 |\n| 金融 | 银行卡号、CVV | 掩码（保留后 4 位）|\n| 联系方式 | 手机号、邮箱 | 掩码（`138****1234`）|\n| 地址 | 详细住址 | 只记录城市级 |\n| 健康/生物 | 医疗记录、人脸 | 不记录 |\n\n**三道防线**：\n\n1. **编码规范** —— 明确禁止打印 `request.body`、`headers` 原样\n2. **框架层自动脱敏** —— 日志库配置 `masking` 规则，按字段名正则拦截\n3. **采集端二次过滤** —— Collector 的 `attributes` / `transform` processor 再扫一遍\n\n```yaml\n# OTel Collector 脱敏示例\nprocessors:\n  transform:\n    log_statements:\n      - context: log\n        statements:\n          - replace_pattern(attributes[\"http.request.header.authorization\"], \".*\", \"***\")\n```\n\n**为什么「完全不记录」比「加密后记录」好**：\n- 密钥管理本身是新的攻击面\n- 日志系统的加密通常只覆盖传输，不覆盖存储\n- 一旦泄露，「已加密」不能免责\n\n**A/C/D 都是安全的**：状态码和 trace_id 是排查必需，服务名环境标识是元信息。",
+    "tags": [
+      "安全",
+      "日志",
+      "脱敏",
+      "合规"
+    ]
+  },
+  {
+    "id": 14047,
+    "type": "single",
+    "category": "可观测性",
+    "difficulty": "中等",
+    "frequency": "中频",
+    "question": "Prometheus 告警规则里的 `for` 子句设多久合适？",
+    "options": [
+      {
+        "key": "A",
+        "text": "越短越好，越快发现越好，设 0s"
+      },
+      {
+        "key": "B",
+        "text": "要大于「瞬时抖动」的持续时间、小于「可接受发现延迟」，常见 2–5 分钟；核心交易链路可短些，资源类告警可长些"
+      },
+      {
+        "key": "C",
+        "text": "越久越好，避免误报，设 1 小时"
+      },
+      {
+        "key": "D",
+        "text": "`for` 对告警没有影响"
+      }
+    ],
+    "answer": [
+      "B"
+    ],
+    "explanation": "**`for` 是「持续满足条件多久才真正触发」的防抖窗口。**\n\n```yaml\n- alert: HighErrorRate\n  expr: rate(http_requests_total{status=~\"5..\"}[5m]) / rate(http_requests_total[5m]) > 0.05\n  for: 3m        # 连续 3 分钟都 >5% 才告警\n```\n\n**设短了**（如 0s）：\n- 一次 GC 停顿、一个瞬时毛刺就触发告警\n- 值班被大量「1 分钟后自动恢复」的假警报淹没 → **告警疲劳**\n\n**设长了**（如 1h）：\n- 真实故障被延迟发现 1 小时\n- 用户已经投诉了，值班还没收到通知\n\n**按业务重要性分级设置**：\n\n| 告警类型 | 建议 `for` | 理由 |\n|---|---|---|\n| 核心交易（支付、下单）| 1–2m | 每多停 1 分钟都是钱 |\n| 一般 API 错误率 | 3–5m | 容忍短暂抖动 |\n| 资源类（CPU/内存）| 10–15m | 短时高负载很正常 |\n| 磁盘将满（预测类）| 30m+ | 变化缓慢，不急 |\n| 单实例宕机 | 1m | 需要快速摘除 |\n\n**关键配合：`expr` 的时间窗口与 `for` 要匹配**\n\n```\n❌ rate(...[1m]) + for: 5m    → 窗口太短，噪声大，for 白设\n✅ rate(...[5m]) + for: 3m    → 窗口先平滑，for 再防抖\n```\n\n**排查线索**：如果告警经常「触发后 1 分钟就恢复」，说明 `for` 太短或 `rate` 窗口太短。",
+    "tags": [
+      "设计",
+      "告警",
+      "Prometheus",
+      "防抖"
+    ]
+  },
+  {
+    "id": 14048,
+    "type": "single",
+    "category": "可观测性",
+    "difficulty": "困难",
+    "frequency": "中频",
+    "question": "用「SLO 燃尽率」（burn rate）告警替代静态阈值告警，主要优势是什么？",
+    "options": [
+      {
+        "key": "A",
+        "text": "配置更简单，只需一行 YAML"
+      },
+      {
+        "key": "B",
+        "text": "告警直接对应「用户实际受影响程度」与「错误预算还剩多久」，避免拍脑袋定阈值，且能同时兼顾灵敏度与噪音"
+      },
+      {
+        "key": "C",
+        "text": "燃尽率告警永远不会误报"
+      },
+      {
+        "key": "D",
+        "text": "不再需要 Prometheus"
+      }
+    ],
+    "answer": [
+      "B"
+    ],
+    "explanation": "**静态阈值的问题：数字是拍的，与业务影响脱节。**\n\n```yaml\n# 传统告警：5% 是怎么来的？没人知道\n- alert: ErrorRate\n  expr: error_rate > 0.05\n```\n\n**燃尽率告警的逻辑**：\n\n```\nSLO: 99.9% 可用 → 错误预算 = 0.1%\n如果 1 小时内烧掉了 5% 的月度预算 → 燃尽率 = 5% ÷ (1h/720h) = 36 倍\n→ 按这个速度，2 天就烧完整月预算 → 必须告警\n```\n\n**典型的多窗口多燃尽率配置**：\n\n| 窗口 | 燃尽率 | 含义 | 响应 |\n|---|---|---|---|\n| 1h + 5m | 14.4× | 快速烧钱，1 小时内烧掉 2% 月预算 | 立即叫醒 |\n| 6h + 30m | 6× | 中速，6 小时烧 5% | 工单处理 |\n| 3d + 6h | 1× | 慢速，3 天烧 10% | 排进迭代 |\n\n**优势的本质**：\n\n| | 静态阈值 | 燃尽率 |\n|---|---|---|\n| 阈值来源 | 拍脑袋 | 由 SLO 推导 |\n| 与业务关系 | 弱 | **直接对应用户体验** |\n| 灵敏度 | 一刀切 | 可按窗口调节 |\n| 噪音 | 忽略「影响多大、还要烧多久」 | 自动折算 |\n\n**A 是错的**：燃尽率配置比想象复杂，通常要 2–3 条规则组合（多窗口）。\n\n**C 是错的**：SLO 定义不合理（如把非核心接口设 99.99%）时照样会大量告警。\n\n**落地建议**：先把 SLO 定准（基于用户视角的可观测指标），再配燃尽率告警；否则「garbage in, garbage out」。",
+    "tags": [
+      "设计",
+      "告警",
+      "SLO",
+      "错误预算"
+    ]
+  },
+  {
+    "id": 14049,
+    "type": "single",
+    "category": "可观测性",
+    "difficulty": "中等",
+    "frequency": "中频",
+    "question": "告警「恢复通知」（resolved）设计时最容易踩的坑是？",
+    "options": [
+      {
+        "key": "A",
+        "text": "恢复通知没有必要发"
+      },
+      {
+        "key": "B",
+        "text": "指标在阈值附近抖动会导致「告警-恢复-告警」刷屏；需要加恢复滞后（hysteresis）或延长 `for`，且恢复通知要能合并"
+      },
+      {
+        "key": "C",
+        "text": "恢复通知必须单独用一个 webhook"
+      },
+      {
+        "key": "D",
+        "text": "恢复通知里不该包含告警详情"
+      }
+    ],
+    "answer": [
+      "B"
+    ],
+    "explanation": "**抖动刷屏是最烦人的告警体验**，也是导致值班关通知的直接原因。\n\n```\n时间轴：\n  10:00  CPU 81% → 触发告警\n  10:01  CPU 79% → 恢复通知\n  10:02  CPU 82% → 又告警\n  10:03  CPU 78% → 又恢复\n  ...值班一小时收到 40 条消息\n```\n\n**两种解法**：\n\n**① 恢复滞后（hysteresis）** —— 触发阈值与恢复阈值不同\n\n```yaml\n告警：CPU > 80% 持续 5m\n恢复：CPU < 70% 持续 5m   ← 中间 10% 是「死区」\n```\n\n**② 延长 `for` + 用更平滑的指标**\n\n```promql\n❌ 瞬时值：node_cpu_seconds_total\n✅ 平滑后：avg_over_time(cpu_usage[10m])   # 10 分钟均值，抖动被抹平\n```\n\n**恢复通知的三个设计要点**：\n\n1. **必须发** —— 值班需要知道「可以不用管了」，否则会一直挂着这件事\n2. **带上持续时间** —— 「已恢复，持续 8 分钟」，帮助判断严重程度\n3. **能合并** —— 一次故障恢复 20 个告警时，不要发 20 条，合并成一条摘要\n\n**A 错**：不发恢复通知会让值班持续焦虑，或者重复排查已经恢复的问题。\n\n**C 无依据**：走同一个通道即可。\n\n**D 错**：恢复通知里应该包含**原始告警的关键信息**（哪台机器、什么指标、峰值多少），否则值班不知道是哪条恢复了。\n\n**进阶做法**：用 Alertmanager 的 `group_interval` 和 `repeat_interval` 控制发送节奏，同一组的告警合并成一条消息。",
+    "tags": [
+      "设计",
+      "告警",
+      "恢复通知",
+      "防抖"
+    ]
+  },
+  {
+    "id": 14050,
+    "type": "single",
+    "category": "可观测性",
+    "difficulty": "中等",
+    "frequency": "中频",
+    "question": "可观测性成本要「分账到团队」，最基础的前提是什么？",
+    "options": [
+      {
+        "key": "A",
+        "text": "买一个支持多租户的 SaaS 即可"
+      },
+      {
+        "key": "B",
+        "text": "所有遥测数据必须带上「归属」标签（如 `team` / `service`），且标签由采集侧强制注入，而非各团队自觉添加"
+      },
+      {
+        "key": "C",
+        "text": "把成本按服务器数量平均分摊"
+      },
+      {
+        "key": "D",
+        "text": "只有在月底出账单时才需要标签"
+      }
+    ],
+    "answer": [
+      "B"
+    ],
+    "explanation": "**分账的前提是「每条数据都能回答：这是谁的」。**\n\n**为什么必须采集侧强制注入**：\n\n| 方式 | 结果 |\n|---|---|\n| 各团队自觉加 `team` 标签 | 总有团队忘加 → 这部分成本变成「公共成本」，无人认领，激励失效 |\n| **采集侧强制注入** | 从 `service.name` 或 k8s namespace/labels 自动映射到 `team`，**100% 覆盖** |\n\n```yaml\n# OTel Collector：从 k8s 元数据自动补 team 标签\nprocessors:\n  k8sattributes:\n    extract:\n      labels:\n        - tag_name: team\n          key: team\n          from: namespace   # 从 namespace 的 label 取\n```\n\n**指标 / 日志 / 链路三类的分账难度不同**：\n\n| 类型 | 分账难度 | 说明 |\n|---|---|---|\n| 指标 | 中 | 按 series 数 × 保留期估算 |\n| 日志 | 高 | 体积差异极大，按字节数算 |\n| 链路 | 高 | Span 数量 × 属性大小 |\n\n**C 的问题**：按服务器数量平摊，会导致「用得多但机器少」的团队成本被低估，激励完全错位。\n\n**D 的问题**：出账单时才发现没有标签，历史数据已经无法回溯 —— **标签必须在数据产生时就有**。\n\n**分账之后的闭环**（这才是目的）：\n1. 每月给各团队看自己的成本趋势\n2. 找出 Top N 的成本贡献者（往往是某个忘了关 DEBUG 日志的服务）\n3. 让团队自己决定：降采样？改保留期？还是接受成本？",
+    "tags": [
+      "成本",
+      "分账",
+      "标签策略",
+      "多团队"
+    ]
+  },
+  {
+    "id": 14051,
+    "type": "multiple",
+    "category": "可观测性",
+    "difficulty": "中等",
+    "frequency": "中频",
+    "question": "关于指标、日志、链路三类数据的**成本结构**，以下说法正确的有？（多选）",
+    "options": [
+      {
+        "key": "A",
+        "text": "日志通常占可观测性总成本的最大头，因为体积大且几乎不压缩"
+      },
+      {
+        "key": "B",
+        "text": "指标的成本主要取决于**活跃时序数（series）**，而非样本值本身"
+      },
+      {
+        "key": "C",
+        "text": "链路的成本取决于 Span 数量与每个 Span 的属性大小"
+      },
+      {
+        "key": "D",
+        "text": "三类数据的成本构成完全相同，可以统一按存储 GB 计算"
+      }
+    ],
+    "answer": [
+      "A",
+      "B",
+      "C"
+    ],
+    "explanation": "**三类的成本驱动因子完全不同**，这是降本时最容易搞错的地方。\n\n| 类型 | 成本驱动 | 典型占比 | 最有效的降本手段 |\n|---|---|---|---|\n| **日志** | 字节数（几乎不压缩）| **50–70%** | 降级别、采样、缩短保留期、结构化减字段 |\n| **指标** | **活跃 series 数** | 20–30% | 降基数（去掉高基数 label）、降采样 |\n| **链路** | Span 数 × 属性大小 | 10–20% | 采样（头部/尾部）、精简 Span 属性 |\n\n**B 是最反直觉但最重要的一条**：\n\n```\n一个 counter 每秒涨 1 还是涨 100 万，存储成本一样 ——\n因为 Prometheus 只存「每个 series 每 15s 一个采样点」。\n\n但 series 从 1 万涨到 100 万，存储和内存都涨 100 倍。\n```\n\n所以**降指标成本的正确姿势是砍 label**，不是「让数值变小」。\n\n**A 的补充**：日志之所以最贵，还因为很多团队默认开 INFO/DEBUG 且保留 30 天以上。一个中等规模团队每天几十 GB 日志是常态。\n\n**D 是常见误区**：按 GB 统一算会让「高基数指标」的成本被严重低估 —— 指标的实际瓶颈在内存和查询，不在磁盘 GB。\n\n**降本优先级建议**：先砍日志（收益最大且最安全）→ 再降指标基数 → 最后调链路采样率。",
+    "tags": [
+      "成本",
+      "成本结构",
+      "指标",
+      "日志"
+    ]
+  },
+  {
+    "id": 14052,
+    "type": "single",
+    "category": "可观测性",
+    "difficulty": "困难",
+    "frequency": "中频",
+    "question": "多集群（生产/预发/多地域）场景下做统一可观测性，最大的挑战是？",
+    "options": [
+      {
+        "key": "A",
+        "text": "只要每个集群都装一套 Prometheus 就解决了"
+      },
+      {
+        "key": "B",
+        "text": "跨集群的「全局视图」与「数据本地化」矛盾 —— 需要统一查询层、一致的时间同步与标签规范，且要处理网络分区下的可用性"
+      },
+      {
+        "key": "C",
+        "text": "多集群只能用一个巨型 Prometheus 集中采集"
+      },
+      {
+        "key": "D",
+        "text": "成本一定会比单集群线性增长"
+      }
+    ],
+    "answer": [
+      "B"
+    ],
+    "explanation": "**四个必须解决的问题**：\n\n**① 全局查询** —— 想知道「全站错误率」得跨集群聚合\n\n```\n❌ 登录 3 个 Prometheus 手动看\n✅ Thanos Query / Mimir 统一查询层，一个 PromQL 查所有集群\n```\n\n**② 标签一致性** —— 各集群的 `cluster`、`env` 标签必须规范\n\n```\n❌ 生产：cluster=\"prod-shanghai\"   预发：cluster=\"staging\"\n✅ 生产：cluster=\"sh-01\", env=\"prod\"  预发：cluster=\"sh-01\", env=\"staging\"\n     ↑ 维度拆开，才能一致地聚合与对比\n```\n\n**③ 时间同步** —— 跨集群的 Trace 和日志要能对上时间\n\n- 所有节点必须 NTP/PTP 同步，偏差 >1s 会让链路瀑布图完全错乱\n- 日志时间戳必须带时区\n\n**④ 网络分区** —— 集群间网络不通时不能丢数据\n\n```\n架构要点：\n  每个集群本地先落盘（Prometheus + 对象存储）\n  → 中心侧异步拉取聚合\n  → 网络中断时本地仍能查、不丢数据\n```\n\n**C 的方案不可行**：中心化单一 Prometheus，跨地域拉取的延迟和带宽都扛不住，且中心挂了全站失明。\n\n**D 不一定**：合理的分层架构（边缘采集 + 中心聚合 + 分级保留）可以让成本次线性增长 —— 边缘只保留 15 天，中心保留聚合后的 1 年。\n\n**实践参考**：Thanos（sidecar 模式）+ 各集群对象存储，是当前最主流的方案。",
+    "tags": [
+      "设计",
+      "多集群",
+      "统一平台",
+      "架构"
+    ]
+  },
+  {
+    "id": 14053,
+    "type": "short",
+    "category": "可观测性",
+    "difficulty": "困难",
+    "frequency": "中频",
+    "question": "公司要自建可观测性平台 vs 采购 SaaS，你会从哪些维度做决策？请给出你的判断框架。",
+    "answer": "## 决策框架：先看不可妥协的约束，再算总成本\n\n### 一、四个硬性约束（有一票否决权）\n\n| 约束 | 自建 | SaaS |\n|---|---|---|\n| **数据合规** | 数据不出域，金融/医疗/政务通常强制 | 需确认数据是否出境、能否签 DPA |\n| **数据量级** | 超大流量（>10TB/天）自建边际成本更低 | 中小流量 SaaS 性价比高 |\n| **定制深度** | 需深度定制（私有协议、特殊采样） | 只能用平台提供的功能 |\n| **团队能力** | 有专职 SRE 能维护平台 | 无专人，希望「开箱即用」 |\n\n> 只要「数据不能出域」这一条成立，其他维度都不用比了。\n\n### 二、总成本（TCO）要算三年，不是只看账单\n\n```\n自建 TCO = 机器 + 存储 + 网络 + 人力（最容易被低估） + 机会成本\nSaaS TCO = 订阅费（随量增长） + 接入改造成本 + 出网流量费\n```\n\n**人力是自建的最大隐性成本**：\n- 初期：搭建（2–3 人月）\n- 常态：版本升级、容量扩容、故障处理（**0.5–1 人长期投入**）\n- 按一个 SRE 年成本 50 万算，三年就是 150 万\n\n**SaaS 的陷阱在增长曲线**：\n\n```\n第一年 100 万（量小，觉得划算）\n第三年 800 万（业务涨了 5 倍，但账单涨了 8 倍）\n```\n\n签约前务必确认**单价是否随量递减**、**超量如何计费**。\n\n### 三、能力覆盖度（用自家场景打分）\n\n按团队真实需求逐项打分（1–5 分）：\n\n- 指标查询能力与 PromQL 兼容性\n- 日志检索性能（大范围时间窗）\n- 链路瀑布图与关联能力\n- 告警规则引擎的灵活性\n- 与现有工具链的集成（K8s、CI/CD、IM）\n- 多租户与权限模型\n- **数据导出能力**（防止被锁定）\n\n### 四、我的推荐路径\n\n**大多数团队的最优解是「混合」**：\n\n```\n指标：自建 Prometheus/Thanos（数据量可控，成本低）\n日志：SaaS（体积大、自建存储成本高、查询需求灵活）\n链路：SaaS 或自建看流量\n```\n\n**分阶段推进**：\n1. 先用 SaaS 快速建立可观测能力（1–2 周见效）\n2. 积累数据后再评估：哪些数据量最大、哪些查询最贵\n3. 把「量大且查询模式固定」的部分迁回自建\n\n### 五、必须写进合同的三个条款\n\n1. **数据可导出**（格式开放，避免锁定）\n2. **单价封顶或阶梯递减**（防止账单失控）\n3. **数据删除承诺**（合作终止时如何销毁）",
+    "tags": [
+      "选型",
+      "自建 vs SaaS",
+      "TCO",
+      "决策框架"
+    ]
+  },
+  {
+    "id": 14054,
+    "type": "short",
+    "category": "可观测性",
+    "difficulty": "困难",
+    "frequency": "中频",
+    "question": "可观测性平台的容量规划怎么做？请说明你会收集哪些数据、如何推算、留多少余量。",
+    "answer": "## 容量规划的核心：分三类数据各自推算，再取峰值\n\n### 一、先量化现状（必须有数据，不能拍脑袋）\n\n**指标**：\n```\n活跃 series 数     prometheus_tsdb_head_series\n每秒摄入样本数      rate(prometheus_tsdb_head_samples_appended_total[5m])\n单样本字节数        约 1–2 字节（压缩后）\n```\n\n**日志**：\n```\n每日日志字节数      从采集端统计\n平均单条大小        总字节 / 总条数\n检索频率与时间窗     决定是否需要热存储\n```\n\n**链路**：\n```\n每秒 Span 数        采集端 metrics\n平均 Span 大小      含属性的字节数\n保留期\n```\n\n### 二、分别推算\n\n**指标存储**：\n```\n日增 = 每秒样本数 × 86400 × 1.5 字节\n例：50 万样本/s × 86400 × 1.5B ≈ 65 GB/天\n保留 15 天 ≈ 1 TB\n```\n\n**内存**（比磁盘更容易成为瓶颈）：\n```\nHead block 内存 ≈ 活跃 series × 约 3–4 KB\n例：200 万 series × 3.5KB ≈ 7 GB\n+ 查询时的临时内存（通常是 2–3 倍）\n→ 单机至少 32 GB\n```\n\n**日志存储**：\n```\n日增 = 每日字节数 × (1 + 副本数)\n保留 30 天 = 日增 × 30\n```\n\n### 三、留多少余量\n\n| 资源 | 余量 | 理由 |\n|---|---|---|\n| 内存 | **50%** | series 增长是突发的（一个新 label 就能翻倍）|\n| 磁盘 | 30–40% | 需要考虑 compaction 峰值 |\n| 网络 | 50% | 故障时的重传与突增 |\n| 查询并发 | 2–3 倍 | 故障时所有人同时查仪表盘 |\n\n### 四、必须监控的「容量预警指标」\n\n```promql\n# 指标：series 增长率\npredict_linear(prometheus_tsdb_head_series[7d], 30*86400) > 3000000\n\n# 磁盘：预测多久写满\npredict_linear(node_filesystem_avail_bytes[6h], 4*3600) < 0\n\n# 摄入：是否接近瓶颈\nrate(prometheus_tsdb_head_samples_appended_total[5m]) > 0.8 * 上限\n```\n\n**`predict_linear` 是容量规划的核心工具** —— 它做线性回归预测，比「当前用了 80%」这种静态阈值有用得多。\n\n### 五、扩展路径（提前规划，不要等挂了才想）\n\n| 触发条件 | 动作 |\n|---|---|\n| series > 200 万 | 先降基数，再考虑分片 |\n| 单机磁盘 > 2TB | 接对象存储（Thanos sidecar）|\n| 查询 P99 > 10s | 加 Recording Rules 或查询层缓存 |\n| 多集群 | 升级到统一查询层 |\n\n### 六、复盘节奏\n\n- **季度**：重新核对增长曲线，更新推算\n- **每次大促/新业务上线前**：单独评估增量\n- **每次容量告警**：记录并分析是否低估",
+    "tags": [
+      "设计",
+      "容量规划",
+      "预测",
+      "扩展"
+    ]
+  },
+  {
+    "id": 14055,
+    "type": "multiple",
+    "category": "可观测性",
+    "difficulty": "中等",
+    "frequency": "中频",
+    "question": "给告警分级（P0/P1/P2）时，以下哪些是合理的划分依据？（多选）",
+    "options": [
+      {
+        "key": "A",
+        "text": "按**用户影响面**：完全不可用 vs 部分功能降级 vs 仅内部可感知"
+      },
+      {
+        "key": "B",
+        "text": "按**是否影响钱**：支付/下单链路中断优先于内部报表"
+      },
+      {
+        "key": "C",
+        "text": "按**是否有临时绕行方案**：无绕行即升级"
+      },
+      {
+        "key": "D",
+        "text": "按告警触发的**时间**：夜间的一律降级"
+      }
+    ],
+    "answer": [
+      "A",
+      "B",
+      "C"
+    ],
+    "explanation": "**分级的目的是「决定叫醒谁、多久响应」，所以必须与影响挂钩。**\n\n**A/B/C 三个维度是互补的**：\n\n| 维度 | 问题 | 示例 |\n|---|---|---|\n| **影响面** | 多少用户受影响？ | 全站 500 vs 某个报表页 500 |\n| **金钱** | 是否阻断交易？ | 支付失败 = P0，即使只有 1% 用户 |\n| **可绕行** | 有没有 workaround？ | 能切备用链路 = 可降级 |\n\n**一个实用的分级矩阵**：\n\n| 级别 | 判定 | 响应 |\n|---|---|---|\n| **P0** | 核心功能全不可用，或大面积影响，或直接损失收入 | **立即叫醒**，5 分钟响应 |\n| **P1** | 核心功能部分降级、有绕行方案、影响面可控 | 30 分钟内响应 |\n| **P2** | 非核心功能异常、内部工具、有充足绕行 | 工作时间处理 |\n| **P3** | 趋势类预警（磁盘 30 天后满） | 排进迭代 |\n\n**D 是错误的**：夜里发生的 P0 依然是 P0。\n\n不过有个合理的变体：**「非工作时间降低非核心告警的发送渠道」** —— 比如 P2 夜间只发 IM 不打电话。这是**通知策略**的差异，不是**优先级**的差异。\n\n**另一个易错点：分级要写进 runbook**\n\n```\n每条告警必须回答：\n  1. 这是哪个级别？\n  2. 谁是 on-call？\n  3. 第一件事做什么？（不是「去看一下」）\n  4. 什么情况上升级？\n```\n\n没有 runbook 的分级只是标签，值班照样不知道怎么办。",
+    "tags": [
+      "设计",
+      "告警分级",
+      "响应流程",
+      "SRE"
+    ]
+  },
+  {
+    "id": 14056,
+    "type": "short",
+    "category": "可观测性",
+    "difficulty": "中等",
+    "frequency": "高频",
+    "question": "线上服务日志量突然涨了 10 倍，磁盘快写满。请说明你的止血步骤与根因排查思路。",
+    "answer": "## 止血优先，根因其次\n\n### 第一阶段：止血（5 分钟内）\n\n**目标：防止磁盘写满导致服务不可用。**\n\n**① 先扩容量**（最快的止损）\n```bash\n# 日志盘扩容或挂新盘\n# 云上直接改卷大小；自建可挂临时盘\n```\n\n**② 立即降采集量**\n```yaml\n# OTel Collector 临时加过滤，丢弃 DEBUG/INFO\nprocessors:\n  filter:\n    logs:\n      exclude:\n        match_type: strict\n        severity_texts: [\"DEBUG\", \"INFO\"]\n```\n\n**③ 清掉最老的日志**\n```bash\n# 确认保留策略生效；紧急时可临时缩短\nfind /var/log/app -name \"*.log.*\" -mtime +1 -delete\n```\n\n> ⚠️ **删除前必须确认这些日志是否已同步到中心存储**，否则可能删掉故障证据。\n\n**④ 如果是某个服务刷屏** —— 临时把该服务的日志级别调到 ERROR。\n\n### 第二阶段：定位根因（15–30 分钟）\n\n**按「谁在写」排序**：\n\n```bash\ndu -sh /var/log/* | sort -rh | head\ndu -sh /var/log/app/* | sort -rh | head\n```\n\n**四个高频原因**：\n\n| 原因 | 特征 | 验证 |\n|---|---|---|\n| **错误循环刷屏** | 同一异常重复百万次 | `grep -c \"某某错误\" x.log` |\n| **日志级别被误调** | DEBUG 被打开 | 查最近配置变更 |\n| **请求量真实上涨** | 各服务等比例增长 | 对比 QPS 指标 |\n| **某条日志带了大对象** | 单条几 MB | 看日志体积分布 |\n\n**关键查询**：\n```bash\n# Top 10 最高频的日志行\nawk '{print $0}' app.log | sort | uniq -c | sort -rn | head -10\n\n# 单条最大的日志\nawk '{print length($0), $0}' app.log | sort -rn | head -3\n```\n\n### 第三阶段：治本\n\n**① 限流与采样**\n```\n同一错误在 1 分钟内只记第一次 + 后续计数\n（应用侧用 rate limiter，或日志库的 dedup 功能）\n```\n\n**② 结构化 + 字段裁剪**\n- 去掉 `request.body`、`response.body`\n- 大对象只记 ID\n\n**③ 容量与保留策略**\n- 日志盘独立挂载（不与系统盘混用）\n- 保留期与业务确认（30 天是否真有必要？）\n- **磁盘水位告警设在 70%**，不是 90%\n\n**④ 建立「日志量」监控**\n\n```promql\n# 按服务统计日志速率，异常增长时告警\nsum by (service) (rate(log_bytes_total[5m]))\n```\n\n### 复盘要点\n\n- **为什么告警没提前发现**？通常是「磁盘水位告警阈值太高」或「没监控日志增长率」\n- **为什么刷屏没被限流**？错误循环是最常见的日志暴涨原因\n- **保留期是否合理**？很多团队默认 30 天，但实际只查最近 3 天",
+    "tags": [
+      "排查",
+      "日志",
+      "磁盘",
+      "止损"
+    ]
+  },
+  {
+    "id": 14057,
+    "type": "short",
+    "category": "可观测性",
+    "difficulty": "中等",
+    "frequency": "中频",
+    "question": "「日志与链路一键跳转」怎么实现？需要两边各自配合什么？",
+    "answer": "## 核心：两边用同一个 `trace_id`，且都能索引它\n\n### 一、数据层的前提\n\n| 侧 | 要求 |\n|---|---|\n| **日志** | 每条日志带 `trace_id` 字段，且日志平台能按该字段检索 |\n| **链路** | 每个 Span 带 `trace_id`（自带），且链路平台支持按 ID 跳转 URL |\n\n**日志侧的关键实现**：\n\n```js\n// 不要在业务代码里手动传 —— 用日志上下文自动注入\nconst ctx = otel.context.active()\nconst span = trace.getSpan(ctx)\nlogger.info('order created', { trace_id: span.spanContext().traceId })\n```\n\n**更好的做法：MDC / AsyncLocalStorage 全局注入**\n\n```js\n// Node.js：用 AsyncLocalStorage，所有日志自动带 trace_id\n// Java：用 MDC，在 Filter 里 put(\"trace_id\", ...)\n```\n\n这样业务代码完全不用感知，**杜绝「有的日志有、有的没有」**。\n\n### 二、跳转 URL 的构造\n\n**日志平台配置**（以 Grafana Loki 为例）：\n\n```yaml\n# Loki 数据源配置\nderivedFields:\n  - name: TraceID\n    matcherRegex: 'trace_id\"?[:=]\"?(\\w+)'\n    url: '$${__value.raw}'\n    datasourceUid: tempo\n```\n\n**链路平台配置**：\n\n```\nSpan 详情页里加一个链接：\n  查看该 Trace 的所有日志 → \n  https://logs.example.com/?query={trace_id=\"${traceId}\"}\n```\n\n### 三、三个必须注意的细节\n\n**① 时间范围要对齐**\n\n跳转时 URL 里要带上该 Trace 的**起止时间 ± 余量**，否则默认查最近 1 小时，看的是空结果。\n\n```\n❌ /logs?q=trace_id=abc\n✅ /logs?q=trace_id=abc&from=1699999000&to=1699999600\n```\n\n**② 采样一致性**\n\n如果链路采样 1%、日志全量，你会发现「日志里有 trace_id，但链路系统查不到」。\n\n解决：**采样决策要能被日志侧感知** —— 未采样的请求不在日志里打 trace_id，或打上 `sampled=false` 标记。\n\n**③ 字段名要统一**\n\n```\n❌ 日志用 traceId、链路用 trace_id、有的用 X-B3-TraceId\n✅ 全部用 trace_id（遵循 OTel 语义约定）\n```\n\n### 四、验证清单\n\n上线后必须验证：\n\n- [ ] 从随机 10 条日志点进去，9 条以上能在链路系统查到对应 Trace\n- [ ] 从链路点进去，能看到该请求的全部相关日志\n- [ ] 跳转后的时间范围正确（不是空结果）\n- [ ] 采样的请求有明确标识，不误导用户\n\n### 五、进一步：从指标到链路的 Exemplar\n\n日志↔链路打通后，可以再打通 **指标 → 链路**：\n\n```\nP99 异常的数据点 → 附带的 exemplar（trace_id）→ 点进去看那条慢请求\n```\n\n这样三支柱（Metrics / Logs / Traces）就形成了完整闭环。",
+    "tags": [
+      "设计",
+      "日志",
+      "链路追踪",
+      "三支柱联动"
+    ]
+  },
+  {
+    "id": 14058,
+    "type": "multiple",
+    "category": "可观测性",
+    "difficulty": "中等",
+    "frequency": "中频",
+    "question": "Span 属性里，以下哪些属于「高基数陷阱」，应该避免或改造？（多选）",
+    "options": [
+      {
+        "key": "A",
+        "text": "`user.id`（百万级不同值）"
+      },
+      {
+        "key": "B",
+        "text": "`http.request.body`（大文本，且可能含敏感信息）"
+      },
+      {
+        "key": "C",
+        "text": "`http.status_code`（有限枚举，几十个值）"
+      },
+      {
+        "key": "D",
+        "text": "`sql.query` 完整 SQL 语句（含具体参数值）"
+      }
+    ],
+    "answer": [
+      "A",
+      "B",
+      "D"
+    ],
+    "explanation": "**判断标准：值的集合是否有限、体积是否可控。**\n\n| 属性 | 基数 | 体积 | 结论 |\n|---|---|---|---|\n| A `user.id` | 百万级 ❌ | 小 | **高基数陷阱** |\n| B `http.request.body` | 无限 ❌ | 大 ❌ | **双重陷阱** |\n| **C `http.status_code`** | 几十 ✅ | 小 | **优质属性** |\n| D 完整 SQL | 无限 ❌ | 大 | **高基数 + 大文本** |\n\n**为什么高基数 Span 属性危险**：\n\n虽然链路存储通常按 TraceID 索引（不像指标那样按 label 建索引），但高基数仍会：\n- **撑大存储** —— 每字节都要存\n- **拖慢聚合查询** —— 「按 user.id 分组统计」会扫全表\n- **超出属性长度限制** —— 很多后端单属性上限 1KB，超了会被截断或拒绝整条 Span\n\n**改造方案**：\n\n| 原属性 | 改造后 |\n|---|---|\n| `user.id` | `user.tier`（枚举：free/pro/enterprise）+ 用户 ID 只进日志 |\n| `http.request.body` | `http.request.body.size` + 关键字段单独提取 |\n| 完整 SQL | `db.statement.summary`（模板化：`SELECT * FROM orders WHERE id = ?`）+ `db.rows_affected` |\n\n**SQL 的特殊处理**（这是最常见的错误）：\n\n```\n❌ SELECT * FROM orders WHERE user_id=12345 AND status='paid'\n   → 每个参数组合都不同，基数爆炸\n\n✅ SELECT * FROM orders WHERE user_id=? AND status=?\n   → 模板化后只有几十种\n```\n\nOTel 的 `db.statement` 语义约定本身就建议**参数化**，不要带具体值。\n\n**C 为什么安全**：HTTP 状态码是标准枚举，最多几十个值，且诊断价值极高（能一眼看出 4xx 还是 5xx）。",
+    "tags": [
+      "设计",
+      "链路追踪",
+      "Span",
+      "基数"
+    ]
+  },
+  {
+    "id": 14059,
+    "type": "short",
+    "category": "可观测性",
+    "difficulty": "困难",
+    "frequency": "中频",
+    "question": "你们团队的可观测性系统「什么都采、但什么都没用」。作为负责人，你会怎么规划一次体系化治理？请给出分阶段方案与量化指标。",
+    "answer": "## 先量化「没用」，再分阶段治理\n\n### 阶段零：现状盘点（1–2 周）\n\n**核心动作：算清三笔账**\n\n| 账 | 怎么算 | 典型发现 |\n|---|---|---|\n| **成本账** | 各类数据月成本 + 分团队 | 日志占 60%+，但 80% 是 INFO |\n| **使用账** | 各仪表盘/告警的**访问次数** | 60% 的仪表盘三个月无人打开 |\n| **质量账** | 抽样检查标签规范性 | 30% 的指标缺 `team` 标签 |\n\n**产出**：一份「成本 vs 使用」矩阵\n\n```\n            高频使用    低频使用\n高成本    【重点优化】  【直接下线】\n低成本    【保持】      【保持】\n```\n\n### 阶段一：快速见效（1 个月）\n\n**目标：砍掉 30% 的无效成本，不动核心能力。**\n\n**① 关掉没人看的**\n- 三个月零访问的仪表盘 → 归档（不删，移入「历史」目录）\n- 三个月零触发的告警 → 删除（说明阈值不合理或指标无效）\n\n**② 日志降级**\n- 生产默认 INFO，DEBUG 仅按需临时开（自动 24h 后回滚）\n- 高频 INFO 采样 10%\n- **保留期从 30 天 → 7 天**（先确认最近 7 天的查询占比）\n\n**③ 砍高基数**\n- 找出 Top 10 高基数 label（`prometheus_tsdb_head_series` 按 label 拆分）\n- 逐个评估：能否改为有限枚举？\n\n**量化目标**\n```\n日志量 ↓ 50%\n活跃 series ↓ 30%\n仪表盘数 ↓ 40%\n→ 月成本 ↓ 30%\n```\n\n### 阶段二：建立规范（2–3 个月）\n\n**① 元数据标准**（最关键）\n```yaml\n强制标签（采集侧注入，不可选）:\n  service, team, env, cluster, version\n\n命名规范:\n  指标: <subsystem>_<metric>_<unit>\n  日志字段: 遵循 OTel 语义约定\n```\n\n**② 接入检查清单**（新服务上线必过）\n- [ ] 有 `service` / `team` 标签\n- [ ] 配置了 SLO 与燃尽率告警\n- [ ] 日志不含敏感字段\n- [ ] Span 无高基数属性\n\n**③ 自助能力**\n- 提供标准仪表盘模板（不让每人自己画）\n- 提供告警规则模板库\n\n**量化目标**\n```\n新服务接入时长达标率 100%\n标签规范率 > 95%\n```\n\n### 阶段三：从「有数据」到「能回答」（持续）\n\n**这一阶段才是可观测性的真正价值。**\n\n**① 从「监控」转向「回答业务问题」**\n\n```\n❌ 旧问题：「CPU 使用率多少？」\n✅ 新问题：「新用户从注册到首单，每一步的转化率和耗时是多少？」\n```\n\n**② 建立「故障 5 分钟定位」能力**\n- 三支柱联动（指标→链路→日志一键跳转）\n- 关键业务的黄金路径看板\n- 预案与 runbook 自动化\n\n**③ 定期演练**\n- 每季度一次「假装故障」，验证可观测性是否真能定位\n- 演练暴露的盲区 → 补埋点\n\n**量化目标**\n```\nMTTD（平均发现时间）< 5 分钟\nMTTR（平均恢复时间）↓ 30%\n告警准确率 > 80%（每周统计误报率）\n```\n\n### 贯穿始终的三条原则\n\n1. **删比加更重要** —— 每一项新增采集都要问「谁会看？看它做什么？」\n2. **成本要可见** —— 分团队分账，让使用者感知成本\n3. **用演练验证** —— 不演练的可观测性，故障时一定会露馅\n\n### 最容易失败的地方\n\n| 陷阱 | 应对 |\n|---|---|\n| 一次性大改，影响业务 | 分阶段，每阶段可回滚 |\n| 只降成本不建规范 | 成本很快会涨回来 |\n| 平台团队单打独斗 | 必须让业务团队参与定义「什么有用」|\n| 没有量化指标 | 无法证明治理有效，很快失去支持 |",
+    "tags": [
+      "设计",
+      "治理",
+      "成本优化",
+      "体系建设"
+    ]
+  },
+  {
     "id": 14500,
     "type": "single",
     "category": "SRE 与故障管理",

@@ -1,0 +1,172 @@
+[
+  {
+    "id": 14030,
+    "type": "single",
+    "category": "可观测性",
+    "difficulty": "中等",
+    "frequency": "中频",
+    "question": "OpenTelemetry Collector 的 `receiver → processor → exporter` 三段式里，`processor` 主要解决什么问题？",
+    "options": [
+      { "key": "A", "text": "把不同格式的遥测数据统一成 OTLP，并做批处理、过滤、采样、脱敏等中间加工" },
+      { "key": "B", "text": "负责从被采集端拉取或接收数据，如 otlp / prometheus / filelog receiver" },
+      { "key": "C", "text": "负责把数据发往后端，如 otlphttp / prometheusremotewrite exporter" },
+      { "key": "D", "text": "负责存储时序数据并提供查询语言" }
+    ],
+    "answer": ["A"],
+    "explanation": "**三段式各自的职责**：\n\n| 段 | 职责 | 例子 |\n|---|---|---|\n| receiver | **进**：接受或拉取数据 | `otlp`、`prometheus`、`filelog` |\n| processor | **加工**：批次、过滤、采样、脱敏、补标签 | `batch`、`memory_limiter`、`filter`、`attributes` |\n| exporter | **出**：发送到后端 | `otlphttp`、`prometheusremotewrite`、`logging` |\n\nB 描述的是 receiver，C 是 exporter，D 是后端（Prometheus / Tempo / Loki）的事，不是 Collector 的职责。\n\n**processor 才是 Collector 真正的价值所在** —— 它让「采集」和「发送」解耦：\n- 应用侧只需要发 OTLP，不用关心后端是 Prometheus 还是别的\n- 采样、脱敏、加环境标签这些横切逻辑集中在一处配置，不用改每个应用\n\n**生产上两个必配的 processor**：\n1. `memory_limiter` —— 必须放在**第一个**，防止 Collector 自己 OOM\n2. `batch` —— 批量发送，能显著降低后端请求数和网络开销",
+    "tags": ["原理", "OpenTelemetry", "Collector", "processor"]
+  },
+  {
+    "id": 14031,
+    "type": "single",
+    "category": "可观测性",
+    "difficulty": "中等",
+    "frequency": "中频",
+    "question": "OTel Collector 的 `batch` processor 参数配成 `timeout: 1s, send_batch_size: 100000`，会有什么问题？",
+    "options": [
+      { "key": "A", "text": "几乎没影响，参数大一点更省网络请求" },
+      { "key": "B", "text": "攒满 10 万条才发，低流量时数据延迟高；而超时 1s 又会让高流量时批次过大，内存峰值飙升" },
+      { "key": "C", "text": "会导致 Collector 无法启动" },
+      { "key": "D", "text": "会把后端打挂，因为请求太多" }
+    ],
+    "answer": ["B"],
+    "explanation": "`batch` 的两个参数是**「先到者触发」**关系：\n\n```yaml\nbatch:\n  timeout: 1s              # 最多等 1 秒\n  send_batch_size: 100000  # 或攒够 10 万条\n  send_batch_max_size: 0   # 0 = 不限制\n```\n\n**这组配置的问题是两头不讨好**：\n\n| 场景 | 行为 | 后果 |\n|---|---|---|\n| 低流量（每秒 10 条）| 靠 `timeout: 1s` 触发 | 每次只发 10 条，**批处理形同虚设** |\n| 高流量（每秒 20 万条）| 1 秒内就攒够 10 万 | 单批巨大，**内存峰值高**，且没有 `send_batch_max_size` 兜底 |\n\n**推荐配置**（经验值，按流量调）：\n\n```yaml\nbatch:\n  timeout: 5s\n  send_batch_size: 8192\n  send_batch_max_size: 10000   # 一定要设上限\n```\n\n`send_batch_max_size` 是**安全阀**：不设的话，流量突增时单批可能远超预期，导致后端拒绝（413）或 Collector 内存暴涨。\n\n**排查线索**：如果后端出现大量 `413 Request Entity Too Large`，或 Collector 内存在流量高峰时呈锯齿状飙升，先看 `batch` 配置。",
+    "tags": ["运维", "OpenTelemetry", "Collector", "batch"]
+  },
+  {
+    "id": 14032,
+    "type": "single",
+    "category": "可观测性",
+    "difficulty": "中等",
+    "frequency": "中频",
+    "question": "OTel 里的 `Resource` 和 `Attribute` 有什么区别，下面哪个该放在 `Resource` 里？",
+    "options": [
+      { "key": "A", "text": "`http.status_code`，因为是请求的核心信息" },
+      { "key": "B", "text": "`service.name`、`service.version`、`deployment.environment`，因为是整个进程/服务共有的标识" },
+      { "key": "C", "text": "`user.id`，因为需要按用户维度分析" },
+      { "key": "D", "text": "`db.statement`，因为 SQL 语句很长" }
+    ],
+    "answer": ["B"],
+    "explanation": "**Resource = 产生遥测数据的实体**（哪个服务、哪个实例、哪个环境），**Attribute = 单条遥测数据的属性**（这次请求发生了什么）。\n\n判断标准很简单：**这个值在整个进程生命周期内变不变？**\n\n| 放 Resource | 放 Attribute |\n|---|---|\n| `service.name` | `http.method`、`http.status_code` |\n| `service.version` | `db.statement`、`db.system` |\n| `deployment.environment` | `user.id`、`session.id` |\n| `k8s.pod.name`、`host.name` | `messaging.kafka.partition` |\n\n**为什么必须分清**：\n\n1. **存储效率** —— Resource 在每个 Span 里只存一次（OTLP 有 ResourceSpans 结构做去重），而 Attribute 每条都带。把 `service.name` 放 Attribute 会让数据量翻倍。\n2. **查询体验** —— 后端通常按 Resource 建索引，`service.name` 放错位置会导致「按服务筛选」失效。\n3. **语义约定** —— OTel 有官方 [Semantic Conventions](https://opentelemetry.io/docs/specs/semconv/)，字段名和归属都是规定好的，不该自创。\n\n**A 是典型错误**：`http.status_code` 每条请求都不同，放 Resource 会导致每个状态码都产生一个「新服务」。\n\n**C 的错误更严重**：`user.id` 放 Resource 会让服务实例数爆炸，放 Attribute 也要谨慎（高基数 + 隐私问题）。",
+    "tags": ["原理", "OpenTelemetry", "Resource", "语义约定"]
+  },
+  {
+    "id": 14033,
+    "type": "single",
+    "category": "可观测性",
+    "difficulty": "中等",
+    "frequency": "中频",
+    "question": "自动埋点（auto-instrumentation）和手动埋点的取舍，下面哪种说法**最准确**？",
+    "options": [
+      { "key": "A", "text": "全用自动埋点即可，手动埋点是重复劳动" },
+      { "key": "B", "text": "自动埋点覆盖框架层（HTTP/gRPC/DB 调用），零改造快速铺开；手动埋点补充业务语义（订单号、业务阶段），两者互补" },
+      { "key": "C", "text": "必须全用手动埋点，自动埋点数据不准" },
+      { "key": "D", "text": "两者不能混用，同一个服务只能选一种" }
+    ],
+    "answer": ["B"],
+    "explanation": "**它们解决的是不同层次的问题**：\n\n| | 自动埋点 | 手动埋点 |\n|---|---|---|\n| 覆盖 | 框架/库层（HTTP server/client、gRPC、JDBC、Redis） | 业务逻辑内部 |\n| 成本 | 零代码改造，加个 agent 或 `-javaagent` | 要改代码 |\n| 能拿到 | `http.status_code`、`db.statement` | `order.id`、`payment.stage` |\n| 盲区 | **业务语义完全看不到** | 容易遗漏、各团队写法不一 |\n\n**正确的组合方式**：\n\n```\n自动埋点打底（覆盖 80% 的框架调用）\n    + 手动埋点补 20% 的业务关键节点\n```\n\n**手动埋点该埋什么**（按诊断价值排序）：\n1. **业务主键** —— `order.id`、`user.id`（注意脱敏），排查时能按业务 ID 反查\n2. **业务阶段** —— 「校验库存 → 扣减 → 生成订单」各一段 Span，一眼看出卡在哪\n3. **外部依赖调用** —— 自动埋点覆盖不到的第三方 SDK\n4. **关键分支决策** —— 走了哪条降级逻辑\n\n**A 的问题**：只有自动埋点时，Trace 只能告诉你「调了哪些接口、花了多久」，但**答不出「这单为什么失败」**。\n\n**D 是错的**：两者天然可以混用，OTel SDK 的自动埋点本就是基于同一套上下文传播，手动创建的 Span 会自动挂到当前 Trace 上。",
+    "tags": ["选型", "OpenTelemetry", "自动埋点", "手动埋点"]
+  },
+  {
+    "id": 14034,
+    "type": "single",
+    "category": "可观测性",
+    "difficulty": "困难",
+    "frequency": "中频",
+    "question": "OTel Collector 部署为「Agent 模式」（每台机器一个）还是「Gateway 模式」（集中式集群），主要看什么？",
+    "options": [
+      { "key": "A", "text": "只看成本，Agent 模式一定更便宜" },
+      { "key": "B", "text": "Agent 模式省网络、能做本地聚合但难统一管控；Gateway 模式易统一治理和脱敏但多一跳。常见是**两者结合**" },
+      { "key": "C", "text": "Gateway 模式是唯一推荐做法，Agent 已废弃" },
+      { "key": "D", "text": "取决于后端是 Prometheus 还是其他，跟部署形态无关" }
+    ],
+    "answer": ["B"],
+    "explanation": "**两种形态的权衡**：\n\n| | Agent（DaemonSet / sidecar） | Gateway（独立集群） |\n|---|---|---|\n| 网络 | 数据本地聚合后再出，**省跨区流量** | 每台机器的数据都要发到 gateway |\n| 管控 | 配置分散在上千个 DaemonSet，**难统一** | 配置集中一处，改一次全生效 |\n| 脱敏 | 每台机器都要有脱敏规则，**易漏** | 集中在 gateway 做，一致性好 |\n| 故障域 | 单机故障只影响本机 | **gateway 挂了全站遥测中断**（要冗余） |\n| 资源 | 分散在各节点 | 需要独立机器，成本可见 |\n\n**生产上最常见的架构是两层**：\n\n```\n应用 → [Agent: 批次/压缩/基础过滤] → [Gateway: 脱敏/采样/路由/分账] → 后端\n```\n\n- Agent 做**轻量、无状态**的事：批处理、压缩、丢弃调试日志、补 `host.name`\n- Gateway 做**需要全局视图**的事：尾部采样、敏感信息脱敏、按团队分账路由\n\n**为什么尾部采样必须在 Gateway**：尾部采样要等整条 Trace 的所有 Span 都到齐才能决定留不留（比如「有 5xx 就留」），这个决策需要**全局收集点**，Agent 做不到。\n\n**A 错在只看成本**：Agent 省流量但运维成本高（配置漂移、版本不一致），总成本未必低。\n\n**C 是错的**：Agent 模式依然广泛使用，尤其边缘/混合云场景。",
+    "tags": ["选型", "OpenTelemetry", "Collector", "部署架构"]
+  },
+  {
+    "id": 14035,
+    "type": "single",
+    "category": "可观测性",
+    "difficulty": "中等",
+    "frequency": "高频",
+    "question": "W3C `traceparent` 头里的 `trace-id` 用的是 128 位随机数，为什么还需要 `span-id` 和 `parent-span-id`？",
+    "options": [
+      { "key": "A", "text": "为了兼容老系统，实际只用到 `trace-id`" },
+      { "key": "B", "text": "`trace-id` 标识整条链路，`span-id` 标识当前这段，`parent-span-id` 记录调用关系，三者才能还原成树" },
+      { "key": "C", "text": "`span-id` 用于加密 `trace-id`" },
+      { "key": "D", "text": "`parent-span-id` 只是冗余字段，可以省略" }
+    ],
+    "answer": ["B"],
+    "explanation": "**一条 Trace 是一棵树，不是一个列表**。三个字段各司其职：\n\n```\ntraceparent: 00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01\n             │  └────────── trace-id ──────────┘ └── span-id ──┘ └ 标志位\n             │\nspan-level 才有 parent-span-id（不在 traceparent 里，在 Span 结构里）\n```\n\n| 字段 | 作用 |\n|---|---|\n| `trace-id` | 整条链路的唯一标识（128 位），所有 Span 共享 |\n| `span-id` | 当前这段操作的标识（64 位） |\n| `parent-span-id` | 谁调用了我，靠它把 Span 连成树 |\n\n**只有 trace-id 会怎样**：你知道「这些 Span 属于同一次请求」，但**不知道谁调用了谁**。\n\n```\n有 parent-span-id：          只有 trace-id：\n  gateway                     gateway\n    ├─ order-service           order-service\n    │    └─ mysql              mysql\n    └─ user-service            user-service\n         └─ redis              redis\n  （能看出耗时归谁）            （一团散沙，无法算 self-time）\n```\n\n**`parent-span-id` 的实际用途**：\n- 计算 **self time**（Span 总耗时减去子 Span 耗时），这才是「代码自己花的钱」\n- 识别**串行 vs 并行**调用\n- 在瀑布图里正确缩进\n\n**D 错得离谱**：省略 `parent-span-id` 后所有 Span 都是根节点，链路追踪直接失去意义。",
+    "tags": ["原理", "链路追踪", "traceparent", "上下文传播"]
+  },
+  {
+    "id": 14036,
+    "type": "single",
+    "category": "可观测性",
+    "difficulty": "困难",
+    "frequency": "中频",
+    "question": "跨服务链路追踪「断链」（Trace 在某个环节断掉，下游变成新 Trace）最常见的原因是什么？",
+    "options": [
+      { "key": "A", "text": "采样率设得太低" },
+      { "key": "B", "text": "中间环节没有透传 `traceparent` 头 —— 如自研网关、老版本 SDK、异步消息、跨语言 RPC" },
+      { "key": "C", "text": "TraceID 长度不够" },
+      { "key": "D", "text": "后端存储容量不足" }
+    ],
+    "answer": ["B"],
+    "explanation": "**断链的本质：上下文传递丢失**。Trace 靠每个环节把 `traceparent` 往下传，断在哪一环，那里就成了新的根。\n\n**四个高频断点**：\n\n| 断点 | 现象 | 修法 |\n|---|---|---|\n| **自研网关 / Nginx 代理** | 网关前后的 Span 分属两个 Trace | 网关透传 `traceparent`（Nginx 要显式配置 `proxy_pass_request_headers`）|\n| **异步消息（Kafka/RabbitMQ）** | 生产者一个 Trace、消费者另一个 | 把 `traceparent` 写进消息 header，消费端取出后继续 |\n| **线程池 / 协程切换** | 同一服务内的子线程变成新 Trace | 显式传递上下文（OTel 的 Context 需要手动 propagate）|\n| **老版本 / 未接入 SDK** | 中间某个服务没埋点 | 该服务至少透传 header，不做怪 |\n\n**怎么定位断链**：\n\n1. 在链路系统里按 `trace_id` 搜，看 Span 是不是突然变少\n2. 对可疑环节抓包 / 打日志，确认 `traceparent` 是否还在\n3. **最快的方法**：找一个已知的完整请求，逐跳打印 header\n\n**A 不是断链**：采样率低是「整条链路没被采到」，断链是「采到了但不完整」，两者现象完全不同 —— 断链时你会看到**下游有独立的新 TraceID**。\n\n**一个容易忽略的点**：`tracestate` 头也要一起透传，多 vendor 场景下丢了它会导致部分字段解析失败。",
+    "tags": ["排查", "链路追踪", "断链", "上下文传播"]
+  },
+  {
+    "id": 14037,
+    "type": "single",
+    "category": "可观测性",
+    "difficulty": "中等",
+    "frequency": "高频",
+    "question": "「头部采样」（head-based）和「尾部采样」（tail-based）最本质的区别是什么？",
+    "options": [
+      { "key": "A", "text": "头部采样在请求开始时决定，开销小但**无法基于结果决策**；尾部采样收齐全部 Span 后再决定，能保证 5xx / 慢请求不丢" },
+      { "key": "B", "text": "尾部采样一定比头部采样省钱" },
+      { "key": "C", "text": "头部采样只能用于同步请求，尾部采样只能用于异步" },
+      { "key": "D", "text": "两者只是名字不同，实现一样" }
+    ],
+    "answer": ["A"],
+    "explanation": "**关键区别在于「决策时机」**：\n\n```\n头部采样：请求入口做决定\n  入口 → [采样率 1%] → 决定留/丢 → 后续 Span 全部丢弃\n  ⚠️ 问题：这一刻还不知道这个请求会不会 5xx、会不会慢\n\n尾部采样：等所有 Span 到齐再决定\n  各服务 Span → 汇聚 → [判断: 有 5xx? 耗时>2s?] → 留/丢\n  ✓ 能保证「所有错误和慢请求都被保留」\n```\n\n| | 头部采样 | 尾部采样 |\n|---|---|---|\n| 决策时机 | 请求开始 | 全部 Span 到齐后 |\n| 资源开销 | **低**（早丢早省） | 高（要先全量收进来） |\n| 能保错误请求 | ❌ 不能 | ✅ 能 |\n| 实现位置 | 应用内 SDK | 需要集中式 Collector |\n| 状态 | 无状态 | 需要缓冲 + 决策窗口 |\n\n**尾部采样的代价**：\n- 必须在 Gateway 层做，且要**缓冲整条 Trace** 直到超时\n- 内存消耗大，需要按流量规划\n- 决策窗口（`decision_wait`）设置要大于最长链路耗时\n\n**实践建议**：\n\n```yaml\n# 低流量服务：全量采集，不用采样\n# 高流量服务：尾部采样，策略优先级\n  1. 有 error → 100% 留\n  2. 耗时 > 阈值 → 100% 留\n  3. 其他 → 按 1% 留\n```\n\n**B 错**：尾部采样要先收全量数据，**成本更高**，它的价值是「采样质量」不是「省钱」。",
+    "tags": ["原理", "链路追踪", "采样", "尾部采样"]
+  },
+  {
+    "id": 14038,
+    "type": "single",
+    "category": "可观测性",
+    "difficulty": "中等",
+    "frequency": "中频",
+    "question": "给 Span 加属性时，下面哪个**最该加**（诊断价值高且基数可控）？",
+    "options": [
+      { "key": "A", "text": "`user.id`，因为能按用户查问题" },
+      { "key": "B", "text": "`http.status_code`、`db.system`、`rpc.method`，因为是有限枚举且诊断价值高" },
+      { "key": "C", "text": "`timestamp`，因为要知道时间" },
+      { "key": "D", "text": "`request.body`，因为信息最全" }
+    ],
+    "answer": ["B"],
+    "explanation": "**Span 属性设计的两条原则**：诊断价值高 + 基数可控（有限枚举）。\n\n| 候选 | 诊断价值 | 基数 | 评价 |\n|---|---|---|---|\n| A `user.id` | 高 | **百万级** ❌ | 高基数，查询会爆；且有隐私问题 |\n| **B 状态码/系统/方法** | 高 | 几十 ⭐ | **优质属性** |\n| C `timestamp` | — | 无限 | 时间已在 Span 的 start/end 里，重复 |\n| D `request.body` | 中 | 无限 + 体积大 | 存储成本爆炸，且有敏感信息 |\n\n**该加什么**（按 OTel 语义约定）：\n\n```\n✅ 有限枚举        http.status_code、http.method、db.system\n✅ 有诊断意义的 ID  order.id（业务可回查，但要能接受高基数）\n✅ 决策分支        cache.hit、fallback.used\n❌ 超高基数        user.id、session.id、request.id\n❌ 大文本          SQL 全文（用摘要）、request.body\n❌ 重复信息        timestamp、service.name（该放 Resource）\n```\n\n**`user.id` 的正确用法**：不放在 Span 属性里，而是：\n1. 记录到**结构化日志**中（日志系统对高基数的容忍度更高）\n2. 或做哈希后放 Span（`user.hash`），既能聚合又不泄露\n\n**排查启示**：如果发现链路系统的存储暴涨、查询变慢，先看有没有人在 Span 里塞了大文本或高基数字段 —— 这和指标的高基数问题同源。",
+    "tags": ["设计", "链路追踪", "Span", "基数"]
+  },
+  {
+    "id": 14039,
+    "type": "single",
+    "category": "可观测性",
+    "difficulty": "困难",
+    "frequency": "中频",
+    "question": "异步场景（Kafka 生产 → 消费）里，链路要怎么串起来？",
+    "options": [
+      { "key": "A", "text": "异步没法串，生产者和消费者只能是两条独立链路" },
+      { "key": "B", "text": "生产时把当前上下文（`traceparent`）写进消息 header，消费时取出并作为父上下文继续 —— 但要定义「一次消费」的 Span 边界" },
+      { "key": "C", "text": "靠消息体的某个业务字段关联即可，不需要 trace 上下文" },
+      { "key": "D", "text": "必须让生产者和消费者共用同一个 TraceID 生成器" }
+    ],
+    "answer": ["B"],
+    "explanation": "**异步链路的本质：用消息本身携带上下文**。\n\n```\n生产者                        消息 header                消费者\n───────                       ──────────                ───────\nspan(produce)  ──写入──>  traceparent: 00-abc...  ──读取──>  span(consume)\n                                                              └─ 作为父 Span\n```\n\n**关键设计点：Span 边界怎么划**\n\n| 方案 | Span 结构 | 适用 |\n|---|---|---|\n| A. 生产者-消费者为**同一 Trace** | produce → consume（父子）| 想看端到端全貌 |\n| B. 消费者**新建 Trace**，靠 `links` 关联 | produce ←link→ consume | 消费延迟可能长达几分钟，混在一个 Trace 里时间轴会失真 |\n\n**推荐 B（links）的场景**：\n- 消息积压严重，生产到消费隔了几小时 —— 塞进一个 Trace 会让瀑布图完全没法看\n- 一个生产对应多个消费（广播），不是简单的父子关系\n\n**推荐 A（父子）的场景**：\n- 实时流处理，延迟在秒级\n- 需要严格追踪「这条消息的完整生命周期」\n\n**C 是常见误区**：靠业务字段（如 order_id）关联只能做**事后 join**，丢失了耗时分解能力 —— 你不知道消费端哪个环节慢。\n\n**D 无意义**：TraceID 由入口生成并通过上下文传播，不需要「共享生成器」。\n\n**实现提示**：Kafka 用 message header，RabbitMQ 用 headers property，HTTP 用请求头。OTel 对各消息中间件都有官方 instrument，配好即可自动传递。",
+    "tags": ["设计", "链路追踪", "异步", "消息队列"]
+  }
+]
