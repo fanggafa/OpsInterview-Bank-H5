@@ -162,12 +162,24 @@ function toggleFavorite(e) {
 }
 
 .qcard__index {
+  /**
+   * 题号列宽自适应。
+   *
+   * 原来固定 width: 20px —— 单/双位数够用，但题号到 4 位数（如 3305）
+   * 时内容需 28px，溢出 8px 压到题干上（实测题号右边界与题干左边界重叠）。
+   *
+   * 改成 min-width + 内容自适应：
+   * - 短题号（1~2 位）保持 20px 的视觉对齐
+   * - 长题号（3 位以上）自动撑开，最多到 34px 后换行（实际不会到这里）
+   */
   flex-shrink: 0;
-  width: 20px;
+  min-width: 20px;
   font-size: 12px;
   color: var(--c-text-3);
   line-height: 1.5;
   padding-top: 1px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .qcard__summary {
