@@ -372,6 +372,12 @@ import HealthCheckDesign from './HealthCheckDesign.vue'
 import NginxModules from './NginxModules.vue'
 import LvsThreeModes from './LvsThreeModes.vue'
 import RedisReplication from './RedisReplication.vue'
+import GatewayMigrationPhases from './GatewayMigrationPhases.vue'
+import GatewayRoutePriority from './GatewayRoutePriority.vue'
+import ShadowTrafficFlow from './ShadowTrafficFlow.vue'
+import IncidentResponseTimeline from './IncidentResponseTimeline.vue'
+import LogSurgeTriage from './LogSurgeTriage.vue'
+import LogTraceLinkage from './LogTraceLinkage.vue'
 
 /** @type {Record<string, object>} */
 export const FIGURES = {
@@ -738,6 +744,12 @@ export const FIGURES = {
   'nginx-modules': NginxModules,
   'lvs-three-modes': LvsThreeModes,
   'redis-replication': RedisReplication,
+  'gateway-migration-phases': GatewayMigrationPhases,
+  'gateway-route-priority': GatewayRoutePriority,
+  'shadow-traffic-flow': ShadowTrafficFlow,
+  'incident-response-timeline': IncidentResponseTimeline,
+  'log-surge-triage': LogSurgeTriage,
+  'log-trace-linkage': LogTraceLinkage,
 }
 
 /**
