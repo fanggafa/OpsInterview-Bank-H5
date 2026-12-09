@@ -118,6 +118,8 @@
   --hue-blue: #3b82f6;
   --hue-indigo: #6366f1;
   --hue-violet: #8b5cf6;
+  /* 网关与服务发现（2026-12 新增）*/
+  --hue-purple: #a855f7;
   --hue-fuchsia: #d946ef;
   --hue-rose: #f43f5e;
   --hue-orange: #f97316;
@@ -266,6 +268,7 @@
   --hue-blue: #60a5fa;
   --hue-indigo: #818cf8;
   --hue-violet: #a78bfa;
+  --hue-purple: #c084fc;
   --hue-fuchsia: #e879f9;
   --hue-rose: #fb7185;
   --hue-orange: #fb923c;

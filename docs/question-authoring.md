@@ -380,7 +380,7 @@ iptables/firewalld   LVS/HAProxy   Tomcat/JVM   Git/GitLab   CI/CD
 | 综合场景题 | 12000 – 12499 | Python | 12500 – 12999 |
 | AI 与大模型 | 13000 – 13499 | **Docker** | **13500 – 13999** |
 | **可观测性** | **14000 – 14499** | **SRE 与故障管理** | **14500 – 14999** |
-| （下一个新分类）| 15000 – 15499 | | |
+| **网关与服务发现** | **15000 – 15499** | （下一个新分类）| 15500 – 15999 |
 
 > **编号段分配规则**：**每个分类固定 500 个位置，按新增顺序顺延接上**。
 > 新分类的起点 = 当前最大段的上界 + 1（如加了 Docker 的 13999，新分类就从 14000 起）。
@@ -705,3 +705,63 @@ npm run verify
 | 困难 | 需要多因素权衡、有真实陷阱经验 |
 
 30 题补完后的合理分布参考：中等约 70%、困难约 25%、简单约 5%。
+
+### 实战记录：新增「网关与服务发现」（2026-12）
+
+按上面 9 步操作的实际耗时与踩坑：
+
+| 步骤 | 耗时 | 备注 |
+|---|---|---|
+| 1–6 代码接入 | ~10 分钟 | 机械操作，7 个文件 |
+| 7 文档表格 | ~5 分钟 | **漏了就过不了守卫测试**（见下）|
+| 8 写 30 题 | ~2 小时 | 分 3 批，每批合并后立即校验 |
+| 9 完整验证 | ~5 分钟 | |
+
+**三个实际踩到的坑**：
+
+**① `question-authoring.md` 的编号段表格必须同步**
+
+`idRange.test.js` 有一条断言：**文档里的编号段表格要和代码的 `ID_RANGES` 一致**。
+
+```bash
+# 漏了会这样：
+× 编号区间守卫 > question-authoring 的编号段表格与 ID_RANGES 一致
+  → expected [ Array(1) ] to deeply equal []
+```
+
+表格在文档的「分类与编号段」一节，格式是两列并排：
+
+```markdown
+| **网关与服务发现** | **15000 – 15499** | （下一个新分类）| 15500 – 15999 |
+```
+
+**② 写题时容易产生 U+FFFD 乱码**
+
+`#15025` 的「最后更新时间**戳**」被写成了两个替换字符。编码检查能抓到：
+
+```bash
+npm run check:encoding
+# ✗ public/data/questions.json: 含 2 个 U+FFFD 替换字符，说明曾以错误编码解码过
+```
+
+**定位方法**（排查乱码在哪一题）：
+
+```bash
+node -e "const q=require('./public/data/questions.json');q.forEach(x=>{const s=JSON.stringify(x);if(s.includes('\uFFFD'))console.log(x.id)})"
+```
+
+**③ 新分类的色相要避开已有 13 种**
+
+领先 `hue-*` 变量的色相角已被占用 25°–350°（详见 `conventions.md` 的「标签配色的分配规则」）。
+本次选了 `purple`（271°），落在 violet(258) 和 fuchsia(292) 之间，与两者都有 ~15° 差异。
+
+**验证清单（新增分类后必做）**：
+
+```bash
+- [ ] npm run validate:data     题库校验
+- [ ] npm run split:data        分片重建（会新增一个 answers/<slug>.json）
+- [ ] npm run check:encoding    无 U+FFFD
+- [ ] npx vitest run            含 idRange / categoryOrder / tagSystem
+- [ ] npm run verify            完整校验
+- [ ] 浏览器实测：新分类出现在筛选列表、能筛出题、卡片标签颜色正确
+```

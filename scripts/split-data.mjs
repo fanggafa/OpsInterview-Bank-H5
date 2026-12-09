@@ -50,6 +50,7 @@ const CAT_SLUG = {
   可观测性: 'observability',
   /* 2026-11 新增分类 */
   'SRE 与故障管理': 'sre',
+  '网关与服务发现': 'gateway',
 }
 
 const bank = JSON.parse(readFileSync(SRC, 'utf8'))
