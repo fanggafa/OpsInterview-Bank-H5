@@ -115,7 +115,7 @@ ops-interview-h5/
 │   ├── router/index.js         # 9 条路由 + 守卫 + 页面 title
 │   ├── views/                  # 页面（9 个 + 404）
 │   ├── components/             # TabBar / AppHeader / QuestionCard / AnswerText / Pagination / Ring …
-│   │   └── figures/            # 363 张内联 SVG 插图组件 + index.js 注册表
+│   │   └── figures/            # 379 张内联 SVG 插图组件 + index.js 注册表
 │   ├── assets/styles.css       # CSS 变量与全局样式（含深色主题）
 │   └── utils/                  # 纯函数工具（见下）
 ├── tests/                      # vitest（48 个文件 / 791 个用例）
@@ -461,4 +461,4 @@ studyStore    ──► 记录/收藏/进度 ──► 统计 getters ──► 
 | [deployment](deployment.md) | 部署、CI、PWA、故障速查 |
 | [question-authoring](question-authoring.md) | 出题格式、编号段、校验规则 |
 | [figure-authoring](figure-authoring.md) | 插图 SVG 规范、颜色变量、修溢出 |
-| [figures-registry](figures-registry.md) | 363 张插图完整注册表 |
+| [figures-registry](figures-registry.md) | 379 张插图完整注册表 |
