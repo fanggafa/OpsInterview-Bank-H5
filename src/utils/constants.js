@@ -152,58 +152,63 @@ export const CATEGORY_ADVICE = {
 export const DIFFICULTIES = ['简单', '中等', '困难']
 
 /**
- * 分类 → 主题色键（对应 styles.css 里的 --hue-*）。
- * 各分类有独立颜色，标签点、进度条、插图分支都用它，避免整站一片灰。
- * 键名固定，新增分类时在此登记；未登记的会退化为主色。
+ * 分类身份色：**12 色环按 CATEGORIES 下标自动轮转**。
+ *
+ * ## 为什么改成自动分配
+ *
+ * 旧实现是手写映射表，29 个分类只有 14 种色相，且靠人工避免重复 ——
+ * 结果是：新增分类时随手挑一个，必然与已有撞色，反复返工。
+ *
+ * ## 12 色环
+ *
+ * 色相角间隔 30° 均匀分布，**相邻分类颜色一定不同**：
+ *
+ * ```
+ *   0° 红   30° 橙   60° 黄   90° 黄绿
+ * 120° 绿  150° 青绿 180° 青  210° 天蓝
+ * 240° 蓝  270° 紫   300° 品红 330° 玫红
+ * ```
+ *
+ * 29 个分类必然复用（>12），但**复用是可预测的**：
+ * - 相隔 12 个位置的分类同色
+ * - 新增分类自动得到下一个颜色，零人工决策
+ *
+ * ## 为什么复用不影响可读性
+ *
+ * **同一屏只会出现 1 个分类标签**（题目卡片只显示这道题的分类，
+ * 左侧色条同理）。两个分类同色，用户永远看不到它们并排出现。
+ * 加上分类名文字本身就在标签里，颜色只是辅助记忆。
+ *
+ * ## 属性色怎么避开
+ *
+ * 维度/题型/难度/频率用「语义色槽位」，**刻意用低饱和（S≈45%）**，
+ * 而分类色是**高饱和（S≈65%）**。同色相下也能一眼分开两个色域。
+ * 详见 docs/conventions.md 的「标签配色规则」。
  */
-export const CATEGORY_HUE = {
-  'Linux 基础': 'blue',
-  'Shell 脚本': 'cyan',
-  '网络基础': 'sky',
-  DNS: 'indigo',
-  'iptables/firewalld': 'orange',
-  Nginx: 'emerald',
-  'LVS/HAProxy': 'teal',
-  'Tomcat/JVM': 'amber',
-  MySQL: 'sky',
-  Redis: 'rose',
-  MongoDB: 'lime',
-  消息队列: 'violet',
-  Docker: 'cyan',
-  Kubernetes: 'blue',
-  '存储与备份': 'fuchsia',
-  '虚拟化': 'indigo',
-  'CI/CD': 'violet',
-  'Git/GitLab': 'orange',
-  监控告警: 'emerald',
-  '日志与 ELK': 'teal',
-  '自动化与配置管理': 'fuchsia',
-  '安全与跳板机': 'rose',
-  '云与高可用': 'sky',
-  Python: 'lime',
-  'AI 与大模型': 'indigo',
-  /**
-   * 可观测性用 slate（青灰）—— 与「监控告警」的 emerald（翠绿）和
-   * 「日志与 ELK」的 teal（青）都能区分开，又同属「冷色系」的观测类。
-   */
-  可观测性: 'slate',
-  /**
-   * SRE 用 orange —— 与「可观测性」的 slate（青灰）明显区分，
-   * 且橙色在 UI 里常用于「流程/警示」，与故障管理的语义相符。
-   */
-  'SRE 与故障管理': 'orange',
-  /**
-   * 网关与服务发现用 purple（271°，紫罗兰）。
-   *
-   * 13 种已有色相覆盖 25°–350°，其中 260°–290° 之间只有 violet(258) 和
-   * fuchsia(292) 两个端点。purple 落在中间，与两者都有 ~15° 的差，
-   * 且与「维度标签」的玫红 `#ec4899`(330°) 距离足够。
-   *
-   * 语义上：紫色常代表「入口/中枢」，与网关的定位相符。
-   */
-  '网关与服务发现': 'purple',
-  综合场景题: 'amber',
-}
+export const HUE_WHEEL = [
+  'red', // 0°
+  'orange', // 30°
+  'amber', // 60°
+  'lime', // 90°
+  'green', // 120°
+  'emerald', // 150°
+  'teal', // 180°
+  'cyan', // 210°
+  'sky', // 240°
+  'blue', // 270°
+  'violet', // 300°
+  'pink', // 330°
+]
+
+/**
+ * 分类 → 色相。**按 `CATEGORIES` 的下标取模**，所以顺序变化时颜色自动跟随。
+ *
+ * 代价是「改了分类顺序，颜色会变」—— 但那只是视觉辅助，
+ * 不影响任何功能，换来的是「永远不需要手工分配颜色」。
+ */
+export const CATEGORY_HUE = Object.fromEntries(
+  CATEGORIES.map((cat, i) => [cat, HUE_WHEEL[i % HUE_WHEEL.length]]),
+)
 
 /**
  * 取分类对应的 CSS 颜色表达式。
@@ -278,12 +283,6 @@ export const TYPES = [
 export const CHOICE_RESULT_LABEL = {
   correct: '答对',
   wrong: '答错',
-}
-
-export const DIFFICULTY_COLOR = {
-  简单: '#52C41A',
-  中等: '#FAAD14',
-  困难: '#F5222D',
 }
 
 /**
@@ -420,7 +419,6 @@ export function proficiencyLevel(pct) {
   }
   return picked
 }
-
 
 /**
  * 练习模式（怎么练）——与上面的「队列模式」是两个正交维度：
