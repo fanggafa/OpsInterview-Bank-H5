@@ -34,18 +34,24 @@
    * | 中频 | 紫 #8b5cf6 | 中间档，与高低都不同 |
    * | 高频 | 主色蓝（.freq--high 覆盖）| 最醒目 |
    */
-  --c-freq-low: #64748b;
-  --c-freq-low-weak: rgba(100, 116, 139, 0.12);
-  --c-freq-mid: #0891b2;
-  --c-freq-mid-weak: rgba(8, 145, 178, 0.13);
+  --c-freq-low: #f59e0b;
+  --c-freq-low-weak: rgba(245, 158, 11, 0.14);
+  --c-freq-mid: #ea580c;
+  --c-freq-mid-weak: rgba(234, 88, 12, 0.13);
+  --c-freq-high: #c2410c;
+  --c-freq-high-weak: rgba(194, 65, 12, 0.13);
   --c-freq: #64748b;
   --c-freq-weak: rgba(100, 116, 139, 0.12);
   /* 能力维度色：紫罗兰，与分类 13 种色相中最近的一档仍有明度差 */
-  --c-dim: #ec4899;
-  --c-dim-weak: rgba(236, 72, 153, 0.12);
+  --c-dim: #7c3aed;
+  --c-dim-weak: rgba(124, 58, 237, 0.12);
   /* 简答题型色：青绿（原来用灰色，与难度/频率混在一起分不清） */
   --c-short: #0d9488;
   --c-short-weak: rgba(13, 148, 136, 0.12);
+  /* 难度：明度递进（浅 → 深），不占色相，永不与分类色冲突 */
+  --c-diff-easy: #52c41a;
+  --c-diff-mid: #faad14;
+  --c-diff-hard: #f5222d;
   --c-success-weak: rgba(52, 199, 89, 0.14);
   --c-danger-weak: rgba(255, 59, 48, 0.13);
   /* 警告色底：倒计时告警、超时提示这类「注意但非错误」的场景 */
@@ -114,29 +120,26 @@
   --grad-amber: linear-gradient(135deg, #f59e0b, #f97316);
   --grad-rose: linear-gradient(135deg, #f43f5e, #ec4899);
 
-  /* 分类色板：用于标签点、进度条、插图分支等 */
-  --hue-blue: #3b82f6;
+  /* ===== 分类身份色：12 色环（色相角间隔 30°）===== */
+  /* 与 constants.js 的 HUE_WHEEL 一一对应，改这里要同步改那边 */
+  --hue-red: #ef4444; /* 0° */
+  --hue-orange: #f97316; /* 30° */
+  --hue-amber: #eab308; /* 60° */
+  --hue-lime: #84cc16; /* 90° */
+  --hue-green: #22c55e; /* 120° */
+  --hue-emerald: #10b981; /* 150° */
+  --hue-teal: #14b8a6; /* 180° */
+  --hue-cyan: #06b6d4; /* 210° */
+  --hue-sky: #0ea5e9; /* 240° */
+  --hue-blue: #3b82f6; /* 270° */
+  --hue-violet: #8b5cf6; /* 300° */
+  --hue-pink: #ec4899; /* 330° */
+  /* 兼容旧引用（分类已改用色环，这些留作插图等场景使用） */
   --hue-indigo: #6366f1;
-  --hue-violet: #8b5cf6;
-  /* 网关与服务发现（2026-12 新增）*/
   --hue-purple: #a855f7;
   --hue-fuchsia: #d946ef;
   --hue-rose: #f43f5e;
-  --hue-orange: #f97316;
-  --hue-amber: #eab308;
-  --hue-lime: #84cc16;
-  --hue-emerald: #10b981;
-  --hue-teal: #14b8a6;
-  /**
-   * slate（青灰）：2026-11 新增，供「可观测性」分类使用。
-   *
-   * 原有 12 种分类色已被 26 个分类占满（存在复用），新增分类需要一个
-   * 既与「监控告警」的 emerald、「日志与ELK」的 teal 区分开、
-   * 又符合「观测类 = 冷色」语义的颜色 —— 青灰最合适。
-   */
   --hue-slate: #64748b;
-  --hue-cyan: #06b6d4;
-  --hue-sky: #0ea5e9;
 
   /* 插图专用：比 UI 色更饱和一点，保证小尺寸可辨识 */
   --fig-bg: linear-gradient(160deg, #f8faff 0%, #f2f6ff 100%);
@@ -200,16 +203,22 @@
   --c-success: #30d158;
   --c-warning: #ffd60a;
   --c-danger: #ff6961;
-  --c-freq-low: #94a3b8;
-  --c-freq-low-weak: rgba(148, 163, 184, 0.16);
-  --c-freq-mid: #22d3ee;
-  --c-freq-mid-weak: rgba(34, 211, 238, 0.18);
+  --c-freq-low: #fbbf24;
+  --c-freq-low-weak: rgba(251, 191, 36, 0.16);
+  --c-freq-mid: #fb923c;
+  --c-freq-mid-weak: rgba(251, 146, 60, 0.18);
+  --c-freq-high: #f97316;
+  --c-freq-high-weak: rgba(249, 115, 22, 0.20);
   --c-freq: #94a3b8;
   --c-freq-weak: rgba(148, 163, 184, 0.16);
-  --c-dim: #f472b6;
-  --c-dim-weak: rgba(244, 114, 182, 0.16);
+  --c-dim: #a78bfa;
+  --c-dim-weak: rgba(167, 139, 250, 0.18);
   --c-short: #2dd4bf;
   --c-short-weak: rgba(45, 212, 191, 0.16);
+  /* 难度：深色主题下明度反转 —— 深灰蓝在深底上看不见 */
+  --c-diff-easy: #73d13d;
+  --c-diff-mid: #ffc53d;
+  --c-diff-hard: #ff7875;
   --c-success-weak: rgba(48, 209, 88, 0.16);
   --c-danger-weak: rgba(255, 105, 97, 0.16);
   --c-warning-weak: rgba(255, 214, 10, 0.18);
@@ -264,22 +273,25 @@
   --scrollbar-thumb: rgba(90, 200, 250, 0.28);
   --scrollbar-thumb-hover: rgba(90, 200, 250, 0.45);
 
-  /* 深色下分类色略提亮，保证在深背景上可辨 */
-  --hue-blue: #60a5fa;
-  --hue-indigo: #818cf8;
-  --hue-violet: #a78bfa;
-  --hue-purple: #c084fc;
-  --hue-fuchsia: #e879f9;
-  --hue-rose: #fb7185;
+  /* ===== 分类身份色：12 色环（深色主题）===== */
+  --hue-red: #f87171;
   --hue-orange: #fb923c;
   --hue-amber: #facc15;
   --hue-lime: #a3e635;
+  --hue-green: #4ade80;
   --hue-emerald: #34d399;
   --hue-teal: #2dd4bf;
-  /* 深色下提亮，保证在深背景上可辨（与其它 hue 同处理） */
-  --hue-slate: #94a3b8;
   --hue-cyan: #22d3ee;
   --hue-sky: #38bdf8;
+  --hue-blue: #60a5fa;
+  --hue-violet: #a78bfa;
+  --hue-pink: #f472b6;
+  /* 兼容旧引用 */
+  --hue-indigo: #818cf8;
+  --hue-purple: #c084fc;
+  --hue-fuchsia: #e879f9;
+  --hue-rose: #fb7185;
+  --hue-slate: #94a3b8;
 
   /* 插图：深色下用低亮背景 + 亮色描边 */
   --fig-bg: linear-gradient(160deg, #1a1f2b 0%, #171b25 100%);
