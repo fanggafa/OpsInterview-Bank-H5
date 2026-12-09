@@ -1,4 +1,4 @@
-﻿# 运维面试题库 H5（OpsInterview Bank）
+# 运维面试题库 H5（OpsInterview Bank）
 
 面向运维工程师的面试题库刷题工具：手机浏览器 / 微信内打开，利用碎片时间背题自测。
 
@@ -77,10 +77,12 @@ npm run dev          # http://127.0.0.1:5273
 | [deployment](docs/deployment.md) | 部署（rewrite / hash / 子目录）、CI、PWA、故障速查 |
 | [question-authoring](docs/question-authoring.md) | 出题格式、编号段、字段约束、校验规则 |
 | [figure-authoring](docs/figure-authoring.md) | 插图 SVG 规范、颜色变量、字号下限、溢出修复 |
-| [figures-registry](docs/figures-registry.md) | 363 张插图的完整注册表（按分类分组） |
+| [figures-registry](docs/figures-registry.md) | 379 张插图的完整注册表（按分类分组） |
+| [roadmap-2026](docs/roadmap-2026.md) | 2026 岗位需求分析、题库缺口、工具功能缺口与排期 |
 
 **改动前的必读顺序**：要改交互 → PRD；要加题 → question-authoring；
-要画图 → figure-authoring；要提交 → conventions；要上线 → deployment。
+要画图 → figure-authoring；要提交 → conventions；要上线 → deployment；
+规划下一轮做什么 → roadmap-2026。
 
 ---
 
@@ -99,7 +101,7 @@ ops-interview-h5/
 │   ├── stores/                 # bankStore / studyStore / settingsStore
 │   ├── router/index.js         # 9 条路由 + 守卫
 │   ├── views/                  # 页面（9 个 + 404）
-│   ├── components/             # 通用组件 + figures/（363 张插图）
+│   ├── components/             # 通用组件 + figures/（379 张插图）
 │   ├── assets/styles.css       # CSS 变量与全局样式
 │   └── utils/                  # 纯函数工具
 ├── tests/                      # vitest（48 个文件 / 791 个用例）
