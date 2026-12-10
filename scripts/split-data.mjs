@@ -51,6 +51,9 @@ const CAT_SLUG = {
   /* 2026-11 新增分类 */
   'SRE 与故障管理': 'sre',
   '网关与服务发现': 'gateway',
+  /* 2026-12 新增分类 */
+  'AIOps 与智能运维': 'aiops',
+  'Go 语言': 'go',
 }
 
 const bank = JSON.parse(readFileSync(SRC, 'utf8'))

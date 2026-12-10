@@ -44,7 +44,7 @@ const EXPECTED = [
   'SRE 与故障管理',
   '网关与服务发现',
   '安全与跳板机',
-  'AI 与大模型',
+  'AI 与大模型', 'AIOps 与智能运维', 'Go 语言',
 ]
 
 describe('CATEGORIES 展示顺序（业务优先级）', () => {
