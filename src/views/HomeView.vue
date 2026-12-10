@@ -473,15 +473,21 @@ function openDaily() {
   backdrop-filter: blur(6px);
 }
 .hero__ring {
-  --ring-hole-bg: rgba(255, 255, 255, 0.95);
+  /* 环形内孔用「实心白」而非白色半透明：
+     半透明在深色主题下会透出 hero 的渐变，导致白色百分比文字看不清。
+     这里是白色 hero 卡片上的固定孔洞，不随主题变化。 */
+  --ring-hole-bg: #fff;
   --ring-color: var(--c-primary);
   --ring-track: rgba(255, 255, 255, 0.35);
 }
+/* hero 卡片整体是深色渐变 + 白字，所以环内文字必须固定为深色，
+   不能用 --c-text（深色主题下它是浅色，会白字白底看不清） */
 .hero__ring :deep(.ring__text) {
-  color: var(--c-text);
+  color: #10131a;
+  font-weight: 700;
 }
 .hero__ring :deep(.ring__label) {
-  color: var(--c-text-3);
+  color: #6b7280;
 }
 .hero__side {
   flex: 1;

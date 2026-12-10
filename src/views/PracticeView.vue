@@ -2603,10 +2603,12 @@ const emptyDesc = computed(() => {
 }
 .rl__no {
   flex-shrink: 0;
-  width: 22px;
+  /* 与题号同理：min-width 兜住 2 位序号的对齐，长序号自动撑开不压到文字 */
+  min-width: 22px;
   font-size: 11.5px;
   color: var(--c-text-3);
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 .rl__mark {
   flex-shrink: 0;

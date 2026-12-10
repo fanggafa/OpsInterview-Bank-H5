@@ -378,6 +378,72 @@ for (const f of ['QuestionCard.vue', 'QuestionView.vue', 'PracticeView.vue']) {
 **不要把内容全塞进 README**：README 只放门面与导航，
 实现细节进 `architecture`，需求进 PRD，规范进本文档。
 
+## 布局约定（2026-12 补）
+
+### 一、固定深色区域内的文字必须用固定色
+
+**问题**：首页 hero 卡片是深色渐变 + 白字（`color: #fff`），
+但环形进度内的百分比用了 `var(--c-text)`。浅色主题下它是深色（正常），
+**深色主题下它变成浅色 `#eef1f6`，与白色孔背景叠成白字白底**，几乎看不见。
+
+**规则**：容器一旦固定了背景色（如 hero 的深色渐变），
+其内部所有文字颜色都必须写**固定值**，不能跟随主题变量。
+
+```css
+/* ✅ 正确：hero 固定深色，环内文字固定深色 */
+.hero { color: #fff; background: var(--grad-hero); }
+.hero__ring { --ring-hole-bg: #fff; }      /* 实色白，不用 rgba 半透明 */
+.hero__ring :deep(.ring__text) { color: #10131a; }
+
+/* ❌ 错误：环内文字跟随主题，深色模式下白字白底 */
+.hero__ring :deep(.ring__text) { color: var(--c-text); }
+.hero__ring { --ring-hole-bg: rgba(255, 255, 255, 0.95); }
+```
+
+**为什么孔背景不能用半透明**：半透明白会透出 hero 的渐变，
+深色主题下 hero 渐变偏深 → 孔洞变成灰蓝 → 文字对比度进一步下降。
+
+### 二、容纳「会变长的内容」不能用固定 width
+
+**问题**：`.qcard__index` 固定 `width: 20px`。单/双位数题号够用，
+但题库有 3309 题，4 位题号（如 3305）内容需 28px，**溢出 8px 压在题干上**。
+
+实测数据：
+
+| 题号位数 | 内容宽 | 20px 容器 |
+|---|---:|---|
+| 1 位 | 20px | ✓ |
+| 2 位 | 20px | ✓ |
+| 3 位 | 21px | ✗ 溢出 1px |
+| **4 位** | **28px** | ✗ **溢出 8px** |
+
+**规则**：题号、序号、计数这类**长度会随数据增长**的内容，
+一律用 `min-width` + `white-space: nowrap`：
+
+```css
+/* ✅ 正确：短内容保持对齐，长内容自动撑开 */
+.qcard__index {
+  flex-shrink: 0;
+  min-width: 20px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;   /* 数字等宽，对齐更整齐 */
+}
+
+/* ❌ 错误：固定宽度，4 位题号溢出 */
+.qcard__index {
+  flex-shrink: 0;
+  width: 20px;
+}
+```
+
+**受影响的同类元素**（都已改）：`.qcard__index`（题库卡片）、
+`.rl__no`（刷题页序号）、`.ans-list__num`（答案解析序号）。
+
+**守卫测试**：`tests/layoutRegression.test.js` 会检查这三点，
+禁止在这些选择器上出现裸 `width`。
+
+---
+
 ## 标签配色规则（2026-12 重做）
 
 **色相是有限资源，必须按规则分配。但「两个标签同色」通常不是问题，
