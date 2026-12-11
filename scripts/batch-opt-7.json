@@ -1,0 +1,113 @@
+[
+  {
+    "id": 3615,
+    "type": "single",
+    "category": "MongoDB",
+    "difficulty": "困难",
+    "frequency": "中频",
+    "question": "MongoDB 副本集主节点写入延迟突然升高，`db.currentOp()` 里看到大量 `waitingForLock`，但 `db.serverStatus().globalLock` 的锁比例不高。最可能是什么原因？",
+    "options": [
+      {
+        "key": "A",
+        "text": "从节点复制延迟过大，主节点为了等从节点确认而阻塞了写入"
+      },
+      {
+        "key": "B",
+        "text": "主节点磁盘 IO 达到瓶颈，所有写操作都在等待数据刷盘完成"
+      },
+      {
+        "key": "C",
+        "text": "连接数过多导致排队，写请求在进入引擎之前就已经在等待了"
+      },
+      {
+        "key": "D",
+        "text": "WiredTiger 的写冲突在存储引擎层，globalLock 统计不到这部分等待"
+      }
+    ],
+    "answer": [
+      "D"
+    ],
+    "explanation": "## 一、两层锁，两个统计口径\n\n```\nglobalLock（服务层）\n  ├─ 库级锁、集合级锁\n  └─ 这一层在 3.0 之后基本是意向锁，冲突很少\n\n  → 所以 globalLock.lockRatio **看起来很低**\n\nWiredTiger（存储引擎层）\n  ├─ document 级写冲突（多个写同一文档）\n  ├─ ticket 机制（并发事务数上限，默认 128）\n  └─ 这一层的等待**不计入 globalLock**\n```\n\n**关键**：`waitingForLock` 在 currentOp 里出现，但 globalLock 不高，\n说明等待发生在**引擎内部**，服务层看不到。\n\n## 二、怎么确认是 WiredTiger 层的等待\n\n```javascript\n// 1. 看写冲突数量\ndb.serverStatus().metrics.operation\n// 关注 writeConflicts 字段，持续增长说明有文档级写冲突\n\n// 2. 看 ticket 是否耗尽\ndb.serverStatus().wiredTiger.concurrentTransactions\n// { write: { out: 128, available: 0, totalTickets: 128 } }\n// available: 0 → 读/写 ticket 用光了，请求在排队\n\n// 3. 看具体的 op\ndb.currentOp({ \"waitingForLock\": true })\n// 关注 op 字段和 secs_running\n```\n\n`concurrentTransactions.write.available` 长期为 0，是 ticket 耗尽的铁证。\n\n## 三、常见根因与解法\n\n| 根因 | 特征 | 解法 |\n|---|---|---|\n| 热点文档并发更新 | 同一 `_id` 上大量写 | 拆文档、用 `$inc` 原子操作、加队列串行化 |\n| ticket 数不够 | available 经常为 0 | 调大 `wiredTigerConcurrentWriteTransactions` |\n| 大事务 | currentOp 里单个 op 跑很久 | 拆分批量写、避免跨文档大事务 |\n| 索引过多 | 每次写要更新多棵 B 树 | 精简索引 |\n| 磁盘慢 | iostat 的 await 高 | 换 SSD / 提升 IOPS |\n\n```javascript\n// 临时调大 ticket（需滚动重启生效，或运行时 setParameter）\ndb.adminCommand({ setParameter: 1, wiredTigerConcurrentWriteTransactions: 256 })\n```\n\n## 四、热点文档的典型场景\n\n```\n计数器文档：{ _id: \"page_views\", count: 0 }\n每个请求都 $inc: { count: 1 }\n→ 所有写都抢同一份文档的写锁\n→ 无论加多少分片都没用（同一文档不能跨分片）\n\n解法：拆成 N 个桶\n  { _id: \"page_views_0\", count: 0 }  ... { _id: \"page_views_9\" }\n  写入时随机选一个桶\n  读取时把 10 个桶求和\n```\n\n这是 MongoDB 里最经典的写热点问题。\n\n## 五、其他选项的排除\n\n**B 错（磁盘 IO）**：磁盘瓶颈会表现在 `iostat` 的 `await`、`util` 上，\n并且会同时影响读操作。题干说的是写入延迟且锁等待多，方向不同。\n不过磁盘确实是常见伴随因素，值得一并检查。\n\n**A 错（等从节点）**：这取决于 writeConcern。如果配的是 `w:majority`，\n确实会等从节点，但那叫 `waitingForReplication`，不叫 `waitingForLock`。\n两者的 currentOp 字段名不同，可以直接区分。\n\n**C 错（连接排队）**：连接数过多导致的排队发生在**网络层/驱动层**，\n不会出现在 `db.currentOp()` 的 `waitingForLock` 里——因为那些请求\n根本还没进入 MongoDB 的执行阶段。",
+    "tags": [
+      "优化",
+      "MongoDB",
+      "WiredTiger",
+      "写冲突",
+      "锁"
+    ]
+  },
+  {
+    "id": 5115,
+    "type": "single",
+    "category": "虚拟化",
+    "difficulty": "困难",
+    "frequency": "中频",
+    "question": "一台 KVM 宿主机上运行 20 台虚拟机，监控显示宿主机 CPU 使用率只有 40%，但多台虚机内部报告 CPU 抢占严重。最可能的原因是什么？",
+    "options": [
+      {
+        "key": "A",
+        "text": "CPU 超分比例过高，虚机 vCPU 总数远超物理核数导致争抢"
+      },
+      {
+        "key": "B",
+        "text": "内存不足触发了 balloon 回收，间接拖慢了 CPU 的执行效率"
+      },
+      {
+        "key": "C",
+        "text": "宿主机的 CPU 频率被节能策略限制，实际算力低于标称值"
+      },
+      {
+        "key": "D",
+        "text": "虚机内部没有开启多核调度，所有负载都压在单个 vCPU 上"
+      }
+    ],
+    "answer": [
+      "A"
+    ],
+    "explanation": "## 一、超分与「使用率」的口径差异\n\n```\n宿主机 CPU 使用率 40% 指的是：\n  所有物理核的时间片中，有 40% 在执行虚机的 vCPU\n\n但虚机看到的「抢占」是另一回事：\n  虚机有 8 个 vCPU，物理机只给它等效 3 个核的时间\n  → 虚机内部 8 个线程互相争抢这 3 核的时间片\n  → 虚机内看到 steal time 很高、负载高但算力不足\n```\n\n**关键**：40% 是**平均值**。如果 20 台虚机里有 5 台在高峰，\n它们会把那 5 台的物理核占满，而其余 15 台闲着，平均下来就是 40%。\n\n## 二、怎么确认超分\n\n```bash\n# 1. 看 vCPU 与物理核的比例\nvirsh list --all | wc -l                    # 虚机数\nfor vm in $(virsh list --name); do\n  virsh dumpxml $vm | grep -c '<vcpu'\ndone\n# 累加得到 vCPU 总数，除以物理核数 = 超分比\n\n# 2. 看虚机内部的 steal time（关键指标）\n# 虚机里执行：\ntop          # 看 %st 列，超过 5% 就说明被抢\nvmstat 1     # st 列\n```\n\n**`%st`（steal time）是最直接的证据**：它表示 vCPU 想跑但物理 CPU 被别人占了的时间。\n\n```bash\n# 3. 宿主机侧看每个 vCPU 线程\nps -eLo pid,tid,psr,pcpu,comm | grep -i qemu | sort -k4 -rn | head -20\n# 看是否有个别 vCPU 线程长期 100%\n```\n\n## 三、超分的合理范围\n\n| 场景 | 建议超分比 |\n|---|---|\n| 生产核心业务 | 1:1 ~ 2:1 |\n| 一般业务 | 2:1 ~ 4:1 |\n| 测试/开发环境 | 4:1 ~ 8:1 |\n| VDI 桌面 | 8:1 ~ 12:1 |\n\n超过 4:1 就需要严格监控 steal time，超过 8:1 基本一定会出问题。\n\n## 四、缓解手段\n\n```xml\n<!-- 1. CPU 绑核，避免 vCPU 在物理核之间漂移 -->\n<vcpupin vcpu='0' cpuset='0-3'/>\n\n<!-- 2. 使用 host-passthrough 让虚机看到真实 CPU 特性 -->\n<cpu mode='host-passthrough'/>\n\n<!-- 3. 给关键虚机更高的调度权重 -->\n<shares>2048</shares>\n```\n\n```bash\n# 4. 用 cgroup 限制低优先级虚机的 CPU\n# 5. 关键虚机独占物理核（isolcpus + vcpupin）\n```\n\n## 五、其他选项的排除\n\n**C 错（频率限制）**：节能策略会导致**所有**虚机等比例变慢，\n不会表现为「部分虚机抢占严重」。而且可以通过 `cpupower frequency-info` 直接确认，\n不会出现「有的虚机抢得到有的抢不到」这种差异化现象。\n\n**D 错（单核瓶颈）**：这是**虚机内部的配置问题**，与宿主机无关。\n如果虚机内负载压在单核，`top` 会显示某个核 100% 而其他核空闲，\n但 `%st` 不会高。题干说「多台虚机都报告抢占」，指向宿主层。\n\n**B 错（balloon）**：balloon 回收的是**内存**，它的影响是虚机内存不足、\n触发 swap 或 OOM，表现为内存相关症状。虽然严重时也会间接影响性能，\n但不会直接表现为 CPU 抢占指标升高。",
+    "tags": [
+      "优化",
+      "虚拟化",
+      "KVM",
+      "CPU超分",
+      "steal time"
+    ]
+  },
+  {
+    "id": 6631,
+    "type": "single",
+    "category": "自动化与配置管理",
+    "difficulty": "中等",
+    "frequency": "中频",
+    "question": "一个 Ansible playbook 管理 500 台主机，全量执行需要 40 分钟。分析发现大部分时间花在 SSH 连接建立上。最有效的优化手段是什么？",
+    "options": [
+      {
+        "key": "A",
+        "text": "减少 task 数量，把多个 module 合并成一个 shell 脚本执行"
+      },
+      {
+        "key": "B",
+        "text": "改用 pull 模式，让每台主机定期从仓库拉取配置自己执行"
+      },
+      {
+        "key": "C",
+        "text": "把任务改成 async 异步执行，让所有主机同时开始跑任务"
+      },
+      {
+        "key": "D",
+        "text": "开启 ControlPersist 复用 SSH 连接，并调大 forks 并发数"
+      }
+    ],
+    "answer": [
+      "D"
+    ],
+    "explanation": "## 一、先算清楚 SSH 连接的开销\n\n```\n500 台主机 × 每个 task 一次连接 × 20 个 task\n= 10000 次 SSH 握手\n\n每次握手（TCP + 密钥交换 + 认证）约 200–400ms\n= 10000 × 0.3s = 3000 秒 = 50 分钟\n```\n\n这完全能解释 40 分钟的耗时。**连接开销就是主要成本**。\n\n## 二、ControlPersist 的效果\n\n```\n默认：每个 task 都新建 SSH 连接 → 用完就断\n\n开启 ControlPersist：\n  第一次连接建立后，在后台保留一个 master 连接\n  后续所有 task 复用这条连接\n  → 500 台 × 20 task 只需 500 次握手，而不是 10000 次\n```\n\n```ini\n# ansible.cfg\n[ssh_connection]\nssh_args = -o ControlMaster=auto -o ControlPersist=60s\npipelining = True\n```\n\n**`pipelining = True` 同样重要**：它把多个 SSH 操作合并成一次传输，\n减少往返次数。但要求目标机的 `requiretty` 关闭。\n\n## 三、forks 并发\n\n```ini\n[defaults]\nforks = 50      # 默认只有 5，500 台机器要跑 100 轮\n```\n\n默认 `forks=5` 意味着同时只有 5 台在执行，500 台要排队 100 批。\n调到 50 能快 10 倍（受控端和网络能承受的前提下）。\n\n**两者配合才有效**：光调 forks 不解决连接开销，光开 ControlPersist\n不解决串行问题。\n\n## 四、其他选项的问题\n\n**C 错（async）**：`async` 解决的是**长任务不阻塞**的问题（比如跑一个\n10 分钟的备份），它不能让短任务变快。而且 async 会引入轮询开销，\n对大量短 task 反而是负优化。\n\n**A 错（合并成 shell）**：这**牺牲了幂等性**——Ansible 的核心价值就是\n每个 module 都是声明式且幂等的，合并成 shell 脚本后重跑可能出问题。\n而且这种方式让 `--check` 模式失效，没法做 dry-run。\n可以适度合并**相关的**操作，但不该作为主要优化手段。\n\n**B 错（pull 模式）**：pull 模式把执行时间分散了（不再是集中 40 分钟），\n但**总耗时不变甚至更长**，而且失去了统一编排和实时反馈的能力。\n它适合大规模常态化配置收敛，不适合「现在就要推一个变更」。\n\n## 五、进一步优化\n\n```ini\n# 1. 事实缓存，避免每次收集 gather_facts（往往占 20% 时间）\n[defaults]\ngathering = smart\nfact_caching = jsonfile\nfact_caching_connection = /tmp/ansible_facts\nfact_caching_timeout = 86400\n\n# 2. 关闭无用的 fact 收集\n- gather_facts: no   # 不需要时\n\n# 3. 用 strategy: free 让主机各自推进，不等最慢的\n- hosts: all\n  strategy: free\n\n# 4. SSH 层关闭 DNS 反查（常见隐藏开销）\nssh_args = -o ControlMaster=auto -o ControlPersist=60s -o UseDNS=no\n```\n\n## 六、验证优化效果\n\n```bash\n# 用 profile_tasks 回调看每个 task 的耗时\nANSIBLE_CALLBACKS_ENABLED=profile_tasks ansible-playbook site.yml\n# 输出会按耗时排序，一眼看出瓶颈在哪个 task\n\n# 用 -vvvv 看 SSH 层的细节（很啰嗦，只看一台）\nansible-playbook site.yml --limit host1 -vvvv\n```",
+    "tags": [
+      "优化",
+      "自动化与配置管理",
+      "Ansible",
+      "ControlPersist",
+      "forks"
+    ]
+  }
+]

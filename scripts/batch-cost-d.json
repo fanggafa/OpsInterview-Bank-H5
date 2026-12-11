@@ -1,0 +1,76 @@
+[
+  {
+    "id": 2134,
+    "type": "single",
+    "category": "Nginx",
+    "difficulty": "中等",
+    "frequency": "中频",
+    "question": "Nginx 作为静态资源服务器，日志显示 1 亿次请求命中率只有 60%，回源流量 40TB/月。最有效的降本手段是什么？",
+    "options": [
+      {
+        "key": "A",
+        "text": "把源站从按流量计费改成按固定带宽包月计费的方式"
+      },
+      {
+        "key": "B",
+        "text": "提升缓存命中率到 95%，把回源流量降到原来的八分之一左右"
+      },
+      {
+        "key": "C",
+        "text": "给静态资源开启 gzip 压缩，减少传输时的实际数据字节数"
+      },
+      {
+        "key": "D",
+        "text": "换成商业 CDN，用更低的单价来覆盖同样规模的静态流量"
+      }
+    ],
+    "answer": [
+      "B"
+    ],
+    "explanation": "## 一、先算这笔账\n\n```\n现状：\n  总请求 1 亿次/月，命中率 60%\n  回源流量 40TB/月\n  → 总流量约 100TB/月（40TB 是 40% 的部分）\n\n云上出网流量按 0.5 元/GB：\n  40TB × 1024 × 0.5 = 20,480 元/月\n```\n\n```\n命中率提到 95%：\n  回源流量 = 100TB × 5% = 5TB\n  成本从 20480 元降到 2560 元\n  月省约 1.8 万元\n```\n\n## 二、命中率为什么只有 60%\n\n```bash\n# 按 URL 聚合未命中的请求\nawk '$9 != 200 {print $7}' access.log | sort | uniq -c | sort -rn | head -20\n\n# 看缓存配置\nnginx -T | grep -A 10 'proxy_cache'\n```\n\n**常见原因**：\n\n```\n① 缓存 key 里带了随机参数\n   proxy_cache_key 里含 $request_uri\n   → URL 带 ?v=时间戳，每个都不同，永远不命中\n\n② TTL 太短\n   expires 1m  → 每分钟回源一次\n\n③ 没有设置 Cache-Control\n   → 客户端和中间层都不缓存\n\n④ 缓存被频繁清除\n\n⑤ Vary 头设置过宽（比如 Vary: User-Agent）\n   → 每个 UA 一份缓存，命中率极低\n```\n\n## 三、正确配置\n\n```nginx\nproxy_cache_path /data/cache levels=1:2 keys_zone=static:500m\n                 max_size=100g inactive=30d use_temp_path=off;\n\nserver {\n    location ~* [.](js|css|png|jpg|woff2)$ {\n        proxy_cache static;\n        # 关键：缓存 key 去掉无意义的查询参数\n        proxy_cache_key \"$scheme$host$uri\";\n        proxy_cache_valid 200 30d;\n        proxy_ignore_headers Set-Cookie;\n        proxy_hide_header Set-Cookie;\n        proxy_cache_lock on;\n        expires 30d;\n    }\n}\n```\n\n## 四、其他选项的分析\n\n**D 错（换 CDN）**：换供应商能降单价，但**回源流量仍然存在**。\n如果命中率 60%，换到哪家都要为 40TB 回源付费。**先优化命中率，再谈单价。**\n\n**C 错（gzip）**：gzip 对文本资源有效（JS/CSS 能压到 30%），\n但对图片/字体/视频几乎无效（这些已经压缩过）。\n而且它降低的是字节数，不解决「40% 请求打到源站」这个结构问题。\n\n**A 错（改计费方式）**：按带宽包月适合流量平稳的场景，\n如果峰值高、平均低，包月反而更贵。而且它是财务手段，不改变流量本身。\n\n## 五、还有几个降本点\n\n```\n① 图片转 WebP/AVIF —— 体积降 30–50%\n② 长缓存周期 + 文件名哈希（app.a1b2c3.js）\n③ 剔除没人访问的历史资源\n④ 大文件放对象存储 + CDN 回源，比自建 Nginx 便宜\n```",
+    "tags": [
+      "成本",
+      "Nginx",
+      "缓存命中率",
+      "回源流量",
+      "带宽"
+    ]
+  },
+  {
+    "id": 2135,
+    "type": "single",
+    "category": "Nginx",
+    "difficulty": "中等",
+    "frequency": "中频",
+    "question": "团队有 12 个测试环境，每个配了 4C8G 独立 Nginx，但平均 QPS 不到 10。合理的成本优化方案是什么？",
+    "options": [
+      {
+        "key": "A",
+        "text": "把 12 个环境的 Nginx 合并到 2–3 个共享实例，按域名隔离"
+      },
+      {
+        "key": "B",
+        "text": "把每个实例的规格从 4C8G 降到 1C1G，数量保持 12 个"
+      },
+      {
+        "key": "C",
+        "text": "给 12 个实例配弹性伸缩，没流量时自动缩容到零实例"
+      },
+      {
+        "key": "D",
+        "text": "把测试环境改为按需启停，下班后自动关机次日开机"
+      }
+    ],
+    "answer": [
+      "A"
+    ],
+    "explanation": "## 一、先看浪费在哪\n\n```\n12 台 4C8G：\n  云上 4C8G 约 300 元/月 × 12 = 3,600 元/月\n\n实际负载：\n  每台 QPS < 10，Nginx 处理 10 QPS 只需 0.1 核\n  → 12 台合计用了约 1.2 核，96 核在空转\n  利用率约 1%\n```\n\n**这是典型的「环境数量 × 过度规格」双重复合浪费。**\n\n## 二、为什么合并是最优解\n\n```\n12 个环境合并到 3 台 2C4G：\n  3 × 150 元 = 450 元/月\n  月省 3,150 元，降幅 87%\n```\n\n```nginx\nupstream env1_api { server 10.1.1.10:8080; }\nupstream env2_api { server 10.2.1.10:8080; }\n\nserver {\n    listen 80;\n    server_name env1.test.internal;\n    location / { proxy_pass http://env1_api; }\n}\n\nserver {\n    listen 80;\n    server_name env2.test.internal;\n    location / { proxy_pass http://env2_api; }\n}\n```\n\n**注意隔离粒度**：合并后多个环境共享同一个 Nginx 进程，\n某个环境配置有误（比如把 worker_connections 打满）会影响其他环境。\n所以建议 **3 台 × 每台 4 个环境**，而不是 1 台扛 12 个。\n\n## 三、其他选项的分析\n\n**B 错（降规格保数量）**：1C1G 确实便宜（约 60 元/月，12 台 720 元），\n但**12 个实例本身的管理成本没变**——12 份配置、12 次升级、12 个监控项。\n而且 1C1G 跑 Nginx 余量很少，稍有点流量就撑不住。\n\n**A 与 B 的本质区别**：A 减少的是**实例数量（管理复杂度）**，\nB 只减少单价。数量不降，运维负担就不会降。\n\n**C 错（缩容到零）**：Nginx 缩到零意味着**没有入口**，\n测试环境域名会直接 502，任何人想访问都得先等扩容。\n而且测试环境经常被 CI/CD 自动调用，缩容会导致流水线失败。\n\n**D 错（下班关机）**：这个方案**有效但要配合 A**。\n\n```\n每天 24 小时里用 10 小时 → 省 58%\n3600 × 42% = 1,512 元/月\n\n但：\n  ① 有人加班或夜间跑自动化测试时会被打断\n  ② 关机再开机的实例 IP 可能变化\n  ③ 仍然是 12 台实例，管理成本没降\n```\n\n**D 是 A 的良好补充，不是替代。** 先合并降数量，再考虑定时启停。\n\n## 四、更进一步：测试环境的成本治理\n\n```\n① 用命名空间隔离而不是独立机器（K8s 场景）\n   一个集群跑所有测试环境，按 namespace 分资源配额\n\n② 按需创建\n   CI 流水线需要时动态创建环境，用完销毁\n\n③ 定期审计\n   每月扫一次：哪些环境连续 30 天无人访问？直接删掉\n\n④ 标签成本分摊\n   给每个环境打标签，让团队看到自己占了多少资源\n```\n\n**经验值**：测试环境的资源利用率普遍只有 1–5%，\n是整个云账单里最容易砍的一块，通常能省 60–80%。",
+    "tags": [
+      "成本",
+      "Nginx",
+      "测试环境",
+      "资源合并",
+      "利用率"
+    ]
+  }
+]

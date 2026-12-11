@@ -1,0 +1,366 @@
+[
+  {
+    "id": 10193,
+    "type": "single",
+    "category": "Kubernetes",
+    "difficulty": "困难",
+    "frequency": "高频",
+    "question": "200 节点集群 CPU 分配率 91% 却调度不出新 Pod，监控显示整机实际利用率只有 18%，最先该动什么？",
+    "options": [
+      {
+        "key": "A",
+        "text": "给节点池加 CPU 并关闭 CPU 管理策略，用 limit 兜底防止邻居抢占"
+      },
+      {
+        "key": "B",
+        "text": "把 Deployment 副本数减半，让现有 Pod 跑得更稳后再扩节点池"
+      },
+      {
+        "key": "C",
+        "text": "调小 kubelet 的 system-reserved，让 allocatable 变大把算力还给业务"
+      },
+      {
+        "key": "D",
+        "text": "按 P95 实际用量重设 requests，先灰度几个服务观察装箱率变化"
+      }
+    ],
+    "answer": [
+      "D"
+    ],
+    "explanation": "## 一、根因：调度器只认 requests，不认实际用量\n\n`kube-scheduler` 判断节点还有多少空间的依据是 `Allocatable - Σ requests`，它完全看不到 `container_cpu_usage_seconds_total`。\n\n```\n节点 16C：allocatable 15.6C\nΣ requests        14.2C   → 分配率 91%\n实际 P95 用量      2.9C   → 利用率 19%\n\n新 Pod 请求 2C → 只剩 1.4C → Pending\n```\n\n于是集群「看着满了」，钱却买了一堆长期闲置的核。requests 是**记账单位**，一旦虚高，装箱率必然塌方。\n\n## 二、怎么确认\n\n```promql\n# 节点分配率\nsum(kube_pod_container_resource_requests{resource=\"cpu\"}) by (node)\n  / on(node) kube_node_status_allocatable{resource=\"cpu\"}\n\n# 节点实际利用率\n1 - avg(rate(node_cpu_seconds_total{mode=\"idle\"}[5m])) by (instance)\n```\n\n两条曲线差 3 倍以上就是超额申请。再 `kubectl describe node` 对照 `Allocated resources` 与 Pod 实际用量。\n\n## 三、解法\n\n1. **按实测定 requests**：取近 14 天 P95 用量乘 1.2~1.5 的安全系数，而不是拍脑袋填半颗核。\n2. **VPA 先当顾问**：`updateMode: \"Off\"` 只出建议值，人工评审后批量下发。\n3. **分级对待**：在线服务 requests 贴近 P95；离线任务给低 requests + 高 limit，靠优先级排队。\n4. **CPU limit 慎设**：CFS 限流比排队更伤 P99，延迟敏感服务常常只设 requests。\n\n## 四、取舍\n\nrequests 压得越低，装箱率越高，但节点上「同时醒着」的 Pod 变多，缓存与内存带宽争抢会上升。建议留 15%~20% 缓冲，并盯住 `container_cpu_cfs_throttled_seconds_total`。\n\n**A 错**：调小 system-reserved 只是让账面 allocatable 变大，属于改指标而非治根因，还会让系统进程与业务抢核。\n**C 错**：实际利用率 18% 时加节点，等于用更多钱维持更低的装箱率，方向反了。\n**B 错**：砍副本能缓解调度压力，但牺牲的是业务容量，且不改变 requests 虚高的根因。",
+    "tags": [
+      "优化",
+      "Kubernetes",
+      "requests",
+      "装箱率",
+      "资源利用率"
+    ]
+  },
+  {
+    "id": 10194,
+    "type": "multiple",
+    "category": "Kubernetes",
+    "difficulty": "困难",
+    "frequency": "中频",
+    "question": "节点 CPU 分配率已到 92%、实际利用率只有 21%，业务还要继续扩容，哪些做法是可接受的？",
+    "options": [
+      {
+        "key": "A",
+        "text": "给所有容器都把 limit 设成与 requests 相等，靠 CFS 配额保证绝对公平"
+      },
+      {
+        "key": "B",
+        "text": "把长尾服务的 requests 按 P95 实测值下调，保留 limit 作为上限保护"
+      },
+      {
+        "key": "C",
+        "text": "离线批处理单独放低优先级节点池，用 PriorityClass 与抢占隔离争抢"
+      },
+      {
+        "key": "D",
+        "text": "开 CPU 静态绑核并把独占核心按峰值预留，防止关键业务被邻居抢走"
+      }
+    ],
+    "answer": [
+      "B",
+      "C"
+    ],
+    "explanation": "## 一、根因：分配率与利用率是两本账\n\n```\n分配率 92% = Σ requests / allocatable   ← 调度器的视角\n利用率 21% = 真实 CPU 忙碌时间占比       ← 内核的视角\n```\n\n两者差 4 倍，说明 request 是「保险额度」而不是「实际花费」。要不要加机器，取决于**峰值时会不会同时醒着**，而不是分配率。\n\n## 二、怎么确认\n\n```promql\n# 超额申请最严重的服务\nsum(kube_pod_container_resource_requests{resource=\"cpu\"}) by (pod)\n/ sum(rate(container_cpu_usage_seconds_total{container!=\"\"}[7d])) by (pod)\n```\n\n比值长期大于 3 就是可压缩对象。同时看 `node_load1` 与 `container_cpu_cfs_throttled_seconds_total`：若负载与限流都不高，说明争抢还没真正发生。\n\n## 三、可接受的优化动作\n\n- **按优先级分池**：离线/批处理独立节点池 + `PriorityClass` + 抢占，保证在线业务永远有位置。\n- **requests 按 P95 下调、保留 limit**：账面变松，limit 兜住恶邻，再配 `topologySpreadConstraints` 打散。\n- **小步灰度**：每次只改一个工作负载，观察一周 P99 与 throttle 再推广。\n\n## 四、取舍\n\n超额分配本质是拿「不同时发生」换成本，安全边界来自下面这张表：\n\n| 手段 | 收益 | 代价 |\n|---|---|---|\n| requests 调低 | 装箱率上升 | 争抢风险上升 |\n| limit 等于 requests | 隔离强 | 突发被限流 |\n| 静态绑核 | 延迟稳定 | 碎片多、利用率低 |\n\n**A 错**：limit 等于 requests 会让容器进入 Guaranteed，但突发被 CFS 配额硬截断，throttle 上升、P99 反而变差，它不是提利用率的办法。\n**D 错**：在分配率 92% 的节点上按峰值预留独占核，等于把碎片锁死，装箱率会进一步下降。",
+    "tags": [
+      "优化",
+      "Kubernetes",
+      "超卖",
+      "QoS",
+      "装箱率"
+    ]
+  },
+  {
+    "id": 10195,
+    "type": "short",
+    "category": "Kubernetes",
+    "difficulty": "中等",
+    "frequency": "高频",
+    "question": "大促 QPS 从 2k 涨到 9k，HPA 配 CPU 70% 阈值，Pod 却 6 分钟后才动，期间大量 502，怎么优化？",
+    "answer": "## 一、先定位滞后发生在哪一段\n\nHPA 的链路是：`采集指标 → 算期望副本 → 扩容 → 拉镜像/启动 → Ready → 挂 Endpoints`，6 分钟里每一段都要单独计时：\n\n```bash\nkubectl describe hpa web | tail -20     # 当前指标与 Events\nkubectl get events --sort-by=.lastTimestamp | grep -iE 'scaled|pulled'\nkubectl get pod -w                      # CreateContainer → Ready 的间隔\n```\n\n如果 Pod 从创建到 Ready 就花了 3 分钟，那 HPA 再灵敏也没用——**扩容速度的天花板在启动耗时上**。\n\n## 二、CPU 作为指标本身就不灵敏\n\n- CPU 是**结果指标**：流量先涨、队列先积压，CPU 才慢慢爬上来；\n- 线程池、限流器会把 CPU 压平，流量翻倍 CPU 只涨 30%；\n- JVM 预热期内 CPU 高但处理能力低，容易误判成「不用扩」。\n\n更灵敏的是直接反映拥塞的指标：QPS、并发连接数、P99 延迟、队列堆积深度。\n\n## 三、解法（按性价比排序）\n\n1. **换指标**：用 Prometheus Adapter 或 KEDA 把 `http_requests_per_second`、`kafka_consumergroup_lag` 暴露给 HPA。\n2. **放宽扩容灵敏度**：`behavior.scaleUp.stabilizationWindowSeconds: 0`，policies 用 `Percent 100%/60s` 允许翻倍；缩容仍保留 300s 窗口防抖。\n3. **提前垫底**：`minReplicas` 按日常峰值起步，大促前用 CronHPA 把 Pod 先拉起并预热。\n4. **压缩启动耗时**：小镜像、P2P 分发（Dragonfly）、`startupProbe` 给足时间、JVM 用 AppCDS 预热。\n5. **容量兜底**：集群留出可调度余量，否则 HPA 想扩也没有节点可调度。\n\n## 四、取舍\n\n指标越灵敏抖动越多：QPS 型指标在秒级抖动下会频繁扩缩，必须配 `stabilizationWindowSeconds` 与 tolerance（默认 10%）。抬高 minReplicas 会降低利用率，用「定时扩容 + 预留实例」折中比长期高水位划算得多。",
+    "tags": [
+      "优化",
+      "Kubernetes",
+      "HPA",
+      "弹性伸缩",
+      "扩容滞后"
+    ]
+  },
+  {
+    "id": 10196,
+    "type": "single",
+    "category": "Kubernetes",
+    "difficulty": "中等",
+    "frequency": "高频",
+    "question": "扩容 40 个 Pod 用了 7 分钟，事件显示拉镜像占了 5 分钟，镜像 2.8GB，最有效的优化是？",
+    "options": [
+      {
+        "key": "A",
+        "text": "给镜像仓库挂 CDN 并开启 gzip 传输，降低单层镜像的下载带宽耗时"
+      },
+      {
+        "key": "B",
+        "text": "调大 kubelet 的 serializeImagePulls 并发数，让节点并行拉取多个分层"
+      },
+      {
+        "key": "C",
+        "text": "改多阶段构建并换 distroless 基础镜像，把运行镜像压到 300MB 以内"
+      },
+      {
+        "key": "D",
+        "text": "把 imagePullPolicy 从 Always 改成 IfNotPresent，避免每次启动校验"
+      }
+    ],
+    "answer": [
+      "C"
+    ],
+    "explanation": "## 一、根因：扩容耗时 = 调度 + 拉镜像 + 启动\n\n```\n2.8GB 镜像 × 40 个 Pod，单节点串行拉 3 个\n节点实测 15MB/s（仓库限速 / 跨区回源）\n2.8GB ÷ 15MB/s ≈ 190s，串行 3 个 → 近 10 分钟\n```\n\n镜像大 = 下载慢 + 解压慢 + 首次启动 page cache 全冷，三份成本叠加。\n\n## 二、怎么确认\n\n```bash\ncrictl images | sort -k4 -h | tail        # 按体积排序找大镜像\nkubectl describe pod <pod> | grep -A6 Events\n# Events 里 Pulling 到 Created 的时间差就是真实拉取耗时\nkubectl get events --field-selector reason=Pulling\n```\n\n若 `Pulling → Created` 占大头，就是镜像问题而非调度问题。\n\n## 三、解法\n\n1. **多阶段构建**：编译环境留在 builder 阶段，运行镜像只放产物与运行时。\n2. **换小基础镜像**：alpine / distroless，注意 glibc 与 musl 的兼容性。\n3. **清理层内垃圾**：同一个 RUN 里 `apt install && rm -rf /var/lib/apt/lists/*`，别把 tar 包和构建日志留在镜像里。\n4. **P2P 分发**：Dragonfly / Kraken 把「每节点回源」变成「节点间互传」，40 个 Pod 只回源一次。\n5. **预热**：DaemonSet 预拉镜像，或节点镜像预置 + `IfNotPresent`。\n\n## 四、取舍\n\nalpine 换 glibc 可能踩坑（DNS 解析、时区、JVM 字体），distroless 没有 shell，排障要靠 `kubectl debug` 临时容器。建议先灰度一个服务验证再推广。\n\n**D 错**：镜像不在节点上时任何 `imagePullPolicy` 都要拉，改策略只省掉同 tag 的 manifest 校验，对新节点首次扩容无效。\n**B 错**：`serializeImagePulls` 默认串行，改并发确实能提速，但节点出口带宽是硬上限，2.8GB 的体量不会因此变小，属于次要手段。\n**A 错**：CDN 改善的是回源链路，若瓶颈在节点出口带宽或仓库限速则效果有限，且不解决解压与冷启动。",
+    "tags": [
+      "优化",
+      "Kubernetes",
+      "镜像体积",
+      "多阶段构建",
+      "扩容速度"
+    ]
+  },
+  {
+    "id": 10197,
+    "type": "multiple",
+    "category": "Kubernetes",
+    "difficulty": "困难",
+    "frequency": "中频",
+    "question": "单节点跑到 180 个 Pod 后开始出现新建连接失败、dmesg 报 conntrack 表满，哪些优化有效？",
+    "options": [
+      {
+        "key": "A",
+        "text": "把 kube-proxy 切换成 IPVS 模式，减少 iptables 规则的线性匹配开销"
+      },
+      {
+        "key": "B",
+        "text": "调大 nf_conntrack_max 并按内存同步 hashsize，同时缩短 established 超时"
+      },
+      {
+        "key": "C",
+        "text": "调大 vm.max_map_count 与 kernel.pid_max，避免连接跟踪表被提前回收"
+      },
+      {
+        "key": "D",
+        "text": "限制单节点 Pod 密度并用 topologySpreadConstraints 把副本打散到多节点"
+      }
+    ],
+    "answer": [
+      "A",
+      "B",
+      "D"
+    ],
+    "explanation": "## 一、根因：单节点上的三类「全局资源」\n\n```\nconntrack：/proc/sys/net/netfilter/nf_conntrack_count 与 nf_conntrack_max\n           满了 → 新连接被丢，dmesg 打 nf_conntrack: table full, dropping packet\nPID：kernel.pid_max 默认 32768，180 Pod × 每 Pod 若干进程 → 逼近上限\n端口：NodePort 默认 30000-32767 只有 2768 个，高密度 + 频繁重建会撞车\n```\n\n这三者都是**节点级、跨 Pod 共享**的资源，密度一高就互相踩。\n\n## 二、怎么确认\n\n```bash\ncat /proc/sys/net/netfilter/nf_conntrack_count /proc/sys/net/netfilter/nf_conntrack_max\nconntrack -S | grep -E 'insert_failed|drop'\ndmesg -T | grep -iE 'conntrack|pid|neighbour'\nss -s | head -5\nkubectl get pods -A -o wide | awk '{print $8}' | sort | uniq -c | sort -rn | head\n```\n\n`insert_failed` 持续增长且 dmesg 有 dropping packet，即可定性。\n\n## 三、解法\n\n- **控密度**：按 `--max-pods` 与节点规格规划上限，同应用副本用 `topologySpreadConstraints` 打散。\n- **扩表**：`nf_conntrack_max` 按内存估算（每条约 300B，1GB 可放约 30 万条），`nf_conntrack_buckets` 取 max/4，同时把 `nf_conntrack_tcp_timeout_established` 从默认 5 天降到 1 小时量级。\n- **IPVS 模式**：kube-proxy 用 IPVS 后转发从 O(n) 规则匹配变成哈希查找，Service 数量大时优势明显。\n- **缩短连接生命周期**：客户端连接池 + keepalive，别让短连接把表刷爆。\n\n## 四、取舍\n\nconntrack 表越大，内核内存占用越高，哈希冲突时查找也变慢；IPVS 需要 `ip_vs` 系列模块常驻，且不支持部分 iptables 高级匹配。生产密度建议控制在 110~150 Pod/节点。\n\n**C 错**：`vm.max_map_count` 管的是进程 mmap 区域数量（Elasticsearch 常见调优点），`pid_max` 只管 PID 上限，两者都与连接跟踪表的回收毫无关系，调了不会有任何效果。",
+    "tags": [
+      "优化",
+      "Kubernetes",
+      "conntrack",
+      "IPVS",
+      "Pod密度"
+    ]
+  },
+  {
+    "id": 10198,
+    "type": "short",
+    "category": "Kubernetes",
+    "difficulty": "困难",
+    "frequency": "中频",
+    "question": "共享集群里离线任务把在线服务 P99 从 80ms 拖到 900ms，不做物理隔离的话该怎么治理？",
+    "answer": "## 一、先定性：争抢发生在哪一层\n\n```\ncgroup v1：cpu.shares 只在 CPU 饱和时才按比例分配\ncgroup v2：cpu.weight 同理，cpu.max 才是硬上限\n内存：节点不足时按 QoS 驱逐，BestEffort → Burstable → Guaranteed\n```\n\n离线任务通常是 Burstable/BestEffort、requests 极低，跑起来会瞬间吃满节点剩余配额。在线服务 shares 权重再高，也只能分到「按权重比例」的那一部分，P99 自然被拖垮。\n\n## 二、怎么确认\n\n```promql\n# 在线服务被限流\nrate(container_cpu_cfs_throttled_seconds_total{pod=~\"web-.*\"}[5m])\n# 节点级 CPU 争抢（PSI）\nrate(node_pressure_cpu_waiting_seconds_total[5m])\n```\n\n```bash\ncat /sys/fs/cgroup/cpu.pressure 2>/dev/null   # some avg10 高即真争抢\npidstat -w -p <pid> 1                        # nvcswch/s 飙升 = 被抢占\nkubectl top pod -n offline --sort-by cpu\n```\n\n`nvcswch/s` 上涨 + 在线 Pod 的 throttle 时间同步上升，基本可以坐实是 CPU 争抢而非下游变慢。\n\n## 三、不动物理隔离的治理手段\n\n1. **QoS 分级**：核心服务 requests 等于 limits（Guaranteed），离线显式设低 `PriorityClass`。\n2. **优先级与抢占**：在线 1000、离线 100，节点紧张时离线先被驱逐腾位。\n3. **配额卡死**：`ResourceQuota` + `LimitRange` 按 namespace 限制离线组的 requests 总量。\n4. **cpuset 隔离**：延迟敏感服务用 `cpuManagerPolicy: static` 拿独占核，避开 CFS 调度抖动。\n5. **内存兜底**：cgroup v2 的 `memory.high` 让离线先被节流，而不是触发全局直接回收。\n\n## 四、取舍\n\n静态绑核会让节点出现「有核但不能调度」的碎片，装箱率通常下降 10%~20%；优先级抢占可能导致离线任务反复重启，需要配合 checkpoint 或分时调度（夜间放开配额）。上线前先用一个 namespace 灰度，比对一周 P99 与资源成本再全量。",
+    "tags": [
+      "优化",
+      "Kubernetes",
+      "多租户",
+      "QoS",
+      "资源争抢"
+    ]
+  },
+  {
+    "id": 8661,
+    "type": "single",
+    "category": "Linux 基础",
+    "difficulty": "中等",
+    "frequency": "高频",
+    "question": "16 核机器 load1 长期 30 以上，top 里 %id 有 68%、%wa 只有 3%，最该先看什么？",
+    "options": [
+      {
+        "key": "A",
+        "text": "先加 CPU 核数把 load 摊薄，高于核数说明算力不足，是扩容预警"
+      },
+      {
+        "key": "B",
+        "text": "查 sar 历史 %usr 峰值，判断是不是短时突发把平均值掩盖了"
+      },
+      {
+        "key": "C",
+        "text": "重启机器把积压的未完成进程清掉，避免 load 爬高影响登录"
+      },
+      {
+        "key": "D",
+        "text": "看 D 状态进程数与 /proc/<pid>/stack，确认卡在块层还是 NFS"
+      }
+    ],
+    "answer": [
+      "D"
+    ],
+    "explanation": "## 一、根因：load 统计的是「想跑但没跑完」的进程数\n\n```\nload average = 采样周期内 R（运行/可运行）+ D（不可中断睡眠）进程数的指数平滑\n```\n\n关键点：**D 状态进程也算 load**。它们卡在块设备、NFS、dm 层等不可中断路径上，不消耗 CPU，所以 `%id` 很高，而 `%wa` 未必高——等待发生在内核 RPC/驱动内部，不一定记进 CPU 的 wa 时间。\n\n## 二、怎么确认\n\n```bash\nps -eo stat,pid,wchan:32,cmd | awk '$1 ~ /^D/'   # 揪出 D 状态进程\ncat /proc/<pid>/stack                             # 内核栈，看卡在哪一层\ncat /proc/<pid>/wchan                             # 等待的内核函数名\ncat /proc/pressure/io                             # PSI，some/full avg10\niostat -x 1 3 | tail -5                           # await / aqu-sz 是否劣化\ndmesg -T | tail -50                               # nfs / block / scsi 报错\n```\n\n`wchan` 显示 `nfs_...`、`blk_...`、`rpc_wait_bit_killable` 就能直接定位。若 D 状态进程为 0 而 load 仍高，再回到 R 状态排查（线程数爆炸、自旋锁竞争）。\n\n## 三、解法\n\n- **存储侧**：云盘 IOPS 打满就升规格；NFS 的 `hard` 挂载在服务端异常时会把进程永久钉在 D 状态，评估改 `soft,timeo=...` 或加本地缓存。\n- **应用侧**：同步写日志改异步，减少小文件 fsync。\n- **监控侧**：load 与 D 状态进程数一起告警，避免只看 load 就误判为 CPU 不足。\n\n## 四、取舍\n\nD 状态进程 `kill -9` 无效，只能等内核返回或重启机器；`%wa` 低不代表没有 IO 问题，PSI 的 `io some avg10` 往往更贴近用户真实感受。\n\n**A 错**：load 高而 CPU 空闲说明瓶颈不在算力，加核对 D 状态进程毫无帮助，只是把钱花在错的地方。\n**B 错**：sar 的 %usr 只能说明 CPU 忙不忙，本题已确认 CPU 空闲，方向跑偏。\n**C 错**：重启能清掉卡住的进程，但根因（存储/NFS 抖动）还在，很快复发，且生产重启代价极高。",
+    "tags": [
+      "优化",
+      "Linux 基础",
+      "load",
+      "D状态",
+      "IO等待"
+    ]
+  },
+  {
+    "id": 8662,
+    "type": "single",
+    "category": "Linux 基础",
+    "difficulty": "中等",
+    "frequency": "高频",
+    "question": "压测端报 Cannot assign requested address，ss -s 显示 TIME_WAIT 3.2 万，最该动哪个参数？",
+    "options": [
+      {
+        "key": "A",
+        "text": "把 ip_local_port_range 扩到 1024-65535，同时关掉 timestamps 省开销"
+      },
+      {
+        "key": "B",
+        "text": "开 net.ipv4.tcp_tw_reuse=1 并确保 timestamps=1，仅对出向连接生效"
+      },
+      {
+        "key": "C",
+        "text": "开 net.ipv4.tcp_tw_recycle=1，让内核快速回收 TIME_WAIT 状态的套接字"
+      },
+      {
+        "key": "D",
+        "text": "把 ipv4.tcp_max_tw_buckets 调小，超阈值后内核会直接丢弃旧连接"
+      }
+    ],
+    "answer": [
+      "B"
+    ],
+    "explanation": "## 一、根因：TIME_WAIT 占的是「四元组」\n\n```\n主动关闭方进入 TIME_WAIT，保留 2MSL（约 60s）\n可用四元组 = 目的 IP:Port × 本机临时端口范围\nip_local_port_range 默认 32768-60999 → 约 2.8 万个\n每 40ms 建一次连接 → 25 个/秒 × 60s ≈ 1500\n压测端 QPS 上千时，一分钟内就能把端口池填满\n```\n\n端口耗尽时报 `Cannot assign requested address`，`ss -s` 里 timewait 数量会非常显眼。\n\n## 二、怎么确认\n\n```bash\nss -s\nss -tan state time-wait | wc -l\ncat /proc/sys/net/ipv4/ip_local_port_range\ncat /proc/sys/net/ipv4/tcp_tw_reuse     # 默认 0\ncat /proc/sys/net/ipv4/tcp_timestamps   # 必须为 1 才能开 reuse\n```\n\n## 三、正确开启 tcp_tw_reuse\n\n```bash\nsysctl -w net.ipv4.tcp_timestamps=1\nsysctl -w net.ipv4.tcp_tw_reuse=1\n# 持久化：/etc/sysctl.d/99-tcp.conf\n```\n\n三个要点：\n\n1. **只对出向连接（客户端）生效**，服务端被动关闭的连接不受益；\n2. 依赖 TCP timestamps 提供 PAWS 保护，所以 timestamps 必须是 1；\n3. 只复用「时间戳已更新」的 TIME_WAIT，安全性可接受。\n\n## 四、其它手段与取舍\n\n| 手段 | 效果 | 风险 |\n|---|---|---|\n| 扩 ip_local_port_range | 直接增加可用端口 | 只是延后耗尽 |\n| 连接池 / 长连接 | 根治，减少短连接数 | 需改应用 |\n| tcp_tw_recycle | 旧内核可快速回收 | 4.12 起已移除，NAT 下丢包 |\n\n**C 错**：`tcp_tw_recycle` 自内核 4.12 起已被移除；在旧内核上开启，NAT 环境会因 PAWS 时间戳校验大量丢包。\n**A 错**：扩大端口范围本身有效，但同时关闭 timestamps 会让 tw_reuse 失效并破坏 PAWS 保护，这个组合自相矛盾。\n**D 错**：调小 `tcp_max_tw_buckets` 会让 TIME_WAIT 超限被强杀，内核打印 `time wait bucket table overflow`，反而更容易出现连接异常。",
+    "tags": [
+      "优化",
+      "Linux 基础",
+      "TIME_WAIT",
+      "tcp_tw_reuse",
+      "端口耗尽"
+    ]
+  },
+  {
+    "id": 8663,
+    "type": "multiple",
+    "category": "Linux 基础",
+    "difficulty": "困难",
+    "frequency": "中频",
+    "question": "云主机 iostat -x 显示 %util 已 98%，但 rkB/s 只有 12MB/s、await 40ms，哪些判断成立？",
+    "options": [
+      {
+        "key": "A",
+        "text": "用 rkB/s 除以 r/s 算出单次 IO 约 8KB，属于大量随机小 IO"
+      },
+      {
+        "key": "B",
+        "text": "磁盘带宽已经跑满，唯一解法是换更大容量的盘或者做 RAID 0 条带"
+      },
+      {
+        "key": "C",
+        "text": "%util 接近 100% 说明队列不空闲，SSD 与多盘 RAID 上仍是瓶颈强信号"
+      },
+      {
+        "key": "D",
+        "text": "看 avgqu-sz 与 await 是否同步上涨，队列变长且延迟变高才是真瓶颈"
+      }
+    ],
+    "answer": [
+      "A",
+      "D"
+    ],
+    "explanation": "## 一、先算单次 IO 大小，判断顺序还是随机\n\n```\nr/s = 1500，rkB/s = 12000 → 12000 ÷ 1500 = 8KB/次\n```\n\n8KB 远小于预读窗口与条带大小，属于**随机小 IO**；顺序读的单次请求通常是 128KB~1MB。这一步决定了后面是优化 IOPS 还是优化带宽。\n\n## 二、%util 为什么不能单独看\n\n```\n%util = 采样周期内设备「有请求在跑」的时间占比\n```\n\nNVMe、多盘 RAID、云盘多队列下，单个设备可并发处理几十个请求，`%util` 冲到 100% 时仍有大量余量。真正判断饱和要看下面一组：\n\n```bash\niostat -x 1 5 | awk '{print $1,$6,$8,$9,$10,$22,$23}'\n#               device r/s rMB/s await aqu-sz %util\n```\n\n- `await` 明显高于设备基线（本地 SSD 应在 1ms 内）→ 确实在排队；\n- `avgqu-sz` 持续大于 1~2 且同步上涨 → 队列积压；\n- `r/s` 逼近设备标称 IOPS → 真打满。\n\n## 三、验证与解法\n\n```bash\nfio --name=randread --rw=randread --bs=8k --iodepth=32 --numjobs=4 \\\n    --size=4G --runtime=60 --filename=/data/fio.test\n```\n\n- 随机小 IO：合并写入、放大 page cache、把随机写改成顺序追加（WAL/日志型）；\n- IOPS 打满：升云盘规格或多盘条带；\n- await 高但 r/s 低：查队列深度或后端存储抖动。\n\n## 四、取舍\n\n加大 `read_ahead_kb` 只对顺序读有帮助，随机读反而浪费内存带宽；提高队列深度能提吞吐但会拉高单请求延迟。\n\n**C 错**：`%util` 在多年队列、RAID、云盘场景下不代表饱和，用它判断会把「随机小 IO 打满 IOPS」误诊成「必须换盘」。\n**B 错**：12MB/s 远未触及带宽上限，瓶颈是 IOPS 而非容量或带宽，换大容量盘解决不了。",
+    "tags": [
+      "优化",
+      "Linux 基础",
+      "iostat",
+      "IOPS",
+      "随机IO"
+    ]
+  },
+  {
+    "id": 8664,
+    "type": "short",
+    "category": "Linux 基础",
+    "difficulty": "中等",
+    "frequency": "高频",
+    "question": "free 显示 64G 内存 used 61G、available 只剩 2.8G，系统却一直没 OOM，该怎么判断要不要动手？",
+    "answer": "## 一、used 高不等于内存不够\n\n`free` 的 `used` 包含 page cache 与可回收 slab，而 `available` 才是「不干扰系统前提下能腾出来」的估算值：\n\n```\navailable ≈ free + 大部分 page cache + 可回收 slab\n            page cache 通常能回收 90% 以上，dentry/inode 只能回收一部分\n```\n\n所以 61G used / 2.8G available 这个组合，先要看清 cache 到底占了多少。\n\n## 二、逐项确认\n\n```bash\ngrep -E 'MemTotal|MemFree|MemAvailable|^Cached|^Buffers|SReclaimable|Shmem|Dirty|AnonPages' /proc/meminfo\ncat /proc/pressure/memory        # some/full avg10，最接近「用户感知的卡」\nslabtop -o | head -15            # dentry/inode 是否异常膨胀\nsmem -tk | tail -15              # PSS 视角，避免共享页重复计数\n```\n\n四个关键判读：\n\n1. `Shmem` 高 → tmpfs、/dev/shm 是**不可回收**的真占用，常被误当成 cache；\n2. `SReclaimable` 占比高 → 文件缓存多，属于健康状态；\n3. `Dirty` 长期高 → 回写跟不上，这才是真风险；\n4. `PSI memory full avg10 > 10` → 已经卡了，必须处理。\n\n## 三、要不要动手\n\n- PSI 正常、`MemAvailable` 偏紧但平稳 → **不动**，缓存本来就是这么用的；\n- `Shmem` 或 `AnonPages` 持续单边上涨 → 查泄漏，用 `/proc/<pid>/smaps_rollup` 看 PSS 趋势；\n- 真的紧急：`echo 1 > /proc/sys/vm/drop_caches` 只能应急，之后的回读抖动会更慢。\n\n## 四、取舍\n\n`drop_caches` 清掉的是「未来还能省下的 IO」，清完业务立刻回源磁盘，P99 往往更差；调低 `vm.swappiness` 能保护匿名页但会加速 OOM。推荐用 cgroup v2 的 `memory.high` 配合 PSI 告警，替代人工清缓存这种习惯性操作。",
+    "tags": [
+      "优化",
+      "Linux 基础",
+      "page cache",
+      "MemAvailable",
+      "内存回收"
+    ]
+  },
+  {
+    "id": 8665,
+    "type": "single",
+    "category": "Linux 基础",
+    "difficulty": "困难",
+    "frequency": "中频",
+    "question": "vmstat 1 显示 cs 从 3 万涨到 45 万、%sys 偏高而 %us 不高，第一步该看什么？",
+    "options": [
+      {
+        "key": "A",
+        "text": "关掉透明大页与 NUMA balancing，这两项会在后台制造大量切换"
+      },
+      {
+        "key": "B",
+        "text": "pidstat -w 1 看 cswch/s 与 nvcswch/s 哪个主导，分清自愿还是被抢"
+      },
+      {
+        "key": "C",
+        "text": "先用 perf top 抓热点函数，切换开销一定来自内核调度器代码路径"
+      },
+      {
+        "key": "D",
+        "text": "直接扩容 CPU 核数，切换高本质是算力不足导致的调度排队现象"
+      }
+    ],
+    "answer": [
+      "B"
+    ],
+    "explanation": "## 一、根因：cs 高有两种，方向完全相反\n\n```\ncswch/s     自愿切换：进程主动让出 CPU（等锁、等 IO、sleep、futex）\nnvcswch/s   非自愿切换：时间片耗尽或被更高优先级抢占\n```\n\n自愿切换高 → 多半是**锁竞争或线程数过多**，不是 CPU 不够；\n非自愿切换高 → **CPU 真的饱和**，或 runqueue 很长。\n\n先分清这两类，才能决定是优化代码还是加资源。\n\n## 二、怎么确认\n\n```bash\nvmstat 1 5                       # cs 列要连同 r 列、us/sy 列一起看\npidstat -w 1 5                   # 按进程看 cswch/s 与 nvcswch/s\ngrep -E 'voluntary' /proc/<pid>/status\nperf sched latency -p <pid>      # 调度延迟与热点\noffcputime-bpfcc -p <pid> 10     # 到底在等什么（需 bcc）\ncat /proc/pressure/cpu           # PSI，some 高才是真抢\n```\n\n一个典型现场：线程池配了 2000 个线程抢一把全局锁，cs 飙到 40 万/s，`%sys` 高企而 `%us` 只有 30%——CPU 大量花在 futex 唤醒与调度器上，业务线程几乎没干活。\n\n## 三、解法\n\n- 自愿切换为主：缩小锁粒度、换无锁结构、降低线程数、把阻塞调用改异步；\n- 非自愿切换为主：降并发或扩 CPU，同时检查容器 CPU limit 是否过小导致 CFS 节流；\n- 长期：把 `cs/s`、runqueue 长度纳入监控基线，和 QPS 一起看趋势。\n\n## 四、取舍\n\n盲目加核会让自旋锁与缓存一致性开销上升，自愿切换型问题加核反而更慢；虚拟机还要看 steal time，别把宿主机抢核算到自己头上。\n\n**D 错**：cs 高不等于算力不足，自愿切换型问题加核只会增加调度与缓存一致性成本。\n**C 错**：`perf top` 看的是热点函数，能佐证但无法回答「谁被抢占、切换了多少次」，顺序应在分清自愿/非自愿之后。\n**A 错**：THP 与 NUMA balancing 的后台开销量级远达不到 45 万/s，属于舍本逐末。",
+    "tags": [
+      "优化",
+      "Linux 基础",
+      "上下文切换",
+      "vmstat",
+      "pidstat"
+    ]
+  },
+  {
+    "id": 8666,
+    "type": "short",
+    "category": "Linux 基础",
+    "difficulty": "困难",
+    "frequency": "高频",
+    "question": "服务报 Too many open files，/etc/security/limits.conf 里已调到 1048576，重启服务后仍不生效，为什么？",
+    "answer": "## 一、根因：五层限制，任何一层卡住都报 EMFILE\n\n```\n1. fs.file-max        内核全局文件句柄上限（/proc/sys/fs/file-max）\n2. fs.nr_open         单进程 rlimit 的硬上限（默认 1048576）\n3. systemd LimitNOFILE 仅对 systemd 管理的服务生效（DefaultLimitNOFILE 是默认值）\n4. 进程 rlimit         prlimit --pid <pid> 看到的才是真实生效值\n5. 应用自身           worker_rlimit_nofile、JVM max files 等\n```\n\n`/etc/security/limits.conf` 只在 **PAM session**（登录、su、ssh）里被读取，而 systemd 起的服务根本不走 PAM——所以改了重启也没用。\n\n## 二、怎么确认\n\n```bash\nsystemctl show nginx -p LimitNOFILE          # 单元上实际配置的值\ncat /proc/<pid>/limits | grep 'open files'   # 进程真实生效值\nprlimit --pid <pid> --nofile                 # 同上，也可以在线调整\ncat /proc/sys/fs/nr_open /proc/sys/fs/file-max\ncat /proc/sys/fs/file-nr                     # 已分配 / 空闲 / 全局上限\n```\n\n`LimitNOFILE=infinity` 会被 `fs.nr_open` 截断。\n\n## 三、正确改法\n\n```ini\n# /etc/systemd/system/nginx.service.d/limits.conf\n[Service]\nLimitNOFILE=65535\n```\n\n```bash\nsystemctl daemon-reload && systemctl restart nginx\nsystemctl show nginx -p LimitNOFILE   # 复查\n```\n\n要设更大就先 `sysctl -w fs.nr_open=2097152` 再改单元。\n\n## 四、取舍\n\nfd 上限不是越大越好：`select()` 受 FD_SETSIZE 限制，单进程 fd 过多会拖慢 `close()` 与全量遍历；容器化后还要同时改 Pod 的 `ulimits` 与节点 `fs.file-max`。",
+    "tags": [
+      "优化",
+      "Linux 基础",
+      "ulimit",
+      "systemd",
+      "文件描述符"
+    ]
+  }
+]

@@ -1,0 +1,92 @@
+[
+  {
+    "id": 9654,
+    "type": "single",
+    "category": "网络基础",
+    "difficulty": "困难",
+    "frequency": "高频",
+    "question": "跨机房传输大文件，实测吞吐只有 20MB/s，但两端带宽都是 1Gbps、`ping` 延迟 40ms 无丢包。最可能的原因是什么？",
+    "options": [
+      {
+        "key": "A",
+        "text": "TCP 窗口太小，带宽时延积填不满，需要开启窗口缩放提升单流吞吐"
+      },
+      {
+        "key": "B",
+        "text": "链路带宽被其他业务占用，实际可用带宽远低于理论值，需要限速排查"
+      },
+      {
+        "key": "C",
+        "text": "磁盘读写速度成为瓶颈，网络层没有问题，需要换成更快的存储介质"
+      },
+      {
+        "key": "D",
+        "text": "40ms 的延迟本身就会让单条 TCP 流的吞吐上限被限制在 20MB/s 左右"
+      }
+    ],
+    "answer": [
+      "A"
+    ],
+    "explanation": "## 一、先算带宽时延积 BDP\n\n```\nBDP = 带宽 × RTT\n    = 1Gbps × 40ms\n    = 125MB/s × 0.04s\n    = 5MB\n```\n\n意思是：要让 1Gbps 的链路跑满，发送方必须有 **5MB 的数据「在路上」**。\n这个「在路上」的量就是 TCP 发送窗口。\n\n## 二、窗口不够会怎样\n\n```\n吞吐上限 = 窗口大小 / RTT\n\n默认窗口 64KB 时：\n  64KB / 0.04s = 1.6MB/s   ← 惨不忍睹\n\n开窗口缩放后窗口可到 4MB：\n  4MB / 0.04s = 100MB/s    ← 接近跑满\n```\n\n实测 20MB/s 反推窗口 ≈ 800KB，说明窗口缩放开了但没开够，或接收端缓冲区受限。\n\n## 三、怎么确认\n\n```bash\n# 抓包看实际窗口\nss -tin dst <对端IP>\n# 输出里看这几个：\n#   cwnd:10       拥塞窗口\n#   snd_wnd:...   发送窗口\n#   rcv_wnd:...   接收窗口\n#   wscale:7,7    窗口缩放因子\n\n# 看接收缓冲区上限\nsysctl net.ipv4.tcp_rmem net.ipv4.tcp_wmem\n```\n\n如果 `rcv_wnd` 远小于 BDP，就是窗口不足。\n\n## 四、解法\n\n```bash\n# 临时放大缓冲区（单位字节：min default max）\nsysctl -w net.ipv4.tcp_rmem=\"4096 87380 16777216\"\nsysctl -w net.ipv4.tcp_wmem=\"4096 65536 16777216\"\nsysctl -w net.core.rmem_max=16777216\nsysctl -w net.core.wmem_max=16777216\n\n# 应用层：rsync 用多流并行，比调内核参数见效更快\nrsync --progress --partial largefile.bin user@host:/path/\n\n# 或直接用多线程传输工具逐个流并行\ntar cf - bigdir/ | mbuffer -m 1G -s 1M | ssh host 'tar xf -'\n```\n\n**关键认知**：单条 TCP 流是「一个窗口一份 RTT」，跨机房长肥管道打不满带宽是常态。\n**多流并行往往比调内核参数更有效**，因为 N 条流各自有窗口，总量 N×BDP。\n\n## 五、为什么不是其他原因\n\n**B 错**：如果带宽被占用，`ping` 的 RTT 会抖动、丢包率会上升，题干说「无丢包」，说明链路干净。\n**D 错**：延迟是**限制因素之一**，但它是通过「窗口小」这个中间变量起作用的；把 40ms 本身当根因是因果错位——同一对机器换个应用（比如用多流）就能跑满。\n**C 错**：磁盘慢确实可能，但题干给的 20MB/s 恰好落在「窗口不足」的典型区间；且磁盘问题不会随 RTT 变化。要排除它只需 `dd` 测一下本地磁盘。",
+    "tags": [
+      "优化",
+      "网络基础",
+      "TCP",
+      "BDP",
+      "窗口缩放"
+    ]
+  },
+  {
+    "id": 9655,
+    "type": "short",
+    "category": "网络基础",
+    "difficulty": "中等",
+    "frequency": "中频",
+    "question": "线上服务大量出现 TIME_WAIT 状态连接，有人建议直接开启 `tcp_tw_recycle`。这个建议有什么问题？正确做法是什么？",
+    "answer": "## 一、先说结论\n\n`tcp_tw_recycle` **在生产环境绝不能用**，它在 Linux 4.12 之后已经被彻底移除，\n而在它还存在的时候，开启它会破坏 NAT 后面的所有客户端连接。\n\n## 二、为什么危险\n\n它的工作原理是：**按源 IP 记录最近一次连接的时间戳**，同一个 IP 在\nPAWS（Protection Against Wrapped Sequence numbers）窗口内又发起新连接时，\n如果时间戳比上次小，就判定为旧包直接丢弃。\n\n```\n问题在于 NAT：\n\n  [客户端A] ─┐\n  [客户端B] ─┼─→ [NAT网关] ─→ [你的服务器]\n  [客户端C] ─┘     同一源IP\n\nA 的时钟比 B 快，A 连完 B 连，B 的时间戳更小\n→ 服务器认为 B 的包是旧包，直接丢弃\n→ B 无法建立连接，表现为「偶尔连不上」\n```\n\n这就是著名的「NAT 环境下的随机连接失败」，而且**极难排查**——因为同一个 IP\n一会儿能连一会儿不能连。\n\n## 三、TIME_WAIT 本身不是问题\n\n```\nTIME_WAIT 存在的两个理由：\n1. 让旧连接的残余包在网络中自然消亡，不会串到新连接\n2. 保证被动关闭方能收到最后的 ACK，否则会重发 FIN\n\n持续时间 = 2 × MSL（Linux 固定 60 秒）\n```\n\n**主动关闭方**才会进入 TIME_WAIT。所以关键是搞清楚**谁在主动关闭**。\n\n## 四、正确的排查与治理\n\n**第一步：确认方向**\n\n```bash\nss -tan state time-wait | wc -l\nss -tan state time-wait | awk '{print $4}' | cut -d: -f2 | sort | uniq -c | sort -rn | head\n# 看是本机作为客户端连出去的端口（本地端口随机），还是服务端端口\n```\n\n如果 TIME_WAIT 集中在**本地随机端口**上，说明是「你的应用狂连别人」，\n问题在客户端连接管理，不在服务端。\n\n**第二步：对症下药**\n\n| 场景 | 正确解法 |\n|---|---|\n| 短连接狂连 | 改成长连接 / 连接池，这是根因 |\n| HTTP 请求 | 用 keepalive，`Connection: keep-alive` |\n| 客户端主动关闭 | 让服务端先关（调整谁先 close） |\n| 端口真不够 | 扩大 `net.ipv4.ip_local_port_range` |\n\n```bash\n# 端口范围从默认 3 万扩到 6 万\nsysctl -w net.ipv4.ip_local_port_range=\"10000 65000\"\n\n# tcp_tw_reuse 相对安全（只影响主动连接方的 OUTBOUND 连接）\nsysctl -w net.ipv4.tcp_tw_reuse=1\n```\n\n`tcp_tw_reuse` 和 `tcp_tw_recycle` 的区别：前者只复用**本机主动发起**的连接端口，\n且要求新连接的时间戳严格大于旧连接，不破坏 NAT；后者按 IP 做全局判定，会误杀。\n\n## 五、什么时候需要担心\n\n```\n可用端口数 = ip_local_port_range 大小（默认约 28000）\n每秒新建连接数 × 60 秒 < 可用端口数  → 安全\n\n若每秒 500 个短连接：\n  500 × 60 = 30000 > 28000  → 会耗尽\n```\n\n超过这个量级，就该考虑长连接或连接池了，而不是调内核参数硬扛。",
+    "tags": [
+      "优化",
+      "网络基础",
+      "TIME_WAIT",
+      "tcp_tw_recycle",
+      "NAT"
+    ]
+  },
+  {
+    "id": 4134,
+    "type": "single",
+    "category": "消息队列",
+    "difficulty": "困难",
+    "frequency": "高频",
+    "question": "Kafka 消费端出现严重积压，扩容消费者到 12 个后积压不降反升，消费者日志里频繁 rebalance。最可能的原因是什么？",
+    "options": [
+      {
+        "key": "A",
+        "text": "单个消费者处理速度太慢，需要继续扩容消费者数量来提升吞吐"
+      },
+      {
+        "key": "B",
+        "text": "消费者数量超过分区数，多出的消费者空闲并反复触发 rebalance"
+      },
+      {
+        "key": "C",
+        "text": "消费组配置的 offset 提交间隔过长，导致重复消费拖慢了整体进度"
+      },
+      {
+        "key": "D",
+        "text": "broker 磁盘 IO 达到瓶颈，导致拉取消息的响应变慢进而积压"
+      }
+    ],
+    "answer": [
+      "B"
+    ],
+    "explanation": "## 一、Kafka 的并行度上限是分区数\n\n```\n一个分区在同一个消费组内，同一时刻只能被一个消费者消费\n\n分区数 = 6，消费者 = 12 时：\n  6 个消费者干活，6 个消费者完全空闲\n  空闲消费者不分配任何分区\n```\n\n**关键**：扩容到超过分区数**不会提升任何吞吐**，这是很多人踩的坑。\n\n## 二、为什么会 rebalance\n\n```\n消费者加入/离开消费组 → 触发 rebalance\nrebalance 期间（可能几秒到几分钟）所有消费者停止消费\n\n12 个消费者里 6 个分不到分区，某些客户端实现会：\n  认为自己被踢出组 → 重新加入 → 又触发 rebalance\n  → 陷入 rebalance 风暴\n```\n\n**rebalance 期间是全局停顿**，所以积压不降反升完全说得通：\n消费时间被 rebalance 吃掉的比例，超过了扩容带来的（零）收益。\n\n## 三、怎么确认\n\n```bash\n# 1. 看分区数\nkafka-topics.sh --describe --topic mytopic --bootstrap-server localhost:9092\n# 输出里 PartitionCount 就是分区数\n\n# 2. 看消费组的分配\nkafka-consumer-groups.sh --describe --group mygroup --bootstrap-server localhost:9092\n# 观察 CONSUMER-ID 有几行，以及每个 CONSUMER-ID 分到几个分区\n# 如果有的 CONSUMER-ID 一个分区都没分到，就坐实了\n\n# 3. 看 rebalance 频率\n# 日志里 grep \"Revoking previously assigned partitions\"\n```\n\n## 四、真正的解法\n\n| 手段 | 说明 | 代价 |\n|---|---|---|\n| 增加分区数 | 唯一能提升并行度的方式 | **只能增不能减**，且会打乱 key 的顺序性 |\n| 提高单消费者吞吐 | 批量拉取 + 异步处理 | 需改代码 |\n| 按 key 拆分多 topic | 业务侧水平拆分 | 架构改动 |\n| 减少 rebalance | 调大 `session.timeout.ms`、`max.poll.interval.ms` | 故障发现变慢 |\n\n```properties\n# 减少无谓 rebalance 的配置\nsession.timeout.ms=30000          # 默认 10s，适度放宽\nheartbeat.interval.ms=3000        # 建议为 session.timeout 的 1/3\nmax.poll.interval.ms=300000       # 处理慢时要调大，否则被踢出组\nmax.poll.records=500              # 一次少拉点，避免处理超时\n```\n\n**特别注意 `max.poll.interval.ms`**：如果单批消息处理时间超过它，消费者会\n被判定为死亡踢出组 → 触发 rebalance → 更慢 → 更容易超时，形成恶性循环。\n这是「加了机器反而更糟」的另一个常见机制。\n\n## 五、分区数怎么定\n\n```\n目标吞吐 / 单消费者吞吐 = 需要的分区数\n再留 2 倍余量应对峰值\n\n但分区不是越多越好：\n  每个分区在 broker 上都对应文件句柄和内存开销\n  分区过多会增加 leader 选举时间和端到端延迟\n  经验值：单 broker 上分区总数控制在 2000 以内\n```\n\n**A 错**：继续扩容会让空闲消费者更多，rebalance 更频繁，方向完全反了。\n**D 错**：broker IO 瓶颈不会因为消费者数量变化而恶化，无法解释「扩容后变差」。\n**C 错**：提交间隔长导致的是重复消费（at-least-once 语义下的必然），但不会触发 rebalance。",
+    "tags": [
+      "优化",
+      "消息队列",
+      "Kafka",
+      "分区数",
+      "rebalance"
+    ]
+  }
+]

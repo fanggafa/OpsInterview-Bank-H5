@@ -1,0 +1,76 @@
+[
+  {
+    "id": 1218,
+    "type": "single",
+    "category": "DNS",
+    "difficulty": "中等",
+    "frequency": "中频",
+    "question": "服务 QPS 升高后，DNS 解析耗时从 1ms 涨到 50ms，但解析服务器本身负载不高。最可能的原因是什么？",
+    "options": [
+      {
+        "key": "A",
+        "text": "DNS 记录的 TTL 设置得太短，导致缓存频繁失效需要重新查询"
+      },
+      {
+        "key": "B",
+        "text": "递归解析服务器到权威服务器的网络链路出现了拥塞或丢包"
+      },
+      {
+        "key": "C",
+        "text": "查询的域名数量变多，每次请求都要解析更多不同的域名记录"
+      },
+      {
+        "key": "D",
+        "text": "客户端并发解析量超过本地 DNS 缓存的并发处理能力，请求在排队"
+      }
+    ],
+    "answer": [
+      "D"
+    ],
+    "explanation": "## 一、先看 DNS 解析的两层缓存\n\n```\n第一层：客户端本地缓存（glibc / nscd / systemd-resolved）\n  命中 → 微秒级返回，不走网络\n  未命中 → 发请求给上游 DNS\n\n第二层：本地 DNS 服务器（CoreDNS / dnsmasq / BIND）\n  命中 → 毫秒级\n  未命中 → 递归查询，几十到几百毫秒\n```\n\n**题干的关键信息：「解析服务器本身负载不高」，说明服务器不是瓶颈。**\n\n## 二、那瓶颈在哪\n\n```\n客户端侧的问题：\n  ① UDP 53 端口的并发查询有上限（受 fd、socket buffer 限制）\n  ② 每次查询都要新建 UDP socket，高 QPS 下 socket 耗尽\n  ③ glibc 的 resolver 是**串行**的（单线程解析）\n     → 多线程应用同时解析会排队\n  ④ nscd/systemd-resolved 未开启，全靠应用自己缓存\n```\n\n**`getaddrinfo` 在 glibc 里是同步阻塞的**，一个线程解析时其他线程要等锁。\n\n## 三、怎么确认\n\n```bash\n# 1. 看客户端是否有缓存服务\nsystemctl status systemd-resolved nscd\n\n# 2. 对比「首次解析」和「二次解析」的耗时\ntime getent hosts example.com\ntime getent hosts example.com   # 第二次应该几乎瞬间（有缓存）\n\n# 3. 看 DNS 服务器的实际 QPS\n#    CoreDNS: curl localhost:9153/metrics | grep coredns_dns_requests_total\n\n# 4. 抓包看是否有重传\ntcpdump -i any -nn port 53 -c 100\n# 如果有重复的同一查询 → 说明超时重传\n\n# 5. 看是否出现 UDP 丢包\nnetstat -su | grep -E 'receive buffer errors|send buffer errors'\n```\n\n## 四、正确做法\n\n```\n① 开启本地缓存（最有效）\n   systemd-resolved 或 nscd，把 TTL 内的解析结果缓存住\n   → 绝大部分请求不用走网络\n\n② 应用层缓存\n   Go 的 net.Resolver 可以用自定义 Dial 加缓存\n   Java 的 networkaddress.cache.ttl 要调大\n\n③ 用 IP 直连或服务发现\n   内网服务用 Consul/Nacos 拿到 IP 后直连，绕开 DNS\n   （这是微服务里最常见的做法）\n\n④ 增加 DNS 服务器实例\n   CoreDNS 部署多副本 + 本地 NodeLocal DNSCache\n```\n\n## 五、其他选项的分析\n\n**A 错（TTL 太短）**：TTL 短会导致**缓存失效频繁**，但它会表现为\n「解析次数多」，而不是「单次解析变慢」。而且如果本地有缓存，\nTTL 5 秒也足够挡住大部分请求。\n\n**B 错（链路拥塞）**：如果递归链路有问题，DNS 服务器自己的\n**响应时间指标**会升高，而且会有大量超时。题干明确说「服务器负载不高」，\n如果链路是瓶颈，服务器反而会显得「等待中」——这与「负载不高但慢」矛盾。\n\n**C 错（域名数量变多）**：这是**总量**增加，不是**单次耗时**增加。\n题干说的是「解析耗时从 1ms 涨到 50ms」，是单次的延迟问题。\n\n## 六、一个容易被忽略的点\n\n```\n/etc/resolv.conf 里的 options 配置：\n\n  options timeout:2 attempts:3\n  → 每次失败重试 3 次，最多 6 秒\n\n  options ndots:5\n  → 域名里点号少于 5 个时，先尝试追加 search 域\n  → k8s 里默认 ndots:5，导致外部域名要试 5 次才查对\n\n这就是经典的「K8s 里 DNS 解析慢 5 倍」问题\n```\n\n**修复**：K8s 里把 `ndots` 调小（比如 2），或者给外部域名加结尾的点（`example.com.`）。",
+    "tags": [
+      "优化",
+      "DNS",
+      "缓存",
+      "ndots",
+      "解析延迟"
+    ]
+  },
+  {
+    "id": 9149,
+    "type": "single",
+    "category": "Shell 脚本",
+    "difficulty": "中等",
+    "frequency": "中频",
+    "question": "一个 Shell 脚本要处理 10 万行日志，用 `while read line; do ...; done < file` 跑了 20 分钟。最有效的加速方式是什么？",
+    "options": [
+      {
+        "key": "A",
+        "text": "把 while 循环改成 for 循环，让 Shell 的解释器能更快的迭代"
+      },
+      {
+        "key": "B",
+        "text": "先用 split 把文件切成小块，再并行地处理每个小文件块"
+      },
+      {
+        "key": "C",
+        "text": "改用 awk 或 sed 等流式工具替代逐行循环，减少进程创建开销"
+      },
+      {
+        "key": "D",
+        "text": "把脚本里的外部命令都加上 nohup，避免被终端的信号打断"
+      }
+    ],
+    "answer": [
+      "C"
+    ],
+    "explanation": "## 一、为什么 Shell 循环这么慢\n\n```\nwhile read line; do\n    echo \"$line\" | grep pattern     # ← 每一行都 fork 一个进程！\ndone < file\n\n10 万行 × 每次 fork 2–3 个进程\ngrep/sed/awk 各被启动 10 万次\n每次 fork + exec ≈ 1–5ms\n10 万 × 2ms = 200 秒起，实际更久\n```\n\n**根因是进程创建开销，不是 Shell 本身慢。**\n\n## 二、awk 的对比\n\n```bash\n# Shell 循环（慢）\nwhile read -r line; do\n    if echo \"$line\" | grep -q 'ERROR'; then\n        echo \"$line\" >> errors.log\n    fi\ndone < app.log\n\n# awk（快 100 倍以上）\nawk '/ERROR/ { print > \"errors.log\" }' app.log\n# 一个进程处理完 10 万行，通常 0.1–0.5 秒\n```\n\n**性能差距来源**：\n\n```\nShell 循环：10 万次 fork/exec\nawk      ：1 次 fork/exec + 10 万次内存内的模式匹配\n```\n\n## 三、Shell 循环的优化技巧（如果必须用循环）\n\n```bash\n# ❌ 每次调用外部命令\nwhile read -r line; do\n    count=$(echo \"$line\" | wc -c)\ndone < file\n\n# ✅ 用 Shell 内建（bash 的内建参数展开、算术运算不 fork）\nwhile read -r line; do\n    count=${#line}      # 纯内建，不 fork\ndone < file\n\n# ✅ 循环内不调用 grep，用 [[ ]] 做模式匹配\nwhile IFS= read -r line; do\n    [[ $line == *ERROR* ]] && echo \"$line\" >> errors.log\ndone < app.log\n# 这样能快 10–50 倍，但仍然比 awk 慢\n```\n\n**关键点**：`grep`、`sed`、`cut`、`wc`、`tr` 这些在循环里调用都是 fork，\n改成 Shell 内建语法（`[[ ]]`、`${#x}`、`$(( ))`）能大幅提速。\n\n## 四、其他选项的分析\n\n**A 错（改 for 循环）**：`for` 和 `while read` 的性能差异微不足道，\n真正的瓶颈是循环体里的外部命令调用。改循环类型没有任何帮助。\n\n**D 错（nohup）**：`nohup` 的作用是**防止终端断开时进程被 SIGHUP 杀死**，\n与性能完全无关。这是个纯误解。\n\n**B 错（split 并行）**：这个方向**有道理但不最优**。\n\n```\n切文件本身要遍历一遍（额外开销）\n并行处理需要管理子进程\n而且如果脚本本身慢 100 倍，并行 8 份只是「慢 12.5 倍」\n```\n\n**顺序应该是：先换成 awk/sed（100 倍提速），仍有必要时再考虑并行。**\n\n## 五、更高阶的选择\n\n```\n如果逻辑真的很复杂，Shell 写不动：\n  ① 用 Python 的逐行处理（比 Shell 循环快 10–100 倍）\n  ② 用 Perl 的单行命令（很多场景比 awk 更灵活）\n  ③ 用 Go 写个小工具（编译后比所有脚本快）\n\n判断标准：\n  文本处理 → awk/sed/grep 组合\n  复杂逻辑 → Python\n  超大规模 → 专门的工具或程序\n```",
+    "tags": [
+      "优化",
+      "Shell 脚本",
+      "awk",
+      "进程创建",
+      "文本处理"
+    ]
+  }
+]

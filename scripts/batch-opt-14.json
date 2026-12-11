@@ -1,0 +1,76 @@
+[
+  {
+    "id": 3616,
+    "type": "single",
+    "category": "MongoDB",
+    "difficulty": "中等",
+    "frequency": "中频",
+    "question": "MongoDB 单次查询要扫描 50 万文档但只返回 10 条，`explain()` 显示 `COLLSCAN`。加了索引后 `IXSCAN` 但依然慢，最可能的原因是什么？",
+    "options": [
+      {
+        "key": "A",
+        "text": "排序字段没有加进索引，导致在内存中对结果做了一次排序"
+      },
+      {
+        "key": "B",
+        "text": "索引还没有构建完成，后台构建过程中无法被查询有效利用"
+      },
+      {
+        "key": "C",
+        "text": "索引选择性不足，虽然走了索引但回表取文档的数量依然很大"
+      },
+      {
+        "key": "D",
+        "text": "查询用了正则表达式，索引无法对正则做有效的前缀匹配优化"
+      }
+    ],
+    "answer": [
+      "C"
+    ],
+    "explanation": "## 一、先看 explain 的关键指标\n\n```javascript\ndb.orders.find({ status: \"enabled\" }).explain(\"executionStats\")\n\n关注这几个字段：\n  executionStats.nReturned          返回多少条\n  executionStats.totalKeysExamined  扫描了多少索引条目\n  executionStats.totalDocsExamined  回表读了多少文档   ← 关键\n```\n\n**判断标准**：`totalDocsExamined / nReturned` 的比值。\n\n```\n理想：totalDocsExamined ≈ nReturned\n本例：totalKeysExamined 可能只有 10，但 totalDocsExamined = 50万\n→ 索引确实用上了，但过滤后仍要读大量文档\n```\n\n## 二、`status: \"enabled\"` 这类索引为什么没用\n\n```\n假设 100 万文档里，99.9 万是 enabled：\n\n  [enabled][enabled][enabled]...[disabled]\n                                         ↑ 极少数\n\n索引扫描时，几乎每个索引条目都匹配 \"enabled\"\n→ 走索引和全表扫描读的文档数差不多\n→ 优化器有时甚至主动放弃索引（这就是为什么加了索引也慢）\n```\n\n**低选择性字段（取值很少、分布极偏）不适合单独建索引。**\n\n## 三、正确做法：复合索引 + 覆盖查询\n\n```javascript\n// ① 复合索引：把过滤条件和高频返回字段一起建\n//    注意 ESR 原则：Equality → Sort → Range\ndb.orders.createIndex({ status: 1, createdAt: -1 })\n\n// ② 覆盖查询：只返回索引里有的字段，完全避免回表\ndb.orders.find(\n  { status: \"enabled\" },\n  { _id: 0, status: 1, createdAt: 1 }   // 只投影索引字段\n)\n// explain 里出现 \"totalDocsExamined\": 0 → 完美\n\n// ③ 如果真的需要大量数据，用分页而不是一次拉完\ndb.orders.find({ status: \"enabled\" }).sort({ createdAt: -1 }).limit(100)\n```\n\n## 四、其他选项的分析\n\n**B 错**：索引构建期间确实不可用，但构建通常几分钟到几小时，\n而且 `db.currentOp()` 能看到建索引的操作。题干没有这个线索，\n且「加了索引后依然慢」是稳定现象，不符合构建中的临时状态。\n\n**A 错**：**没有 sort 的查询不会有这个问题**。题干里查询没写 `.sort()`，\n所以不存在排序开销。而且如果真有排序问题，`explain` 会显示 `SORT` 阶段，\n题干只提到 `IXSCAN`。\n\n**D 错**：题干没有提到正则。而且 MongoDB 的索引**可以**优化\n「前缀锚定」的正则（`/^abc/`），只有非锚定的（`/abc/`）才无法用索引。\n这是另一个问题域。\n\n## 五、索引设计的检查清单\n\n```\n① 单字段索引的选择性够不够（不同取值数 / 总文档数）\n   < 1% 通常不值得单独建索引\n\n② 复合索引的字段顺序对不对\n   等值条件在前，排序字段居中，范围条件在后\n\n③ 能不能做成覆盖查询\n   把所有需要的字段放进索引，避免回表\n\n④ 索引是不是太多了\n   每个索引都会拖慢写入，定期用 $indexStats 检查使用率\n   db.orders.aggregate([{ $indexStats: {} }])\n   → 看 accesses.ops 长期为 0 的索引，考虑删除\n```",
+    "tags": [
+      "优化",
+      "MongoDB",
+      "索引",
+      "COLLSCAN",
+      "覆盖查询"
+    ]
+  },
+  {
+    "id": 5615,
+    "type": "single",
+    "category": "Git/GitLab",
+    "difficulty": "中等",
+    "frequency": "中频",
+    "question": "一个 Git 仓库有 8 年历史、40 万次提交，`git clone` 要 25 分钟。在不删历史的前提下，最有效的加速方案是什么？",
+    "options": [
+      {
+        "key": "A",
+        "text": "提高 Git 服务器的网络带宽，让克隆时的数据传输速度更快"
+      },
+      {
+        "key": "B",
+        "text": "在服务器上开启 git gc 压缩仓库，减少传输时的数据体积"
+      },
+      {
+        "key": "C",
+        "text": "用 shallow clone 只拉最近的历史，或 partial clone 按需拉取对象"
+      },
+      {
+        "key": "D",
+        "text": "把这个仓库拆分成多个小仓库，让每次克隆的规模大幅下降"
+      }
+    ],
+    "answer": [
+      "C"
+    ],
+    "explanation": "## 一、25 分钟到底花在哪\n\n```\ngit clone 的两个阶段：\n  ① 协商（negotiation）：服务器算出要发哪些对象\n  ② 传输 + 本地重建索引\n\n40 万次提交的仓库通常 5–20GB：\n  传输 10GB @ 50Mbps ≈ 27 分钟\n  → 时间几乎全在传输上\n```\n\n## 二、shallow / partial clone\n\n```bash\n# ① 浅克隆：只要最近 1 次提交\ngit clone --depth 1 https://git.example.com/repo.git\n# 8 年历史 → 只下载最新快照，通常 100MB 以内，10 秒完成\n\n# 需要更多历史时按需加深\ngit fetch --deepen 50\n\n# ② 部分克隆（Git 2.19+）：拉取提交历史，但 blob 按需下载\ngit clone --filter=blob:none https://git.example.com/repo.git\n# 有完整历史可查，但文件内容用到时才下载\n\n# ③ 组合：只要历史不要旧文件\ngit clone --filter=blob:none --no-checkout https://...\n```\n\n**CI/CD 场景首选 `--depth 1`**，因为构建只需要最新代码。\n\n## 三、CI 中的实际配置\n\n```yaml\n# GitHub Actions\n- uses: actions/checkout@v4\n  with:\n    fetch-depth: 1        # 默认是 1，但很多人改成 0 导致变慢\n\n# GitLab CI\nvariables:\n  GIT_DEPTH: \"1\"         # 默认 50，设 1 最快\n  GIT_STRATEGY: fetch    # 复用工作区而不是重新 clone\n```\n\n**`GIT_STRATEGY: fetch`** 常被忽略：它让 runner 复用已有的仓库目录，\n只 fetch 增量，比每次 clone 快一个数量级。\n\n## 四、其他选项的分析\n\n**A 错**：带宽确实是因素，但**加带宽是线性收益**，而且成本高。\n更关键的是：克隆 10GB 无论多快都是浪费——我们往往只需要最新代码。\n先把数据量降下来，比提速传输更根本。\n\n**B 错**：`git gc` 对**长期存在的本地仓库**有意义，但服务器上的仓库\n通常已经定期 gc 了。而且压缩后传输量最多降 30–50%，\n改变不了「10GB 要传」的事实。\n（顺带：`git gc` 在大仓库上要跑很久，还有并发风险。）\n\n**D 错（拆仓库）**：这是**架构级改动**，成本极高：\n- 要处理跨仓库的依赖和版本对齐\n- 历史迁移容易出错\n- 团队协作模式要重构\n而且它解决的是长期治理问题，不是「现在 clone 太慢」的应急手段。\n\n## 五、根治：清理仓库里的历史垃圾\n\n```bash\n# 找出仓库里最大的对象\ngit rev-list --objects --all |\n  git cat-file --batch-check='%(objecttype) %(objectname) %(objectsize) %(rest)' |\n  awk '/^blob/ {print $3, $4}' | sort -rn | head -20\n```\n\n常见问题：有人提交了大二进制文件（数据库备份、视频、jar 包），\n后来删了但**历史里还在**。用 `git filter-repo` 清理后，仓库能从 10GB 降到 1GB。\n\n**注意**：这需要暂停推送、通知所有协作者重新克隆，属于破坏性操作，要谨慎规划。",
+    "tags": [
+      "优化",
+      "Git/GitLab",
+      "shallow clone",
+      "partial clone",
+      "clone加速"
+    ]
+  }
+]

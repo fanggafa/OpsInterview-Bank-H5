@@ -1,0 +1,113 @@
+[
+  {
+    "id": 2650,
+    "type": "single",
+    "category": "LVS/HAProxy",
+    "difficulty": "中等",
+    "frequency": "中频",
+    "question": "HAProxy 压测时 QPS 达到 8 万后不再上升，`haproxy -vv` 显示单进程，CPU 只用了一个核。最直接的原因是什么？",
+    "options": [
+      {
+        "key": "A",
+        "text": "maxconn 配置得太小，导致连接数到上限后新请求全部被拒绝"
+      },
+      {
+        "key": "B",
+        "text": "后端的上游服务器已经达到容量上限，HAProxy 只是转发没有瓶颈"
+      },
+      {
+        "key": "C",
+        "text": "网卡的中断全部落在同一个 CPU 上，需要调整 IRQ 亲和性绑定"
+      },
+      {
+        "key": "D",
+        "text": "HAProxy 单进程只用一个 CPU 核，需要配 nbthread 或改用多进程"
+      }
+    ],
+    "answer": [
+      "D"
+    ],
+    "explanation": "## 一、先确认是不是真的单核瓶颈\n\n```bash\n# 1. 看 HAProxy 用了几个核\ntop -H -p $(pidof haproxy)\n# 如果只有一个线程在 100%，其余空闲 → 坐实单核\n\n# 2. 看版本\nhaproxy -vv | head -5\n# HAProxy 1.8+ 才支持 nbthread\n# 1.7 及更早只有多进程模式（nbproc）\n\n# 3. 看配置\ncat /etc/haproxy/haproxy.cfg | grep -E 'nbthread|nbproc|maxconn'\n```\n\n## 二、两种多核模式\n\n```\n① nbthread（1.8+，推荐）\n   单进程多线程，共享内存，统计统一，便于管理\n   global\n       nbthread 8\n\n② nbproc（老方案，不推荐）\n   多进程，每个进程独立，统计分散，需要绑核\n   global\n       nbproc 8\n       cpu-map 1 0\n       cpu-map 2 1\n       ...\n\n⚠️ nbproc 的问题：\n   - 各进程的统计独立，看不出全局 QPS\n   - 平滑重载（-sf）会重启所有进程\n   - 健康检查重复执行，后端压力翻倍\n```\n\n**结论：能用 nbthread 就不要用 nbproc。**\n\n## 三、多线程不等于线性扩展\n\n```\n单线程 8 万 QPS\n8 线程 → 不是 64 万，实际可能只有 30–40 万\n\n原因：\n  ① 共享数据的锁竞争（统计计数、连接表）\n  ② 内存带宽成为瓶颈\n  ③ 网络软中断（si）吃满\n  ④ 单网卡队列数够不够\n```\n\n```bash\n# 看软中断分布\nmpstat -P ALL 1\n# 若 si 集中在 cpu0 → 需要调网卡多队列和 RPS\n\nethtool -l eth0              # 网卡队列数\nethtool -L eth0 combined 8   # 调整为 8 队列\n```\n\n## 四、其他选项的分析\n\n**C 错**：网卡中断不均**确实是常见问题**，但它会表现为「某个核的 si 特别高」，\n而不是「HAProxy 只用一个核」。而且如果 HAProxy 本身是单线程，\n即使中断分散到多核，转发逻辑仍然只在一个核上跑。\n所以 B 是**并列的次要问题**，不是直接原因。\n\n**A 错**：maxconn 达到上限会**拒绝连接或排队**，表现为错误率上升或延迟飙升，\n不是「QPS 平稳停在 8 万但服务正常」。而且 maxconn 是全局/前端配置，\n很容易通过 `show stat` 看到。\n\n**B 错**：如果后端饱和，HAProxy 的 CPU 使用率会**更低**（它在等后端响应），\n不会出现单核 100% 的情况。而且题干说 CPU 只用了一个核，\n说明瓶颈就在 HAProxy 自己身上。\n\n## 五、验证优化效果\n\n```bash\n# 压测并观察\nhey -z 30s -c 200 http://haproxy-endpoint/\n\n# 同时看\ntop -H -p $(pidof haproxy)    # 是否用上多核\nmpstat -P ALL 1               # 各核使用率是否均衡\nsocat /var/run/haproxy.sock - <<< 'show info'   # 看进程统计\n```\n\n如果多线程后各核均衡但 QPS 仍上不去，瓶颈就转移到网络层或后端了。",
+    "tags": [
+      "优化",
+      "LVS/HAProxy",
+      "nbthread",
+      "nbproc",
+      "多核"
+    ]
+  },
+  {
+    "id": 10199,
+    "type": "single",
+    "category": "Kubernetes",
+    "difficulty": "困难",
+    "frequency": "高频",
+    "question": "一个 K8s 集群的节点 CPU 分配率（requests/allocatable）已达 95%，但节点实际 CPU 使用率只有 25%，新 Pod 却调度失败。最合理的处理方式是什么？",
+    "options": [
+      {
+        "key": "A",
+        "text": "直接提高节点的 CPU 可分配量，让它能接纳更多 Pod 的调度请求"
+      },
+      {
+        "key": "B",
+        "text": "下调现有工作负载的 requests 使其贴近实际用量，释放可调度空间"
+      },
+      {
+        "key": "C",
+        "text": "开启节点的 CPU 超卖，让调度器忽略 requests 而按实际使用率调度"
+      },
+      {
+        "key": "D",
+        "text": "给新 Pod 设置更低的 requests 让它能挤进节点，其他保持不变"
+      }
+    ],
+    "answer": [
+      "B"
+    ],
+    "explanation": "## 一、requests 是调度依据，不是实际用量\n\n```\nK8s 调度器只看 requests：\n  节点可分配 8 核\n  已有 Pod 的 requests 总和 = 7.6 核（95%）\n  → 调度器认为只剩 0.4 核，新 Pod 要 1 核 → 调度失败\n\n但实际 CPU 使用率只有 25% = 2 核\n→ 有 5.6 核的「预留但没用」的空间\n```\n\n**根本矛盾：requests 被虚高了。**\n\n## 二、为什么不能靠「提高可分配量」解决\n\n```\nallocatable 由节点规格决定，不能随意提高\n\n用 --system-reserved 调小预留？\n  → 会让系统组件和业务抢 CPU，风险高\n\n加节点？\n  → 花更多钱，但 75% 的算力仍然闲置\n```\n\n## 三、正确做法：校准 requests\n\n```bash\n# 1. 找出 requests 远高于实际用量的工作负载\nkubectl top pods --all-namespaces --sort-by=cpu | head -30\n\n# 2. 对比 requests 与实际\nkubectl get pods -A -o json | jq -r '\n  .items[] |\n  [.metadata.namespace, .metadata.name,\n   (.spec.containers[0].resources.requests.cpu // \"none\")] | @tsv'\n\n# 3. 用 VPA 的 recommend 模式给出建议值\nkubectl apply -f - <<EOF\napiVersion: autoscaling.k8s.io/v1\nkind: VerticalPodAutoscaler\nmetadata:\n  name: my-app-vpa\nspec:\n  targetRef:\n    apiVersion: apps/v1\n    kind: Deployment\n    name: my-app\n  updatePolicy:\n    updateMode: \"Off\"     # 只给建议，不自动改\nEOF\n\nkubectl describe vpa my-app-vpa    # 看 Recommendation 部分\n```\n\n**保守的调整幅度**：把 requests 设为实际 P95 用量的 1.2–1.5 倍，\n留出峰值余量但不过度预留。\n\n## 四、requests 与 limits 的关系\n\n```\nrequests = limit  → Guaranteed QoS，最高优先级，但完全不能超用\nrequests < limit  → Burstable QoS，可突发，OOM 时先被杀\n不设 requests     → BestEffort，最容易被驱逐\n\n生产建议：\n  核心服务：requests = 实际 P95，limit = 2 × requests（允许突发）\n  非核心服务：requests = 实际 P50，limit 适度\n```\n\n## 五、其他选项的问题\n\n**A 错**：`allocatable` 是节点规格减去系统预留，不能随意提高。\n把它调高等于让业务和 kubelet/容器运行时抢 CPU，会导致节点不稳定。\n\n**D 错**：只给新 Pod 设低 requests 是**局部修补**，会造成：\n- 新旧 Pod 的资源声明标准不一致，难以管理\n- 新 Pod 优先级低，节点压力大时最先被驱逐\n- 问题依然存在，只是被推后\n\n**C 错**：K8s **没有「CPU 超卖开关」**。调度器严格按 requests 计算，\n这个选项描述的能力不存在。\n（有些发行版提供自定义调度器或扩展，但那是非标准做法，且会破坏资源保证语义。）\n\n## 六、更进一步的优化\n\n```\n① 用 HPA 替代「按峰值预留」\n   → 平时 2 副本低 requests，峰值时自动扩\n\n② 混合部署不同类型的工作负载\n   → 在线服务（延迟敏感）+ 离线批处理（可中断）\n   → 离线任务用低优先级，节点空闲时填充\n\n③ 用 topology spread 保证高可用，而不是靠冗余副本\n\n④ 监控「分配率」和「实际利用率」两个指标\n   两者差距 > 3 倍就说明 requests 需要校准\n```",
+    "tags": [
+      "优化",
+      "Kubernetes",
+      "requests",
+      "调度",
+      "资源利用率"
+    ]
+  },
+  {
+    "id": 2617,
+    "type": "single",
+    "category": "LVS/HAProxy",
+    "difficulty": "中等",
+    "frequency": "中频",
+    "question": "LVS 的 DR 模式下，Real Server 收到了请求但客户端收不到响应。抓包显示请求正常到达 RS，RS 也发出了响应包。最可能的原因是什么？",
+    "options": [
+      {
+        "key": "A",
+        "text": "LVS 的调度算法配置不当，把请求转发到了不健康的 Real Server"
+      },
+      {
+        "key": "B",
+        "text": "RS 的网关配置指向了错误的地址，导致响应包无法返回客户端"
+      },
+      {
+        "key": "C",
+        "text": "DR 模式要求 RS 和 LVS 在同一网段，跨网段部署导致回包失败"
+      },
+      {
+        "key": "D",
+        "text": "RS 的响应包源 IP 不是 VIP，被客户端或网关当作非法包丢弃"
+      }
+    ],
+    "answer": [
+      "D"
+    ],
+    "explanation": "## 一、DR 模式的核心机制\n\n```\nDR（Direct Routing）的关键：\n  ① LVS 只改写**目标 MAC**，不改 IP\n  ② 请求包到达 RS 时，目标 IP 仍然是 VIP\n  ③ RS 直接把响应发给客户端，**不经过 LVS**\n\n所以 RS 必须满足两个条件：\n  a) 网卡上绑定了 VIP（让内核接受目标为 VIP 的包）\n  b) 响应包的源 IP 必须是 VIP（否则客户端不认）\n```\n\n## 二、问题出在哪\n\n```\n如果 RS 的响应包源 IP 是它自己的真实 IP（比如 192.168.1.10）\n而不是 VIP（比如 10.0.0.100）：\n\n客户端视角：\n  我请求的是 10.0.0.100\n  收到的响应来自 192.168.1.10\n  → TCP 连接不匹配，内核直接丢弃（RST 或静默丢）\n\n抓包表现：\n  RS 侧能看到发出的包（正常）\n  客户端侧收不到（被丢）\n  ← 这正是题干描述的现象\n```\n\n## 三、正确配置\n\n```bash\n# ① 在 RS 的 loopback 上绑定 VIP（不要配在 eth0 上，避免 ARP 冲突）\nifconfig lo:0 10.0.0.100 netmask 255.255.255.255 up\n\n# ② 关键：抑制 ARP 响应，防止 RS 抢答 VIP 的 ARP\n#    否则客户端会直接连到 RS，绕过 LVS\necho 1 > /proc/sys/net/ipv4/conf/lo/arp_ignore\necho 2 > /proc/sys/net/ipv4/conf/lo/arp_announce\necho 1 > /proc/sys/net/ipv4/conf/all/arp_ignore\necho 2 > /proc/sys/net/ipv4/conf/all/arp_announce\n\n# ③ 加路由，让响应包的源 IP 用 VIP\n#    注意：这个操作有风险，会改变本机的默认源地址\nroute add -host 10.0.0.100 dev lo:0\n```\n\n**`arp_ignore` / `arp_announce` 是 DR 模式最容易漏配的两项**，\n漏了会导致 VIP 的 ARP 被 RS 抢答，流量绕过 LVS。\n\n## 四、确认方法\n\n```bash\n# 在 RS 上抓包，看响应包的源 IP\ntcpdump -i any -nn host <client_ip> and port 80\n# 关注 \"IP 10.0.0.100.80 > client.xxxx\"  ← 源必须是 VIP\n\n# 在客户端抓包\ntcpdump -i any -nn host 10.0.0.100\n# 如果只有 SYN 和发出去的请求，没有回来的包 → 响应被丢\n\n# 看 RS 的路由表\nip route get 8.8.8.8\n# 确认到客户端的路由存在，且源地址是 VIP\nip route get <client_ip>\n```\n\n## 五、其他选项的分析\n\n**B 错**：DR 模式下响应**不经过 LVS**，直接从 RS 发往客户端，\n所以 RS 的网关配置指向 LVS 与否**不影响回包**。\n这是 DR 与 NAT 模式的重要区别——NAT 模式下网关必须指 LVS，DR 模式不需要。\n\n**A 错**：调度算法错误会导致请求发到错误的 RS，但那个 RS 依然能回包。\n而且题干说「RS 也发出了响应包」，说明请求确实到了健康的 RS。\n\n**C 错**：DR 模式确实要求 LVS 和 RS 在**同一物理网段**（因为要改 MAC 地址），\n但题干已经说「请求正常到达 RS」，说明二层的转发是通的。\n而且这解释不了「RS 发了响应但客户端收不到」——如果二层不通，请求就根本到不了 RS。",
+    "tags": [
+      "原理",
+      "LVS/HAProxy",
+      "LVS",
+      "DR模式",
+      "VIP"
+    ]
+  }
+]

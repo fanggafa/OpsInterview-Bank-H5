@@ -1,0 +1,113 @@
+[
+  {
+    "id": 3124,
+    "type": "single",
+    "category": "Tomcat/JVM",
+    "difficulty": "困难",
+    "frequency": "高频",
+    "question": "服务在容器里跑，JVM 堆设了 `-Xmx4g`，容器 limit 也是 4g，但 Pod 频繁被 OOMKilled，而 `jstat` 显示堆只用了 2.5g。最可能的原因是什么？",
+    "options": [
+      {
+        "key": "A",
+        "text": "GC 没有及时触发导致堆内对象堆积，应该把 GC 策略换成 G1 收集器"
+      },
+      {
+        "key": "B",
+        "text": "JVM 的堆内存统计不准确，jstat 显示的数字应该以更大的系数估算"
+      },
+      {
+        "key": "C",
+        "text": "JVM 未感知 cgroup 限制，堆外内存和元空间叠加后超过了容器上限"
+      },
+      {
+        "key": "D",
+        "text": "容器 limit 设置得太小，应该把 limit 提到 8g 才能容纳 4g 的堆"
+      }
+    ],
+    "answer": [
+      "C"
+    ],
+    "explanation": "## 一、容器的内存账远不止堆\n\n```\n容器实际占用 = 堆（-Xmx）\n             + Metaspace（类元数据，默认无上限）\n             + 线程栈（每线程约 1MB × 线程数）\n             + 直接内存（DirectByteBuffer、NIO）\n             + Code Cache（JIT 编译后的代码）\n             + GC 自身的数据结构\n             + JVM 自身的 native 内存\n\n堆 2.5g + Metaspace 300MB + 200 线程×1MB\n+ DirectBuffer 800MB + CodeCache 200MB\n= 约 4g  → 超限被 kill\n```\n\n**关键**：`-Xmx4g` 只约束堆，其余部分都不在里面。\n\n## 二、为什么堆只用了 2.5g 也会被杀\n\n```\nlimit = 4g，-Xmx = 4g\n\nJVM 认为「我有 4g 可用」，于是放心地把堆长到 2.5g\n但它不知道外面还有 1.5g 的堆外开销\n→ 总用量撞到 4g → cgroup OOM Killer 干掉进程\n\n注意：这是 **cgroup 层的 OOM**，不是 JVM 的 OutOfMemoryError\n所以日志里看不到 java.lang.OutOfMemoryError，只有 Pod 状态变成 OOMKilled\n```\n\n## 三、正确配置\n\n```\n规则：-Xmx 应该设为容器 limit 的 70%–75%\n\nlimit = 4g  →  -Xmx 设 2.8g ~ 3g\n```\n\n```yaml\n# 更好的做法：让 JVM 自己感知容器限制（JDK 8u191+ / JDK 10+）\n-XX:MaxRAMPercentage=70.0\n-XX:InitialRAMPercentage=70.0\n# 这两个参数基于容器 limit 自动算堆大小\n```\n\n同时限制各堆外区域：\n\n```\n-XX:MaxMetaspaceSize=512m       # 防止元空间无限制增长\n-XX:MaxDirectMemorySize=512m    # 限制直接内存\n-XX:ReservedCodeCacheSize=256m  # 限制 JIT 代码缓存\n-Xss512k                        # 减小线程栈（线程多时有效）\n```\n\n## 四、怎么确认是哪块内存超了\n\n```bash\n# 1. 开启 NMT 看 JVM 各区域内存\n-XX:NativeMemoryTracking=summary\njcmd <pid> VM.native_memory summary\n# 输出会分门别类列出 Java Heap / Class / Thread / Code / GC / Internal\n\n# 2. 看容器视角的实际用量\nkubectl top pod <pod>\ncat /sys/fs/cgroup/memory.current    # cgroup v2\ncat /sys/fs/cgroup/memory/memory.usage_in_bytes   # cgroup v1\n\n# 3. 看直接被 kill 的历史\ndmesg | grep -i 'killed process'\nkubectl describe pod <pod> | grep -i 'last state'\n```\n\nNMT 的输出是分区域的，能直接看到是 Direct、Thread 还是 Class 超了。\n\n## 五、其他选项的错误\n\n**D 错**：把 limit 提到 8g 只是**掩盖问题**，堆外继续涨一样会撞墙，\n而且浪费资源。真正的问题是「堆 + 堆外 > limit」，不是 limit 太小。\n\n**B 错**：`jstat` 读的是 JVM 自己维护的计数器，堆的统计是准确的。\n堆外内存本来就不在 `jstat` 的统计范围，不是「统计不准」。\n\n**A 错**：换成 G1 不能解决堆外内存问题。题干已经说了堆只用 2.5g，\nGC 根本没到需要拼命回收的地步，换收集器毫无帮助。",
+    "tags": [
+      "优化",
+      "Tomcat/JVM",
+      "OOMKilled",
+      "堆外内存",
+      "cgroup"
+    ]
+  },
+  {
+    "id": 2133,
+    "type": "single",
+    "category": "Nginx",
+    "difficulty": "中等",
+    "frequency": "高频",
+    "question": "Nginx 作为反向代理压测时 QPS 上不去，`ss -s` 显示大量 TIME_WAIT，Nginx 的 error.log 里有 `worker_connections are not enough`。应该怎么调？",
+    "options": [
+      {
+        "key": "A",
+        "text": "调大 worker_processes，让更多的进程来处理并发的请求"
+      },
+      {
+        "key": "B",
+        "text": "开启 gzip 压缩，减少传输的数据量从而提升每秒的处理能力"
+      },
+      {
+        "key": "C",
+        "text": "把 proxy_pass 改成直连上游 IP，绕过额外的 DNS 解析开销"
+      },
+      {
+        "key": "D",
+        "text": "调大 worker_connections，同时确认系统文件描述符上限足够高"
+      }
+    ],
+    "answer": [
+      "D"
+    ],
+    "explanation": "## 一、worker_connections 是什么\n\n```\n每个 worker 能同时打开的最大连接数\n\n但注意：作为反向代理时，一个客户端请求会占用 **两个** 连接\n  ① 客户端 → Nginx\n  ② Nginx → 上游服务器\n\n所以能承载的并发客户端数 ≈ worker_connections / 2\n\n默认 worker_connections = 512\n→ 实际只能服务约 256 个并发客户端\n```\n\n## 二、必须同时检查系统限制\n\n**这是关键**：改了 Nginx 配置但 fd 上限不够，仍然会报错。\n\n```nginx\n# nginx.conf\nevents {\n    worker_connections 10240;\n}\nworker_processes auto;    # 通常等于 CPU 核数\n```\n\n```bash\n# 1. 看当前 fd 上限\nulimit -n                    # 当前 shell 的限制\ncat /proc/<nginx-worker-pid>/limits | grep files\n\n# 2. 系统级上限\nsysctl fs.file-max           # 全局\n\n# 3. Nginx worker 的进程级限制\n#    systemd 管理的 Nginx：\n[Service]\nLimitNOFILE=65535\n\n#    /etc/security/limits.conf：\nnginx soft nofile 65535\nnginx hard nofile 65535\n```\n\n**三层限制都要放开**：`fs.file-max`（系统）→ `LimitNOFILE`（服务）→ `worker_connections`（应用）。\n\n## 三、算一下理论容量\n\n```\nworker_processes = 8\nworker_connections = 10240\n\n最大并发连接 = 8 × 10240 = 81920\n作为反代，实际并发客户端 ≈ 81920 / 2 = 40960\n\n但 fd 上限如果是 65535，81920 就不够用了！\n→ 所以 LimitNOFILE 至少要 ≥ worker_processes × worker_connections\n```\n\n## 四、TIME_WAIT 的处理\n\n```bash\n# 看 TIME_WAIT 集中在哪里\nss -tan state time-wait | awk '{print $4}' | cut -d: -f2 | sort | uniq -c | sort -rn | head\n\n# 如果是 Nginx 作为主动关闭方（连接上游后主动断开）\n# 开启复用（只影响主动发起的连接，安全）\nsysctl -w net.ipv4.tcp_tw_reuse=1\n\n# 更根本：配置 upstream 长连接，避免每次请求都新建连接\n```\n\n```nginx\nupstream backend {\n    server 10.0.0.1:8080;\n    keepalive 32;              # 保持 32 个空闲长连接\n    keepalive_timeout 60s;\n    keepalive_requests 1000;\n}\n\nserver {\n    location / {\n        proxy_http_version 1.1;              # 必须 1.1 才能用长连接\n        proxy_set_header Connection \"\";      # 清掉 close\n        proxy_pass http://backend;\n    }\n}\n```\n\n**`proxy_http_version 1.1` + `Connection \"\"` 是 upstream keepalive 生效的必要条件**，\n很多人只配了 `keepalive 32` 却没配这两个，导致完全无效。\n\n## 五、其他选项为什么不对\n\n**A 错（worker_processes）**：默认已经是 `auto`（等于 CPU 核数）。\n增加进程数超过核数只会增加上下文切换，不增加并发能力。\n瓶颈在**每进程的连接数上限**，不在进程数。\n\n**B 错（gzip）**：gzip 会**消耗 CPU**，而且题干是 QPS 上不去 + 连接数不足，\n不是带宽不足。开 gzip 会让情况更糟。\n\n**C 错（绕过 DNS）**：如果在 `proxy_pass` 里写域名，Nginx 只在启动/重载时解析一次，\n**不是每次请求都解析**。所以这不是瓶颈。\n（唯一相关场景是域名对应 IP 变了但没 reload，那是可用性问题，不是性能问题。）",
+    "tags": [
+      "优化",
+      "Nginx",
+      "worker_connections",
+      "文件描述符",
+      "TIME_WAIT"
+    ]
+  },
+  {
+    "id": 8667,
+    "type": "single",
+    "category": "Linux 基础",
+    "difficulty": "中等",
+    "frequency": "高频",
+    "question": "服务器 `uptime` 显示 load average 是 45，但 `top` 里 CPU 的 `%id` 有 80%。这个矛盾怎么解释？",
+    "options": [
+      {
+        "key": "A",
+        "text": "load average 是 1/5/15 分钟的平均值，统计口径和瞬时值不同"
+      },
+      {
+        "key": "B",
+        "text": "CPU 有多个核心，load 45 分摊到 48 核上每核还不到 1，属于正常"
+      },
+      {
+        "key": "C",
+        "text": "top 显示的 CPU 空闲率不准，应该以 uptime 的负载值为准"
+      },
+      {
+        "key": "D",
+        "text": "load 把不可中断睡眠的进程也算进去了，大量进程在等磁盘 IO"
+      }
+    ],
+    "answer": [
+      "D"
+    ],
+    "explanation": "## 一、Linux 的 load average 到底算的是什么\n\n```\nload average = 运行队列长度 + 不可中断睡眠（D 状态）的进程数\n\n关键：**它不只是 CPU 负载**\n\n  R 状态（running）       正在跑或等着跑 → 吃 CPU\n  D 状态（uninterruptible） 卡在 IO 上，不能被信号打断 → **不吃 CPU，但计入 load**\n```\n\n所以 **load 高 + CPU 空闲 = 典型的 IO 瓶颈**，进程全卡在 D 状态。\n\n## 二、怎么确认\n\n```bash\n# 1. 看有多少 D 状态进程\nps -eo stat,pid,comm | awk '$1 ~ /^D/' | wc -l\nps -eo pid,stat,wchan:30,comm | grep '^ *[0-9]* D'\n# wchan 会显示卡在哪个内核函数上\n\n# 2. 看 CPU 的 wa（IO 等待）\nvmstat 1 5\n# procs -----------memory---------- ---swap-- -----io---- --system-- ------cpu-----\n#  r  b   swpd   free   buff  cache   si   so    bi    bo   in   cs us sy id wa st\n#  1 38      0  ...                          ...                 5  3 80 12  0\n#     ↑ b 列（阻塞进程数）很高，wa 12% → IO 瓶颈坐实\n\n# 3. 看是哪块盘\niostat -x 1 3\n# 关注 %util（接近 100% 就是饱和）、await（响应时间）、aqu-sz（队列长度）\n\n# 4. 定位到具体进程\niotop -o          # 只看有 IO 的进程\ndstat 1 5         # 看每个进程的读写延迟\n```\n\n**`vmstat` 的 `b` 列（blocked）是理解这个问题的关键**：它统计的就是处于不可中断睡眠的进程数。\n\n## 三、load 的合理阈值\n\n```\n经验值：load < CPU 核数 × 0.7 为好\n\n但这是针对 **CPU 密集** 的负载\n对于 IO 密集的系统，load 高不代表有问题，要看 wa 和 %util\n\n反例：一台 8 核机器，load=16，但 wa=0、%util=20%\n→ 确实过载了（有进程在等 CPU）\n\n本例：load=45，CPU 空闲 80%、wa 高\n→ 不是 CPU 不够，是磁盘跟不上\n```\n\n## 四、其他选项为什么不对\n\n**C 错**：`top` 的 `%id` 来自 `/proc/stat` 的时间片统计，是准确的。\n说「top 不准」是回避问题。\n\n**A 错**：这解释不了**数量级**的差异。即使取 15 分钟平均，\nload 45 和 CPU 空闲 80% 也无法用「平均 vs 瞬时」解释——\n真正的原因是**两者统计的对象不同**（load 含 D 状态，CPU% 不含）。\n\n**B 错**：如果真是 48 核，load 45 确实不高，那题目就不成立了。\n这个选项的问题在于它假设了题干没说的事实（核数），而且\n即使核数够，也无法解释为什么会有 45 个进程在排队——总得有个原因。\n更关键的是：**load 高但 CPU 空闲，无论核数多少，都说明有进程在等非 CPU 资源**。",
+    "tags": [
+      "优化",
+      "Linux 基础",
+      "load average",
+      "D状态",
+      "IO瓶颈"
+    ]
+  }
+]

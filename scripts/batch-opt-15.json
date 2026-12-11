@@ -1,0 +1,76 @@
+[
+  {
+    "id": 14999,
+    "type": "single",
+    "category": "SRE 与故障管理",
+    "difficulty": "困难",
+    "frequency": "高频",
+    "question": "一次故障复盘发现：从故障发生到有人发现用了 22 分钟，定位用了 8 分钟，修复只用 3 分钟。最该优先改进什么？",
+    "options": [
+      {
+        "key": "A",
+        "text": "三个环节按比例同步优化，让整体 MTTR 得到均衡的下降幅度"
+      },
+      {
+        "key": "B",
+        "text": "缩短修复时间：把 3 分钟压缩到 1 分钟，准备更完善的预案脚本"
+      },
+      {
+        "key": "C",
+        "text": "缩短定位时间：完善链路追踪和日志检索，让排查更快更准"
+      },
+      {
+        "key": "D",
+        "text": "缩短发现时间：补告警覆盖、加业务指标监控、下调告警延迟"
+      }
+    ],
+    "answer": [
+      "D"
+    ],
+    "explanation": "## 一、先算清楚时间的分布\n\n```\n总 MTTR = 22 + 8 + 3 = 33 分钟\n\n占比：\n  发现  22 分钟  = 67%   ← 绝对大头\n  定位   8 分钟  = 24%\n  修复   3 分钟  =  9%\n```\n\n**发现环节占了三分之二**，优化它的杠杆最大。\n\n## 二、阿姆达尔定律的直接应用\n\n```\n如果发现时间从 22 分钟降到 5 分钟：\n  MTTR = 5 + 8 + 3 = 16 分钟（↓52%）\n\n如果修复时间从 3 分钟降到 1 分钟：\n  MTTR = 22 + 8 + 1 = 31 分钟（↓6%）\n\n如果定位时间从 8 分钟降到 4 分钟：\n  MTTR = 22 + 4 + 3 = 29 分钟（↓12%）\n```\n\n**在最大的环节上投入，收益最高**——这是最基础的优化原则。\n\n## 三、为什么发现时间会这么长\n\n```\n① 没有对应告警\n   只监控了 CPU/内存/磁盘，没监控业务指标\n   错误率上升、订单量骤降这类「业务故障」完全无告警\n\n② 有告警但没通知到人\n   告警发到群里，没人看\n   或者半夜告警没人响应\n\n③ 告警阈值太钝\n   阈值设 50%，实际涨到 45% 就出问题了\n\n④ 依赖用户投诉\n   「发现」其实是客服转过来的，22 分钟已经很快了\n```\n\n## 四、具体怎么改\n\n```\n① 补业务指标监控（最有效）\n   - 订单量、支付成功率、登录成功率\n   - 按分钟粒度对比「昨天同时段」，偏离 30% 就告警\n   - 这类指标能提前发现 80% 的业务故障\n\n② 缩短告警链路\n   - 监控 → 告警 → 值班手机（短信/电话），不走群消息\n   - 分级：P0 电话 + 短信，P1 短信，P2 群消息\n\n③ 用「多信号关联」降噪\n   单指标阈值容易误报，组合条件更准\n   CPU 高 + 错误率涨 + 延迟涨 = 真故障\n\n④ 建立「金丝雀」检测\n   小流量探针每分钟打一次，失败立即告警\n```\n\n## 五、为什么不是「按比例同步优化」\n\n**A 错**：这是最常见的错误思路。\n\n```\n资源永远有限，同时做三件事 = 三件都做不好\n\n而且三个环节的优化难度完全不同：\n  补告警     → 几天能做\n  完善链路追踪 → 几周\n  优化修复脚本 → 要针对每个故障场景，成本最高\n```\n\n**正确的顺序是：先啃最大的那块**，把 22 分钟降到 5 分钟，\nMTTR 直接减半；然后再看新的分布，决定下一步。\n\n## 六、复盘时应该问的问题\n\n```\n❌ 「谁的责任？」—— 追责文化会让下次没人敢报\n\n✅ 「为什么 22 分钟才发现？哪个指标本该告警却没有？」\n✅ 「如果当时有这个告警，会在第几分钟触发？」\n✅ 「同类故障下次能提前多久发现？」\n```\n\n**衡量复盘质量的指标**：下次同类故障的发现时间是否真的缩短了。\n没有这个验证，复盘就只是写文档。",
+    "tags": [
+      "优化",
+      "SRE 与故障管理",
+      "MTTR",
+      "告警",
+      "复盘"
+    ]
+  },
+  {
+    "id": 15450,
+    "type": "single",
+    "category": "网关与服务发现",
+    "difficulty": "中等",
+    "frequency": "中频",
+    "question": "服务网格里注入 sidecar 后，单次请求延迟从 3ms 涨到 9ms。以下哪个优化方向最有效？",
+    "options": [
+      {
+        "key": "A",
+        "text": "开启 sidecar 与上游的连接池复用，避免每个请求都新建连接"
+      },
+      {
+        "key": "B",
+        "text": "把 sidecar 的日志级别调到 warning，减少日志写入的耗时"
+      },
+      {
+        "key": "C",
+        "text": "把 sidecar 的 CPU limit 调大，让它有足够的资源处理转发"
+      },
+      {
+        "key": "D",
+        "text": "把 mTLS 加密关掉，省掉每条连接上的加密解密计算开销"
+      }
+    ],
+    "answer": [
+      "A"
+    ],
+    "explanation": "## 一、sidecar 的延迟来自哪里\n\n```\n注入 sidecar 后，一次请求变成：\n\n  应用 → [sidecar出] → [sidecar入] → 上游\n          ①拦截        ②转发\n\n增加的开销：\n  ① iptables 重定向（一次 netfilter 匹配）\n  ② 两个用户态代理的协议解析\n  ③ 连接建立（如果没有复用）← 最大头\n  ④ mTLS 握手（如果没复用连接）\n```\n\n**3ms → 9ms 增加了 6ms**，这个量级通常不是 iptables 或解析造成的\n（那些是微秒级），而是**连接建立**。\n\n## 二、连接池复用的收益\n\n```\n不复用：每次请求\n  TCP 三次握手（1 RTT）+ mTLS 握手（1–2 RTT）\n  → 内网 RTT 1ms，加起来 3–5ms\n\n复用后：\n  连接一直保持，请求直接走\n  → 只剩代理转发的微秒级开销\n```\n\n```yaml\n# Istio 的连接池配置\napiVersion: networking.istio.io/v1beta1\nkind: DestinationRule\nmetadata:\n  name: my-service\nspec:\n  host: my-service\n  trafficPolicy:\n    connectionPool:\n      tcp:\n        maxConnections: 100\n        connectTimeout: 2s\n      http:\n        http1MaxPendingRequests: 100\n        http2MaxRequests: 1000\n        idleTimeout: 300s        # 关键：别让空闲连接太快被关\n    # 上游连接的 keepalive\n    outlierDetection:\n      consecutive5xxErrors: 5\n      interval: 30s\n```\n\n## 三、确认延迟来源\n\n```bash\n# 1. 看 sidecar 的 metrics\nkubectl exec <pod> -c istio-proxy -- \\\n  curl -s localhost:15000/stats | grep -E 'upstream_cx_(total|new)'\n# upstream_cx_total 持续增长 = 每次都在新建连接\n\n# 2. 看连接复用率\n#    如果 upstream_rq_total / upstream_cx_total ≈ 1\n#    → 每个连接只服务一个请求，完全没复用\n\n# 3. 看延迟分布\nkubectl exec <pod> -c istio-proxy -- \\\n  curl -s localhost:15000/stats | grep 'upstream_rq_time'\n```\n\n## 四、其他选项的分析\n\n**C 错**：sidecar 的 CPU limit 不足确实会导致延迟，但那通常表现为\n**在压力下**延迟升高（CPU throttled）。题干是「单次请求延迟」稳定从 3ms 到 9ms，\n属于固定开销，不是资源不足。\n\n**D 错（关 mTLS）**：这是用**安全性**换性能，方向错误。\n而且现代 CPU 的 AES-NI 指令让 TLS 的开销很小（微秒级）。\n更关键的是：如果连接复用做好了，mTLS 握手只发生一次，根本不是瓶颈。\n\n**B 错（调日志级别）**：sidecar 默认日志级别已经是 warning/info，\n写日志的开销在微秒级。这个优化即使有效，也只能省几十微秒，\n解释不了 6ms。\n\n## 五、还有其他值得做的优化\n\n```\n① 用 ambient mode（Istio 1.22+）\n   → 用 ztunnel 替代每 Pod 的 sidecar，减少一跳\n\n② 减少 sidecar 数量\n   → 同一节点上的 Pod 可以共享（部分实现支持）\n\n③ 用 HTTP/2 或 gRPC\n   → 天然支持多路复用，一条连接承载多个请求\n\n④ 调整拦截规则\n   → 排除不需要代理的端口（比如指标端口）\n```\n\n**注意**：sidecar 带来的延迟增加是**架构成本**，\n换取的是流量治理、可观测性、安全。如果确实对延迟极敏感（比如高频交易），\n应该考虑是否值得用服务网格，而不是一味优化。",
+    "tags": [
+      "优化",
+      "网关与服务发现",
+      "sidecar",
+      "服务网格",
+      "连接池"
+    ]
+  }
+]

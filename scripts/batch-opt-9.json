@@ -1,0 +1,92 @@
+[
+  {
+    "id": 16050,
+    "type": "single",
+    "category": "Go 语言",
+    "difficulty": "困难",
+    "frequency": "高频",
+    "question": "一个 Go 服务 P99 延迟 200ms，`pprof` 显示 GC 占比 25%，GOGC 是默认的 100。最有效的优化方向是什么？",
+    "options": [
+      {
+        "key": "A",
+        "text": "关闭 GC 的写屏障，减少每次指针赋值时的额外开销，提升整体吞吐能力"
+      },
+      {
+        "key": "B",
+        "text": "减少堆分配：复用对象、用 sync.Pool，或开启 GOMEMLIMIT 配合调高 GOGC"
+      },
+      {
+        "key": "C",
+        "text": "把 GOGC 调低到 50，让 GC 更频繁地回收，从而缩短单次 GC 的停顿时间"
+      },
+      {
+        "key": "D",
+        "text": "设置 GOMAXPROCS 为 CPU 核数的两倍，让 GC 有更多线程可以并行工作"
+      }
+    ],
+    "answer": [
+      "B"
+    ],
+    "explanation": "## 一、GC 占比 25% 意味着什么\n\n```\nGOGC=100 的含义：\n  堆从 4MB 涨到 8MB 时触发一次 GC\n  即「每次 GC 后，允许堆再翻一倍」\n\nGC 占 25% CPU 时间 → 相当于 1/4 的算力在做垃圾回收\n\n根因有两个可能：\n  ① 分配速率太高 → GC 触发太频繁\n  ② 存活对象太多 → 每次 GC 的标记阶段耗时长\n```\n\n**调 GOGC 是治标，减少分配才是治本。**\n\n## 二、先定位分配来源\n\n```bash\n# 看谁在分配（按对象数量/字节数）\ngo tool pprof -alloc_space http://localhost:6060/debug/pprof/heap\n(pprof) top 20\n(pprof) list <热点函数>\n\n# 看分配速率而不是绝对值\n# debug=1 的 heap profile 才有 alloc_objects/alloc_space\ngo tool pprof -sample_index=alloc_objects http://localhost:6060/debug/pprof/heap\n```\n\n常见高分配点：\n\n```go\n// ❌ 每次请求都分配\nfunc handler(w http.ResponseWriter, r *http.Request) {\n    buf := make([]byte, 0, 1024)     // 每次 1KB\n    body, _ := io.ReadAll(r.Body)    // 每次都增长切片\n}\n\n// ✅ 用 sync.Pool 复用\nvar bufPool = sync.Pool{\n    New: func() any { b := make([]byte, 0, 4096); return &b },\n}\n\ndata := bufPool.Get().(*[]byte)\ndefer func() { *data = (*data)[:0]; bufPool.Put(data) }()\n\n// ❌ 字符串拼接产生大量临时对象\ns := \"\"\nfor _, v := range items { s += v }\n\n// ✅ 预分配 + Builder\nvar b strings.Builder\nb.Grow(totalLen)\nfor _, v := range items { b.WriteString(v) }\n```\n\n## 三、GOMEMLIMIT 的正确用法\n\nGo 1.19+ 引入的软内存上限，它让你可以**调高 GOGC 而不必担心 OOM**：\n\n```bash\nGOMEMLIMIT=3GiB GOGC=400 ./app\n# GC 只在堆接近 3GiB 时才积极回收\n# 容器 limit 4GiB 时，这是合理配置\n```\n\n**这是 Go 里最有价值的 GC 优化**：把「按倍数触发」变成「按实际内存水位触发」，\n在内存充裕的机器上能显著降低 GC 频率。\n\n## 四、其他选项为什么错\n\n**C 错**：`GOGC=50` 让 GC **更频繁**（堆涨 50% 就触发），\n虽然单次标记的对象少了，但总 GC 次数增加，**CPU 开销反而更高**。\n这是最容易搞反的一个参数。\n\n**D 错**：`GOMAXPROCS` 超过物理核数只会让 GC 的并发标记线程\n和业务 goroutine 争抢 CPU，增加调度开销。GC 已经默认使用 25% 的 P，\n不需要手动加倍。\n\n**A 错**：写屏障是**正确性的保证**，关掉它会导致并发标记期间\n漏标存活对象，直接被回收——程序会崩溃。而且 Go 不提供关闭写屏障的开关。",
+    "tags": [
+      "优化",
+      "Go 语言",
+      "GC",
+      "GOGC",
+      "GOMEMLIMIT"
+    ]
+  },
+  {
+    "id": 16051,
+    "type": "short",
+    "category": "Go 语言",
+    "difficulty": "中等",
+    "frequency": "中频",
+    "question": "你的 Go 服务在 4 核 8G 的容器里跑，压测发现 QPS 上不去、CPU 只用了一半。请说明你会怎么排查。",
+    "answer": "## 一、先确认「CPU 只用一半」是不是假象\n\n```bash\n# 容器里的 top 看到的可能是宿主机的核数\nnproc                    # 容器视角的核数\ncat /sys/fs/cgroup/cpu.max      # cgroup v2：形如 \"400000 100000\" = 4 核\ncat /sys/fs/cgroup/cpu/cpu.cfs_quota_us   # cgroup v1\n```\n\n**Go 1.24 之前会读宿主机的核数**，导致 `GOMAXPROCS` 设成宿主机的核数（比如 64），\n远超容器的 4 核配额，于是大量 goroutine 在 P 上排队但拿不到 CPU 时间。\n\n```go\nfmt.Println(runtime.GOMAXPROCS(0))   // 打印实际值\n```\n\n这是容器里最常见的「CPU 用不满」原因。\n\n## 二、确认瓶颈在哪一类资源\n\n```bash\n# 1. CPU 等待还是 IO 等待\nvmstat 1 5\n#    r 列（可运行队列）持续 > 核数 → CPU 不够\n#    b 列（阻塞）高、wa 高   → IO 瓶颈\n#    cs 列巨大              → 上下文切换过多\n\n# 2. 看 goroutine 是不是在等锁\ncurl localhost:6060/debug/pprof/goroutine?debug=2 | head -100\n# 大量 goroutine 停在 sync.Mutex.Lock / chan receive → 锁竞争或通道阻塞\n\n# 3. 看是不是在等下游\ncurl localhost:6060/debug/pprof/block      # 阻塞分析\ncurl localhost:6060/debug/pprof/mutex      # 锁竞争分析\ngo tool pprof http://localhost:6060/debug/pprof/block\n```\n\n## 三、用 pprof 定位 CPU 去向\n\n```bash\ngo tool pprof http://localhost:6060/debug/pprof/profile?seconds=30\n(pprof) top 20\n(pprof) web      # 生成火焰图\n```\n\n如果 CPU profile 里**没有明显热点**，只有 `runtime.mcall`、`sync.(*Mutex).Lock`、\n`runtime.gopark`，说明 CPU 不是花在计算上，而是**卡在等待**——\n那就该看 block/mutex profile，而不是 CPU profile。\n\n## 四、常见的「CPU 用不满」原因\n\n| 现象 | 原因 | 解法 |\n|---|---|---|\n| goroutine 停在同一处 | 全局锁/单例串行化 | 分片锁、减少临界区 |\n| 大量 goroutine 堆积 | 下游慢，无超时 | 加 context 超时、限流 |\n| 单核打满其他核空 | 某处串行 | 拆分成多 goroutine 或用 worker pool |\n| `GOMAXPROCS` 过大 | 容器核数识别错误 | `automaxprocs` 或手动设置 |\n| 频繁 syscall | 每请求都开文件/连接 | 连接池、复用 |\n| channel 无缓冲 | 发送方阻塞等待接收 | 用带缓冲 channel 或改设计 |\n\n## 五、验证优化效果\n\n```bash\n# 压测时同步观察\nhey -z 60s -c 100 http://localhost:8080/\n\n# 对比三个数字：\n#   QPS、P99 延迟、CPU 使用率\n# 好的优化：QPS 上升、P99 不升、CPU 上升（把闲置算力用起来了）\n```\n\n**注意**：如果优化后 CPU 仍然只用一半但 QPS 上去了，说明原来不是 CPU 瓶颈\n——那就别再盯 CPU 了，去查下游依赖。",
+    "tags": [
+      "优化",
+      "Go 语言",
+      "GOMAXPROCS",
+      "pprof",
+      "容器"
+    ]
+  },
+  {
+    "id": 10999,
+    "type": "single",
+    "category": "CI/CD",
+    "difficulty": "中等",
+    "frequency": "高频",
+    "question": "一条 CI 流水线跑一次要 35 分钟，其中单元测试 20 分钟、构建镜像 10 分钟。团队每天提交 50 次。最优先的优化是什么？",
+    "options": [
+      {
+        "key": "A",
+        "text": "缩短测试范围，只跑改动文件相关的测试，减少整体的测试覆盖度"
+      },
+      {
+        "key": "B",
+        "text": "升级 CI 的 Runner 规格，用更强的 CPU 和更多的内存缩短执行时间"
+      },
+      {
+        "key": "C",
+        "text": "把流水线改成夜间批量执行，减少白天触发构建的次数和资源占用"
+      },
+      {
+        "key": "D",
+        "text": "测试并行分片 + 镜像层缓存，同时用增量构建跳过未变更的模块"
+      }
+    ],
+    "answer": [
+      "D"
+    ],
+    "explanation": "## 一、先算这笔账\n\n```\n35 分钟 × 50 次/天 = 1750 分钟 = 29 小时/天的流水线时间\n\n开发者的等待成本：\n  每次提交后要等 35 分钟才知道结果\n  → 上下文切换、并行开发别的分支、频繁 rebase\n  → 这是最贵的隐性成本\n```\n\n**优化目标不是省钱，是缩短反馈周期。**\n\n## 二、为什么 A 是最优\n\n```\n单元测试 20 分钟\n  → 并行分片：8 个 shard 同时跑 → 2.5 分钟（8 倍提速）\n  → 这是纯并行收益，不改测试内容\n\n镜像构建 10 分钟\n  → 层缓存命中后，只有源码层重建 → 1–2 分钟\n  → 多阶段构建 + cache mount 效果更明显\n\n增量构建\n  → 只重编变更的模块，避免全量\n```\n\n**这些加起来能把 35 分钟压到 6–8 分钟，且不牺牲任何质量。**\n\n```yaml\n# GitHub Actions 的矩阵分片示例\njobs:\n  test:\n    strategy:\n      matrix:\n        shard: [1, 2, 3, 4, 5, 6, 7, 8]\n    steps:\n      - run: npm test -- --shard=${{ matrix.shard }}/8\n```\n\n## 三、其他选项的问题\n\n**B 错（升级 Runner）**：线性收益，最多快 2 倍，而且**成本翻几倍**。\n更重要的是：如果瓶颈是串行的（比如测试不能并行），升级硬件几乎无效。\n这应该是在**用尽并行化之后**才考虑的。\n\n**C 错（改夜间批量）**：这**销毁了 CI 的核心价值**——快速反馈。\n白天提交晚上才知道挂了，第二天要花更多时间回溯。\n而且 50 次提交堆到一起跑，失败定位难度大幅上升。\n\n**A 错（缩短测试范围）**：只跑改动相关的测试确实能加速，\n但它**降低了发现回归的能力**——间接依赖导致的破坏测不出来。\n这是用质量换速度，不是真优化。\n（如果配合完善的依赖图分析，可以做「影响面分析」，但那是 A 的一部分，不是 D 的粗暴缩减。）\n\n## 四、优化的优先级顺序\n\n| 顺序 | 手段 | 典型收益 | 风险 |\n|---|---|---|---|\n| 1 | 测试并行分片 | 5–10× | 无 |\n| 2 | 依赖/构建缓存 | 3–10× | 无 |\n| 3 | 增量构建 | 2–5× | 需正确性保障 |\n| 4 | 剔除冗余步骤 | 1.2–2× | 无 |\n| 5 | 升级硬件 | ≤2× | 成本 |\n\n## 五、别忘了度量\n\n```\n优化前先埋点，否则无法证明有效：\n  ① 每个 step 的耗时（CI 平台通常自带）\n  ② 从 push 到拿到结果的端到端时间（P50/P90）\n  ③ 队列等待时间（runner 不够时，等机器也占大头）\n```\n\n**队列等待经常被忽略**：如果流水线自己只跑 5 分钟，但要排队 20 分钟等 runner，\n那优化步骤耗时毫无意义，该扩容 runner 池。",
+    "tags": [
+      "优化",
+      "CI/CD",
+      "测试并行",
+      "分片",
+      "构建缓存"
+    ]
+  }
+]
