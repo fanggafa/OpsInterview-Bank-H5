@@ -1,0 +1,434 @@
+[
+  {
+    "id": 16016,
+    "type": "single",
+    "category": "Go 语言",
+    "difficulty": "困难",
+    "frequency": "高频",
+    "question": "Go 里把一个值为 nil 的具体类型指针赋给 error 接口后，判断 `err != nil` 为什么仍然是 true？",
+    "options": [
+      {
+        "key": "A",
+        "text": "nil 是预声明标识符而非关键字，可以被同名的局部变量或包级变量遮蔽，导致比较结果依赖当前作用域里 nil 的实际取值"
+      },
+      {
+        "key": "B",
+        "text": "接口底层存的是「类型 + 值」二元组，类型部分不为 nil，接口整体就不等于 nil"
+      },
+      {
+        "key": "C",
+        "text": "返回值复制到栈帧槽位时会被 runtime 归一化，nil 指针被转换成全局唯一的零值哨兵对象，因此接口的值字段不再为 nil"
+      },
+      {
+        "key": "D",
+        "text": "接口在编译期会被包装成新分配的结构体，即使内部指针是 nil 也会分配到非空地址"
+      }
+    ],
+    "answer": [
+      "B"
+    ],
+    "explanation": "## 一、根因：接口是两个字的二元组\n\n```\ninterface{} 在 runtime 里占两个机器字：\n\n  type  *rtype   ← 动态类型\n  data  unsafe.Pointer ← 动态值\n\n接口 == nil 的成立条件是：\ntype == nil && data == nil\n```\n\n**关键**：`(*MyErr)(nil)` 赋进去时，`data` 是 nil 但 `type` 是 `*MyErr`，\n类型信息不为空，所以界面整体 != nil。\n\n## 二、典型错误写法\n\n```go\nfunc doWork() error {\n    var e *MyError = nil\n    if someCondition {\n        e = &MyError{msg: \"boom\"}\n    }\n    return e   // ← 即使 e 是 nil，返回的 error 也不等于 nil！\n}\n\n// 调用方：\nif err := doWork(); err != nil {\n    // 永远进这里，然后 err.Error() 直接 panic（空指针解引用）\n}\n```\n\n这是 Go 最高频的坑之一，**Code Review 必查**。\n\n## 三、正确写法\n\n```go\nfunc doWork() error {\n    var e *MyError = nil\n    if someCondition {\n        e = &MyError{msg: \"boom\"}\n    }\n    if e == nil {\n        return nil        // ← 显式返回无类型的 nil\n    }\n    return e\n}\n```\n\n或者干脆不要用具体指针类型作局部变量：\n\n```go\nfunc doWork() error {\n    if someCondition {\n        return &MyError{msg: \"boom\"}\n    }\n    return nil\n}\n```\n\n## 四、为什么要这样设计\n\n```\n如果接口比较只看 data：\n  error(*MyError(nil)) == error(nil) 会成立\n  但两者的「方法集」不同\n  → 调用 err.Error() 时不知道该用哪个类型的实现\n  → 会直接崩溃\n\n加上 type 参与比较，才能保证：\n  接口上的方法调用一定能找到正确的实现\n```\n\n## 五、运维视角的排查线索\n\n线上遇到「日志里 err 不为空但打印出来是 `<nil>`」：\n\n```\nerror(*errors.errorString)(nil)\n```\n\n看到这种带类型前缀的 `<nil>`，九成就是这个坑。\n\n**D 错**：接口赋值不分配新结构体，只是填两个字段。\n**A 错**：`nil` 不能被重新赋值（预声明标识符，可局部遮蔽但无法改变语义）。\n**C 错**：返回值复制不会把 nil 变成哨兵对象。",
+    "tags": [
+      "原理",
+      "interface",
+      "nil",
+      "Go"
+    ]
+  },
+  {
+    "id": 16017,
+    "type": "single",
+    "category": "Go 语言",
+    "difficulty": "中等",
+    "frequency": "高频",
+    "question": "Go 1.13 引入的错误包裹机制，判断「错误链里有没有某个哨兵错误」应该用哪个函数？",
+    "options": [
+      {
+        "key": "A",
+        "text": "err == ErrNotFound 直接等值比较，接口相等即同一实例"
+      },
+      {
+        "key": "B",
+        "text": "errors.Is，沿 Unwrap 链逐层比对，能穿透任意层 %w 包裹"
+      },
+      {
+        "key": "C",
+        "text": "strings.Contains(err.Error(), \"not found\")，直接匹配错误文案"
+      },
+      {
+        "key": "D",
+        "text": "reflect.DeepEqual(err, ErrNotFound)，递归比较结构体字段"
+      }
+    ],
+    "answer": [
+      "B"
+    ],
+    "explanation": "## 一、三个函数的职责\n\n```go\nerrors.Is(err, target)    → 错误链里「有没有」target（判断种类）\nerrors.As(err, &target)   → 把链上第一个匹配的类型「取出来」（取详情）\nfmt.Errorf(\"...: %w\", err) → 把 err 包进链里（造链）\n```\n\n`%w` 是**唯一**会把底层错误挂进链的动词；`%v` / `%s` 只是拼字符串，链就断了。\n\n## 二、为什么要用 Is 而不是 ==\n\n```go\n// 底层返回哨兵\nvar ErrNotFound = errors.New(\"not found\")\n\n// 中间层包了一层\nreturn fmt.Errorf(\"query user: %w\", ErrNotFound)\n\n// 调用方：\nerr == ErrNotFound          // ✗ false，外层是 *fmt.wrapError\nerrors.Is(err, ErrNotFound) // ✓ true，会逐层 Unwrap\n```\n\n`errors.Is` 的实现就是循环调用 `Unwrap()` 直到匹配或链结束。\n\n## 三、自定义错误如何参与 Is\n\n```go\ntype MyErr struct{ Code int }\n\nfunc (e *MyErr) Error() string { return \"code=\" + strconv.Itoa(e.Code) }\n\n// 实现 Is 方法，让 errors.Is 能按语义比较\nfunc (e *MyErr) Is(target error) bool {\n    t, ok := target.(*MyErr)\n    return ok && t.Code == e.Code\n}\n```\n\n## 四、运维排查中的实际价值\n\n```go\n// 反例：靠字符串匹配（A/B 选项那种写法）\nif strings.Contains(err.Error(), \"timeout\") {\n    // 上游一改文案就失效\n    // 而且把错误信息暴露给判断逻辑，容易被输入污染\n}\n\n// 正例：\nif errors.Is(err, context.DeadlineExceeded) {\n    metrics.Timeout.Inc()\n}\n```\n\n**为什么字符串匹配危险**：\n\n```\n① 文案属于展示层，随时会被改，但判断逻辑依赖它\n② 用户输入可能被拼进错误信息，造成误判甚至注入\n③ 无法区分「超时」和「日志里恰好包含 timeout」\n```\n\n## 五、As 的典型用法\n\n```go\nvar pathErr *fs.PathError\nif errors.As(err, &pathErr) {\n    log.Printf(\"操作 %s 失败\", pathErr.Path)\n}\n```\n\n`As` 的第二个参数必须传**指针的指针**，因为它要写回目标变量。\n\n**A 错**：包一层之后 == 必然失效，这是 %w 存在的直接原因。\n**C 错**：字符串匹配脆弱且不可靠。\n**D 错**：DeepEqual 不理解 Unwrap 链，且对含函数/通道的结构可能 panic。",
+    "tags": [
+      "原理",
+      "错误处理",
+      "errors.Is",
+      "Go"
+    ]
+  },
+  {
+    "id": 16018,
+    "type": "single",
+    "category": "Go 语言",
+    "difficulty": "中等",
+    "frequency": "中频",
+    "question": "关于 Go 的 panic / recover，下面哪个说法是对的？",
+    "options": [
+      {
+        "key": "A",
+        "text": "任意 goroutine 的 panic 会被广播到整个进程，其他地方也能 recover"
+      },
+      {
+        "key": "B",
+        "text": "recover 必须直接写在 defer 调用的函数体里才有效，间接调用无效"
+      },
+      {
+        "key": "C",
+        "text": "recover 之后程序会从 panic 那一行继续执行，等价于 Java 的 catch"
+      },
+      {
+        "key": "D",
+        "text": "panic 只让当前 goroutine 崩溃，主 goroutine 不受影响，无需 recover"
+      }
+    ],
+    "answer": [
+      "B"
+    ],
+    "explanation": "## 一、recover 只在 defer 的「直接调用」里生效\n\n```go\n// ✓ 有效\ndefer func() {\n    if r := recover(); r != nil {\n        log.Printf(\"recovered: %v\", r)\n    }\n}()\n\n// ✗ 无效：recover 被包了一层\ndefer func() { handle() }()\n\nfunc handle() {\n    recover()   // 返回 nil，捕不到\n}\n```\n\n原因：`recover` 需要**当前正在 unwinding 的那个 defer 栈帧**，\n间接调用时它看到的调用栈已经不是 panic 现场。\n\n## 二、panic 的作用域是单个 goroutine\n\n```\npanic 只展开「当前 goroutine」的 defer 栈\n未被 recover 的 panic → 整个进程退出（打印所有 goroutine 栈）\n```\n\n所以 **D 的说法正好相反**：子 goroutine 里未捕获的 panic 会**杀掉整个进程**，\n不是「只影响自己」。反而是主 goroutine 有保护、子 goroutine 裸奔 —— 这是极常见的线上事故。\n\n```go\n// 反例：子 goroutine 裸奔\ngo func() {\n    doSomething()   // panic 了 → 整个服务挂掉\n}()\n\n// 正例：每个 goroutine 自己兜底\ngo func() {\n    defer func() {\n        if r := recover(); r != nil {\n            log.Printf(\"panic: %v\\n%s\", r, debug.Stack())\n            metrics.PanicTotal.Inc()\n        }\n    }()\n    doSomething()\n}()\n```\n\n## 三、recover 之后流程去哪\n\n```\nrecover 生效后，控制权回到「注册了该 defer 的那个函数」的返回处\n不是回到 panic 那一行\n```\n\n```go\nfunc f() {\n    defer func() { recover() }()\n    g()        // panic 发生在这里\n    fmt.Println(\"这一行不会执行\")   // ✗\n}\n// f 直接返回\n```\n\n所以 **C 错**：不能靠 recover 做局部重试，它有明确的返回语义。\n\n## 四、什么时候该用 panic\n\n| 场景 | 用 panic? |\n|---|---|\n| 程序启动时配置缺失、端口占用 | ✅ 可以，快速失败 |\n| 数据库连不上（临时性） | ❌ 应返回 error 并重试 |\n| 用户请求参数非法 | ❌ 返回 error |\n| 不可能发生的不变量被破坏 | ✅ 暴露 bug |\n\n**经验法则**：panic 用于「程序无法继续运行」的情形，\n业务错误一律走 error。\n\n## 五、运维排查要点\n\n线上看到 panic 日志时，**必须保留完整栈**：\n\n```go\ndefer func() {\n    if r := recover(); r != nil {\n        // debug.Stack() 才有完整调用栈\n        // 只打印 r 会丢失现场，排查时基本没用\n        log.Printf(\"panic: %v\\n%s\", r, debug.Stack())\n    }\n}()\n```\n\n**A 错**：panic 不会跨 goroutine 传播，也没有任何广播机制。\n**C 错**：见上文，recover 后当前函数直接返回。\n**D 错**：子 goroutine 未 recover 的 panic 会导致整个进程退出。",
+    "tags": [
+      "原理",
+      "panic",
+      "recover",
+      "Go"
+    ]
+  },
+  {
+    "id": 16019,
+    "type": "single",
+    "category": "Go 语言",
+    "difficulty": "中等",
+    "frequency": "高频",
+    "question": "一个 Go 服务运行几天后 goroutine 数量持续上涨、内存缓慢增长，但 CPU 正常。最常见的根因是？",
+    "options": [
+      {
+        "key": "A",
+        "text": "goroutine 阻塞在无法完成的 channel 收发或永久等待的锁上，永远无法退出"
+      },
+      {
+        "key": "B",
+        "text": "缺少显式的 sync.Pool 清理调用，池里缓存的临时对象没有被及时释放，堆积起来占用了全部可用内存并拖慢了后续分配"
+      },
+      {
+        "key": "C",
+        "text": "GOMAXPROCS 设置太大，runtime 预分配了过多带本地队列的 P 对象"
+      },
+      {
+        "key": "D",
+        "text": "GC 没有及时触发，需要手动调用 runtime.GC() 强制回收，因为 Go 的 GC 只在堆翻倍时才启动，中间空档期会一直累积对象"
+      }
+    ],
+    "answer": [
+      "A"
+    ],
+    "explanation": "## 一、goroutine 泄漏的本质\n\n```\ngoroutine 只要「还没执行完」就不会被回收\n它栈上的变量、闭包引用、持有的连接都不会释放\n\n→ goroutine 泄漏几乎总是伴随内存泄漏\n```\n\n这是 Go 服务最典型的慢性病，**几天才爆一次**，很难在生产环境复现。\n\n## 二、四种高频泄漏写法\n\n### ① 向无缓冲 channel 发送，但没人接收\n\n```go\nfunc process() {\n    ch := make(chan int)\n    go func() {\n        ch <- compute()   // 若调用方提前 return，永远阻塞\n    }()\n    if fastPath() {\n        return            // ← 泄漏\n    }\n    <-ch\n}\n```\n\n### ② 从 channel 接收，但发送方永远不发\n\n```go\nfunc wait() {\n    ch := make(chan int)\n    go func() {\n        <-ch              // ← 永远等不到\n    }()\n}\n```\n\n### ③ 没有 context 取消的长任务\n\n```go\n// 反例：客户端断开后这里还在跑\ngo func() {\n    for {\n        doWork()\n        time.Sleep(time.Second)\n    }\n}()\n\n// 正例：\ngo func() {\n    ticker := time.NewTicker(time.Second)\n    defer ticker.Stop()\n    for {\n        select {\n        case <-ctx.Done():\n            return\n        case <-ticker.C:\n            doWork()\n        }\n    }\n}()\n```\n\n### ④ 向已满的 channel 发送 / 从已空的 channel 接收\n\n```go\nch := make(chan int, 1)\nch <- 1\nch <- 2      // ← 永久阻塞\n```\n\n## 三、怎么定位\n\n```bash\n# ① 看总量和分布\ncurl -s 'localhost:6060/debug/pprof/goroutine?debug=1' | head -20\n\n# 输出示例，第一行是总数，后面按调用栈分组：\ngoroutine profile: total 18432\n17001 @ 0x43e8f5 0x43e9b0 ...\n#\t0x6f2a1c\tmain.process.func1+0x3c\t/app/main.go:42\n```\n\n**关键技巧：间隔对比，找增长的那一组**\n\n```bash\ncurl -s 'localhost:6060/debug/pprof/goroutine?debug=1' > g1.txt\nsleep 300\ncurl -s 'localhost:6060/debug/pprof/goroutine?debug=1' > g2.txt\n\n# 按栈首行聚合后比对，涨得最多的就是泄漏点\ndiff <(sort -k2 g1.txt) <(sort -k2 g2.txt) | head -40\n```\n\n**看源码行号**：上面输出里的 `main.go:42` 就是阻塞发生的位置。\n\n## 四、配套的防护措施\n\n```go\n// ① 所有 goroutine 都受 context 约束\n// ② 用 errgroup 或 WaitGroup 确保能等待退出\n// ③ 关键路径加 goroutine 数量指标\n\nprometheus.NewGaugeFunc(\n    prometheus.GaugeOpts{Name: \"go_goroutines_custom\"},\n    func() float64 { return float64(runtime.NumGoroutine()) },\n)\n```\n\n配合告警：**goroutine 数持续增长且超过基线 2 倍**时报警，比等内存打满早得多。\n\n## 五、为什么其他选项不对\n\n**D 错**：Go 的 GC 是并发的、按目标堆大小触发（GOGC 默认 100 即翻倍），\n但「该回收的回收不掉」才是问题，手动 GC 治不了泄漏。\n\n**C 错**：P 的数量默认等于 CPU 核数，是固定的小数值（通常 ≤ 64），\n不会随运行时间增长。\n\n**B 错**：`sync.Pool` 由 GC 自动清理，不需要也不存在「显式清理调用」，\n而且池化对象不会无限堆积。",
+    "tags": [
+      "排查",
+      "goroutine泄漏",
+      "pprof",
+      "Go"
+    ]
+  },
+  {
+    "id": 16020,
+    "type": "single",
+    "category": "Go 语言",
+    "difficulty": "中等",
+    "frequency": "高频",
+    "question": "`select` 语句里同时写了 `default` 分支和多个 channel 操作，它的行为是？",
+    "options": [
+      {
+        "key": "A",
+        "text": "所有 case 都不就绪时立刻执行 default，不会阻塞，放循环里会空转吃满 CPU"
+      },
+      {
+        "key": "B",
+        "text": "default 只在所有 channel 都永久关闭时才执行，否则一直阻塞等待"
+      },
+      {
+        "key": "C",
+        "text": "runtime 把 select 编译成轮询表，每个调度周期随机打乱 case 顺序逐个探测"
+      },
+      {
+        "key": "D",
+        "text": "按代码书写顺序从上往下依次尝试每个 case，第一个成功的就执行"
+      }
+    ],
+    "answer": [
+      "A"
+    ],
+    "explanation": "## 一、select 的三条规则\n\n```\n① 有就绪的 case → 随机选一个执行（多个就绪时随机，防饥饿）\n② 没有就绪的 case 且有 default → 立刻执行 default（不阻塞）\n③ 没有就绪的 case 且无 default → 阻塞等待\n```\n\n所以 **default 的语义是「立即兜底」，不是「永久关闭时」**。\n\n## 二、放循环里会空转（最常见的性能事故）\n\n```go\n// 反例：CPU 100%\nfor {\n    select {\n    case v := <-ch:\n        handle(v)\n    default:\n        // 没有可读数据时立刻回到循环顶部\n        // 于是这一轮循环瞬间又跑一次 → 空转\n    }\n}\n```\n\n**为什么吃满 CPU**：每次循环只做一次 select 探测，没有任何阻塞点，\n相当于忙等待（busy loop）。单核跑满，多核上可能是几个核全满。\n\n## 三、正确写法\n\n```go\n// ① 去掉 default，让它阻塞（最常用）\nfor {\n    select {\n    case v := <-ch:\n        handle(v)\n    case <-ctx.Done():\n        return\n    }\n}\n\n// ② 确实要非阻塞探测，就加 sleep 让出 CPU\nfor {\n    select {\n    case v := <-ch:\n        handle(v)\n    default:\n        time.Sleep(10 * time.Millisecond)   // 让出\n    }\n}\n\n// ③ 要限速用 ticker，而不是空转\nfor range time.Tick(time.Second) { ... }\n```\n\n## 四、超时是怎么写的\n\n```go\nselect {\ncase res := <-resultCh:\n    return res, nil\ncase <-time.After(3 * time.Second):\n    return nil, errors.New(\"timeout\")\ncase <-ctx.Done():\n    return nil, ctx.Err()\n}\n```\n\n⚠️ `time.After` 在高频循环里会**堆积定时器**（到期前不会被 GC），\n高频场景应改用 `time.NewTimer` + `defer timer.Stop()`。\n\n## 五、nil channel 的妙用\n\n```go\n// 从一个 nil channel 收发会永远阻塞\n// 利用这一点可以「动态禁用」某个 case\n\nvar timeoutCh <-chan time.Time   // nil\ntimer := time.NewTimer(d)\nif needTimeout {\n    timeoutCh = timer.C\n}\n\nselect {\ncase v := <-dataCh:\n    ...\ncase <-timeoutCh:    // needTimeout=false 时永远不触发\n    ...\n}\n```\n\n这是 Go 里很地道的一个技巧：**用 nil channel 关掉分支**，比写 if 更清爽。\n\n**B 错**：channel 关闭后读操作是「立即返回零值」，不是「不就绪」，\n所以关闭的 channel 反而总是就绪的。\n**D 错**：case 顺序不影响选择（多个就绪时**随机**），这是刻意设计以避免饥饿。\n**C 错**：描述的是阻塞等待的情形，与 default 的存在相矛盾。",
+    "tags": [
+      "原理",
+      "select",
+      "并发",
+      "Go"
+    ]
+  },
+  {
+    "id": 16021,
+    "type": "single",
+    "category": "Go 语言",
+    "difficulty": "中等",
+    "frequency": "高频",
+    "question": "一个读多写少的配置缓存，用 `sync.RWMutex` 还是 `sync.Mutex`？",
+    "options": [
+      {
+        "key": "A",
+        "text": "要实测再定：RWMutex 的读锁也有原子操作开销，临界区极短时可能不如 Mutex"
+      },
+      {
+        "key": "B",
+        "text": "用 atomic.Value 就够了，它对任意类型的读写都是无锁的，性能一定更优"
+      },
+      {
+        "key": "C",
+        "text": "一律用 Mutex，RWMutex 实现复杂且写频繁时会出现写者饥饿，团队规范应禁用"
+      },
+      {
+        "key": "D",
+        "text": "一律用 RWMutex，读操作之间不互相阻塞这个特性本身就是净收益，没有额外代价"
+      }
+    ],
+    "answer": [
+      "A"
+    ],
+    "explanation": "## 一、两者的真实代价\n\n```\nMutex.Lock/Unlock\n  → 一次 CAS + 可能的 semaphore 等待\n\nRWMutex.RLock/RUnlock\n  → 原子加/减 readerCount\n     + 检查是否有写者在等待\n     + 写者存在时要排队（不一定能拿到）\n```\n\n**RWMutex 的读锁并不免费**，它比 Mutex 多几次原子操作。\n\n## 二、什么时候 RWMutex 真的赢\n\n| 条件 | 说明 |\n|---|---|\n| 读操作占绝对多数 | 写 < 1/10 才有明显收益 |\n| **临界区够长** | 比如要遍历一个大 map、做一次计算 |\n| **并发读数量大** | 多个 goroutine 同时读，才能真正并行 |\n\n反过来，如果临界区只有「取一个字段」这种纳秒级操作，\n锁本身的开销占比就上去了，RWMutex 反而更慢。\n\n## 三、必须知道的 RWMutex 陷阱\n\n### ① 写者饥饿？不，是「写者优先」\n\n```\nGo 的 RWMutex 有写者优先设计：\n一旦有写者在等，新的 RLock 会被挡住\n\n好处：写不会饿死\n代价：高并发读时有写请求进来，读吞吐会骤降（惊群式排队）\n```\n\n### ② 不可重入\n\n```go\nvar mu sync.RWMutex\n\nmu.RLock()\nmu.RLock()      // ← 可以重复读锁\nmu.RUnlock()\nmu.RUnlock()\n\nmu.RLock()\nmu.Lock()       // ← 死锁！读锁未释放时拿写锁\n```\n\n### ③ 误用导致的死锁最难查\n\n```go\nfunc (c *Cache) Get(k string) {\n    c.mu.RLock()\n    defer c.mu.RUnlock()\n    if v, ok := c.data[k]; ok {\n        return v\n    }\n    // 想回源加载，但 RLock 还没释放\n    c.load(k)   // ← 里面又要 Lock() → 死锁\n}\n```\n\n## 四、更快的选择：atomic.Value / copy-on-write\n\n配置这种「整体替换」的场景，最有效的是**写时复制**：\n\n```go\ntype Config struct {\n    data atomic.Value   // 存 *map[string]string\n}\n\nfunc (c *Config) Get(k string) string {\n    m := c.data.Load().(map[string]string)   // 无锁读\n    return m[k]\n}\n\nfunc (c *Config) Update(n map[string]string) {\n    c.data.Store(n)     // 原子替换整个 map\n}\n```\n\n**优点**：读完全无锁，读性能接近极限。\n**代价**：每次写要复制整个 map，适合「读极多写极少 + 数据量不大」。\n\n## 五、决策顺序\n\n```\n1. 能否无锁？（atomic / 不可变快照 / channel 串行化）\n   → 能则优先，最简单也最快\n2. 读多写少 + 临界区长 → RWMutex\n3. 读写差不多，或临界区极短 → Mutex\n4. 不确定 → 先用 Mutex，压测后再换（premature optimization 是万恶之源）\n```\n\n**关键**：`sync.Mutex` 在**无竞争**时只是一次 CAS，极快；\n有了竞争才走慢路径。所以「先担心锁开销」往往是想多了。\n\n**D 错**：RWMutex 读锁有原子开销，短临界区下更慢。\n**C 错**：Go 的 RWMutex 是写者优先，不存在写者饥饿问题。\n**B 错**：atomic.Value 只能整体替换，且要求类型一致；\n对需要「读-改-写」的场景完全不适用。",
+    "tags": [
+      "原理",
+      "并发",
+      "锁",
+      "Go"
+    ]
+  },
+  {
+    "id": 16022,
+    "type": "single",
+    "category": "Go 语言",
+    "difficulty": "中等",
+    "frequency": "高频",
+    "question": "怀疑线上服务存在数据竞争，但日志和监控都正常。最应该怎么验证？",
+    "options": [
+      {
+        "key": "A",
+        "text": "在关键函数里加 time.Sleep 拉长执行窗口，再用 pprof 抓火焰图看是否重叠"
+      },
+      {
+        "key": "B",
+        "text": "用 pprof 的 mutex profile 采集锁竞争数据，锁等待时间变长即认为存在竞争"
+      },
+      {
+        "key": "C",
+        "text": "用 go build -race 编译带检测器的二进制，或对测试跑 go test -race"
+      },
+      {
+        "key": "D",
+        "text": "开启 GOTRACEBACK=all 重启，让 runtime 检测到异常调度时打印所有堆栈"
+      }
+    ],
+    "answer": [
+      "C"
+    ],
+    "explanation": "## 一、数据竞争必须用专用工具\n\n```\ngoC 的 race detector = ThreadSanitizer\ngo build -race / go test -race\n```\n\n它依靠**动态插桩**记录每次内存访问的「goroutine + 时钟」，\n发现「两个 goroutine 访问同一地址、至少一个是写、且没有同步关系」就报警。\n\n## 二、为什么其他手段都没用\n\n| 手段 | 为什么不行 |\n|---|---|\n| pprof CPU | 只能看耗时分布，竞争不一定耗 CPU |\n| mutex profile | 只能看**加锁等待**，无锁竞争（如并发写 map、并发改结构体字段）它抓不到 |\n| GOTRACEBACK | 只影响 panic 时的输出详细度，不检测竞争 |\n| 加 sleep | 能把窗口变大，但没有检测工具就看不见 |\n\n**关键区别**：\n\n```\n锁竞争 ≠ 数据竞争\n\n锁竞争：大家在等同一把锁 → mutex profile 能看\n数据竞争：压根没上锁就并发读写 → 只有 -race 能抓\n```\n\n## 三、正确用法\n\n### 对测试套件（推荐，无生产风险）\n\n```bash\ngo test -race ./...\n\n# 带压力和多次重复，更容易暴露\ngo test -race -count=10 -parallel=8 ./...\n```\n\n### 对线上二进制\n\n```bash\ngo build -race -o app-race ./cmd/server\n```\n\n⚠️ **race 模式代价很大，绝不能常驻生产**：\n\n```\nCPU 开销 5–20 倍\n内存占用 5–10 倍\n```\n\n**正确做法**：只在预发环境或压测环境跑带 -race 的二进制，\n用和生产相近的并发量压一段时间。\n\n## 四、报错怎么读\n\n```\n==================\nWARNING: DATA RACE\nWrite at 0x00c00012e028 by goroutine 12:\n  main.(*Counter).Inc()\n      /app/counter.go:15 +0x4d      ← 写方\n\nPrevious read at 0x00c00012e028 by goroutine 8:\n  main.(*Counter).Get()\n      /app/counter.go:22 +0x3d      ← 读方\n\nGoroutine 12 (running) created at:\n  main.main()\n      /app/main.go:30\n==================\n```\n\n**要看的三个要素**：\n\n```\n① 冲突的两个操作分别在哪一行（写方 + 读方）\n② 两个 goroutine 是谁创建的（判断是否同一业务路径）\n③ 是否重复出现（同一处反复报 → 确定性 bug）\n```\n\n## 五、运维视角：什么时候该怀疑竞争\n\n竞争的症状往往**诡异且不可复现**：\n\n```\n· 偶发数据错乱（计数少了、map 内容错位）\n· 偶发 panic: concurrent map writes / read\n· 压测时结果不稳定，单线程跑却正确\n· 同样的输入，不同次运行结果不同\n```\n\n看到这些特征，**不要靠读代码猜**，直接上 `-race`。\n\n## 六、发现后的修法\n\n```go\n// 反例\nvar counter int\nfunc Inc() { counter++ }\n\n// 修法一：atomic（最快）\nvar counter int64\nfunc Inc() { atomic.AddInt64(&counter, 1) }\n\n// 修法二：mutex（有更多逻辑时）\nvar mu sync.Mutex\nfunc Inc() { mu.Lock(); counter++; mu.Unlock() }\n\n// 修法三：channel 串行化（状态机类场景）\n```\n\n**A 错**：加 sleep 只改变概率，没有检测器就看不见。\n**D 错**：GOTRACEBACK 控制 panic 输出，与竞争无关。\n**B 错**：mutex profile 抓不到「没上锁」的竞争，而这恰恰是最危险的一类。",
+    "tags": [
+      "排查",
+      "数据竞争",
+      "race",
+      "Go"
+    ]
+  },
+  {
+    "id": 16023,
+    "type": "single",
+    "category": "Go 语言",
+    "difficulty": "困难",
+    "frequency": "中频",
+    "question": "Go 的内存逃逸分析（escape analysis）对运维最直接的影响是？",
+    "options": [
+      {
+        "key": "A",
+        "text": "它决定 goroutine 的栈初始大小和扩容倍数，结论越乐观越省内存"
+      },
+      {
+        "key": "B",
+        "text": "它决定 method set 解析方式，堆上对象改用指针接收者多一次间接寻址"
+      },
+      {
+        "key": "C",
+        "text": "它决定变量分配在栈还是堆上，逃逸到堆会增加 GC 压力，可用 -gcflags=-m 观察"
+      },
+      {
+        "key": "D",
+        "text": "它决定编译产物是否保留符号表与调试信息，影响 pprof 解析函数名"
+      }
+    ],
+    "answer": [
+      "C"
+    ],
+    "explanation": "## 一、逃逸分析在做什么\n\n```\n编译器判断：这个变量「会不会活过当前函数」\n\n不逃逸 → 分配在栈上（函数返回即回收，零 GC 成本）\n逃逸   → 分配在堆上（由 GC 负责，有分配和回收开销）\n```\n\n## 二、怎么观察\n\n```bash\ngo build -gcflags='-m' ./...\n\n# 输出：\n./main.go:15:2: moved to heap: buf        ← 逃逸了\n./main.go:22:9: x does not escape         ← 没逃逸，在栈上\n```\n\n想看得更细：\n\n```bash\ngo build -gcflags='-m -m' ./...     # 两级，说明原因\n```\n\n## 三、四种典型逃逸场景\n\n### ① 返回局部变量的指针\n\n```go\nfunc New() *T {\n    t := T{}      // ← 逃逸，调用方要用它\n    return &t\n}\n```\n\n### ② 赋值给 interface（最高频的隐性逃逸）\n\n```go\nfunc log(v interface{}) { ... }\n\nn := 42\nlog(n)     // ← n 逃逸：装箱成 interface 需要在堆上分配\n```\n\n这就是为什么**高频路径上少用 `interface{}` 参数**。\n\n### ③ 被闭包捕获且闭包逃逸\n\n```go\nfunc counter() func() int {\n    n := 0\n    return func() int { n++; return n }   // ← n 逃逸\n}\n```\n\n### ④ 大小在编译期不确定\n\n```go\nfunc makeBuf(n int) []byte {\n    return make([]byte, n)   // ← 逃逸（长度可变）\n}\n```\n\n## 四、运维为什么要关心\n\n```\n① 分配速率（allocs/op）直接决定 GC 频率\n   → 逃逸多 → 堆分配多 → GC 更频繁 → CPU 花在 GC 上\n\n② 高频接口（QPS 万级）上一次多余的逃逸\n   = 每秒几万次堆分配 = 可观测的 CPU 上涨\n\n③ 排查「CPU 不高但延迟抖动」时，\n   分配速率是关键指标（pprof allocs / GODEBUG=gctrace=1）\n```\n\n看分配：\n\n```bash\ngo tool pprof -http=:8080 http://localhost:6060/debug/pprof/allocs\n```\n\n或压测时直接看：\n\n```bash\ngo test -bench=. -benchmem\n# 关注 allocs/op 和 B/op，越小越好\n```\n\n## 五、优化原则（别做过头）\n\n```\n✅ 值得做：高频路径（单请求处理、序列化、日志）上减少逃逸\n❌ 不值得：初始化阶段、低频管理接口\n\n✅ 优先用 sync.Pool 复用大对象（如 buffer）\n❌ 不要为了「不逃逸」把代码写成难维护的样子\n```\n\n**典型收益**：HTTP 响应序列化时复用 `bytes.Buffer`，\n可把 allocs/op 降低一个数量级。\n\n**A 错**：栈大小由 runtime 按 2KB 起步动态调整，与逃逸分析无关。\n**D 错**：符号表由 `-ldflags \"-s -w\"` 控制，与逃逸分析无关。\n**B 错**：method set 由类型定义决定（值接收者 / 指针接收者），与逃逸无关。",
+    "tags": [
+      "原理",
+      "逃逸分析",
+      "性能",
+      "Go"
+    ]
+  },
+  {
+    "id": 16024,
+    "type": "single",
+    "category": "Go 语言",
+    "difficulty": "困难",
+    "frequency": "中频",
+    "question": "给 Go 服务设置内存上限，除了 `GOMEMLIMIT` 还需要注意什么？",
+    "options": [
+      {
+        "key": "A",
+        "text": "GOMEMLIMIT 与 GOGC 互斥，设置前者后后者失效，生产应优先选 GOGC"
+      },
+      {
+        "key": "B",
+        "text": "GOMEMLIMIT 只约束堆，栈和 mmap 管不到，应改为把 GOGC 降到 10 以下"
+      },
+      {
+        "key": "C",
+        "text": "GOMEMLIMIT 是硬限制，堆用量达到该值会直接拒绝分配并报错"
+      },
+      {
+        "key": "D",
+        "text": "GOMEMLIMIT 是软限制，只影响 GC 触发时机，进程仍可能超限被 OOMKilled"
+      }
+    ],
+    "answer": [
+      "D"
+    ],
+    "explanation": "## 一、GOMEMLIMIT 到底是什么（Go 1.19+）\n\n```\n软限制：告诉 runtime「尽量让总内存别超过这个值」\n\n它的作用是：\n  → 接近上限时更积极地触发 GC（降低 GC 触发阈值）\n  → 而不是阻止分配\n\n超出时：\n  → 不会报错、不会 panic\n  → 只是 GC 跑得更勤，CPU 占用上升\n  → 如果确实回收不下来（真泄漏），照样被 OOMKilled\n```\n\n**关键认知：它是「GC 的调节旋钮」，不是「内存的防火墙」。**\n\n## 二、和容器 limit 的关系\n\n```yaml\n# 正确做法：两者都要，且留 10–20% 余量\nresources:\n  limits:\n    memory: 1Gi\nenv:\n  - name: GOMEMLIMIT\n    value: 900MiB      # ← 比 limit 低，给非堆内存留空间\n```\n\n**为什么必须留余量**：`GOMEMLIMIT` 统计的是 runtime 认为的「Go 使用量」，\n但不包括：\n\n```\n· 被 mmap 但未计入的内存\n· CGO 分配的内存（若有）\n· runtime 自身的元数据开销\n· 页对齐造成的碎片\n```\n\n## 三、与 GOGC 的关系（不是二选一）\n\n```\nGOGC=100（默认）：堆每翻一倍触发一次 GC\nGOMEMLIMIT=900MiB：接近上限时，即使没翻倍也触发\n\n两者同时生效，谁先到算谁\n→ 正是「自适应」的效果：\n   内存充裕时按 GOGC 跑（省 CPU）\n   内存紧张时按 LIMIT 跑（保命）\n```\n\n所以 **D 错**：两者是互补关系，Go 官方推荐同时设置。\n\n## 四、几个必须知道的坑\n\n### ① 设置过低反而变慢\n\n```\nGOMEMLIMIT 太低 → GC 持续高频运行 → CPU 飙升（「GC 死亡螺旋」）\n现象：CPU 100%，QPS 反而下降，日志里 gctrace 刷屏\n```\n\n### ② 不能解决内存泄漏\n\n```\nGOMEMLIMIT 只调整回收节奏\n如果对象确实还被引用着（泄漏），回收不掉就是回收不掉\n→ 最后还是 OOMKilled，只是晚一点\n```\n\n### ③ 格式要写对\n\n```bash\nGOMEMLIMIT=900MiB     # ✓\nGOMEMLIMIT=900M       # ✗ 会被当成 900 字节量级处理，等同于关闭\nGOMEMLIMIT=943718400  # ✓ 纯字节数\n```\n\n**生产上踩过的坑**：写成 `900M`，runtime 解析失败后静默忽略，\n以为设了其实没设。设置后务必用 `runtime/debug.SetMemoryLimit(-1)` 或\n指标确认生效。\n\n## 五、验证与观测\n\n```bash\n# 看 GC 行为\nGODEBUG=gctrace=1 ./app\n\n# 输出示例：\ngc 12 @3.451s 2%: 0.012+1.2+0.003 ms clock, 96→48→24 MB, 900 MB goal\n                                                            ↑ 目标堆\n```\n\n配合指标：\n\n```\n· go_memstats_heap_alloc_bytes\n· go_gc_duration_seconds（GC 停顿分布）\n· rate(go_gc_cycles_total[1m])（GC 频率，突增要警惕）\n```\n\n**C 错**：GOMEMLIMIT 不阻止分配，没有「拒绝分配返回错误」这种行为。\n**B 错**：调低 GOGC 确实能压内存，但会让 GC 更频繁、CPU 更高；\n而且 GOGC 同样不约束栈和 mmap。\n**A 错**：两者互补，官方推荐同时使用。",
+    "tags": [
+      "原理",
+      "GOMEMLIMIT",
+      "GC",
+      "Go"
+    ]
+  },
+  {
+    "id": 16025,
+    "type": "single",
+    "category": "Go 语言",
+    "difficulty": "中等",
+    "frequency": "高频",
+    "question": "要让 Go 编译出的二进制在 `scratch`（完全空白）镜像里能跑，必须注意什么？",
+    "options": [
+      {
+        "key": "A",
+        "text": "必须设 CGO_ENABLED=0 编成纯静态二进制，否则依赖 glibc 在 scratch 里启动失败"
+      },
+      {
+        "key": "B",
+        "text": "必须加 -ldflags=\"-linkmode external -extldflags -static\" 走外部链接器才行"
+      },
+      {
+        "key": "C",
+        "text": "只要加 -ldflags=\"-s -w\" 去掉符号表就够了，体积缩小后不再依赖外部共享库"
+      },
+      {
+        "key": "D",
+        "text": "必须把 /etc/ssl/certs 和 /etc/passwd 一起 COPY 进去，否则无法完成启动初始化"
+      }
+    ],
+    "answer": [
+      "A"
+    ],
+    "explanation": "## 一、scratch 镜像里什么都没有\n\n```\nscratch = 0 字节的基础镜像\n没有 shell、没有 libc、没有证书、没有时区文件\n```\n\n所以能跑的前提是：**二进制完全自包含**。\n\n## 二、CGO 是关键开关\n\n```bash\n# ✓ 纯静态，可在 scratch 跑\nCGO_ENABLED=0 go build -o app ./cmd/server\n\n# ✗ 默认或 CGO_ENABLED=1\n#   若代码里间接用到 net / os/user 等包\n#   → 动态链接 glibc\n#   → scratch 里报：no such file or directory（其实是找不到 ld-linux）\n```\n\n**注意这个报错极具误导性**：\n\n```\n/ app: no such file or directory\n```\n\n它显示的是「文件不存在」，但 `app` 明明就在那里。\n真正原因是**动态链接器缺失**，内核找不到 `ld-linux-x86-64.so.2`。\n\n**怎么确认是不是这个问题**：\n\n```bash\nfile app\n# 动态：ELF 64-bit LSB executable, ... dynamically linked\n# 静态：ELF 64-bit LSB executable, ... statically linked\n\nldd app\n# 静态：not a dynamic executable\n```\n\n## 三、为什么 net 包会牵扯 CGO\n\n```\nGo 的 DNS 解析有两套实现：\n  · 纯 Go 解析器（读 /etc/resolv.conf）\n  · cgo 解析器（调用 glibc 的 getaddrinfo）\n\nCGO_ENABLED=1 时，某些平台默认优先用 cgo 解析\n→ 二进制依赖 libc\n\nCGO_ENABLED=0 时，强制用纯 Go 解析器\n→ 完全静态\n```\n\n**行为差异要注意**：纯 Go 解析器不读 `/etc/nsswitch.conf`，\n也不支持 mDNS 等 glibc 扩展。若有特殊 DNS 需求，需显式配置。\n\n## 四、scratch 的完整准备清单\n\n```dockerfile\nFROM golang:1.23 AS build\nWORKDIR /src\nCOPY . .\nRUN CGO_ENABLED=0 GOOS=linux go build \\\n      -ldflags=\"-s -w\" -o /app ./cmd/server\n\nFROM scratch\n# ① 时区（若日志要本地时间）\nCOPY --from=build /usr/share/zoneinfo/Asia/Shanghai /etc/localtime\n# ② CA 证书（若调用 HTTPS 外部服务）\nCOPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/\n# ③ 非 root 用户（用数字 UID，不需要 /etc/passwd）\nUSER 65534:65534\nCOPY --from=build /app /app\nENTRYPOINT [\"/app\"]\n```\n\n**为什么要拷证书**：Go 调用 HTTPS 时会读系统根证书，\nscratch 里没有 → 报 `x509: certificate signed by unknown authority`。\n\n## 五、更实用的替代：distroless\n\n```dockerfile\nFROM gcr.io/distroless/static-debian12\nCOPY --from=build /app /app\n```\n\n```\ndistroless 已经包含：CA 证书、时区、/etc/passwd（nobody）\n没有：shell、包管理器（安全）\n体积：约 2MB（vs scratch 的 0）\n\n→ 多数场景比 scratch 更省心，代价只多 2MB\n```\n\n**D 错**：`/etc/passwd` 不是启动必需；用数字 UID 即可。\n`/etc/ssl/certs` 只在需要访问 HTTPS 时才必要，不是「启动初始化」的必需项。\n**B 错**：`CGO_ENABLED=0` 就已经是纯静态，不需要强制外部链接器；\n反而 external linkmode 在跨平台时容易出问题。\n**C 错**：`-s -w` 只是去掉符号表和调试信息（体积优化），\n与「是否动态链接」完全无关。",
+    "tags": [
+      "运维",
+      "静态编译",
+      "scratch",
+      "Go"
+    ]
+  },
+  {
+    "id": 16026,
+    "type": "single",
+    "category": "Go 语言",
+    "difficulty": "中等",
+    "frequency": "中频",
+    "question": "`sync.WaitGroup` 使用时，下面哪种写法是错的？",
+    "options": [
+      {
+        "key": "A",
+        "text": "在 Wait() 返回之后复用同一个 WaitGroup，只要 Add 发生在上一轮 Wait 之后"
+      },
+      {
+        "key": "B",
+        "text": "把 WaitGroup 按值传给每个 goroutine，各自持有一份副本可避免竞态"
+      },
+      {
+        "key": "C",
+        "text": "用 wg.Add(1) 配合 defer wg.Done()，defer 在 panic 展开栈帧时依然会执行"
+      },
+      {
+        "key": "D",
+        "text": "Add(n) 在启动 goroutine 之前调用，Done() 在 goroutine 内部 defer 调用"
+      }
+    ],
+    "answer": [
+      "B"
+    ],
+    "explanation": "## 一、WaitGroup 绝不能按值传递\n\n```go\n// ✗ 错误：值传递\ngo process(wg)   // func process(wg sync.WaitGroup)\n\n// 问题：\n//   · wg 内部是 struct{ state atomic.Uint64; sema uint32 }\n//   · 值传递 = 复制一份，副本上的 Add/Done 不影响原对象\n//   · 更要命：内部 sema 被复制后，信号量指向的等待队列断裂\n//     → Wait() 可能永久阻塞\n\ngo vet 能查出来：\n  call of process copies lock value: sync.WaitGroup contains sync.noCopy\n```\n\n**正确写法**：传指针 `*sync.WaitGroup`，或直接闭包捕获。\n\n## 二、Add 必须在 Wait 之前\n\n```go\n// ✗ 危险：Add 在 goroutine 里\ngo func() {\n    wg.Add(1)      // 可能 Wait 已经返回了才执行\n    defer wg.Done()\n    work()\n}()\nwg.Wait()          // 可能在 Add 之前就返回 → 提前放行\n\n// ✓ 正确：Add 在外面\nwg.Add(1)\ngo func() {\n    defer wg.Done()\n    work()\n}()\nwg.Wait()\n```\n\n## 三、复用 WaitGroup 的条件\n\n```go\n// ✓ 可以复用，但必须保证 Add 在上一轮 Wait 返回之后\nfor i := 0; i < 3; i++ {\n    wg.Add(n)\n    for j := 0; j < n; j++ {\n        go func() { defer wg.Done(); work() }()\n    }\n    wg.Wait()      // ← 这一轮彻底结束后才进入下一轮 Add\n}\n```\n\n所以 **C 是对的**（它明确写了这个前提条件）。\n\n## 四、Done 用 defer 的价值\n\n```go\n// 即使用 defer 兜底，panic 仍需自己 recover\ngo func() {\n    defer wg.Done()       // ✓ panic 时也会执行，计数不会漏减\n    defer func() {\n        if r := recover(); r != nil {\n            log.Printf(\"panic: %v\", r)\n        }\n    }()\n    work()\n}()\n```\n\n**注意**：`defer wg.Done()` 要写在 recover 的 defer **之后**（即先注册），\n这样它**后**执行（LIFO），保证 recover 先捕获。顺序写反也能工作，\n但把 Done 放在最前更符合直觉。\n\n## 五、计数变负会 panic\n\n```go\nvar wg sync.WaitGroup\nwg.Done()      // panic: sync: negative WaitGroup counter\n```\n\n**常见原因**：\n\n```\n① 多调了一次 Done（比如既 defer 又显式调用）\n② Add 的 n 与实际启动的 goroutine 数不符\n③ 在 Wait 之后再 Add（Go 1.25 起会明确 panic）\n```\n\n## 六、更推荐的替代：errgroup\n\n```go\nimport \"golang.org/x/sync/errgroup\"\n\ng, ctx := errgroup.WithContext(ctx)\ng.SetLimit(10)               // 限制并发数\nfor _, task := range tasks {\n    task := task\n    g.Go(func() error {\n        return task.Run(ctx)  // 任一失败即取消其余\n    })\n}\nif err := g.Wait(); err != nil {\n    return err\n}\n```\n\n**优势**：自带错误收集、context 取消、并发限流，比裸 WaitGroup 安全得多。\n\n**D/A/D 都是正确用法**，只有 B 是错的。\n本题问「哪种是错的」，注意审题。",
+    "tags": [
+      "原理",
+      "并发",
+      "WaitGroup",
+      "Go"
+    ]
+  },
+  {
+    "id": 16027,
+    "type": "single",
+    "category": "Go 语言",
+    "difficulty": "中等",
+    "frequency": "中频",
+    "question": "`database/sql` 的连接池在线上出现「connection refused」或「too many connections」，最应该先检查什么？",
+    "options": [
+      {
+        "key": "A",
+        "text": "在每次请求处理函数里调用 db.Close() 及时释放连接，保持占用最低水位"
+      },
+      {
+        "key": "B",
+        "text": "把 SetMaxIdleConns 调到与 SetMaxOpenConns 相等，让连接全部常驻复用"
+      },
+      {
+        "key": "C",
+        "text": "把 SetMaxOpenConns 调到 0（不限制），连接数上限交给数据库兜底"
+      },
+      {
+        "key": "D",
+        "text": "检查 db 是否被重复 sql.Open：每调用一次就新建一个独立连接池，成倍消耗连接数"
+      }
+    ],
+    "answer": [
+      "D"
+    ],
+    "explanation": "## 一、先理解 sql.Open 的语义\n\n```go\n// sql.Open 不会真正建连！只是创建 pool 对象\n// 真正的连接在第一次使用时才建立（懒加载）\n\ndb, err := sql.Open(\"mysql\", dsn)\n```\n\n**所以「连接数暴涨」的根因常常是重复 Open**：\n\n```go\n// ✗ 极常见的错误：封装成函数后每次调用都 Open\nfunc getDB() *sql.DB {\n    db, _ := sql.Open(\"mysql\", dsn)\n    return db           // ← 每次都是新池！\n}\n\n// 后果：\n//   100 个并发请求 → 100 个连接池 → 每个池各建若干连接\n//   → 数据库瞬间看到几百个连接 → too many connections\n```\n\n**正确做法**：全局单例，进程内只 Open 一次。\n\n```go\nvar db *sql.DB\n\nfunc initDB() error {\n    var err error\n    db, err = sql.Open(\"mysql\", dsn)\n    if err != nil { return err }\n    db.SetMaxOpenConns(50)\n    db.SetMaxIdleConns(10)\n    db.SetConnMaxLifetime(30 * time.Minute)\n    return db.Ping()\n}\n```\n\n## 二、三个参数的正确设置\n\n```go\ndb.SetMaxOpenConns(50)                  // 同时打开的连接上限（含使用中+空闲）\ndb.SetMaxIdleConns(10)                  // 空闲池大小，≤ MaxOpen\ndb.SetConnMaxLifetime(30 * time.Minute) // 连接最长寿命，避免被中间件掐断\ndb.SetConnMaxIdleTime(5 * time.Minute)  // 空闲多久回收\n```\n\n**容量怎么算**：\n\n```\nMaxOpenConns 总量 = 单实例连接数 × 实例数\n必须 < 数据库 max_connections × 0.8（留余量给运维和其他应用）\n\n例：数据库 max_connections=500\n    服务 20 个实例\n    → 每个实例最多 500×0.8/20 = 20 个连接\n```\n\n## 三、SetConnMaxLifetime 为什么必须设\n\n```\n不设（默认无限）的问题：\n  · 连接长期存活，可能被防火墙/LB 静默断开（NAT 超时通常 5–60 分钟）\n  · 但 Go 侧不知道，下次复用时报 broken pipe / connection reset\n  · MySQL 的 wait_timeout 默认 8 小时，也会主动踢掉空闲连接\n\n设置为比中间件超时更短的值（如 30 分钟）\n→ 连接在被外部掐断前就主动换新\n```\n\n## 四、排查命令\n\n```go\n// 打印实时池状态\nstats := db.Stats()\nlog.Printf(\"open=%d inUse=%d idle=%d wait=%d waitDur=%v\",\n    stats.OpenConnections,\n    stats.InUse,\n    stats.Idle,\n    stats.WaitCount,        // 累计等待次数\n    stats.WaitDuration)     // 累计等待时长\n```\n\n**关键指标**：\n\n```\n· WaitCount 持续增长 → 池太小，连接不够用\n· InUse 长期等于 MaxOpenConns → 达到上限\n· Idle 长期为 0 → 没有余量，突发流量必排队\n```\n\n配 Prometheus：\n\n```\ndb_stats_open_connections\ndb_stats_in_use\ndb_stats_wait_count_total\ndb_stats_wait_duration_seconds_total\n```\n\n## 五、其他选项为什么错\n\n**C 错**：`SetMaxOpenConns(0)` = **不限制**，这是最危险的做法，\n高峰期会把数据库连接打满，影响所有其他应用。\n\n**B 错**：`MaxIdleConns = MaxOpenConns` 看似合理，但会让连接长期驻留，\n更容易撞上 `wait_timeout` 和 NAT 超时，反而增加 `connection reset` 概率。\n一般空闲池设为 MaxOpen 的 20%–50%。\n\n**A 错**：`db.Close()` 会关闭**整个连接池**，不是释放单个连接；\n在请求里调用会导致后续请求全部失败。",
+    "tags": [
+      "运维",
+      "database/sql",
+      "连接池",
+      "Go"
+    ]
+  }
+]
