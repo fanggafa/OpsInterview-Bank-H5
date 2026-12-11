@@ -346,6 +346,19 @@ Audit 时发现的「答案可以靠位置猜」类问题，需要改写已发�
 | 20 | **多选题组合偏 ABC/ACD** | 全库 | ABC 63 次、ACD 57 次、ABD 43 次，其余组合稀少；需与洗牌一起解决 |
 | 21 | **`docs/figures-registry.md` 与实物不同步** | 379 图 | 文件头部声称 379 张，表格只有 25 行合计 340 张；5 个新分类（可观测性 6／SRE 5／网关 4／AIOps 0／Go 0）未登记。无测试守护 |
 
+### 阶段六：首屏性能（2026-12 实测发现）
+
+清 stash 时实测出来的性能问题，**首屏被 1.3 MB 图解拖住**。
+
+| 顺序 | 内容 | 规模 | 说明 |
+|---|---|---|---|
+| 22 | **图解改为异步加载** | 379 张 | `src/components/figures/index.js` 里 **379 个 `.vue` 全是同步 `import`**，导致构建出一个 `gestures-*.js` chunk **1293.9 KB（占全部 JS 1522 KB 的 85%）**，且该 chunk 被首屏同步依赖 —— 用户只为看一道题，却要先下完 382 个 SVG。目标：改成 `defineAsyncComponent` + 按需加载，首屏 JS 压到 ~200 KB 量级。<br>⚠️ **`stash@{0}`（async-figures-attempt，base `7323a62`）是 2026-10-31 的半成品**，已做 342 处 `defineAsyncComponent`，但当前图已 379 张、`index.js` 结构也变了，**不可直接 pop**（patch 无法应用），只能作为思路参考。脚本 `scripts/.async-figures.mjs` 可复用。<br>验收：`npm run build` 后首屏 chunk < 300 KB；图解仍能正常渲染；`check:figure-sfc` / `check:figure-placement` 通过 |
+
+> **stash 清理记录（2026-12-12）**：原有 3 条 stash，已清理到只剩 `stash@{0}`（async-figures-attempt）。
+> 丢弃的两条被 SHA 留档，真要翻旧账可用 `git stash store -m "<说明>" <SHA>` 找回：
+> - `63b9f1af`（原 stash@{0}，WIP on main: 27d7670）—— BankView 分类筛选 v2.51–v2.56 的重构尝试，**已被后续提交完整实现**（`bank-tabs.test.js` 44 用例全绿），无价值。
+> - `8e53d179`（原 stash@{2}，WIP on chore/cleanup-scripts: 1541e44）—— iptables/LVS 8 张图 + 2 个 batch 文件，**已由提交 `e891af7` 完整落地**（8 个 `.vue` 与 HEAD 逐字节一致），无价值。
+
 ---
 
 ## 六、决策结论（2026-12-10 已定）
