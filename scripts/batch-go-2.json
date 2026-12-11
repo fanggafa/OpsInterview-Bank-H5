@@ -1,0 +1,292 @@
+[
+  {
+    "id": 16008,
+    "type": "single",
+    "category": "Go 语言",
+    "difficulty": "中等",
+    "frequency": "高频",
+    "question": "Go 的 channel 有缓冲和无缓冲，行为差异是什么？",
+    "options": [
+      {
+        "key": "A",
+        "text": "有缓冲不会阻塞"
+      },
+      {
+        "key": "B",
+        "text": "无缓冲必须收发双方同时就绪（同步交接）；有缓冲在缓冲未满/未空时不阻塞（异步解耦）"
+      },
+      {
+        "key": "C",
+        "text": "没区别，只是性能不同"
+      },
+      {
+        "key": "D",
+        "text": "无缓冲更快"
+      }
+    ],
+    "answer": [
+      "B"
+    ],
+    "explanation": "**这是 Go 并发编程最基础也最容易用错的概念。**\n\n**无缓冲（unbuffered）**：\n\n```go\nch := make(chan int)   // 容量 0\n\ngo func() { ch <- 1 }()  // 发送：阻塞直到有人接收\nx := <-ch                // 接收：阻塞直到有人发送\n\n// 本质是「同步交接」—— 发送方和接收方必须同时在场\n// 类似「握手」：我把东西递给你，你必须伸手接\n```\n\n**有缓冲（buffered）**：\n\n```go\nch := make(chan int, 3)  // 容量 3\n\nch <- 1   // 不阻塞（缓冲未满）\nch <- 2   // 不阻塞\nch <- 3   // 不阻塞\nch <- 4   // 阻塞！缓冲满了\n\n<-ch      // 不阻塞（有数据）\n// 缓冲空时接收会阻塞\n```\n\n**行为对比表**：\n\n| 场景 | 无缓冲 | 有缓冲(n) |\n|---|---|---|\n| 发送时无人接收 | 阻塞 | 缓冲未满则不阻塞 |\n| 接收时无数据 | 阻塞 | 缓冲有数据则不阻塞 |\n| 内存占用 | 0 | n × 元素大小 |\n| 语义 | 同步交接 | 异步解耦 |\n\n**什么时候用哪个**：\n\n```go\n// 无缓冲：强调「必须同时发生」\n// 典型：任务分发后立即等结果\nresult := make(chan Result)\ngo compute(result)\nr := <-result   // 必须等到结果\n\n// 有缓冲：允许生产者比消费者快\n// 典型：worker pool 的任务队列\ntasks := make(chan Task, 100)   // 生产快时有地方暂存\nfor i := 0; i < 10; i++ {\n    go worker(tasks)\n}\n```\n\n**运维视角的三个坑**：\n\n**① 无缓冲 channel 导致的 goroutine 泄漏**\n\n```go\n// 泄漏：发送方阻塞，永远没人接收\ngo func() {\n    ch <- data        // 永久阻塞\n}()\n// ch 无人接收，goroutine 卡死\n\n// 排查：pprof goroutine 里看到 chan send\n```\n\n**② 有缓冲导致的「看起来成功但没处理」**\n\n```go\nch := make(chan int, 1000)\nch <- 1   // 立即返回「成功」\n// 但消费者可能已经挂了\n// → 数据积压在缓冲里，无人处理\n\n// 监控要点：缓冲的当前长度\nlen(ch) / cap(ch)  ← 这是个重要指标\n```\n\n**③ 关闭已关闭的 channel**\n\n```go\nclose(ch)\nclose(ch)   // panic: close of closed channel\n\n// 多 goroutine 都能关闭时，用 sync.Once 保护\n```\n\n**C 错**：语义完全不同，不只是性能。\n**D 不准确**：无缓冲需要两次调度（发送方和接收方都阻塞再唤醒），可能更慢。\n**A 错**：缓冲满了一样阻塞。\n\n**一个经验值**：\n\n```\n缓冲大小怎么定？\n\n· 不确定 → 先用 0（无缓冲），它会立刻暴露「生产快于消费」的问题\n· 已知峰值 → 按「峰值 QPS × 允许积压秒数」算\n· 太大 → 内存浪费且掩盖问题\n```",
+    "tags": [
+      "原理",
+      "channel",
+      "并发",
+      "Go"
+    ]
+  },
+  {
+    "id": 16009,
+    "type": "single",
+    "category": "Go 语言",
+    "difficulty": "困难",
+    "frequency": "中频",
+    "question": "Go 程序出现 `fatal error: concurrent map writes`，原因是什么？",
+    "options": [
+      {
+        "key": "A",
+        "text": "map 太小"
+      },
+      {
+        "key": "B",
+        "text": "需要升级 Go 版本"
+      },
+      {
+        "key": "C",
+        "text": "内存不足"
+      },
+      {
+        "key": "D",
+        "text": "多个 goroutine 同时写同一个 map —— Go 的 map 不是并发安全的，runtime 会检测到并直接 abort（不是 panic，无法 recover）"
+      }
+    ],
+    "answer": [
+      "D"
+    ],
+    "explanation": "**这是 Go 最容易踩的并发坑，且后果严重 —— 直接进程退出。**\n\n**为什么是 fatal error 而不是 panic**：\n\n```go\n// panic 可以 recover\nfunc main() {\n    defer func() { recover() }()\n    panic(\"boom\")   // 可以恢复\n}\n\n// fatal error 无法 recover\nfunc main() {\n    defer func() { recover() }()\n    m := map[int]int{}\n    go func() { m[1] = 1 }()\n    go func() { m[2] = 2 }()\n    time.Sleep(time.Second)\n    // fatal error: concurrent map writes\n    // 进程直接退出，recover 无效\n}\n```\n\n**runtime 的检测机制**：\n\n```\nGo 在 map 的 header 里有一个 hashWriting 标志：\n  · 写 map 时置位\n  · 写完清除\n  · 若已置位又要在写 → 检测到并发 → throw(\"concurrent map writes\")\n\n注意：\n  · 检测不是 100% 可靠（有竞态窗口）\n  · 没被检测到不代表安全 —— 可能数据损坏\n```\n\n**三种解法**：\n\n**① sync.Mutex（最常用）**\n\n```go\ntype SafeMap struct {\n    mu sync.RWMutex\n    m  map[string]int\n}\n\nfunc (s *SafeMap) Get(k string) (int, bool) {\n    s.mu.RLock()\n    defer s.mu.RUnlock()\n    v, ok := s.m[k]\n    return v, ok\n}\n\nfunc (s *SafeMap) Set(k string, v int) {\n    s.mu.Lock()\n    defer s.mu.Unlock()\n    s.m[k] = v\n}\n```\n\n**② sync.Map（读多写少场景）**\n\n```go\nvar m sync.Map\n\nm.Store(\"key\", 1)\nv, ok := m.Load(\"key\")\nm.Delete(\"key\")\n\n// 适用：\n//   · 读远多于写\n//   · key 集合相对稳定\n//   · 不需要遍历\n\n// 不适用：\n//   · 写多（sync.Map 内部有更多开销）\n//   · 需要 len()（sync.Map 没有 Len）\n```\n\n**③ 分片锁（高并发优化）**\n\n```go\n// 把 map 分成 N 个分片，各自加锁\n// 类似 Java 的 ConcurrentHashMap\n\ntype ShardedMap struct {\n    shards [32]struct {\n        mu sync.RWMutex\n        m  map[string]int\n    }\n}\n\nfunc (s *ShardedMap) shard(key string) int {\n    h := fnv.New32a()\n    h.Write([]byte(key))\n    return int(h.Sum32()) % 32\n}\n```\n\n**读并发 + 写并发的情况**：\n\n```\n· 只读（多 goroutine）→ 安全，不需要锁\n· 读 + 写 → 必须加锁（RWMutex）\n· 只有写（单 goroutine）→ 安全\n\n⚠️ 常见误解：\n  「只有写，没有读，应该安全」\n  → 错！多个 goroutine 同时写也不安全\n```\n\n**A 错**：与容量无关。\n**C 错**：与内存无关。\n**B 错**：所有 Go 版本都一样。\n\n**排查方法**：\n\n```bash\n# 用 race detector 编译运行\ngo run -race main.go\ngo test -race ./...\n\n# 输出会指出具体的位置：\n# WARNING: DATA RACE\n# Write at 0x... by goroutine 7:\n#   main.main.func1()\n#       /app/main.go:12 +0x...\n# Previous write at 0x... by goroutine 6:\n#   main.main.func2()\n#       /app/main.go:13 +0x...\n```\n\n**生产环境建议**：\n\n```\n✅ CI 里必须跑 go test -race\n✅ 压测时用 -race 版本（性能降 5-10 倍但能发现竞态）\n✅ 代码审查时特别注意 map/slice 的并发访问\n```",
+    "tags": [
+      "排查",
+      "并发",
+      "map",
+      "Go"
+    ]
+  },
+  {
+    "id": 16010,
+    "type": "single",
+    "category": "Go 语言",
+    "difficulty": "中等",
+    "frequency": "高频",
+    "question": "Go 的 context 有什么作用？什么情况必须传？",
+    "options": [
+      {
+        "key": "A",
+        "text": "传递取消信号、超时和请求范围的值 —— 凡是可能阻塞的操作（RPC、DB、HTTP）都必须传，否则无法及时取消会泄漏 goroutine"
+      },
+      {
+        "key": "B",
+        "text": "用于全局配置"
+      },
+      {
+        "key": "C",
+        "text": "只是为了传参数"
+      },
+      {
+        "key": "D",
+        "text": "只在 HTTP 服务里用"
+      }
+    ],
+    "answer": [
+      "A"
+    ],
+    "explanation": "**context 是 Go 的「取消传播机制」。**\n\n**三个作用**：\n\n**① 取消传播**\n\n```go\nctx, cancel := context.WithCancel(context.Background())\ndefer cancel()\n\ngo doWork(ctx)   // 内部会监听 ctx.Done()\n\n// 某个时刻\ntime.Sleep(time.Second)\ncancel()         // 通知所有派生 context 取消\n\nfunc doWork(ctx context.Context) {\n    select {\n    case <-ctx.Done():\n        return    // 及时退出，不泄漏\n    case result := <-ch:\n        handle(result)\n    }\n}\n```\n\n**② 超时控制**\n\n```go\nctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)\ndefer cancel()\n\n// 传给所有下游调用\nresp, err := httpClient.Do(req.WithContext(ctx))\nrow := db.QueryRowContext(ctx, \"SELECT ...\")\nresult, err := grpcClient.Call(ctx, req)\n\n// 3 秒后所有下游操作自动取消\n```\n\n**③ 传递请求范围的值（谨慎用）**\n\n```go\nctx = context.WithValue(ctx, \"trace_id\", \"abc123\")\n\n// 在任意层取出\ntraceID := ctx.Value(\"trace_id\")\n\n⚠️ 只该传「请求级别的元数据」：\n   ✅ trace_id、user_id、request_id\n   ❌ 数据库连接、配置对象、logger 实例\n```\n\n**什么情况必须传**：\n\n| 场景 | 为什么 |\n|---|---|\n| **所有可能阻塞的调用** | 否则取消不了 |\n| RPC / HTTP 客户端调用 | 超时控制 |\n| 数据库查询 | 慢查询要能取消 |\n| 消息队列消费 | 优雅退出 |\n| 任何内部用 channel 等待的 | 否则 goroutine 泄漏 |\n\n**不传的后果（goroutine 泄漏）**：\n\n```go\n// ❌ 错误：不传 context\nfunc handler(w http.ResponseWriter, r *http.Request) {\n    result := slowQuery()   // 客户端断开后，这个查询还在跑！\n    w.Write(result)\n}\n\n// 客户端 1 秒就断开了\n// 但 slowQuery 要跑 30 秒\n// → 每次断开都泄漏一个 goroutine + 一个 DB 连接\n\n// ✅ 正确\nfunc handler(w http.ResponseWriter, r *http.Request) {\n    ctx := r.Context()      // 客户端断开时自动取消\n    result := slowQuery(ctx)\n    w.Write(result)\n}\n```\n\n**context 的使用规范**：\n\n```go\n// ✅ 作为第一个参数，命名 ctx\nfunc DoSomething(ctx context.Context, arg string) error\n\n// ❌ 不要存在 struct 里\ntype Service struct {\n    ctx context.Context   // 错！\n}\n\n// ❌ 不要传 nil\nDoSomething(nil, \"x\")   // 错！用 context.Background()\n\n// ✅ 派生时总是 defer cancel()\nctx, cancel := context.WithTimeout(parent, 3*time.Second)\ndefer cancel()   // 必须！否则泄漏 timer\n```\n\n**一个常见错误：忘记 defer cancel()**\n\n```go\n// ❌ 泄漏：timer 不会被回收，直到超时\ngo func() {\n    ctx, _ := context.WithTimeout(context.Background(), time.Hour)\n    doWork(ctx)\n}()\n\n// 即使在 1 秒后 doWork 返回了\n// timer 仍会存在 1 小时 → 内存泄漏\n\n// ✅ 正确\nctx, cancel := context.WithTimeout(...)\ndefer cancel()\n```\n\n**C 不准确**：传值只是次要功能，且不推荐。\n**D 错**：任何并发场景都需要。\n**B 错**：全局配置应该用依赖注入，不是 context。\n\n**运维视角的价值**：\n\n```\n如果一个 Go 服务「goroutine 数持续增长」，常见原因：\n  · 下游调用没传 context → 上游超时了下游还在跑\n  · 忘记 defer cancel() → timer 泄漏\n  · 用了 context.Background() 而不是请求的 ctx\n\n排查：\n  curl 'localhost:6060/debug/pprof/goroutine?debug=1' | grep -c context\n```",
+    "tags": [
+      "原理",
+      "context",
+      "并发",
+      "Go"
+    ]
+  },
+  {
+    "id": 16011,
+    "type": "single",
+    "category": "Go 语言",
+    "difficulty": "困难",
+    "frequency": "中频",
+    "question": "Go 的 `defer` 在什么情况下不会执行？",
+    "options": [
+      {
+        "key": "A",
+        "text": "函数 panic 时"
+      },
+      {
+        "key": "B",
+        "text": "defer 总会执行"
+      },
+      {
+        "key": "C",
+        "text": "进程直接被终止时（os.Exit、fatal error、SIGKILL）—— defer 是函数返回时执行，进程终止不会走函数返回"
+      },
+      {
+        "key": "D",
+        "text": "函数提前 return 时"
+      }
+    ],
+    "answer": [
+      "C"
+    ],
+    "explanation": "**defer 的执行时机是「函数返回」，不是「程序结束」。**\n\n**会执行 defer 的情况**：\n\n```go\n// ① 正常返回\nfunc f() {\n    defer cleanup()\n    return       // defer 执行\n}\n\n// ② panic（defer 会在 panic 展开时执行）\nfunc f() {\n    defer cleanup()\n    panic(\"boom\")   // defer 先执行，然后 panic 继续向上\n}\n\n// ③ recover\nfunc f() {\n    defer func() {\n        if r := recover(); r != nil {\n            log.Println(r)   // 捕获 panic\n        }\n    }()\n    panic(\"boom\")\n}\n```\n\n**不会执行 defer 的四种情况**：\n\n**① os.Exit**\n\n```go\nfunc main() {\n    defer fmt.Println(\"不会打印\")\n    os.Exit(1)   // 直接退出，defer 不执行\n}\n```\n\n**② log.Fatal / log.Fatalf**\n\n```go\nfunc main() {\n    defer cleanup()\n    log.Fatal(\"出错了\")   // 内部调用 os.Exit(1) → defer 不执行\n}\n```\n\n**③ fatal error（runtime 的致命错误）**\n\n```go\nfunc main() {\n    defer cleanup()\n    m := map[int]int{}\n    go func() { m[1] = 1 }()\n    go func() { m[2] = 2 }()\n    time.Sleep(time.Second)\n    // fatal error: concurrent map writes\n    // 进程直接退出，defer 不执行\n}\n```\n\n**④ 被信号杀死**\n\n```\nSIGKILL（kill -9）→ 内核直接终止，任何清理都不执行\nSIGTERM（kill）→ 可以捕获，需要自己处理\n```\n\n**这对运维的影响（很重要）**：\n\n```\nK8s 删除 Pod 的流程：\n  1. 发送 SIGTERM\n  2. 等待 terminationGracePeriodSeconds（默认 30 秒）\n  3. 如果还没退出 → 发送 SIGKILL\n\n如果代码里用 log.Fatal 处理优雅退出的错误：\n  → defer 不执行 → 连接没关闭 → 数据可能丢失\n\n正确做法：\n  · 监听 SIGTERM\n  · 在 handler 里做清理\n  · 清理完再 os.Exit\n```\n\n**优雅退出的正确写法**：\n\n```go\nfunc main() {\n    srv := &http.Server{Addr: \":8080\"}\n\n    go func() {\n        if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {\n            log.Printf(\"listen: %v\", err)\n        }\n    }()\n\n    // 监听信号\n    quit := make(chan os.Signal, 1)\n    signal.Notify(quit, syscall.SIGTERM, syscall.SIGINT)\n    <-quit\n\n    log.Println(\"shutting down...\")\n\n    // 优雅关闭（给它 30 秒处理完存量请求）\n    ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)\n    defer cancel()\n\n    if err := srv.Shutdown(ctx); err != nil {\n        log.Printf(\"forced shutdown: %v\", err)\n    }\n\n    // 其他清理（关闭 DB 连接、flush 缓冲等）\n    closeDB()\n    flushMetrics()\n\n    log.Println(\"exited\")\n    // 正常 return，defer 会执行\n}\n```\n\n**A 错**：panic 时 defer 会执行（这是 recover 能工作的原因）。\n**D 错**：return 时 defer 一定执行。\n**B 错**：见上。\n\n**一个隐蔽的坑**：\n\n```go\nfunc process() {\n    f, err := os.Open(\"file\")\n    if err != nil {\n        log.Fatal(err)   // ← 这里退出了，下面的 defer 注册都没执行\n    }\n    defer f.Close()\n    ...\n}\n\n如果 process 在别处被调用且用了 log.Fatal：\n  → 整个进程退出 → 文件句柄泄漏（虽然进程退了也无所谓）\n  → 但如果是库函数，会害死调用方\n\n规范：\n  库函数绝不用 log.Fatal / os.Exit\n  只返回 error，让 main 决定\n```\n\n**运维建议**：\n\n```\n□ 服务必须处理 SIGTERM\n□ terminationGracePeriodSeconds 要足够（长任务要更长）\n□ 关键清理不要只依赖 defer（可能不执行）\n□ 用 Shutdown 而不是 Close（前者等待存量请求）\n```",
+    "tags": [
+      "原理",
+      "defer",
+      "优雅退出",
+      "Go"
+    ]
+  },
+  {
+    "id": 16012,
+    "type": "single",
+    "category": "Go 语言",
+    "difficulty": "中等",
+    "frequency": "中频",
+    "question": "Go 的 slice 和数组的区别，为什么 slice 会出现「意外共享底层数组」的问题？",
+    "options": [
+      {
+        "key": "A",
+        "text": "数组更灵活"
+      },
+      {
+        "key": "B",
+        "text": "没有区别"
+      },
+      {
+        "key": "C",
+        "text": "slice 是「指针+长度+容量」的引用类型，多个 slice 可以共享同一底层数组 —— 修改一个会影响另一个，append 超过容量才会重新分配"
+      },
+      {
+        "key": "D",
+        "text": "slice 复制数据，不共享"
+      }
+    ],
+    "answer": [
+      "C"
+    ],
+    "explanation": "**slice 的结构决定了它的共享特性。**\n\n**底层结构**：\n\n```go\ntype slice struct {\n    array unsafe.Pointer   // 指向底层数组\n    len   int              // 长度\n    cap   int              // 容量\n}\n\n// 数组：值类型，赋值会复制全部数据\nvar a [3]int = [3]int{1,2,3}\nb := a          // b 是完整副本\nb[0] = 100      // a 不受影响\n\n// slice：引用类型，赋值只复制「指针+len+cap」\nvar s = []int{1,2,3}\nt := s          // t 和 s 指向同一数组\nt[0] = 100      // s[0] 也变成 100！\n```\n\n**经典的共享陷阱**：\n\n```go\nfunc main() {\n    s := []int{1, 2, 3, 4, 5}\n\n    a := s[1:3]     // a = [2, 3]\n    b := s[2:4]     // b = [3, 4]\n\n    a[1] = 999      // 修改 a[1]\n    fmt.Println(b)  // [999 4]！b 也变了\n}\n```\n\n**更危险的：append 的两种行为**\n\n```go\ns := make([]int, 3, 5)  // len=3, cap=5\ns[0],s[1],s[2] = 1,2,3\n\nt := s[:2]              // len=2, cap=5（共享数组）\nt = append(t, 99)       // 容量够 → 原地写入 → s[2] 变成 99！\nfmt.Println(s)          // [1 2 99]  ← s 被意外修改\n\n// 对比：容量不够的情况\nu := s[:2]\nu = append(u, 99, 88, 77, 66)  // 超过 cap=5 → 重新分配\n// 这次 s 不受影响\n```\n\n**运维视角的真实危害（内存泄漏）**：\n\n```go\n// ❌ 隐蔽的泄漏：只取一小段，但整个大数组无法释放\nfunc process(data []byte) []byte {\n    return data[:10]      // 只返回前 10 字节\n}\n\nbigData := make([]byte, 10<<20)   // 10MB\nsmall := process(bigData)\n// small 只用了 10 字节\n// 但它指向的是 10MB 的底层数组\n// → 只要 small 活着，10MB 就无法 GC\n```\n\n**正确做法**：\n\n```go\nfunc process(data []byte) []byte {\n    result := make([]byte, 10)\n    copy(result, data[:10])   // 复制一份\n    return result             // 与大数组解耦\n}\n```\n\n**三种避免意外共享的方法**：\n\n```go\n// ① 显式复制\nb := make([]int, len(a))\ncopy(b, a)\n\n// ② 用三索引切片限制容量（防止 append 写回原数组）\nb := a[1:3:3]   // len=2, cap=2（强制 append 时重新分配）\n\n// ③ 用 slices.Clone（Go 1.21+）\nb := slices.Clone(a)\n```\n\n**B 错**：完全不同。\n**D 错**：slice 赋值不复制数据。\n**A 错**：数组长度固定，反而不灵活。\n\n**一个诊断技巧**：\n\n```go\n// 验证两个 slice 是否共享底层数组\nfmt.Printf(\"%p %p\\n\", s, t)   // 打印第一个元素的地址\n// 相同 → 共享\n```\n\n**运维排查「Go 服务内存不释放」时**：\n\n```\n常见原因之一就是这种「小 slice 引用大数组」\n\n排查：\n  go tool pprof heap\n  (pprof) list <可疑函数>\n  → 看是不是某个返回小 slice 的函数占用了大内存\n```",
+    "tags": [
+      "原理",
+      "slice",
+      "内存",
+      "Go"
+    ]
+  },
+  {
+    "id": 16013,
+    "type": "single",
+    "category": "Go 语言",
+    "difficulty": "中等",
+    "frequency": "高频",
+    "question": "Go 服务怎么做健康检查（liveness / readiness）？和 Java 有什么不同？",
+    "options": [
+      {
+        "key": "A",
+        "text": "都一样，随便返回 200 就行"
+      },
+      {
+        "key": "B",
+        "text": "Go 启动快（毫秒级），所以 readiness 主要检查「依赖是否就绪」；liveness 只查自身，绝不能查依赖"
+      },
+      {
+        "key": "C",
+        "text": "只在 K8s 里有区别"
+      },
+      {
+        "key": "D",
+        "text": "Go 不需要健康检查"
+      }
+    ],
+    "answer": [
+      "B"
+    ],
+    "explanation": "**Go 的启动速度快，改变了健康检查的设计重点。**\n\n**Java vs Go 的启动差异**：\n\n```\nJava（Spring Boot）：\n  · 启动 5–30 秒（JVM 初始化 + 框架 + 连接池）\n  · readiness 主要等「启动完成」\n  · 常有 startupProbe 给足启动时间\n\nGo：\n  · 启动 < 100ms（静态编译，无虚拟机）\n  · readiness 主要等「依赖连接就绪」\n  · 几乎不需要 startupProbe\n```\n\n**正确的实现**：\n\n```go\n// liveness：只检查「进程还能不能响应」\n// 绝不能检查依赖！否则依赖抖动会导致全部重启\nfunc livenessHandler(w http.ResponseWriter, r *http.Request) {\n    // 什么都不查，能响应就是活着\n    w.WriteHeader(http.StatusOK)\n    w.Write([]byte(\"ok\"))\n}\n\n// readiness：检查「现在能接流量吗」\nfunc readinessHandler(w http.ResponseWriter, r *http.Request) {\n    // 检查必要依赖\n    ctx, cancel := context.WithTimeout(r.Context(), 1*time.Second)\n    defer cancel()\n\n    // DB 连通性\n    if err := db.PingContext(ctx); err != nil {\n        w.WriteHeader(http.StatusServiceUnavailable)\n        w.Write([]byte(\"db not ready\"))\n        return\n    }\n\n    // 是否已完成初始化（如加载配置、预热缓存）\n    if !atomic.LoadInt32(&initialized) == 1 {\n        w.WriteHeader(http.StatusServiceUnavailable)\n        return\n    }\n\n    w.WriteHeader(http.StatusOK)\n}\n```\n\n**最关键的原则：liveness 不能查依赖**\n\n```\n❌ 错误：liveness 查数据库\n\n场景：\n  数据库主从切换（30 秒不可用）\n  → 所有 Pod 的 liveness 失败\n  → K8s 重启所有 Pod\n  → 重启后的 Pod 还是连不上数据库\n  → 又失败 → 又重启\n  → 雪崩循环\n\n✅ 正确：\n  liveness 只查自身（进程能否响应）\n  readiness 查依赖（连不上就摘流量，但不重启）\n```\n\n**Go 特有的一些检查项**：\n\n```go\n// goroutine 数量异常（可能是泄漏）\nif runtime.NumGoroutine() > 10000 {\n    // 告警但不一定判为不健康\n}\n\n// 内存使用（接近 GOMEMLIMIT）\nvar m runtime.MemStats\nruntime.ReadMemStats(&m)\nif m.HeapInuse > threshold {\n    // 可能影响服务\n}\n```\n\n**K8s 配置示例**：\n\n```yaml\nlivenessProbe:\n  httpGet: {path: /healthz, port: 8080}\n  initialDelaySeconds: 3      # Go 启动快，3 秒足够\n  periodSeconds: 10\n  timeoutSeconds: 2\n  failureThreshold: 3\n\nreadinessProbe:\n  httpGet: {path: /ready, port: 8080}\n  initialDelaySeconds: 1\n  periodSeconds: 5\n  timeoutSeconds: 2\n  failureThreshold: 2\n\n# Go 通常不需要 startupProbe\n# 除非有耗时初始化（如加载大模型）\n```\n\n**A 危险**：见上，会雪崩。\n**D 错**：任何服务都需要。\n**C 不准确**：概念通用，只是实现细节不同。\n\n**一个 Go 特有的注意点**：\n\n```go\n// ❌ 错误：健康检查用了带重试的逻辑\nfunc ready(w http.ResponseWriter, r *http.Request) {\n    // 如果 DB 挂了，这个会等 3 次重试 = 15 秒\n    // 但 K8s 的 timeoutSeconds 只有 2 秒\n    // → 健康检查超时 → 误判不健康\n    err := db.PingWithRetry(3, 5*time.Second)\n}\n\n// ✅ 正确：健康检查要快速失败\nfunc ready(w http.ResponseWriter, r *http.Request) {\n    ctx, cancel := context.WithTimeout(r.Context(), 500*time.Millisecond)\n    defer cancel()\n    err := db.PingContext(ctx)   // 500ms 内没响应就算不健康\n}\n```\n\n**健康检查还应该暴露什么**：\n\n```\n/healthz    → 200（liveness）\n/ready      → 200/503（readiness）\n/metrics    → Prometheus 指标\n/debug/pprof → 性能分析（只监听内网）\n\n建议分开端口：\n  :8080 业务\n  :8081 管理（健康检查 + metrics + pprof）\n  → 便于网络策略控制\n```",
+    "tags": [
+      "运维",
+      "健康检查",
+      "Kubernetes",
+      "Go"
+    ]
+  },
+  {
+    "id": 16014,
+    "type": "multiple",
+    "category": "Go 语言",
+    "difficulty": "中等",
+    "frequency": "中频",
+    "question": "排查 Go 服务「CPU 使用率高」时，以下哪些方法有效？（多选）",
+    "options": [
+      {
+        "key": "A",
+        "text": "pprof CPU profile —— 直接看出哪个函数占 CPU 最多"
+      },
+      {
+        "key": "B",
+        "text": "看 goroutine 数量 —— 数量异常可能是死循环或泄漏"
+      },
+      {
+        "key": "C",
+        "text": "重启服务"
+      },
+      {
+        "key": "D",
+        "text": "看 GC 频率（GODEBUG=gctrace=1）—— GC 占 25% CPU，频繁 GC 会导致 CPU 高"
+      }
+    ],
+    "answer": [
+      "A",
+      "B",
+      "D"
+    ],
+    "explanation": "**三步定位：谁在烧 CPU → 为什么烧 → 怎么改。**\n\n**A：CPU profile（最直接）**\n\n```bash\n# 采 30 秒\ngo tool pprof -http=:8080 'http://localhost:6060/debug/pprof/profile?seconds=30'\n\n# 浏览器打开 localhost:8080 看火焰图\n```\n\n**典型发现**：\n\n```\n· JSON 序列化占 40%     → 考虑换更快库或减少体积\n· 正则匹配占 25%        → 正则预编译、简化模式\n· 加解密占 20%          → 硬件加速、减少调用\n· runtime.mallocgc 高   → 分配太频繁，用对象池\n```\n\n**B：goroutine 数量**\n\n```bash\ncurl 'localhost:6060/debug/pprof/goroutine?debug=1' | head -1\n# 输出：1234 @ 0x...\n```\n\n**数量异常的含义**：\n\n```\n正常：几百到几千（与并发请求数相关）\n异常：\n  · 持续增长不回落 → 泄漏\n  · 突然暴涨 → 请求堆积 / 死循环创建 goroutine\n\n配合堆栈看：\n  curl 'localhost:6060/debug/pprof/goroutine?debug=2' | head -100\n  → 看是否有大量 goroutine 卡在同一位置\n```\n\n**D：GC 频率**\n\n```bash\nGODEBUG=gctrace=1 ./app\n\n# 输出：\n# gc 1 @0.012s 0%: 0.015+0.24+0.004 ms clock, ...\n#          ↑ GC 周期    ↑ CPU 占比\n\n# 如果 gc 编号增长很快（如每秒多次）→ GC 太频繁\n# 如果 CPU 占比显示 20%+ → GC 消耗过多\n```\n\n**换个方式看**：\n\n```\nPrometheus 指标：\n  rate(go_gc_duration_seconds_count[5m])   → GC 频率\n  go_memstats_alloc_bytes_total            → 分配速率\n\n判断：\n  分配速率 > 几百 MB/s 且 GC 频繁 → 减少分配是第一要务\n```\n\n**C 不是诊断**：重启只是掩盖，且可能丢失现场。\n\n**完整的排查流程**：\n\n```\n① CPU 高是持续还是周期性？\n   持续 → 查热点函数\n   周期 → 查定时任务 / GC\n\n② 请求量涨了吗？\n   涨了 → 可能是正常的（看单位请求 CPU）\n   没涨 → 有性能退化\n\n③ 采集 CPU profile\n   找出 top 5 函数\n\n④ 对 top 函数分类：\n   · 业务逻辑 → 优化算法\n   · 序列化 → 换库 / 减少数据\n   · 系统调用 → 减少频率 / 批量\n   · GC → 减少分配\n\n⑤ 验证优化效果\n   对比优化前后的 QPS/CPU\n```\n\n**五个常见的 CPU 高原因**：\n\n| 原因 | 特征 | 解决 |\n|---|---|---|\n| **死循环 / 忙等待** | CPU 100%，无请求 | 查 goroutine 栈 |\n| **JSON 序列化** | profile 里占大头 | 减少字段 / 换库 |\n| **正则未预编译** | regexp.Compile 在热路径 | 提到全局预编译 |\n| **频繁分配** | GC 频繁 | sync.Pool / 复用 |\n| **锁竞争** | CPU 高但 QPS 低 | mutex profile |\n\n**mutex profile（容易被忽略）**：\n\n```go\n// 开启\nruntime.SetMutexProfileFraction(1)\n\n// 采集\ncurl 'localhost:6060/debug/pprof/mutex?seconds=30' > mutex.out\ngo tool pprof mutex.out\n\n// 能看出：哪些锁被等待最多\n```\n\n**一个反直觉的情况**：\n\n```\n「CPU 高但 QPS 上不去」\n  → 不是「CPU 瓶颈」，是「CPU 在做无用功」\n  → 典型：锁竞争、GC、死循环\n\n「CPU 高且 QPS 也高」\n  → 可能是真的在正常工作\n  → 看「单请求 CPU」是否合理\n```",
+    "tags": [
+      "排查",
+      "CPU",
+      "pprof",
+      "Go"
+    ]
+  },
+  {
+    "id": 16015,
+    "type": "single",
+    "category": "Go 语言",
+    "difficulty": "困难",
+    "frequency": "中频",
+    "question": "Go 的 `sync.Pool` 适用于什么场景？滥用会有什么问题？",
+    "options": [
+      {
+        "key": "A",
+        "text": "适合「高频创建 + 生命周期短 + 大小稳定」的对象 —— 滥用会因 GC 清空、首次使用无缓存反而增加开销"
+      },
+      {
+        "key": "B",
+        "text": "任何对象都应该用 Pool 复用"
+      },
+      {
+        "key": "C",
+        "text": "能保证对象被复用"
+      },
+      {
+        "key": "D",
+        "text": "相当于数据库连接池"
+      }
+    ],
+    "answer": [
+      "A"
+    ],
+    "explanation": "**sync.Pool 是「减少 GC 压力」的工具，不是「对象缓存」。**\n\n**关键特性：GC 时会清空**\n\n```go\n// 每次 GC 后，Pool 里的对象会被清除（Go 1.13+ 保留一个周期）\nvar bufPool = sync.Pool{\n    New: func() any { return new(bytes.Buffer) },\n}\n\n// GC 发生后：\n//   之前放进去的对象可能没了\n//   Get() 会调用 New 创建新的\n```\n\n**所以它不能用于**：\n\n```\n❌ 需要长期缓存的对象（连接、大对象）\n   → 用专门的池（如数据库连接池）\n\n❌ 创建成本极高的对象（如大 buffer）\n   → 刚 Put 进去就 GC 了，等于白做\n\n✅ 只适合「创建便宜、丢了也无所谓」的对象\n```\n\n**适合的场景**：\n\n```go\n// ① 高频使用的 buffer\nvar bufPool = sync.Pool{\n    New: func() any { return new(bytes.Buffer) },\n}\n\nfunc handle(w http.ResponseWriter, r *http.Request) {\n    buf := bufPool.Get().(*bytes.Buffer)\n    defer func() {\n        buf.Reset()          // 必须重置！\n        bufPool.Put(buf)\n    }()\n\n    json.NewEncoder(buf).Encode(data)\n    w.Write(buf.Bytes())\n}\n```\n\n```go\n// ② 高频创建的临时切片\nvar slicePool = sync.Pool{\n    New: func() any { s := make([]byte, 0, 4096); return &s },\n}\n\n// ③ 复杂的临时结构体（在 JSON 编解码里常见）\n```\n\n**不适合的场景**：\n\n```go\n// ❌ 低频使用（每秒几次）\n//   Pool 的收益小于开销\n\n// ❌ 对象大小差异大\n//   小对象放到大 buffer 里 → 浪费\n\n// ❌ 需要保持状态的对象\n//   Get 出来的对象状态不确定\n\n// ❌ 大对象（MB 级）\n//   Pool 会被 GC 清空，大对象反复创建更糟\n```\n\n**滥用的三个问题**：\n\n**① 反而增加开销**\n\n```\nPool 本身有开销：\n  · 每个 P（处理器）有自己的本地池\n  · 需要处理跨 P 的偷取\n  · Get/Put 有原子操作\n\n如果对象创建很快（如 new(int)）：\n  创建成本 ≈ Pool 的开销\n  → 用了等于没用，还增加复杂度\n```\n\n**② 忘记 Reset 导致数据污染**\n\n```go\n// ❌ 严重 bug：上一个请求的数据泄漏到下一个\nbuf := bufPool.Get().(*bytes.Buffer)\nif condition {\n    bufPool.Put(buf)      // 没有 Reset！\n    return\n}\n// 下次 Get 出来的 buf 里有上次的数据\n\n// ✅ 永远 defer Reset\nbuf := bufPool.Get().(*bytes.Buffer)\ndefer func() {\n    buf.Reset()\n    bufPool.Put(buf)\n}()\n```\n\n**③ GC 后批量创建导致尖刺**\n\n```\nGC 清空 Pool\n  → 大量 Get 都需要调用 New\n  → 创建尖刺\n  → 又触发 GC\n  → 循环\n\n对「创建成本高」的对象尤其明显\n```\n\n**B 危险**：不是所有对象都该池化。\n**D 错**：连接池需要「保活、限流、超时」，sync.Pool 都没有。\n**C 错**：GC 会清空，不保证复用。\n\n**判断是否该用 Pool 的方法**：\n\n```\n1. 对象创建频率高吗？（> 每秒万次）\n2. 创建成本占比高吗？（pprof 里 mallocgc 是否显眼）\n3. 大小稳定吗？（不会忽大忽小）\n4. 能安全 Reset 吗？（无状态残留风险）\n\n四个都是「是」→ 适合用 Pool\n任何一个「否」→ 先考虑其他优化\n```\n\n**替代方案**：\n\n| 需求 | 方案 |\n|---|---|\n| 连接复用 | 专用连接池（database/sql 自带）|\n| 大对象复用 | 预分配 + 显式管理（不用 Pool）|\n| 减少分配 | 栈上分配（避免逃逸）、预分配容量 |\n| 复杂对象 | 重新设计（如用值类型替代指针）|\n\n**一个实测经验**：\n\n```\n高 QPS 的 JSON API：\n  用 Pool 复用 buffer → 内存分配降 40%，GC 频率降 30%\n  \n低频内部服务：\n  用 Pool → 无明显变化，反而增加了代码复杂度\n```",
+    "tags": [
+      "原理",
+      "sync.Pool",
+      "性能优化",
+      "Go"
+    ]
+  }
+]

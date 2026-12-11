@@ -4,7 +4,7 @@
 
 - 技术栈：Vue 3 + Vite + Vue Router + Pinia（纯 JavaScript，无 TypeScript）
 - 形态：SPA，移动端优先，**无后端、无登录、无 API Key**，可部署到任意静态托管
-- 题库：**3333 题**（1060 简答 + 2036 单选 + 237 多选），**31 个分类**；含 **379 张内联 SVG 图解**
+- 题库：**3375 题**（1066 简答 + 2066 单选 + 243 多选），**31 个分类**；含 **379 张内联 SVG 图解**
 - 线上演示：**https://fanggafa.github.io/OpsInterview-Bank-H5/**
 
 > **装到手机桌面**：iPhone 用 **Safari** 打开后「添加到主屏幕」；Android 用 **Chrome** 的「安装应用」。
@@ -104,7 +104,7 @@ ops-interview-h5/
 │   ├── components/             # 通用组件 + figures/（379 张插图）
 │   ├── assets/styles.css       # CSS 变量与全局样式
 │   └── utils/                  # 纯函数工具
-├── tests/                      # vitest（48 个文件 / 791 个用例）
+├── tests/                      # vitest（62 个文件 / 998 个用例）
 ├── deploy/nginx.conf.snippet
 ├── vercel.json / netlify.toml
 └── index.html
