@@ -2772,7 +2772,7 @@
     ]
   },
   {
-    "id": 1101,
+    "id": 1088,
     "type": "single",
     "category": "DNS",
     "difficulty": "简单",
@@ -2808,7 +2808,7 @@
     "frequency": "中频"
   },
   {
-    "id": 1102,
+    "id": 1089,
     "type": "single",
     "category": "DNS",
     "difficulty": "简单",
@@ -2843,7 +2843,7 @@
     "frequency": "高频"
   },
   {
-    "id": 1103,
+    "id": 1090,
     "type": "single",
     "category": "DNS",
     "difficulty": "简单",
@@ -2878,7 +2878,7 @@
     "frequency": "中频"
   },
   {
-    "id": 1104,
+    "id": 1091,
     "type": "single",
     "category": "DNS",
     "difficulty": "简单",
@@ -2914,7 +2914,7 @@
     "frequency": "高频"
   },
   {
-    "id": 1107,
+    "id": 1092,
     "type": "single",
     "category": "DNS",
     "difficulty": "简单",
@@ -2950,7 +2950,7 @@
     "frequency": "低频"
   },
   {
-    "id": 1108,
+    "id": 1093,
     "type": "single",
     "category": "DNS",
     "difficulty": "简单",
@@ -2986,7 +2986,7 @@
     "frequency": "高频"
   },
   {
-    "id": 1110,
+    "id": 1094,
     "type": "single",
     "category": "DNS",
     "difficulty": "简单",
@@ -3021,7 +3021,7 @@
     "frequency": "中频"
   },
   {
-    "id": 1112,
+    "id": 1095,
     "type": "single",
     "category": "DNS",
     "difficulty": "简单",
@@ -3057,7 +3057,7 @@
     "frequency": "高频"
   },
   {
-    "id": 1113,
+    "id": 1096,
     "type": "single",
     "category": "DNS",
     "difficulty": "简单",
@@ -3092,7 +3092,7 @@
     "frequency": "中频"
   },
   {
-    "id": 1114,
+    "id": 1097,
     "type": "single",
     "category": "DNS",
     "difficulty": "简单",
@@ -3128,7 +3128,7 @@
     "frequency": "中频"
   },
   {
-    "id": 1218,
+    "id": 1098,
     "type": "single",
     "category": "DNS",
     "difficulty": "中等",
@@ -3165,7 +3165,7 @@
     ]
   },
   {
-    "id": 1219,
+    "id": 1099,
     "type": "single",
     "category": "DNS",
     "difficulty": "中等",
@@ -5881,7 +5881,7 @@
     ]
   },
   {
-    "id": 1600,
+    "id": 1587,
     "type": "single",
     "category": "iptables/firewalld",
     "difficulty": "简单",
@@ -5917,7 +5917,7 @@
     "frequency": "高频"
   },
   {
-    "id": 1601,
+    "id": 1588,
     "type": "single",
     "category": "iptables/firewalld",
     "difficulty": "简单",
@@ -5953,7 +5953,7 @@
     "frequency": "高频"
   },
   {
-    "id": 1602,
+    "id": 1589,
     "type": "single",
     "category": "iptables/firewalld",
     "difficulty": "简单",
@@ -5989,7 +5989,7 @@
     "frequency": "高频"
   },
   {
-    "id": 1603,
+    "id": 1590,
     "type": "single",
     "category": "iptables/firewalld",
     "difficulty": "简单",
@@ -6025,7 +6025,7 @@
     "frequency": "高频"
   },
   {
-    "id": 1604,
+    "id": 1591,
     "type": "single",
     "category": "iptables/firewalld",
     "difficulty": "简单",
@@ -6061,7 +6061,7 @@
     "frequency": "高频"
   },
   {
-    "id": 1605,
+    "id": 1592,
     "type": "single",
     "category": "iptables/firewalld",
     "difficulty": "简单",
@@ -6097,7 +6097,7 @@
     "frequency": "高频"
   },
   {
-    "id": 1606,
+    "id": 1593,
     "type": "single",
     "category": "iptables/firewalld",
     "difficulty": "简单",
@@ -6133,7 +6133,7 @@
     "frequency": "中频"
   },
   {
-    "id": 1607,
+    "id": 1594,
     "type": "single",
     "category": "iptables/firewalld",
     "difficulty": "简单",
@@ -6169,7 +6169,7 @@
     "frequency": "中频"
   },
   {
-    "id": 1608,
+    "id": 1595,
     "type": "single",
     "category": "iptables/firewalld",
     "difficulty": "简单",
@@ -6205,7 +6205,7 @@
     "frequency": "低频"
   },
   {
-    "id": 1609,
+    "id": 1596,
     "type": "single",
     "category": "iptables/firewalld",
     "difficulty": "简单",
@@ -6241,7 +6241,7 @@
     "frequency": "中频"
   },
   {
-    "id": 1610,
+    "id": 1597,
     "type": "single",
     "category": "iptables/firewalld",
     "difficulty": "简单",
@@ -6277,7 +6277,7 @@
     "frequency": "低频"
   },
   {
-    "id": 1611,
+    "id": 1598,
     "type": "single",
     "category": "iptables/firewalld",
     "difficulty": "简单",
@@ -6313,7 +6313,7 @@
     "frequency": "中频"
   },
   {
-    "id": 1612,
+    "id": 1599,
     "type": "single",
     "category": "iptables/firewalld",
     "difficulty": "简单",
@@ -6349,7 +6349,7 @@
     "frequency": "中频"
   },
   {
-    "id": 1613,
+    "id": 1600,
     "type": "single",
     "category": "iptables/firewalld",
     "difficulty": "简单",
@@ -6385,7 +6385,7 @@
     "frequency": "中频"
   },
   {
-    "id": 1614,
+    "id": 1601,
     "type": "single",
     "category": "iptables/firewalld",
     "difficulty": "简单",
@@ -6421,7 +6421,7 @@
     "frequency": "低频"
   },
   {
-    "id": 1615,
+    "id": 1602,
     "type": "single",
     "category": "iptables/firewalld",
     "difficulty": "中等",
@@ -6458,7 +6458,7 @@
     ]
   },
   {
-    "id": 1616,
+    "id": 1603,
     "type": "short",
     "category": "iptables/firewalld",
     "difficulty": "简单",
@@ -9151,7 +9151,7 @@
     ]
   },
   {
-    "id": 2100,
+    "id": 2087,
     "type": "single",
     "category": "Nginx",
     "difficulty": "简单",
@@ -9187,7 +9187,7 @@
     "frequency": "高频"
   },
   {
-    "id": 2101,
+    "id": 2088,
     "type": "single",
     "category": "Nginx",
     "difficulty": "简单",
@@ -9223,7 +9223,7 @@
     "frequency": "高频"
   },
   {
-    "id": 2102,
+    "id": 2089,
     "type": "single",
     "category": "Nginx",
     "difficulty": "简单",
@@ -9259,7 +9259,7 @@
     "frequency": "高频"
   },
   {
-    "id": 2103,
+    "id": 2090,
     "type": "single",
     "category": "Nginx",
     "difficulty": "简单",
@@ -9295,7 +9295,7 @@
     "frequency": "高频"
   },
   {
-    "id": 2104,
+    "id": 2091,
     "type": "single",
     "category": "Nginx",
     "difficulty": "简单",
@@ -9331,7 +9331,7 @@
     "frequency": "中频"
   },
   {
-    "id": 2105,
+    "id": 2092,
     "type": "single",
     "category": "Nginx",
     "difficulty": "简单",
@@ -9367,7 +9367,7 @@
     "frequency": "低频"
   },
   {
-    "id": 2106,
+    "id": 2093,
     "type": "single",
     "category": "Nginx",
     "difficulty": "简单",
@@ -9403,7 +9403,7 @@
     "frequency": "高频"
   },
   {
-    "id": 2107,
+    "id": 2094,
     "type": "single",
     "category": "Nginx",
     "difficulty": "简单",
@@ -9439,7 +9439,7 @@
     "frequency": "高频"
   },
   {
-    "id": 2108,
+    "id": 2095,
     "type": "single",
     "category": "Nginx",
     "difficulty": "简单",
@@ -9475,7 +9475,7 @@
     "frequency": "中频"
   },
   {
-    "id": 2109,
+    "id": 2096,
     "type": "single",
     "category": "Nginx",
     "difficulty": "简单",
@@ -9511,7 +9511,7 @@
     "frequency": "中频"
   },
   {
-    "id": 2110,
+    "id": 2097,
     "type": "single",
     "category": "Nginx",
     "difficulty": "简单",
@@ -9547,7 +9547,7 @@
     "frequency": "中频"
   },
   {
-    "id": 2111,
+    "id": 2098,
     "type": "single",
     "category": "Nginx",
     "difficulty": "简单",
@@ -9583,7 +9583,7 @@
     "frequency": "中频"
   },
   {
-    "id": 2112,
+    "id": 2099,
     "type": "single",
     "category": "Nginx",
     "difficulty": "简单",
@@ -9619,7 +9619,7 @@
     "frequency": "低频"
   },
   {
-    "id": 2113,
+    "id": 2100,
     "type": "single",
     "category": "Nginx",
     "difficulty": "简单",
@@ -9655,7 +9655,7 @@
     "frequency": "中频"
   },
   {
-    "id": 2114,
+    "id": 2101,
     "type": "single",
     "category": "Nginx",
     "difficulty": "简单",
@@ -9691,7 +9691,7 @@
     "frequency": "低频"
   },
   {
-    "id": 2115,
+    "id": 2102,
     "type": "short",
     "category": "Nginx",
     "difficulty": "简单",
@@ -9706,7 +9706,7 @@
     "frequency": "中频"
   },
   {
-    "id": 2116,
+    "id": 2103,
     "type": "short",
     "category": "Nginx",
     "difficulty": "中等",
@@ -9721,7 +9721,7 @@
     "frequency": "高频"
   },
   {
-    "id": 2117,
+    "id": 2104,
     "type": "short",
     "category": "Nginx",
     "difficulty": "简单",
@@ -9736,7 +9736,7 @@
     "frequency": "高频"
   },
   {
-    "id": 2118,
+    "id": 2105,
     "type": "short",
     "category": "Nginx",
     "difficulty": "中等",
@@ -9751,7 +9751,7 @@
     "frequency": "中频"
   },
   {
-    "id": 2119,
+    "id": 2106,
     "type": "short",
     "category": "Nginx",
     "difficulty": "中等",
@@ -9767,7 +9767,7 @@
     "frequency": "高频"
   },
   {
-    "id": 2120,
+    "id": 2107,
     "type": "short",
     "category": "Nginx",
     "difficulty": "中等",
@@ -9783,7 +9783,7 @@
     "frequency": "高频"
   },
   {
-    "id": 2121,
+    "id": 2108,
     "type": "short",
     "category": "Nginx",
     "difficulty": "中等",
@@ -9799,7 +9799,7 @@
     "frequency": "高频"
   },
   {
-    "id": 2122,
+    "id": 2109,
     "type": "short",
     "category": "Nginx",
     "difficulty": "中等",
@@ -9815,7 +9815,7 @@
     "frequency": "高频"
   },
   {
-    "id": 2123,
+    "id": 2110,
     "type": "short",
     "category": "Nginx",
     "difficulty": "简单",
@@ -9830,7 +9830,7 @@
     "frequency": "高频"
   },
   {
-    "id": 2124,
+    "id": 2111,
     "type": "short",
     "category": "Nginx",
     "difficulty": "中等",
@@ -9845,7 +9845,7 @@
     "frequency": "高频"
   },
   {
-    "id": 2125,
+    "id": 2112,
     "type": "short",
     "category": "Nginx",
     "difficulty": "中等",
@@ -9860,7 +9860,7 @@
     "frequency": "高频"
   },
   {
-    "id": 2126,
+    "id": 2113,
     "type": "short",
     "category": "Nginx",
     "difficulty": "中等",
@@ -9876,7 +9876,7 @@
     "frequency": "高频"
   },
   {
-    "id": 2127,
+    "id": 2114,
     "type": "single",
     "category": "Nginx",
     "difficulty": "中等",
@@ -9913,7 +9913,7 @@
     ]
   },
   {
-    "id": 2128,
+    "id": 2115,
     "type": "multiple",
     "category": "Nginx",
     "difficulty": "中等",
@@ -9951,7 +9951,7 @@
     ]
   },
   {
-    "id": 2129,
+    "id": 2116,
     "type": "single",
     "category": "Nginx",
     "difficulty": "中等",
@@ -9988,7 +9988,7 @@
     ]
   },
   {
-    "id": 2130,
+    "id": 2117,
     "type": "short",
     "category": "Nginx",
     "difficulty": "中等",
@@ -10004,7 +10004,7 @@
     ]
   },
   {
-    "id": 2131,
+    "id": 2118,
     "type": "single",
     "category": "Nginx",
     "difficulty": "困难",
@@ -10041,7 +10041,7 @@
     ]
   },
   {
-    "id": 2132,
+    "id": 2119,
     "type": "short",
     "category": "Nginx",
     "difficulty": "中等",
@@ -10057,7 +10057,7 @@
     ]
   },
   {
-    "id": 2133,
+    "id": 2120,
     "type": "single",
     "category": "Nginx",
     "difficulty": "中等",
@@ -10094,7 +10094,7 @@
     ]
   },
   {
-    "id": 2134,
+    "id": 2121,
     "type": "single",
     "category": "Nginx",
     "difficulty": "中等",
@@ -10131,7 +10131,7 @@
     ]
   },
   {
-    "id": 2135,
+    "id": 2122,
     "type": "single",
     "category": "Nginx",
     "difficulty": "中等",
@@ -10621,7 +10621,7 @@
     "frequency": "中频"
   },
   {
-    "id": 2520,
+    "id": 2519,
     "type": "short",
     "category": "LVS/HAProxy",
     "difficulty": "中等",
@@ -10636,7 +10636,7 @@
     "frequency": "中频"
   },
   {
-    "id": 2521,
+    "id": 2520,
     "type": "short",
     "category": "LVS/HAProxy",
     "difficulty": "困难",
@@ -10650,7 +10650,7 @@
     "frequency": "中频"
   },
   {
-    "id": 2522,
+    "id": 2521,
     "type": "single",
     "category": "LVS/HAProxy",
     "difficulty": "简单",
@@ -10686,7 +10686,7 @@
     "frequency": "高频"
   },
   {
-    "id": 2523,
+    "id": 2522,
     "type": "short",
     "category": "LVS/HAProxy",
     "difficulty": "中等",
@@ -10701,7 +10701,7 @@
     "frequency": "中频"
   },
   {
-    "id": 2524,
+    "id": 2523,
     "type": "short",
     "category": "LVS/HAProxy",
     "difficulty": "中等",
@@ -10716,7 +10716,7 @@
     "frequency": "高频"
   },
   {
-    "id": 2525,
+    "id": 2524,
     "type": "single",
     "category": "LVS/HAProxy",
     "difficulty": "中等",
@@ -10752,7 +10752,7 @@
     "frequency": "高频"
   },
   {
-    "id": 2526,
+    "id": 2525,
     "type": "short",
     "category": "LVS/HAProxy",
     "difficulty": "困难",
@@ -10767,7 +10767,7 @@
     "frequency": "中频"
   },
   {
-    "id": 2527,
+    "id": 2526,
     "type": "short",
     "category": "LVS/HAProxy",
     "difficulty": "中等",
@@ -10782,7 +10782,7 @@
     "frequency": "中频"
   },
   {
-    "id": 2528,
+    "id": 2527,
     "type": "multiple",
     "category": "LVS/HAProxy",
     "difficulty": "中等",
@@ -10820,7 +10820,7 @@
     "frequency": "高频"
   },
   {
-    "id": 2529,
+    "id": 2528,
     "type": "short",
     "category": "LVS/HAProxy",
     "difficulty": "困难",
@@ -10834,7 +10834,7 @@
     "frequency": "高频"
   },
   {
-    "id": 2530,
+    "id": 2529,
     "type": "short",
     "category": "LVS/HAProxy",
     "difficulty": "中等",
@@ -10849,7 +10849,7 @@
     "frequency": "高频"
   },
   {
-    "id": 2531,
+    "id": 2530,
     "type": "single",
     "category": "LVS/HAProxy",
     "difficulty": "简单",
@@ -10884,7 +10884,7 @@
     "frequency": "中频"
   },
   {
-    "id": 2532,
+    "id": 2531,
     "type": "short",
     "category": "LVS/HAProxy",
     "difficulty": "中等",
@@ -10899,7 +10899,7 @@
     "frequency": "中频"
   },
   {
-    "id": 2533,
+    "id": 2532,
     "type": "multiple",
     "category": "LVS/HAProxy",
     "difficulty": "中等",
@@ -10937,7 +10937,7 @@
     "frequency": "高频"
   },
   {
-    "id": 2534,
+    "id": 2533,
     "type": "short",
     "category": "LVS/HAProxy",
     "difficulty": "困难",
@@ -10952,7 +10952,7 @@
     "frequency": "中频"
   },
   {
-    "id": 2535,
+    "id": 2534,
     "type": "single",
     "category": "LVS/HAProxy",
     "difficulty": "中等",
@@ -10988,7 +10988,7 @@
     "frequency": "高频"
   },
   {
-    "id": 2536,
+    "id": 2535,
     "type": "short",
     "category": "LVS/HAProxy",
     "difficulty": "中等",
@@ -11003,7 +11003,7 @@
     "frequency": "高频"
   },
   {
-    "id": 2537,
+    "id": 2536,
     "type": "short",
     "category": "LVS/HAProxy",
     "difficulty": "中等",
@@ -11018,7 +11018,7 @@
     "frequency": "高频"
   },
   {
-    "id": 2538,
+    "id": 2537,
     "type": "single",
     "category": "LVS/HAProxy",
     "difficulty": "中等",
@@ -11053,7 +11053,7 @@
     ]
   },
   {
-    "id": 2539,
+    "id": 2538,
     "type": "single",
     "category": "LVS/HAProxy",
     "difficulty": "中等",
@@ -11089,7 +11089,7 @@
     ]
   },
   {
-    "id": 2540,
+    "id": 2539,
     "type": "short",
     "category": "LVS/HAProxy",
     "difficulty": "中等",
@@ -11103,7 +11103,7 @@
     "frequency": "中频"
   },
   {
-    "id": 2542,
+    "id": 2540,
     "type": "multiple",
     "category": "LVS/HAProxy",
     "difficulty": "中等",
@@ -11141,7 +11141,7 @@
     "frequency": "高频"
   },
   {
-    "id": 2543,
+    "id": 2541,
     "type": "single",
     "category": "LVS/HAProxy",
     "difficulty": "简单",
@@ -11176,7 +11176,7 @@
     "frequency": "高频"
   },
   {
-    "id": 2544,
+    "id": 2542,
     "type": "single",
     "category": "LVS/HAProxy",
     "difficulty": "简单",
@@ -11212,7 +11212,7 @@
     "frequency": "高频"
   },
   {
-    "id": 2545,
+    "id": 2543,
     "type": "single",
     "category": "LVS/HAProxy",
     "difficulty": "简单",
@@ -11247,7 +11247,7 @@
     "frequency": "高频"
   },
   {
-    "id": 2546,
+    "id": 2544,
     "type": "single",
     "category": "LVS/HAProxy",
     "difficulty": "简单",
@@ -11283,7 +11283,7 @@
     "frequency": "中频"
   },
   {
-    "id": 2547,
+    "id": 2545,
     "type": "single",
     "category": "LVS/HAProxy",
     "difficulty": "简单",
@@ -11319,7 +11319,7 @@
     "frequency": "高频"
   },
   {
-    "id": 2548,
+    "id": 2546,
     "type": "single",
     "category": "LVS/HAProxy",
     "difficulty": "简单",
@@ -11355,7 +11355,7 @@
     "frequency": "高频"
   },
   {
-    "id": 2549,
+    "id": 2547,
     "type": "single",
     "category": "LVS/HAProxy",
     "difficulty": "简单",
@@ -11391,7 +11391,7 @@
     "frequency": "中频"
   },
   {
-    "id": 2550,
+    "id": 2548,
     "type": "single",
     "category": "LVS/HAProxy",
     "difficulty": "简单",
@@ -11427,7 +11427,7 @@
     "frequency": "高频"
   },
   {
-    "id": 2551,
+    "id": 2549,
     "type": "single",
     "category": "LVS/HAProxy",
     "difficulty": "简单",
@@ -11461,7 +11461,7 @@
     "frequency": "高频"
   },
   {
-    "id": 2552,
+    "id": 2550,
     "type": "single",
     "category": "LVS/HAProxy",
     "difficulty": "困难",
@@ -11497,7 +11497,7 @@
     "frequency": "中频"
   },
   {
-    "id": 2553,
+    "id": 2551,
     "type": "single",
     "category": "LVS/HAProxy",
     "difficulty": "简单",
@@ -11533,7 +11533,7 @@
     "frequency": "中频"
   },
   {
-    "id": 2554,
+    "id": 2552,
     "type": "single",
     "category": "LVS/HAProxy",
     "difficulty": "简单",
@@ -11569,7 +11569,7 @@
     "frequency": "中频"
   },
   {
-    "id": 2555,
+    "id": 2553,
     "type": "single",
     "category": "LVS/HAProxy",
     "difficulty": "简单",
@@ -11604,7 +11604,7 @@
     "frequency": "中频"
   },
   {
-    "id": 2556,
+    "id": 2554,
     "type": "single",
     "category": "LVS/HAProxy",
     "difficulty": "简单",
@@ -11640,7 +11640,7 @@
     "frequency": "中频"
   },
   {
-    "id": 2557,
+    "id": 2555,
     "type": "single",
     "category": "LVS/HAProxy",
     "difficulty": "困难",
@@ -11676,7 +11676,7 @@
     ]
   },
   {
-    "id": 2558,
+    "id": 2556,
     "type": "single",
     "category": "LVS/HAProxy",
     "difficulty": "简单",
@@ -11712,7 +11712,7 @@
     "frequency": "中频"
   },
   {
-    "id": 2559,
+    "id": 2557,
     "type": "single",
     "category": "LVS/HAProxy",
     "difficulty": "简单",
@@ -11747,7 +11747,7 @@
     "frequency": "高频"
   },
   {
-    "id": 2560,
+    "id": 2558,
     "type": "single",
     "category": "LVS/HAProxy",
     "difficulty": "简单",
@@ -11783,7 +11783,7 @@
     "frequency": "中频"
   },
   {
-    "id": 2561,
+    "id": 2559,
     "type": "single",
     "category": "LVS/HAProxy",
     "difficulty": "简单",
@@ -11819,7 +11819,7 @@
     "frequency": "中频"
   },
   {
-    "id": 2562,
+    "id": 2560,
     "type": "single",
     "category": "LVS/HAProxy",
     "difficulty": "简单",
@@ -11855,7 +11855,7 @@
     "frequency": "中频"
   },
   {
-    "id": 2563,
+    "id": 2561,
     "type": "single",
     "category": "LVS/HAProxy",
     "difficulty": "简单",
@@ -11890,7 +11890,7 @@
     "frequency": "中频"
   },
   {
-    "id": 2564,
+    "id": 2562,
     "type": "single",
     "category": "LVS/HAProxy",
     "difficulty": "简单",
@@ -11926,7 +11926,7 @@
     "frequency": "高频"
   },
   {
-    "id": 2565,
+    "id": 2563,
     "type": "single",
     "category": "LVS/HAProxy",
     "difficulty": "中等",
@@ -11962,7 +11962,7 @@
     "frequency": "高频"
   },
   {
-    "id": 2566,
+    "id": 2564,
     "type": "single",
     "category": "LVS/HAProxy",
     "difficulty": "中等",
@@ -11998,7 +11998,7 @@
     "frequency": "中频"
   },
   {
-    "id": 2567,
+    "id": 2565,
     "type": "single",
     "category": "LVS/HAProxy",
     "difficulty": "中等",
@@ -12034,7 +12034,7 @@
     "frequency": "中频"
   },
   {
-    "id": 2568,
+    "id": 2566,
     "type": "single",
     "category": "LVS/HAProxy",
     "difficulty": "中等",
@@ -12070,7 +12070,7 @@
     "frequency": "中频"
   },
   {
-    "id": 2569,
+    "id": 2567,
     "type": "single",
     "category": "LVS/HAProxy",
     "difficulty": "中等",
@@ -12106,7 +12106,7 @@
     "frequency": "中频"
   },
   {
-    "id": 2570,
+    "id": 2568,
     "type": "single",
     "category": "LVS/HAProxy",
     "difficulty": "中等",
@@ -12142,7 +12142,7 @@
     "frequency": "中频"
   },
   {
-    "id": 2571,
+    "id": 2569,
     "type": "single",
     "category": "LVS/HAProxy",
     "difficulty": "中等",
@@ -12178,7 +12178,7 @@
     "frequency": "中频"
   },
   {
-    "id": 2572,
+    "id": 2570,
     "type": "single",
     "category": "LVS/HAProxy",
     "difficulty": "中等",
@@ -12214,7 +12214,7 @@
     "frequency": "中频"
   },
   {
-    "id": 2573,
+    "id": 2571,
     "type": "single",
     "category": "LVS/HAProxy",
     "difficulty": "中等",
@@ -12250,7 +12250,7 @@
     ]
   },
   {
-    "id": 2574,
+    "id": 2572,
     "type": "single",
     "category": "LVS/HAProxy",
     "difficulty": "中等",
@@ -12286,7 +12286,7 @@
     "frequency": "中频"
   },
   {
-    "id": 2575,
+    "id": 2573,
     "type": "single",
     "category": "LVS/HAProxy",
     "difficulty": "中等",
@@ -12322,7 +12322,7 @@
     "frequency": "高频"
   },
   {
-    "id": 2576,
+    "id": 2574,
     "type": "single",
     "category": "LVS/HAProxy",
     "difficulty": "中等",
@@ -12358,7 +12358,7 @@
     "frequency": "中频"
   },
   {
-    "id": 2577,
+    "id": 2575,
     "type": "single",
     "category": "LVS/HAProxy",
     "difficulty": "中等",
@@ -12394,7 +12394,7 @@
     "frequency": "中频"
   },
   {
-    "id": 2578,
+    "id": 2576,
     "type": "single",
     "category": "LVS/HAProxy",
     "difficulty": "中等",
@@ -12430,7 +12430,7 @@
     "frequency": "中频"
   },
   {
-    "id": 2579,
+    "id": 2577,
     "type": "single",
     "category": "LVS/HAProxy",
     "difficulty": "中等",
@@ -12466,7 +12466,7 @@
     "frequency": "中频"
   },
   {
-    "id": 2580,
+    "id": 2578,
     "type": "single",
     "category": "LVS/HAProxy",
     "difficulty": "困难",
@@ -12501,7 +12501,7 @@
     "frequency": "高频"
   },
   {
-    "id": 2581,
+    "id": 2579,
     "type": "single",
     "category": "LVS/HAProxy",
     "difficulty": "困难",
@@ -12536,7 +12536,7 @@
     "frequency": "中频"
   },
   {
-    "id": 2582,
+    "id": 2580,
     "type": "single",
     "category": "LVS/HAProxy",
     "difficulty": "困难",
@@ -12572,7 +12572,7 @@
     "frequency": "中频"
   },
   {
-    "id": 2583,
+    "id": 2581,
     "type": "single",
     "category": "LVS/HAProxy",
     "difficulty": "困难",
@@ -12608,7 +12608,7 @@
     "frequency": "低频"
   },
   {
-    "id": 2584,
+    "id": 2582,
     "type": "single",
     "category": "LVS/HAProxy",
     "difficulty": "困难",
@@ -12644,7 +12644,7 @@
     "frequency": "中频"
   },
   {
-    "id": 2585,
+    "id": 2583,
     "type": "single",
     "category": "LVS/HAProxy",
     "difficulty": "困难",
@@ -12680,7 +12680,7 @@
     "frequency": "中频"
   },
   {
-    "id": 2586,
+    "id": 2584,
     "type": "single",
     "category": "LVS/HAProxy",
     "difficulty": "困难",
@@ -12716,7 +12716,7 @@
     "frequency": "中频"
   },
   {
-    "id": 2587,
+    "id": 2585,
     "type": "single",
     "category": "LVS/HAProxy",
     "difficulty": "困难",
@@ -12751,7 +12751,7 @@
     "frequency": "中频"
   },
   {
-    "id": 2588,
+    "id": 2586,
     "type": "single",
     "category": "LVS/HAProxy",
     "difficulty": "中等",
@@ -12787,7 +12787,7 @@
     ]
   },
   {
-    "id": 2589,
+    "id": 2587,
     "type": "single",
     "category": "LVS/HAProxy",
     "difficulty": "中等",
@@ -12823,7 +12823,7 @@
     ]
   },
   {
-    "id": 2590,
+    "id": 2588,
     "type": "single",
     "category": "LVS/HAProxy",
     "difficulty": "中等",
@@ -12859,7 +12859,7 @@
     ]
   },
   {
-    "id": 2591,
+    "id": 2589,
     "type": "single",
     "category": "LVS/HAProxy",
     "difficulty": "中等",
@@ -12895,7 +12895,7 @@
     ]
   },
   {
-    "id": 2592,
+    "id": 2590,
     "type": "multiple",
     "category": "LVS/HAProxy",
     "difficulty": "中等",
@@ -12938,7 +12938,7 @@
     ]
   },
   {
-    "id": 2600,
+    "id": 2591,
     "type": "single",
     "category": "LVS/HAProxy",
     "difficulty": "简单",
@@ -12974,7 +12974,7 @@
     "frequency": "高频"
   },
   {
-    "id": 2601,
+    "id": 2592,
     "type": "single",
     "category": "LVS/HAProxy",
     "difficulty": "简单",
@@ -13010,7 +13010,7 @@
     "frequency": "中频"
   },
   {
-    "id": 2603,
+    "id": 2593,
     "type": "single",
     "category": "LVS/HAProxy",
     "difficulty": "简单",
@@ -13046,7 +13046,7 @@
     "frequency": "中频"
   },
   {
-    "id": 2604,
+    "id": 2594,
     "type": "single",
     "category": "LVS/HAProxy",
     "difficulty": "简单",
@@ -13082,7 +13082,7 @@
     "frequency": "高频"
   },
   {
-    "id": 2606,
+    "id": 2595,
     "type": "single",
     "category": "LVS/HAProxy",
     "difficulty": "简单",
@@ -13118,7 +13118,7 @@
     "frequency": "高频"
   },
   {
-    "id": 2607,
+    "id": 2596,
     "type": "single",
     "category": "LVS/HAProxy",
     "difficulty": "简单",
@@ -13154,7 +13154,7 @@
     "frequency": "高频"
   },
   {
-    "id": 2608,
+    "id": 2597,
     "type": "single",
     "category": "LVS/HAProxy",
     "difficulty": "简单",
@@ -13190,7 +13190,7 @@
     "frequency": "高频"
   },
   {
-    "id": 2609,
+    "id": 2598,
     "type": "single",
     "category": "LVS/HAProxy",
     "difficulty": "简单",
@@ -13226,7 +13226,7 @@
     "frequency": "低频"
   },
   {
-    "id": 2610,
+    "id": 2599,
     "type": "single",
     "category": "LVS/HAProxy",
     "difficulty": "简单",
@@ -13262,7 +13262,7 @@
     "frequency": "高频"
   },
   {
-    "id": 2611,
+    "id": 2600,
     "type": "single",
     "category": "LVS/HAProxy",
     "difficulty": "简单",
@@ -13298,7 +13298,7 @@
     "frequency": "低频"
   },
   {
-    "id": 2612,
+    "id": 2601,
     "type": "single",
     "category": "LVS/HAProxy",
     "difficulty": "简单",
@@ -13334,7 +13334,7 @@
     "frequency": "低频"
   },
   {
-    "id": 2613,
+    "id": 2602,
     "type": "single",
     "category": "LVS/HAProxy",
     "difficulty": "简单",
@@ -13370,7 +13370,7 @@
     "frequency": "中频"
   },
   {
-    "id": 2614,
+    "id": 2603,
     "type": "single",
     "category": "LVS/HAProxy",
     "difficulty": "简单",
@@ -13406,7 +13406,7 @@
     "frequency": "中频"
   },
   {
-    "id": 2615,
+    "id": 2604,
     "type": "short",
     "category": "LVS/HAProxy",
     "difficulty": "中等",
@@ -13422,7 +13422,7 @@
     "frequency": "高频"
   },
   {
-    "id": 2616,
+    "id": 2605,
     "type": "short",
     "category": "LVS/HAProxy",
     "difficulty": "中等",
@@ -13438,7 +13438,7 @@
     "frequency": "高频"
   },
   {
-    "id": 2617,
+    "id": 2606,
     "type": "single",
     "category": "LVS/HAProxy",
     "difficulty": "中等",
@@ -13475,7 +13475,7 @@
     ]
   },
   {
-    "id": 2650,
+    "id": 2607,
     "type": "single",
     "category": "LVS/HAProxy",
     "difficulty": "中等",
@@ -16182,7 +16182,7 @@
     ]
   },
   {
-    "id": 3100,
+    "id": 3086,
     "type": "single",
     "category": "Tomcat/JVM",
     "difficulty": "简单",
@@ -16219,7 +16219,7 @@
     "frequency": "高频"
   },
   {
-    "id": 3101,
+    "id": 3087,
     "type": "single",
     "category": "Tomcat/JVM",
     "difficulty": "简单",
@@ -16256,7 +16256,7 @@
     "frequency": "高频"
   },
   {
-    "id": 3102,
+    "id": 3088,
     "type": "single",
     "category": "Tomcat/JVM",
     "difficulty": "简单",
@@ -16293,7 +16293,7 @@
     "frequency": "中频"
   },
   {
-    "id": 3103,
+    "id": 3089,
     "type": "single",
     "category": "Tomcat/JVM",
     "difficulty": "简单",
@@ -16330,7 +16330,7 @@
     "frequency": "高频"
   },
   {
-    "id": 3104,
+    "id": 3090,
     "type": "single",
     "category": "Tomcat/JVM",
     "difficulty": "简单",
@@ -16367,7 +16367,7 @@
     "frequency": "高频"
   },
   {
-    "id": 3105,
+    "id": 3091,
     "type": "single",
     "category": "Tomcat/JVM",
     "difficulty": "简单",
@@ -16404,7 +16404,7 @@
     "frequency": "中频"
   },
   {
-    "id": 3106,
+    "id": 3092,
     "type": "single",
     "category": "Tomcat/JVM",
     "difficulty": "简单",
@@ -16440,7 +16440,7 @@
     "frequency": "高频"
   },
   {
-    "id": 3107,
+    "id": 3093,
     "type": "single",
     "category": "Tomcat/JVM",
     "difficulty": "简单",
@@ -16476,7 +16476,7 @@
     "frequency": "高频"
   },
   {
-    "id": 3108,
+    "id": 3094,
     "type": "single",
     "category": "Tomcat/JVM",
     "difficulty": "简单",
@@ -16513,7 +16513,7 @@
     "frequency": "中频"
   },
   {
-    "id": 3109,
+    "id": 3095,
     "type": "single",
     "category": "Tomcat/JVM",
     "difficulty": "简单",
@@ -16550,7 +16550,7 @@
     "frequency": "低频"
   },
   {
-    "id": 3110,
+    "id": 3096,
     "type": "single",
     "category": "Tomcat/JVM",
     "difficulty": "简单",
@@ -16586,7 +16586,7 @@
     "frequency": "低频"
   },
   {
-    "id": 3111,
+    "id": 3097,
     "type": "single",
     "category": "Tomcat/JVM",
     "difficulty": "简单",
@@ -16623,7 +16623,7 @@
     "frequency": "中频"
   },
   {
-    "id": 3112,
+    "id": 3098,
     "type": "single",
     "category": "Tomcat/JVM",
     "difficulty": "简单",
@@ -16660,7 +16660,7 @@
     "frequency": "中频"
   },
   {
-    "id": 3113,
+    "id": 3099,
     "type": "single",
     "category": "Tomcat/JVM",
     "difficulty": "简单",
@@ -16697,7 +16697,7 @@
     "frequency": "中频"
   },
   {
-    "id": 3114,
+    "id": 3100,
     "type": "single",
     "category": "Tomcat/JVM",
     "difficulty": "简单",
@@ -16734,7 +16734,7 @@
     "frequency": "低频"
   },
   {
-    "id": 3115,
+    "id": 3101,
     "type": "short",
     "category": "Tomcat/JVM",
     "difficulty": "简单",
@@ -16750,7 +16750,7 @@
     "frequency": "中频"
   },
   {
-    "id": 3116,
+    "id": 3102,
     "type": "short",
     "category": "Tomcat/JVM",
     "difficulty": "中等",
@@ -16766,7 +16766,7 @@
     ]
   },
   {
-    "id": 3117,
+    "id": 3103,
     "type": "short",
     "category": "Tomcat/JVM",
     "difficulty": "中等",
@@ -16782,7 +16782,7 @@
     ]
   },
   {
-    "id": 3118,
+    "id": 3104,
     "type": "single",
     "category": "Tomcat/JVM",
     "difficulty": "困难",
@@ -16819,7 +16819,7 @@
     ]
   },
   {
-    "id": 3119,
+    "id": 3105,
     "type": "single",
     "category": "Tomcat/JVM",
     "difficulty": "困难",
@@ -16856,7 +16856,7 @@
     ]
   },
   {
-    "id": 3120,
+    "id": 3106,
     "type": "multiple",
     "category": "Tomcat/JVM",
     "difficulty": "困难",
@@ -16894,7 +16894,7 @@
     ]
   },
   {
-    "id": 3121,
+    "id": 3107,
     "type": "short",
     "category": "Tomcat/JVM",
     "difficulty": "困难",
@@ -16910,7 +16910,7 @@
     ]
   },
   {
-    "id": 3122,
+    "id": 3108,
     "type": "single",
     "category": "Tomcat/JVM",
     "difficulty": "中等",
@@ -16947,7 +16947,7 @@
     ]
   },
   {
-    "id": 3123,
+    "id": 3109,
     "type": "short",
     "category": "Tomcat/JVM",
     "difficulty": "中等",
@@ -16963,7 +16963,7 @@
     ]
   },
   {
-    "id": 3124,
+    "id": 3110,
     "type": "single",
     "category": "Tomcat/JVM",
     "difficulty": "困难",
@@ -17000,7 +17000,7 @@
     ]
   },
   {
-    "id": 3125,
+    "id": 3111,
     "type": "single",
     "category": "Tomcat/JVM",
     "difficulty": "中等",
@@ -17325,7 +17325,7 @@
     "frequency": "高频"
   },
   {
-    "id": 3513,
+    "id": 3512,
     "type": "short",
     "category": "MongoDB",
     "difficulty": "中等",
@@ -17340,7 +17340,7 @@
     "frequency": "高频"
   },
   {
-    "id": 3514,
+    "id": 3513,
     "type": "multiple",
     "category": "MongoDB",
     "difficulty": "中等",
@@ -17378,7 +17378,7 @@
     "frequency": "高频"
   },
   {
-    "id": 3515,
+    "id": 3514,
     "type": "short",
     "category": "MongoDB",
     "difficulty": "中等",
@@ -17393,7 +17393,7 @@
     "frequency": "高频"
   },
   {
-    "id": 3516,
+    "id": 3515,
     "type": "single",
     "category": "MongoDB",
     "difficulty": "简单",
@@ -17429,7 +17429,7 @@
     "frequency": "中频"
   },
   {
-    "id": 3517,
+    "id": 3516,
     "type": "short",
     "category": "MongoDB",
     "difficulty": "中等",
@@ -17444,7 +17444,7 @@
     "frequency": "高频"
   },
   {
-    "id": 3518,
+    "id": 3517,
     "type": "short",
     "category": "MongoDB",
     "difficulty": "困难",
@@ -17458,7 +17458,7 @@
     "frequency": "高频"
   },
   {
-    "id": 3519,
+    "id": 3518,
     "type": "multiple",
     "category": "MongoDB",
     "difficulty": "中等",
@@ -17495,7 +17495,7 @@
     "frequency": "高频"
   },
   {
-    "id": 3520,
+    "id": 3519,
     "type": "single",
     "category": "MongoDB",
     "difficulty": "中等",
@@ -17531,7 +17531,7 @@
     "frequency": "中频"
   },
   {
-    "id": 3521,
+    "id": 3520,
     "type": "short",
     "category": "MongoDB",
     "difficulty": "中等",
@@ -17546,7 +17546,7 @@
     "frequency": "中频"
   },
   {
-    "id": 3522,
+    "id": 3521,
     "type": "short",
     "category": "MongoDB",
     "difficulty": "中等",
@@ -17560,7 +17560,7 @@
     "frequency": "高频"
   },
   {
-    "id": 3523,
+    "id": 3522,
     "type": "short",
     "category": "MongoDB",
     "difficulty": "简单",
@@ -17575,7 +17575,7 @@
     "frequency": "中频"
   },
   {
-    "id": 3524,
+    "id": 3523,
     "type": "multiple",
     "category": "MongoDB",
     "difficulty": "中等",
@@ -17614,7 +17614,7 @@
     "frequency": "中频"
   },
   {
-    "id": 3525,
+    "id": 3524,
     "type": "short",
     "category": "MongoDB",
     "difficulty": "中等",
@@ -17629,7 +17629,7 @@
     "frequency": "中频"
   },
   {
-    "id": 3527,
+    "id": 3525,
     "type": "short",
     "category": "MongoDB",
     "difficulty": "中等",
@@ -17644,7 +17644,7 @@
     "frequency": "中频"
   },
   {
-    "id": 3528,
+    "id": 3526,
     "type": "short",
     "category": "MongoDB",
     "difficulty": "困难",
@@ -17658,7 +17658,7 @@
     "frequency": "高频"
   },
   {
-    "id": 3529,
+    "id": 3527,
     "type": "multiple",
     "category": "MongoDB",
     "difficulty": "中等",
@@ -17696,7 +17696,7 @@
     "frequency": "中频"
   },
   {
-    "id": 3530,
+    "id": 3528,
     "type": "short",
     "category": "MongoDB",
     "difficulty": "中等",
@@ -17711,7 +17711,7 @@
     "frequency": "低频"
   },
   {
-    "id": 3532,
+    "id": 3529,
     "type": "short",
     "category": "MongoDB",
     "difficulty": "中等",
@@ -17726,7 +17726,7 @@
     "frequency": "中频"
   },
   {
-    "id": 3533,
+    "id": 3530,
     "type": "short",
     "category": "MongoDB",
     "difficulty": "困难",
@@ -17741,7 +17741,7 @@
     "frequency": "高频"
   },
   {
-    "id": 3534,
+    "id": 3531,
     "type": "multiple",
     "category": "MongoDB",
     "difficulty": "中等",
@@ -17780,7 +17780,7 @@
     "frequency": "高频"
   },
   {
-    "id": 3535,
+    "id": 3532,
     "type": "short",
     "category": "MongoDB",
     "difficulty": "中等",
@@ -17795,7 +17795,7 @@
     "frequency": "中频"
   },
   {
-    "id": 3536,
+    "id": 3533,
     "type": "single",
     "category": "MongoDB",
     "difficulty": "中等",
@@ -17831,7 +17831,7 @@
     "frequency": "中频"
   },
   {
-    "id": 3537,
+    "id": 3534,
     "type": "short",
     "category": "MongoDB",
     "difficulty": "简单",
@@ -17845,7 +17845,7 @@
     "frequency": "高频"
   },
   {
-    "id": 3538,
+    "id": 3535,
     "type": "short",
     "category": "MongoDB",
     "difficulty": "中等",
@@ -17860,7 +17860,7 @@
     "frequency": "中频"
   },
   {
-    "id": 3539,
+    "id": 3536,
     "type": "multiple",
     "category": "MongoDB",
     "difficulty": "中等",
@@ -17898,7 +17898,7 @@
     "frequency": "高频"
   },
   {
-    "id": 3540,
+    "id": 3537,
     "type": "short",
     "category": "MongoDB",
     "difficulty": "困难",
@@ -17913,7 +17913,7 @@
     "frequency": "高频"
   },
   {
-    "id": 3541,
+    "id": 3538,
     "type": "single",
     "category": "MongoDB",
     "difficulty": "简单",
@@ -17948,7 +17948,7 @@
     "frequency": "高频"
   },
   {
-    "id": 3542,
+    "id": 3539,
     "type": "single",
     "category": "MongoDB",
     "difficulty": "简单",
@@ -17984,7 +17984,7 @@
     "frequency": "高频"
   },
   {
-    "id": 3543,
+    "id": 3540,
     "type": "single",
     "category": "MongoDB",
     "difficulty": "简单",
@@ -18020,7 +18020,7 @@
     "frequency": "高频"
   },
   {
-    "id": 3544,
+    "id": 3541,
     "type": "single",
     "category": "MongoDB",
     "difficulty": "简单",
@@ -18056,7 +18056,7 @@
     "frequency": "高频"
   },
   {
-    "id": 3545,
+    "id": 3542,
     "type": "single",
     "category": "MongoDB",
     "difficulty": "简单",
@@ -18092,7 +18092,7 @@
     "frequency": "中频"
   },
   {
-    "id": 3546,
+    "id": 3543,
     "type": "single",
     "category": "MongoDB",
     "difficulty": "简单",
@@ -18128,7 +18128,7 @@
     "frequency": "中频"
   },
   {
-    "id": 3547,
+    "id": 3544,
     "type": "single",
     "category": "MongoDB",
     "difficulty": "简单",
@@ -18164,7 +18164,7 @@
     "frequency": "中频"
   },
   {
-    "id": 3548,
+    "id": 3545,
     "type": "single",
     "category": "MongoDB",
     "difficulty": "简单",
@@ -18200,7 +18200,7 @@
     "frequency": "高频"
   },
   {
-    "id": 3549,
+    "id": 3546,
     "type": "single",
     "category": "MongoDB",
     "difficulty": "简单",
@@ -18236,7 +18236,7 @@
     "frequency": "高频"
   },
   {
-    "id": 3550,
+    "id": 3547,
     "type": "single",
     "category": "MongoDB",
     "difficulty": "简单",
@@ -18272,7 +18272,7 @@
     "frequency": "中频"
   },
   {
-    "id": 3551,
+    "id": 3548,
     "type": "single",
     "category": "MongoDB",
     "difficulty": "中等",
@@ -18308,7 +18308,7 @@
     "frequency": "中频"
   },
   {
-    "id": 3552,
+    "id": 3549,
     "type": "single",
     "category": "MongoDB",
     "difficulty": "简单",
@@ -18344,7 +18344,7 @@
     "frequency": "中频"
   },
   {
-    "id": 3553,
+    "id": 3550,
     "type": "single",
     "category": "MongoDB",
     "difficulty": "简单",
@@ -18380,7 +18380,7 @@
     "frequency": "中频"
   },
   {
-    "id": 3554,
+    "id": 3551,
     "type": "single",
     "category": "MongoDB",
     "difficulty": "简单",
@@ -18416,7 +18416,7 @@
     "frequency": "中频"
   },
   {
-    "id": 3555,
+    "id": 3552,
     "type": "single",
     "category": "MongoDB",
     "difficulty": "简单",
@@ -18452,7 +18452,7 @@
     "frequency": "高频"
   },
   {
-    "id": 3556,
+    "id": 3553,
     "type": "single",
     "category": "MongoDB",
     "difficulty": "中等",
@@ -18488,7 +18488,7 @@
     "frequency": "中频"
   },
   {
-    "id": 3557,
+    "id": 3554,
     "type": "single",
     "category": "MongoDB",
     "difficulty": "困难",
@@ -18524,7 +18524,7 @@
     "frequency": "中频"
   },
   {
-    "id": 3558,
+    "id": 3555,
     "type": "single",
     "category": "MongoDB",
     "difficulty": "中等",
@@ -18560,7 +18560,7 @@
     "frequency": "高频"
   },
   {
-    "id": 3559,
+    "id": 3556,
     "type": "single",
     "category": "MongoDB",
     "difficulty": "简单",
@@ -18596,7 +18596,7 @@
     "frequency": "高频"
   },
   {
-    "id": 3560,
+    "id": 3557,
     "type": "single",
     "category": "MongoDB",
     "difficulty": "简单",
@@ -18632,7 +18632,7 @@
     "frequency": "低频"
   },
   {
-    "id": 3561,
+    "id": 3558,
     "type": "single",
     "category": "MongoDB",
     "difficulty": "困难",
@@ -18668,7 +18668,7 @@
     "frequency": "中频"
   },
   {
-    "id": 3562,
+    "id": 3559,
     "type": "single",
     "category": "MongoDB",
     "difficulty": "简单",
@@ -18704,7 +18704,7 @@
     "frequency": "中频"
   },
   {
-    "id": 3563,
+    "id": 3560,
     "type": "single",
     "category": "MongoDB",
     "difficulty": "中等",
@@ -18740,7 +18740,7 @@
     "frequency": "中频"
   },
   {
-    "id": 3564,
+    "id": 3561,
     "type": "single",
     "category": "MongoDB",
     "difficulty": "简单",
@@ -18776,7 +18776,7 @@
     "frequency": "中频"
   },
   {
-    "id": 3565,
+    "id": 3562,
     "type": "single",
     "category": "MongoDB",
     "difficulty": "中等",
@@ -18812,7 +18812,7 @@
     "frequency": "中频"
   },
   {
-    "id": 3566,
+    "id": 3563,
     "type": "single",
     "category": "MongoDB",
     "difficulty": "简单",
@@ -18848,7 +18848,7 @@
     "frequency": "中频"
   },
   {
-    "id": 3567,
+    "id": 3564,
     "type": "single",
     "category": "MongoDB",
     "difficulty": "困难",
@@ -18884,7 +18884,7 @@
     "frequency": "高频"
   },
   {
-    "id": 3568,
+    "id": 3565,
     "type": "single",
     "category": "MongoDB",
     "difficulty": "中等",
@@ -18920,7 +18920,7 @@
     "frequency": "中频"
   },
   {
-    "id": 3569,
+    "id": 3566,
     "type": "single",
     "category": "MongoDB",
     "difficulty": "中等",
@@ -18956,7 +18956,7 @@
     "frequency": "中频"
   },
   {
-    "id": 3570,
+    "id": 3567,
     "type": "single",
     "category": "MongoDB",
     "difficulty": "简单",
@@ -18992,7 +18992,7 @@
     "frequency": "低频"
   },
   {
-    "id": 3571,
+    "id": 3568,
     "type": "single",
     "category": "MongoDB",
     "difficulty": "中等",
@@ -19028,7 +19028,7 @@
     "frequency": "中频"
   },
   {
-    "id": 3572,
+    "id": 3569,
     "type": "single",
     "category": "MongoDB",
     "difficulty": "困难",
@@ -19064,7 +19064,7 @@
     "frequency": "中频"
   },
   {
-    "id": 3573,
+    "id": 3570,
     "type": "single",
     "category": "MongoDB",
     "difficulty": "中等",
@@ -19100,7 +19100,7 @@
     "frequency": "高频"
   },
   {
-    "id": 3574,
+    "id": 3571,
     "type": "single",
     "category": "MongoDB",
     "difficulty": "中等",
@@ -19136,7 +19136,7 @@
     "frequency": "高频"
   },
   {
-    "id": 3575,
+    "id": 3572,
     "type": "single",
     "category": "MongoDB",
     "difficulty": "困难",
@@ -19172,7 +19172,7 @@
     "frequency": "高频"
   },
   {
-    "id": 3576,
+    "id": 3573,
     "type": "single",
     "category": "MongoDB",
     "difficulty": "中等",
@@ -19208,7 +19208,7 @@
     "frequency": "中频"
   },
   {
-    "id": 3577,
+    "id": 3574,
     "type": "single",
     "category": "MongoDB",
     "difficulty": "困难",
@@ -19244,7 +19244,7 @@
     "frequency": "中频"
   },
   {
-    "id": 3578,
+    "id": 3575,
     "type": "single",
     "category": "MongoDB",
     "difficulty": "中等",
@@ -19280,7 +19280,7 @@
     "frequency": "中频"
   },
   {
-    "id": 3579,
+    "id": 3576,
     "type": "single",
     "category": "MongoDB",
     "difficulty": "中等",
@@ -19316,7 +19316,7 @@
     "frequency": "中频"
   },
   {
-    "id": 3580,
+    "id": 3577,
     "type": "single",
     "category": "MongoDB",
     "difficulty": "困难",
@@ -19352,7 +19352,7 @@
     "frequency": "中频"
   },
   {
-    "id": 3581,
+    "id": 3578,
     "type": "single",
     "category": "MongoDB",
     "difficulty": "中等",
@@ -19388,7 +19388,7 @@
     "frequency": "中频"
   },
   {
-    "id": 3582,
+    "id": 3579,
     "type": "single",
     "category": "MongoDB",
     "difficulty": "困难",
@@ -19424,7 +19424,7 @@
     "frequency": "中频"
   },
   {
-    "id": 3583,
+    "id": 3580,
     "type": "single",
     "category": "MongoDB",
     "difficulty": "中等",
@@ -19460,7 +19460,7 @@
     "frequency": "中频"
   },
   {
-    "id": 3584,
+    "id": 3581,
     "type": "single",
     "category": "MongoDB",
     "difficulty": "困难",
@@ -19496,7 +19496,7 @@
     "frequency": "高频"
   },
   {
-    "id": 3585,
+    "id": 3582,
     "type": "single",
     "category": "MongoDB",
     "difficulty": "困难",
@@ -19532,7 +19532,7 @@
     "frequency": "中频"
   },
   {
-    "id": 3586,
+    "id": 3583,
     "type": "single",
     "category": "MongoDB",
     "difficulty": "中等",
@@ -19568,7 +19568,7 @@
     ]
   },
   {
-    "id": 3587,
+    "id": 3584,
     "type": "single",
     "category": "MongoDB",
     "difficulty": "中等",
@@ -19604,7 +19604,7 @@
     ]
   },
   {
-    "id": 3588,
+    "id": 3585,
     "type": "single",
     "category": "MongoDB",
     "difficulty": "中等",
@@ -19640,7 +19640,7 @@
     ]
   },
   {
-    "id": 3589,
+    "id": 3586,
     "type": "single",
     "category": "MongoDB",
     "difficulty": "中等",
@@ -19676,7 +19676,7 @@
     ]
   },
   {
-    "id": 3590,
+    "id": 3587,
     "type": "single",
     "category": "MongoDB",
     "difficulty": "困难",
@@ -19712,7 +19712,7 @@
     ]
   },
   {
-    "id": 3591,
+    "id": 3588,
     "type": "multiple",
     "category": "MongoDB",
     "difficulty": "中等",
@@ -19755,7 +19755,7 @@
     ]
   },
   {
-    "id": 3600,
+    "id": 3589,
     "type": "single",
     "category": "MongoDB",
     "difficulty": "简单",
@@ -19792,7 +19792,7 @@
     "frequency": "中频"
   },
   {
-    "id": 3601,
+    "id": 3590,
     "type": "single",
     "category": "MongoDB",
     "difficulty": "简单",
@@ -19829,7 +19829,7 @@
     "frequency": "中频"
   },
   {
-    "id": 3602,
+    "id": 3591,
     "type": "single",
     "category": "MongoDB",
     "difficulty": "简单",
@@ -19866,7 +19866,7 @@
     "frequency": "高频"
   },
   {
-    "id": 3603,
+    "id": 3592,
     "type": "single",
     "category": "MongoDB",
     "difficulty": "简单",
@@ -19903,7 +19903,7 @@
     "frequency": "高频"
   },
   {
-    "id": 3604,
+    "id": 3593,
     "type": "single",
     "category": "MongoDB",
     "difficulty": "简单",
@@ -19940,7 +19940,7 @@
     "frequency": "中频"
   },
   {
-    "id": 3605,
+    "id": 3594,
     "type": "single",
     "category": "MongoDB",
     "difficulty": "简单",
@@ -19977,7 +19977,7 @@
     "frequency": "中频"
   },
   {
-    "id": 3606,
+    "id": 3595,
     "type": "single",
     "category": "MongoDB",
     "difficulty": "简单",
@@ -20014,7 +20014,7 @@
     "frequency": "中频"
   },
   {
-    "id": 3607,
+    "id": 3596,
     "type": "single",
     "category": "MongoDB",
     "difficulty": "简单",
@@ -20051,7 +20051,7 @@
     "frequency": "中频"
   },
   {
-    "id": 3608,
+    "id": 3597,
     "type": "single",
     "category": "MongoDB",
     "difficulty": "简单",
@@ -20088,7 +20088,7 @@
     "frequency": "高频"
   },
   {
-    "id": 3609,
+    "id": 3598,
     "type": "single",
     "category": "MongoDB",
     "difficulty": "简单",
@@ -20125,7 +20125,7 @@
     "frequency": "低频"
   },
   {
-    "id": 3610,
+    "id": 3599,
     "type": "single",
     "category": "MongoDB",
     "difficulty": "简单",
@@ -20161,7 +20161,7 @@
     "frequency": "高频"
   },
   {
-    "id": 3611,
+    "id": 3600,
     "type": "single",
     "category": "MongoDB",
     "difficulty": "简单",
@@ -20198,7 +20198,7 @@
     "frequency": "高频"
   },
   {
-    "id": 3612,
+    "id": 3601,
     "type": "single",
     "category": "MongoDB",
     "difficulty": "简单",
@@ -20235,7 +20235,7 @@
     "frequency": "低频"
   },
   {
-    "id": 3613,
+    "id": 3602,
     "type": "single",
     "category": "MongoDB",
     "difficulty": "简单",
@@ -20272,7 +20272,7 @@
     "frequency": "低频"
   },
   {
-    "id": 3614,
+    "id": 3603,
     "type": "single",
     "category": "MongoDB",
     "difficulty": "简单",
@@ -20309,7 +20309,7 @@
     "frequency": "高频"
   },
   {
-    "id": 3615,
+    "id": 3604,
     "type": "single",
     "category": "MongoDB",
     "difficulty": "困难",
@@ -20346,7 +20346,7 @@
     ]
   },
   {
-    "id": 3616,
+    "id": 3605,
     "type": "single",
     "category": "MongoDB",
     "difficulty": "中等",
@@ -20383,7 +20383,7 @@
     ]
   },
   {
-    "id": 3617,
+    "id": 3606,
     "type": "single",
     "category": "MongoDB",
     "difficulty": "中等",
@@ -23117,7 +23117,7 @@
     ]
   },
   {
-    "id": 4100,
+    "id": 4088,
     "type": "single",
     "category": "消息队列",
     "difficulty": "简单",
@@ -23154,7 +23154,7 @@
     "frequency": "中频"
   },
   {
-    "id": 4101,
+    "id": 4089,
     "type": "single",
     "category": "消息队列",
     "difficulty": "简单",
@@ -23191,7 +23191,7 @@
     "frequency": "中频"
   },
   {
-    "id": 4102,
+    "id": 4090,
     "type": "single",
     "category": "消息队列",
     "difficulty": "简单",
@@ -23228,7 +23228,7 @@
     "frequency": "中频"
   },
   {
-    "id": 4103,
+    "id": 4091,
     "type": "single",
     "category": "消息队列",
     "difficulty": "简单",
@@ -23265,7 +23265,7 @@
     "frequency": "高频"
   },
   {
-    "id": 4104,
+    "id": 4092,
     "type": "single",
     "category": "消息队列",
     "difficulty": "简单",
@@ -23301,7 +23301,7 @@
     "frequency": "高频"
   },
   {
-    "id": 4105,
+    "id": 4093,
     "type": "single",
     "category": "消息队列",
     "difficulty": "简单",
@@ -23338,7 +23338,7 @@
     "frequency": "中频"
   },
   {
-    "id": 4106,
+    "id": 4094,
     "type": "single",
     "category": "消息队列",
     "difficulty": "简单",
@@ -23375,7 +23375,7 @@
     "frequency": "高频"
   },
   {
-    "id": 4107,
+    "id": 4095,
     "type": "single",
     "category": "消息队列",
     "difficulty": "简单",
@@ -23412,7 +23412,7 @@
     "frequency": "中频"
   },
   {
-    "id": 4108,
+    "id": 4096,
     "type": "single",
     "category": "消息队列",
     "difficulty": "简单",
@@ -23449,7 +23449,7 @@
     "frequency": "中频"
   },
   {
-    "id": 4109,
+    "id": 4097,
     "type": "single",
     "category": "消息队列",
     "difficulty": "简单",
@@ -23486,7 +23486,7 @@
     "frequency": "低频"
   },
   {
-    "id": 4110,
+    "id": 4098,
     "type": "single",
     "category": "消息队列",
     "difficulty": "简单",
@@ -23523,7 +23523,7 @@
     "frequency": "高频"
   },
   {
-    "id": 4111,
+    "id": 4099,
     "type": "single",
     "category": "消息队列",
     "difficulty": "简单",
@@ -23560,7 +23560,7 @@
     "frequency": "高频"
   },
   {
-    "id": 4112,
+    "id": 4100,
     "type": "single",
     "category": "消息队列",
     "difficulty": "简单",
@@ -23596,7 +23596,7 @@
     "frequency": "低频"
   },
   {
-    "id": 4113,
+    "id": 4101,
     "type": "single",
     "category": "消息队列",
     "difficulty": "简单",
@@ -23633,7 +23633,7 @@
     "frequency": "低频"
   },
   {
-    "id": 4114,
+    "id": 4102,
     "type": "single",
     "category": "消息队列",
     "difficulty": "简单",
@@ -23670,7 +23670,7 @@
     "frequency": "高频"
   },
   {
-    "id": 4115,
+    "id": 4103,
     "type": "short",
     "category": "消息队列",
     "difficulty": "中等",
@@ -23686,7 +23686,7 @@
     "frequency": "高频"
   },
   {
-    "id": 4116,
+    "id": 4104,
     "type": "short",
     "category": "消息队列",
     "difficulty": "中等",
@@ -23702,7 +23702,7 @@
     "frequency": "高频"
   },
   {
-    "id": 4117,
+    "id": 4105,
     "type": "short",
     "category": "消息队列",
     "difficulty": "简单",
@@ -23717,7 +23717,7 @@
     "frequency": "高频"
   },
   {
-    "id": 4118,
+    "id": 4106,
     "type": "short",
     "category": "消息队列",
     "difficulty": "简单",
@@ -23732,7 +23732,7 @@
     "frequency": "高频"
   },
   {
-    "id": 4119,
+    "id": 4107,
     "type": "short",
     "category": "消息队列",
     "difficulty": "简单",
@@ -23747,7 +23747,7 @@
     "frequency": "高频"
   },
   {
-    "id": 4120,
+    "id": 4108,
     "type": "short",
     "category": "消息队列",
     "difficulty": "中等",
@@ -23763,7 +23763,7 @@
     "frequency": "高频"
   },
   {
-    "id": 4121,
+    "id": 4109,
     "type": "short",
     "category": "消息队列",
     "difficulty": "中等",
@@ -23779,7 +23779,7 @@
     "frequency": "高频"
   },
   {
-    "id": 4122,
+    "id": 4110,
     "type": "short",
     "category": "消息队列",
     "difficulty": "中等",
@@ -23794,7 +23794,7 @@
     "frequency": "高频"
   },
   {
-    "id": 4123,
+    "id": 4111,
     "type": "short",
     "category": "消息队列",
     "difficulty": "中等",
@@ -23810,7 +23810,7 @@
     "frequency": "高频"
   },
   {
-    "id": 4124,
+    "id": 4112,
     "type": "short",
     "category": "消息队列",
     "difficulty": "中等",
@@ -23825,7 +23825,7 @@
     "frequency": "中频"
   },
   {
-    "id": 4125,
+    "id": 4113,
     "type": "short",
     "category": "消息队列",
     "difficulty": "中等",
@@ -23840,7 +23840,7 @@
     "frequency": "中频"
   },
   {
-    "id": 4126,
+    "id": 4114,
     "type": "short",
     "category": "消息队列",
     "difficulty": "中等",
@@ -23856,7 +23856,7 @@
     "frequency": "高频"
   },
   {
-    "id": 4127,
+    "id": 4115,
     "type": "short",
     "category": "消息队列",
     "difficulty": "中等",
@@ -23872,7 +23872,7 @@
     "frequency": "高频"
   },
   {
-    "id": 4128,
+    "id": 4116,
     "type": "short",
     "category": "消息队列",
     "difficulty": "简单",
@@ -23887,7 +23887,7 @@
     "frequency": "高频"
   },
   {
-    "id": 4129,
+    "id": 4117,
     "type": "short",
     "category": "消息队列",
     "difficulty": "中等",
@@ -23902,7 +23902,7 @@
     "frequency": "中频"
   },
   {
-    "id": 4130,
+    "id": 4118,
     "type": "short",
     "category": "消息队列",
     "difficulty": "中等",
@@ -23918,7 +23918,7 @@
     "frequency": "高频"
   },
   {
-    "id": 4131,
+    "id": 4119,
     "type": "short",
     "category": "消息队列",
     "difficulty": "中等",
@@ -23933,7 +23933,7 @@
     "frequency": "高频"
   },
   {
-    "id": 4132,
+    "id": 4120,
     "type": "short",
     "category": "消息队列",
     "difficulty": "中等",
@@ -23949,7 +23949,7 @@
     "frequency": "高频"
   },
   {
-    "id": 4133,
+    "id": 4121,
     "type": "short",
     "category": "消息队列",
     "difficulty": "中等",
@@ -23964,7 +23964,7 @@
     "frequency": "高频"
   },
   {
-    "id": 4134,
+    "id": 4122,
     "type": "single",
     "category": "消息队列",
     "difficulty": "困难",
@@ -24001,7 +24001,7 @@
     ]
   },
   {
-    "id": 4135,
+    "id": 4123,
     "type": "single",
     "category": "消息队列",
     "difficulty": "中等",
@@ -24038,7 +24038,7 @@
     ]
   },
   {
-    "id": 4136,
+    "id": 4124,
     "type": "single",
     "category": "消息队列",
     "difficulty": "中等",
@@ -26842,7 +26842,7 @@
     ]
   },
   {
-    "id": 4600,
+    "id": 4593,
     "type": "single",
     "category": "存储与备份",
     "difficulty": "简单",
@@ -26878,7 +26878,7 @@
     "frequency": "中频"
   },
   {
-    "id": 4601,
+    "id": 4594,
     "type": "single",
     "category": "存储与备份",
     "difficulty": "简单",
@@ -26914,7 +26914,7 @@
     "frequency": "中频"
   },
   {
-    "id": 4602,
+    "id": 4595,
     "type": "single",
     "category": "存储与备份",
     "difficulty": "简单",
@@ -26950,7 +26950,7 @@
     "frequency": "高频"
   },
   {
-    "id": 4603,
+    "id": 4596,
     "type": "single",
     "category": "存储与备份",
     "difficulty": "简单",
@@ -26986,7 +26986,7 @@
     "frequency": "高频"
   },
   {
-    "id": 4604,
+    "id": 4597,
     "type": "single",
     "category": "存储与备份",
     "difficulty": "简单",
@@ -27022,7 +27022,7 @@
     "frequency": "高频"
   },
   {
-    "id": 4605,
+    "id": 4598,
     "type": "single",
     "category": "存储与备份",
     "difficulty": "简单",
@@ -27058,7 +27058,7 @@
     "frequency": "高频"
   },
   {
-    "id": 4606,
+    "id": 4599,
     "type": "single",
     "category": "存储与备份",
     "difficulty": "简单",
@@ -27094,7 +27094,7 @@
     "frequency": "低频"
   },
   {
-    "id": 4607,
+    "id": 4600,
     "type": "single",
     "category": "存储与备份",
     "difficulty": "简单",
@@ -27130,7 +27130,7 @@
     "frequency": "低频"
   },
   {
-    "id": 4608,
+    "id": 4601,
     "type": "single",
     "category": "存储与备份",
     "difficulty": "简单",
@@ -27166,7 +27166,7 @@
     "frequency": "高频"
   },
   {
-    "id": 4609,
+    "id": 4602,
     "type": "single",
     "category": "存储与备份",
     "difficulty": "简单",
@@ -27202,7 +27202,7 @@
     "frequency": "高频"
   },
   {
-    "id": 4610,
+    "id": 4603,
     "type": "single",
     "category": "存储与备份",
     "difficulty": "简单",
@@ -27238,7 +27238,7 @@
     "frequency": "中频"
   },
   {
-    "id": 4611,
+    "id": 4604,
     "type": "single",
     "category": "存储与备份",
     "difficulty": "简单",
@@ -27274,7 +27274,7 @@
     "frequency": "中频"
   },
   {
-    "id": 4612,
+    "id": 4605,
     "type": "single",
     "category": "存储与备份",
     "difficulty": "简单",
@@ -27309,7 +27309,7 @@
     "frequency": "中频"
   },
   {
-    "id": 4613,
+    "id": 4606,
     "type": "single",
     "category": "存储与备份",
     "difficulty": "简单",
@@ -27345,7 +27345,7 @@
     "frequency": "中频"
   },
   {
-    "id": 4614,
+    "id": 4607,
     "type": "single",
     "category": "存储与备份",
     "difficulty": "简单",
@@ -27380,7 +27380,7 @@
     "frequency": "低频"
   },
   {
-    "id": 4615,
+    "id": 4608,
     "type": "short",
     "category": "存储与备份",
     "difficulty": "简单",
@@ -27395,7 +27395,7 @@
     "frequency": "高频"
   },
   {
-    "id": 4616,
+    "id": 4609,
     "type": "short",
     "category": "存储与备份",
     "difficulty": "中等",
@@ -27411,7 +27411,7 @@
     "frequency": "高频"
   },
   {
-    "id": 4617,
+    "id": 4610,
     "type": "short",
     "category": "存储与备份",
     "difficulty": "中等",
@@ -27425,7 +27425,7 @@
     "frequency": "中频"
   },
   {
-    "id": 4618,
+    "id": 4611,
     "type": "single",
     "category": "存储与备份",
     "difficulty": "中等",
@@ -27462,7 +27462,7 @@
     ]
   },
   {
-    "id": 4650,
+    "id": 4612,
     "type": "single",
     "category": "存储与备份",
     "difficulty": "困难",
@@ -27499,7 +27499,7 @@
     ]
   },
   {
-    "id": 4651,
+    "id": 4613,
     "type": "single",
     "category": "存储与备份",
     "difficulty": "中等",
@@ -27536,7 +27536,7 @@
     ]
   },
   {
-    "id": 4652,
+    "id": 4614,
     "type": "single",
     "category": "存储与备份",
     "difficulty": "中等",
@@ -27573,7 +27573,7 @@
     ]
   },
   {
-    "id": 4653,
+    "id": 4615,
     "type": "single",
     "category": "存储与备份",
     "difficulty": "中等",
@@ -27610,7 +27610,7 @@
     ]
   },
   {
-    "id": 4654,
+    "id": 4616,
     "type": "short",
     "category": "存储与备份",
     "difficulty": "中等",
@@ -30345,7 +30345,7 @@
     ]
   },
   {
-    "id": 5100,
+    "id": 5092,
     "type": "single",
     "category": "虚拟化",
     "difficulty": "简单",
@@ -30381,7 +30381,7 @@
     "frequency": "中频"
   },
   {
-    "id": 5101,
+    "id": 5093,
     "type": "single",
     "category": "虚拟化",
     "difficulty": "简单",
@@ -30417,7 +30417,7 @@
     "frequency": "高频"
   },
   {
-    "id": 5102,
+    "id": 5094,
     "type": "single",
     "category": "虚拟化",
     "difficulty": "简单",
@@ -30453,7 +30453,7 @@
     "frequency": "中频"
   },
   {
-    "id": 5103,
+    "id": 5095,
     "type": "single",
     "category": "虚拟化",
     "difficulty": "简单",
@@ -30489,7 +30489,7 @@
     "frequency": "低频"
   },
   {
-    "id": 5104,
+    "id": 5096,
     "type": "single",
     "category": "虚拟化",
     "difficulty": "简单",
@@ -30525,7 +30525,7 @@
     "frequency": "中频"
   },
   {
-    "id": 5105,
+    "id": 5097,
     "type": "single",
     "category": "虚拟化",
     "difficulty": "简单",
@@ -30561,7 +30561,7 @@
     "frequency": "低频"
   },
   {
-    "id": 5106,
+    "id": 5098,
     "type": "single",
     "category": "虚拟化",
     "difficulty": "简单",
@@ -30597,7 +30597,7 @@
     "frequency": "中频"
   },
   {
-    "id": 5107,
+    "id": 5099,
     "type": "single",
     "category": "虚拟化",
     "difficulty": "简单",
@@ -30633,7 +30633,7 @@
     "frequency": "高频"
   },
   {
-    "id": 5108,
+    "id": 5100,
     "type": "single",
     "category": "虚拟化",
     "difficulty": "简单",
@@ -30669,7 +30669,7 @@
     "frequency": "高频"
   },
   {
-    "id": 5109,
+    "id": 5101,
     "type": "single",
     "category": "虚拟化",
     "difficulty": "简单",
@@ -30705,7 +30705,7 @@
     "frequency": "中频"
   },
   {
-    "id": 5110,
+    "id": 5102,
     "type": "single",
     "category": "虚拟化",
     "difficulty": "简单",
@@ -30741,7 +30741,7 @@
     "frequency": "高频"
   },
   {
-    "id": 5111,
+    "id": 5103,
     "type": "single",
     "category": "虚拟化",
     "difficulty": "简单",
@@ -30777,7 +30777,7 @@
     "frequency": "高频"
   },
   {
-    "id": 5112,
+    "id": 5104,
     "type": "single",
     "category": "虚拟化",
     "difficulty": "简单",
@@ -30813,7 +30813,7 @@
     "frequency": "低频"
   },
   {
-    "id": 5113,
+    "id": 5105,
     "type": "single",
     "category": "虚拟化",
     "difficulty": "简单",
@@ -30848,7 +30848,7 @@
     "frequency": "高频"
   },
   {
-    "id": 5114,
+    "id": 5106,
     "type": "single",
     "category": "虚拟化",
     "difficulty": "简单",
@@ -30884,7 +30884,7 @@
     "frequency": "中频"
   },
   {
-    "id": 5115,
+    "id": 5107,
     "type": "single",
     "category": "虚拟化",
     "difficulty": "困难",
@@ -30921,7 +30921,7 @@
     ]
   },
   {
-    "id": 5116,
+    "id": 5108,
     "type": "single",
     "category": "虚拟化",
     "difficulty": "中等",
@@ -30958,7 +30958,7 @@
     ]
   },
   {
-    "id": 5117,
+    "id": 5109,
     "type": "single",
     "category": "虚拟化",
     "difficulty": "中等",
@@ -30995,7 +30995,7 @@
     ]
   },
   {
-    "id": 5118,
+    "id": 5110,
     "type": "short",
     "category": "虚拟化",
     "difficulty": "中等",
@@ -33701,7 +33701,7 @@
     ]
   },
   {
-    "id": 5600,
+    "id": 5588,
     "type": "single",
     "category": "Git/GitLab",
     "difficulty": "简单",
@@ -33737,7 +33737,7 @@
     "frequency": "高频"
   },
   {
-    "id": 5601,
+    "id": 5589,
     "type": "single",
     "category": "Git/GitLab",
     "difficulty": "简单",
@@ -33773,7 +33773,7 @@
     "frequency": "中频"
   },
   {
-    "id": 5603,
+    "id": 5590,
     "type": "single",
     "category": "Git/GitLab",
     "difficulty": "简单",
@@ -33809,7 +33809,7 @@
     "frequency": "高频"
   },
   {
-    "id": 5604,
+    "id": 5591,
     "type": "single",
     "category": "Git/GitLab",
     "difficulty": "简单",
@@ -33844,7 +33844,7 @@
     "frequency": "中频"
   },
   {
-    "id": 5605,
+    "id": 5592,
     "type": "single",
     "category": "Git/GitLab",
     "difficulty": "简单",
@@ -33880,7 +33880,7 @@
     "frequency": "中频"
   },
   {
-    "id": 5606,
+    "id": 5593,
     "type": "single",
     "category": "Git/GitLab",
     "difficulty": "简单",
@@ -33916,7 +33916,7 @@
     "frequency": "高频"
   },
   {
-    "id": 5607,
+    "id": 5594,
     "type": "single",
     "category": "Git/GitLab",
     "difficulty": "简单",
@@ -33951,7 +33951,7 @@
     "frequency": "高频"
   },
   {
-    "id": 5608,
+    "id": 5595,
     "type": "single",
     "category": "Git/GitLab",
     "difficulty": "简单",
@@ -33987,7 +33987,7 @@
     "frequency": "高频"
   },
   {
-    "id": 5609,
+    "id": 5596,
     "type": "single",
     "category": "Git/GitLab",
     "difficulty": "简单",
@@ -34023,7 +34023,7 @@
     "frequency": "中频"
   },
   {
-    "id": 5610,
+    "id": 5597,
     "type": "single",
     "category": "Git/GitLab",
     "difficulty": "简单",
@@ -34059,7 +34059,7 @@
     "frequency": "低频"
   },
   {
-    "id": 5611,
+    "id": 5598,
     "type": "single",
     "category": "Git/GitLab",
     "difficulty": "简单",
@@ -34095,7 +34095,7 @@
     "frequency": "中频"
   },
   {
-    "id": 5612,
+    "id": 5599,
     "type": "single",
     "category": "Git/GitLab",
     "difficulty": "简单",
@@ -34131,7 +34131,7 @@
     "frequency": "低频"
   },
   {
-    "id": 5613,
+    "id": 5600,
     "type": "single",
     "category": "Git/GitLab",
     "difficulty": "简单",
@@ -34167,7 +34167,7 @@
     "frequency": "低频"
   },
   {
-    "id": 5614,
+    "id": 5601,
     "type": "single",
     "category": "Git/GitLab",
     "difficulty": "简单",
@@ -34203,7 +34203,7 @@
     "frequency": "中频"
   },
   {
-    "id": 5615,
+    "id": 5602,
     "type": "single",
     "category": "Git/GitLab",
     "difficulty": "中等",
@@ -34240,7 +34240,7 @@
     ]
   },
   {
-    "id": 5616,
+    "id": 5603,
     "type": "single",
     "category": "Git/GitLab",
     "difficulty": "中等",
@@ -37056,7 +37056,7 @@
     ]
   },
   {
-    "id": 6100,
+    "id": 6094,
     "type": "single",
     "category": "日志与 ELK",
     "difficulty": "简单",
@@ -37092,7 +37092,7 @@
     "frequency": "中频"
   },
   {
-    "id": 6101,
+    "id": 6095,
     "type": "single",
     "category": "日志与 ELK",
     "difficulty": "简单",
@@ -37128,7 +37128,7 @@
     "frequency": "高频"
   },
   {
-    "id": 6102,
+    "id": 6096,
     "type": "single",
     "category": "日志与 ELK",
     "difficulty": "简单",
@@ -37165,7 +37165,7 @@
     "frequency": "高频"
   },
   {
-    "id": 6103,
+    "id": 6097,
     "type": "single",
     "category": "日志与 ELK",
     "difficulty": "简单",
@@ -37201,7 +37201,7 @@
     "frequency": "高频"
   },
   {
-    "id": 6104,
+    "id": 6098,
     "type": "single",
     "category": "日志与 ELK",
     "difficulty": "简单",
@@ -37237,7 +37237,7 @@
     "frequency": "高频"
   },
   {
-    "id": 6105,
+    "id": 6099,
     "type": "single",
     "category": "日志与 ELK",
     "difficulty": "简单",
@@ -37273,7 +37273,7 @@
     "frequency": "高频"
   },
   {
-    "id": 6106,
+    "id": 6100,
     "type": "single",
     "category": "日志与 ELK",
     "difficulty": "简单",
@@ -37309,7 +37309,7 @@
     "frequency": "中频"
   },
   {
-    "id": 6107,
+    "id": 6101,
     "type": "single",
     "category": "日志与 ELK",
     "difficulty": "简单",
@@ -37345,7 +37345,7 @@
     "frequency": "中频"
   },
   {
-    "id": 6108,
+    "id": 6102,
     "type": "single",
     "category": "日志与 ELK",
     "difficulty": "简单",
@@ -37381,7 +37381,7 @@
     "frequency": "低频"
   },
   {
-    "id": 6109,
+    "id": 6103,
     "type": "single",
     "category": "日志与 ELK",
     "difficulty": "简单",
@@ -37417,7 +37417,7 @@
     "frequency": "低频"
   },
   {
-    "id": 6110,
+    "id": 6104,
     "type": "single",
     "category": "日志与 ELK",
     "difficulty": "简单",
@@ -37452,7 +37452,7 @@
     "frequency": "低频"
   },
   {
-    "id": 6111,
+    "id": 6105,
     "type": "single",
     "category": "日志与 ELK",
     "difficulty": "简单",
@@ -37487,7 +37487,7 @@
     "frequency": "高频"
   },
   {
-    "id": 6113,
+    "id": 6106,
     "type": "single",
     "category": "日志与 ELK",
     "difficulty": "简单",
@@ -37523,7 +37523,7 @@
     "frequency": "中频"
   },
   {
-    "id": 6114,
+    "id": 6107,
     "type": "single",
     "category": "日志与 ELK",
     "difficulty": "简单",
@@ -37558,7 +37558,7 @@
     "frequency": "中频"
   },
   {
-    "id": 6115,
+    "id": 6108,
     "type": "single",
     "category": "日志与 ELK",
     "difficulty": "中等",
@@ -37594,7 +37594,7 @@
     ]
   },
   {
-    "id": 6116,
+    "id": 6109,
     "type": "single",
     "category": "日志与 ELK",
     "difficulty": "中等",
@@ -37631,7 +37631,7 @@
     ]
   },
   {
-    "id": 6117,
+    "id": 6110,
     "type": "single",
     "category": "日志与 ELK",
     "difficulty": "简单",
@@ -37667,7 +37667,7 @@
     ]
   },
   {
-    "id": 6118,
+    "id": 6111,
     "type": "short",
     "category": "日志与 ELK",
     "difficulty": "困难",
@@ -44687,7 +44687,7 @@
     ]
   },
   {
-    "id": 7100,
+    "id": 7097,
     "type": "single",
     "category": "云与高可用",
     "difficulty": "简单",
@@ -44723,7 +44723,7 @@
     "frequency": "中频"
   },
   {
-    "id": 7101,
+    "id": 7098,
     "type": "single",
     "category": "云与高可用",
     "difficulty": "简单",
@@ -44759,7 +44759,7 @@
     "frequency": "高频"
   },
   {
-    "id": 7102,
+    "id": 7099,
     "type": "single",
     "category": "云与高可用",
     "difficulty": "简单",
@@ -44794,7 +44794,7 @@
     "frequency": "高频"
   },
   {
-    "id": 7103,
+    "id": 7100,
     "type": "single",
     "category": "云与高可用",
     "difficulty": "简单",
@@ -44830,7 +44830,7 @@
     "frequency": "中频"
   },
   {
-    "id": 7104,
+    "id": 7101,
     "type": "single",
     "category": "云与高可用",
     "difficulty": "简单",
@@ -44866,7 +44866,7 @@
     "frequency": "高频"
   },
   {
-    "id": 7105,
+    "id": 7102,
     "type": "single",
     "category": "云与高可用",
     "difficulty": "简单",
@@ -44902,7 +44902,7 @@
     "frequency": "中频"
   },
   {
-    "id": 7106,
+    "id": 7103,
     "type": "single",
     "category": "云与高可用",
     "difficulty": "简单",
@@ -44937,7 +44937,7 @@
     "frequency": "高频"
   },
   {
-    "id": 7107,
+    "id": 7104,
     "type": "single",
     "category": "云与高可用",
     "difficulty": "简单",
@@ -44973,7 +44973,7 @@
     "frequency": "高频"
   },
   {
-    "id": 7108,
+    "id": 7105,
     "type": "single",
     "category": "云与高可用",
     "difficulty": "简单",
@@ -45009,7 +45009,7 @@
     "frequency": "高频"
   },
   {
-    "id": 7109,
+    "id": 7106,
     "type": "single",
     "category": "云与高可用",
     "difficulty": "简单",
@@ -45045,7 +45045,7 @@
     "frequency": "中频"
   },
   {
-    "id": 7110,
+    "id": 7107,
     "type": "single",
     "category": "云与高可用",
     "difficulty": "简单",
@@ -45081,7 +45081,7 @@
     "frequency": "中频"
   },
   {
-    "id": 7111,
+    "id": 7108,
     "type": "single",
     "category": "云与高可用",
     "difficulty": "简单",
@@ -45117,7 +45117,7 @@
     "frequency": "中频"
   },
   {
-    "id": 7112,
+    "id": 7109,
     "type": "single",
     "category": "云与高可用",
     "difficulty": "简单",
@@ -45153,7 +45153,7 @@
     "frequency": "低频"
   },
   {
-    "id": 7113,
+    "id": 7110,
     "type": "single",
     "category": "云与高可用",
     "difficulty": "简单",
@@ -45188,7 +45188,7 @@
     "frequency": "低频"
   },
   {
-    "id": 7114,
+    "id": 7111,
     "type": "single",
     "category": "云与高可用",
     "difficulty": "简单",
@@ -45224,7 +45224,7 @@
     "frequency": "低频"
   },
   {
-    "id": 7115,
+    "id": 7112,
     "type": "single",
     "category": "云与高可用",
     "difficulty": "简单",
@@ -45260,7 +45260,7 @@
     ]
   },
   {
-    "id": 7116,
+    "id": 7113,
     "type": "single",
     "category": "云与高可用",
     "difficulty": "中等",
@@ -45296,7 +45296,7 @@
     ]
   },
   {
-    "id": 7117,
+    "id": 7114,
     "type": "single",
     "category": "云与高可用",
     "difficulty": "中等",
@@ -45332,7 +45332,7 @@
     ]
   },
   {
-    "id": 7118,
+    "id": 7115,
     "type": "single",
     "category": "云与高可用",
     "difficulty": "中等",
@@ -45368,7 +45368,7 @@
     ]
   },
   {
-    "id": 7119,
+    "id": 7116,
     "type": "single",
     "category": "云与高可用",
     "difficulty": "中等",
@@ -45403,7 +45403,7 @@
     ]
   },
   {
-    "id": 7120,
+    "id": 7117,
     "type": "single",
     "category": "云与高可用",
     "difficulty": "中等",
@@ -45439,7 +45439,7 @@
     ]
   },
   {
-    "id": 7121,
+    "id": 7118,
     "type": "single",
     "category": "云与高可用",
     "difficulty": "简单",
@@ -45475,7 +45475,7 @@
     ]
   },
   {
-    "id": 7122,
+    "id": 7119,
     "type": "single",
     "category": "云与高可用",
     "difficulty": "中等",
@@ -45511,7 +45511,7 @@
     ]
   },
   {
-    "id": 7123,
+    "id": 7120,
     "type": "single",
     "category": "云与高可用",
     "difficulty": "中等",
@@ -45547,7 +45547,7 @@
     ]
   },
   {
-    "id": 7124,
+    "id": 7121,
     "type": "single",
     "category": "云与高可用",
     "difficulty": "简单",
@@ -45583,7 +45583,7 @@
     ]
   },
   {
-    "id": 7125,
+    "id": 7122,
     "type": "single",
     "category": "云与高可用",
     "difficulty": "中等",
@@ -45619,7 +45619,7 @@
     ]
   },
   {
-    "id": 7126,
+    "id": 7123,
     "type": "single",
     "category": "云与高可用",
     "difficulty": "中等",
@@ -45654,7 +45654,7 @@
     ]
   },
   {
-    "id": 7127,
+    "id": 7124,
     "type": "single",
     "category": "云与高可用",
     "difficulty": "简单",
@@ -45689,7 +45689,7 @@
     ]
   },
   {
-    "id": 7128,
+    "id": 7125,
     "type": "single",
     "category": "云与高可用",
     "difficulty": "简单",
@@ -45725,7 +45725,7 @@
     ]
   },
   {
-    "id": 7129,
+    "id": 7126,
     "type": "single",
     "category": "云与高可用",
     "difficulty": "中等",
@@ -45761,7 +45761,7 @@
     ]
   },
   {
-    "id": 7130,
+    "id": 7127,
     "type": "single",
     "category": "云与高可用",
     "difficulty": "困难",
@@ -45797,7 +45797,7 @@
     ]
   },
   {
-    "id": 7131,
+    "id": 7128,
     "type": "single",
     "category": "云与高可用",
     "difficulty": "困难",
@@ -45833,7 +45833,7 @@
     ]
   },
   {
-    "id": 7132,
+    "id": 7129,
     "type": "single",
     "category": "云与高可用",
     "difficulty": "困难",
@@ -45868,7 +45868,7 @@
     ]
   },
   {
-    "id": 7133,
+    "id": 7130,
     "type": "short",
     "category": "云与高可用",
     "difficulty": "简单",
@@ -45884,7 +45884,7 @@
     ]
   },
   {
-    "id": 7134,
+    "id": 7131,
     "type": "short",
     "category": "云与高可用",
     "difficulty": "简单",
@@ -45899,7 +45899,7 @@
     ]
   },
   {
-    "id": 7135,
+    "id": 7132,
     "type": "short",
     "category": "云与高可用",
     "difficulty": "中等",
@@ -45915,7 +45915,7 @@
     ]
   },
   {
-    "id": 7136,
+    "id": 7133,
     "type": "short",
     "category": "云与高可用",
     "difficulty": "中等",
@@ -45931,7 +45931,7 @@
     ]
   },
   {
-    "id": 7137,
+    "id": 7134,
     "type": "short",
     "category": "云与高可用",
     "difficulty": "中等",
@@ -45947,7 +45947,7 @@
     ]
   },
   {
-    "id": 7138,
+    "id": 7135,
     "type": "short",
     "category": "云与高可用",
     "difficulty": "困难",
@@ -45963,7 +45963,7 @@
     ]
   },
   {
-    "id": 7139,
+    "id": 7136,
     "type": "short",
     "category": "云与高可用",
     "difficulty": "中等",
@@ -45979,7 +45979,7 @@
     ]
   },
   {
-    "id": 7140,
+    "id": 7137,
     "type": "short",
     "category": "云与高可用",
     "difficulty": "困难",
@@ -45995,7 +45995,7 @@
     ]
   },
   {
-    "id": 7141,
+    "id": 7138,
     "type": "short",
     "category": "云与高可用",
     "difficulty": "中等",
@@ -46011,7 +46011,7 @@
     ]
   },
   {
-    "id": 7142,
+    "id": 7139,
     "type": "short",
     "category": "云与高可用",
     "difficulty": "中等",
@@ -46027,7 +46027,7 @@
     ]
   },
   {
-    "id": 7143,
+    "id": 7140,
     "type": "short",
     "category": "云与高可用",
     "difficulty": "中等",
@@ -46043,7 +46043,7 @@
     ]
   },
   {
-    "id": 7144,
+    "id": 7141,
     "type": "short",
     "category": "云与高可用",
     "difficulty": "中等",
@@ -46059,7 +46059,7 @@
     ]
   },
   {
-    "id": 7145,
+    "id": 7142,
     "type": "short",
     "category": "云与高可用",
     "difficulty": "中等",
@@ -46075,7 +46075,7 @@
     ]
   },
   {
-    "id": 7146,
+    "id": 7143,
     "type": "short",
     "category": "云与高可用",
     "difficulty": "简单",
@@ -46089,7 +46089,7 @@
     ]
   },
   {
-    "id": 7147,
+    "id": 7144,
     "type": "short",
     "category": "云与高可用",
     "difficulty": "中等",
@@ -46105,7 +46105,7 @@
     ]
   },
   {
-    "id": 7148,
+    "id": 7145,
     "type": "single",
     "category": "云与高可用",
     "difficulty": "中等",
@@ -46142,7 +46142,7 @@
     ]
   },
   {
-    "id": 7149,
+    "id": 7146,
     "type": "single",
     "category": "云与高可用",
     "difficulty": "中等",
@@ -46179,7 +46179,7 @@
     ]
   },
   {
-    "id": 7150,
+    "id": 7147,
     "type": "single",
     "category": "云与高可用",
     "difficulty": "中等",
@@ -46216,7 +46216,7 @@
     ]
   },
   {
-    "id": 7151,
+    "id": 7148,
     "type": "single",
     "category": "云与高可用",
     "difficulty": "中等",
@@ -46253,7 +46253,7 @@
     ]
   },
   {
-    "id": 7152,
+    "id": 7149,
     "type": "short",
     "category": "云与高可用",
     "difficulty": "困难",
@@ -48839,7 +48839,7 @@
     ]
   },
   {
-    "id": 7600,
+    "id": 7584,
     "type": "single",
     "category": "MySQL",
     "difficulty": "简单",
@@ -48875,7 +48875,7 @@
     "frequency": "高频"
   },
   {
-    "id": 7601,
+    "id": 7585,
     "type": "single",
     "category": "MySQL",
     "difficulty": "简单",
@@ -48911,7 +48911,7 @@
     "frequency": "中频"
   },
   {
-    "id": 7602,
+    "id": 7586,
     "type": "single",
     "category": "MySQL",
     "difficulty": "简单",
@@ -48947,7 +48947,7 @@
     "frequency": "中频"
   },
   {
-    "id": 7603,
+    "id": 7587,
     "type": "single",
     "category": "MySQL",
     "difficulty": "简单",
@@ -48983,7 +48983,7 @@
     "frequency": "中频"
   },
   {
-    "id": 7604,
+    "id": 7588,
     "type": "single",
     "category": "MySQL",
     "difficulty": "简单",
@@ -49019,7 +49019,7 @@
     "frequency": "中频"
   },
   {
-    "id": 7605,
+    "id": 7589,
     "type": "single",
     "category": "MySQL",
     "difficulty": "简单",
@@ -49055,7 +49055,7 @@
     "frequency": "高频"
   },
   {
-    "id": 7606,
+    "id": 7590,
     "type": "single",
     "category": "MySQL",
     "difficulty": "简单",
@@ -49091,7 +49091,7 @@
     "frequency": "高频"
   },
   {
-    "id": 7607,
+    "id": 7591,
     "type": "single",
     "category": "MySQL",
     "difficulty": "简单",
@@ -49127,7 +49127,7 @@
     "frequency": "中频"
   },
   {
-    "id": 7608,
+    "id": 7592,
     "type": "single",
     "category": "MySQL",
     "difficulty": "简单",
@@ -49163,7 +49163,7 @@
     "frequency": "高频"
   },
   {
-    "id": 7609,
+    "id": 7593,
     "type": "single",
     "category": "MySQL",
     "difficulty": "简单",
@@ -49199,7 +49199,7 @@
     "frequency": "中频"
   },
   {
-    "id": 7610,
+    "id": 7594,
     "type": "single",
     "category": "MySQL",
     "difficulty": "简单",
@@ -49234,7 +49234,7 @@
     "frequency": "高频"
   },
   {
-    "id": 7611,
+    "id": 7595,
     "type": "single",
     "category": "MySQL",
     "difficulty": "简单",
@@ -49270,7 +49270,7 @@
     "frequency": "低频"
   },
   {
-    "id": 7612,
+    "id": 7596,
     "type": "single",
     "category": "MySQL",
     "difficulty": "简单",
@@ -49306,7 +49306,7 @@
     "frequency": "低频"
   },
   {
-    "id": 7613,
+    "id": 7597,
     "type": "single",
     "category": "MySQL",
     "difficulty": "简单",
@@ -49342,7 +49342,7 @@
     "frequency": "低频"
   },
   {
-    "id": 7614,
+    "id": 7598,
     "type": "single",
     "category": "MySQL",
     "difficulty": "简单",
@@ -49378,7 +49378,7 @@
     "frequency": "高频"
   },
   {
-    "id": 7615,
+    "id": 7599,
     "category": "MySQL",
     "difficulty": "中等",
     "question": "MySQL 的索引为什么使用 B+ 树而不是 B 树、红黑树或哈希表？",
@@ -49393,7 +49393,7 @@
     "type": "short"
   },
   {
-    "id": 7616,
+    "id": 7600,
     "category": "MySQL",
     "difficulty": "中等",
     "question": "什么是联合索引的最左前缀原则？哪些写法会导致索引失效？",
@@ -49408,7 +49408,7 @@
     "type": "short"
   },
   {
-    "id": 7617,
+    "id": 7601,
     "category": "MySQL",
     "difficulty": "中等",
     "question": "EXPLAIN 输出中 type、key、rows、Extra 各代表什么？你重点关注哪些值？",
@@ -49423,7 +49423,7 @@
     "type": "short"
   },
   {
-    "id": 7618,
+    "id": 7602,
     "category": "MySQL",
     "difficulty": "困难",
     "question": "MySQL 四种事务隔离级别分别解决什么问题？InnoDB 如何实现可重复读并避免幻读？",
@@ -49439,7 +49439,7 @@
     "type": "short"
   },
   {
-    "id": 7619,
+    "id": 7603,
     "category": "MySQL",
     "difficulty": "中等",
     "question": "主从复制延迟越来越大，你会从哪些方面排查和解决？",
@@ -49454,7 +49454,7 @@
     "type": "short"
   },
   {
-    "id": 7620,
+    "id": 7604,
     "category": "MySQL",
     "difficulty": "中等",
     "question": "一条 SQL 执行很慢，请给出完整的定位与优化流程。",
@@ -49469,7 +49469,7 @@
     "type": "short"
   },
   {
-    "id": 7621,
+    "id": 7605,
     "category": "MySQL",
     "difficulty": "简单",
     "question": "InnoDB 和 MyISAM 的主要区别是什么？为什么现在推荐 InnoDB？",
@@ -49484,7 +49484,7 @@
     "type": "short"
   },
   {
-    "id": 7622,
+    "id": 7606,
     "category": "MySQL",
     "difficulty": "困难",
     "question": "线上出现死锁，如何定位是哪些 SQL 造成的？怎样降低再次发生的概率？",
@@ -49499,7 +49499,7 @@
     "type": "short"
   },
   {
-    "id": 7623,
+    "id": 7607,
     "type": "multiple",
     "category": "MySQL",
     "difficulty": "困难",
@@ -49538,7 +49538,7 @@
     "frequency": "高频"
   },
   {
-    "id": 7624,
+    "id": 7608,
     "type": "single",
     "category": "MySQL",
     "difficulty": "中等",
@@ -49574,7 +49574,7 @@
     "frequency": "高频"
   },
   {
-    "id": 7625,
+    "id": 7609,
     "type": "single",
     "category": "MySQL",
     "difficulty": "中等",
@@ -49610,7 +49610,7 @@
     "frequency": "中频"
   },
   {
-    "id": 7626,
+    "id": 7610,
     "type": "short",
     "category": "MySQL",
     "difficulty": "困难",
@@ -49625,7 +49625,7 @@
     "frequency": "中频"
   },
   {
-    "id": 7627,
+    "id": 7611,
     "type": "short",
     "category": "MySQL",
     "difficulty": "简单",
@@ -49640,7 +49640,7 @@
     "frequency": "中频"
   },
   {
-    "id": 7628,
+    "id": 7612,
     "type": "short",
     "category": "MySQL",
     "difficulty": "简单",
@@ -49656,7 +49656,7 @@
     "frequency": "中频"
   },
   {
-    "id": 7629,
+    "id": 7613,
     "type": "short",
     "category": "MySQL",
     "difficulty": "简单",
@@ -49670,7 +49670,7 @@
     "frequency": "高频"
   },
   {
-    "id": 7630,
+    "id": 7614,
     "type": "short",
     "category": "MySQL",
     "difficulty": "简单",
@@ -49686,7 +49686,7 @@
     "frequency": "高频"
   },
   {
-    "id": 7631,
+    "id": 7615,
     "type": "short",
     "category": "MySQL",
     "difficulty": "中等",
@@ -49701,7 +49701,7 @@
     "frequency": "高频"
   },
   {
-    "id": 7632,
+    "id": 7616,
     "type": "short",
     "category": "MySQL",
     "difficulty": "中等",
@@ -49716,7 +49716,7 @@
     "frequency": "高频"
   },
   {
-    "id": 7633,
+    "id": 7617,
     "type": "short",
     "category": "MySQL",
     "difficulty": "中等",
@@ -49731,7 +49731,7 @@
     "frequency": "高频"
   },
   {
-    "id": 7634,
+    "id": 7618,
     "type": "short",
     "category": "MySQL",
     "difficulty": "中等",
@@ -49746,7 +49746,7 @@
     "frequency": "高频"
   },
   {
-    "id": 7635,
+    "id": 7619,
     "type": "short",
     "category": "MySQL",
     "difficulty": "中等",
@@ -49762,7 +49762,7 @@
     "frequency": "高频"
   },
   {
-    "id": 7636,
+    "id": 7620,
     "type": "short",
     "category": "MySQL",
     "difficulty": "简单",
@@ -49777,7 +49777,7 @@
     "frequency": "高频"
   },
   {
-    "id": 7637,
+    "id": 7621,
     "type": "short",
     "category": "MySQL",
     "difficulty": "中等",
@@ -49793,7 +49793,7 @@
     "frequency": "高频"
   },
   {
-    "id": 7638,
+    "id": 7622,
     "type": "short",
     "category": "MySQL",
     "difficulty": "中等",
@@ -49808,7 +49808,7 @@
     "frequency": "高频"
   },
   {
-    "id": 7639,
+    "id": 7623,
     "type": "short",
     "category": "MySQL",
     "difficulty": "中等",
@@ -49823,7 +49823,7 @@
     "frequency": "中频"
   },
   {
-    "id": 7640,
+    "id": 7624,
     "type": "single",
     "category": "MySQL",
     "difficulty": "困难",
@@ -49859,7 +49859,7 @@
     ]
   },
   {
-    "id": 7641,
+    "id": 7625,
     "type": "single",
     "category": "MySQL",
     "difficulty": "中等",
@@ -49895,7 +49895,7 @@
     ]
   },
   {
-    "id": 7642,
+    "id": 7626,
     "type": "single",
     "category": "MySQL",
     "difficulty": "中等",
@@ -49931,7 +49931,7 @@
     ]
   },
   {
-    "id": 7643,
+    "id": 7627,
     "type": "single",
     "category": "MySQL",
     "difficulty": "中等",
@@ -49967,7 +49967,7 @@
     ]
   },
   {
-    "id": 7644,
+    "id": 7628,
     "type": "single",
     "category": "MySQL",
     "difficulty": "简单",
@@ -50003,7 +50003,7 @@
     ]
   },
   {
-    "id": 7645,
+    "id": 7629,
     "type": "single",
     "category": "MySQL",
     "difficulty": "简单",
@@ -50039,7 +50039,7 @@
     ]
   },
   {
-    "id": 7646,
+    "id": 7630,
     "type": "single",
     "category": "MySQL",
     "difficulty": "中等",
@@ -50075,7 +50075,7 @@
     ]
   },
   {
-    "id": 7647,
+    "id": 7631,
     "type": "single",
     "category": "MySQL",
     "difficulty": "中等",
@@ -50111,7 +50111,7 @@
     ]
   },
   {
-    "id": 7648,
+    "id": 7632,
     "type": "single",
     "category": "MySQL",
     "difficulty": "中等",
@@ -50147,7 +50147,7 @@
     ]
   },
   {
-    "id": 7649,
+    "id": 7633,
     "type": "single",
     "category": "MySQL",
     "difficulty": "中等",
@@ -50183,7 +50183,7 @@
     ]
   },
   {
-    "id": 7650,
+    "id": 7634,
     "type": "single",
     "category": "MySQL",
     "difficulty": "简单",
@@ -50219,7 +50219,7 @@
     ]
   },
   {
-    "id": 7651,
+    "id": 7635,
     "type": "single",
     "category": "MySQL",
     "difficulty": "中等",
@@ -50255,7 +50255,7 @@
     ]
   },
   {
-    "id": 7652,
+    "id": 7636,
     "type": "single",
     "category": "MySQL",
     "difficulty": "简单",
@@ -50291,7 +50291,7 @@
     ]
   },
   {
-    "id": 7653,
+    "id": 7637,
     "type": "single",
     "category": "MySQL",
     "difficulty": "中等",
@@ -50327,7 +50327,7 @@
     ]
   },
   {
-    "id": 7654,
+    "id": 7638,
     "type": "single",
     "category": "MySQL",
     "difficulty": "困难",
@@ -50363,7 +50363,7 @@
     ]
   },
   {
-    "id": 7655,
+    "id": 7639,
     "type": "single",
     "category": "MySQL",
     "difficulty": "中等",
@@ -50399,7 +50399,7 @@
     ]
   },
   {
-    "id": 7656,
+    "id": 7640,
     "type": "single",
     "category": "MySQL",
     "difficulty": "困难",
@@ -50435,7 +50435,7 @@
     ]
   },
   {
-    "id": 7657,
+    "id": 7641,
     "type": "single",
     "category": "MySQL",
     "difficulty": "简单",
@@ -50471,7 +50471,7 @@
     ]
   },
   {
-    "id": 7658,
+    "id": 7642,
     "type": "single",
     "category": "MySQL",
     "difficulty": "中等",
@@ -50507,7 +50507,7 @@
     ]
   },
   {
-    "id": 7659,
+    "id": 7643,
     "type": "single",
     "category": "MySQL",
     "difficulty": "困难",
@@ -50543,7 +50543,7 @@
     ]
   },
   {
-    "id": 7660,
+    "id": 7644,
     "type": "single",
     "category": "MySQL",
     "difficulty": "困难",
@@ -50580,7 +50580,7 @@
     ]
   },
   {
-    "id": 7661,
+    "id": 7645,
     "type": "short",
     "category": "MySQL",
     "difficulty": "困难",
@@ -50596,7 +50596,7 @@
     ]
   },
   {
-    "id": 7662,
+    "id": 7646,
     "type": "single",
     "category": "MySQL",
     "difficulty": "中等",
@@ -50633,7 +50633,7 @@
     ]
   },
   {
-    "id": 7663,
+    "id": 7647,
     "type": "single",
     "category": "MySQL",
     "difficulty": "中等",
@@ -50670,7 +50670,7 @@
     ]
   },
   {
-    "id": 7664,
+    "id": 7648,
     "type": "short",
     "category": "MySQL",
     "difficulty": "中等",
@@ -50686,7 +50686,7 @@
     ]
   },
   {
-    "id": 7665,
+    "id": 7649,
     "type": "single",
     "category": "MySQL",
     "difficulty": "困难",
@@ -53304,7 +53304,7 @@
     ]
   },
   {
-    "id": 8100,
+    "id": 8085,
     "type": "single",
     "category": "Redis",
     "difficulty": "简单",
@@ -53340,7 +53340,7 @@
     "frequency": "中频"
   },
   {
-    "id": 8101,
+    "id": 8086,
     "type": "single",
     "category": "Redis",
     "difficulty": "简单",
@@ -53376,7 +53376,7 @@
     "frequency": "高频"
   },
   {
-    "id": 8102,
+    "id": 8087,
     "type": "single",
     "category": "Redis",
     "difficulty": "简单",
@@ -53412,7 +53412,7 @@
     "frequency": "高频"
   },
   {
-    "id": 8103,
+    "id": 8088,
     "type": "single",
     "category": "Redis",
     "difficulty": "简单",
@@ -53448,7 +53448,7 @@
     "frequency": "高频"
   },
   {
-    "id": 8104,
+    "id": 8089,
     "type": "single",
     "category": "Redis",
     "difficulty": "简单",
@@ -53484,7 +53484,7 @@
     "frequency": "中频"
   },
   {
-    "id": 8105,
+    "id": 8090,
     "type": "single",
     "category": "Redis",
     "difficulty": "简单",
@@ -53520,7 +53520,7 @@
     "frequency": "中频"
   },
   {
-    "id": 8106,
+    "id": 8091,
     "type": "single",
     "category": "Redis",
     "difficulty": "简单",
@@ -53556,7 +53556,7 @@
     "frequency": "中频"
   },
   {
-    "id": 8107,
+    "id": 8092,
     "type": "single",
     "category": "Redis",
     "difficulty": "简单",
@@ -53592,7 +53592,7 @@
     "frequency": "高频"
   },
   {
-    "id": 8108,
+    "id": 8093,
     "type": "single",
     "category": "Redis",
     "difficulty": "简单",
@@ -53628,7 +53628,7 @@
     "frequency": "高频"
   },
   {
-    "id": 8109,
+    "id": 8094,
     "type": "single",
     "category": "Redis",
     "difficulty": "简单",
@@ -53664,7 +53664,7 @@
     "frequency": "中频"
   },
   {
-    "id": 8110,
+    "id": 8095,
     "type": "single",
     "category": "Redis",
     "difficulty": "简单",
@@ -53700,7 +53700,7 @@
     "frequency": "低频"
   },
   {
-    "id": 8111,
+    "id": 8096,
     "type": "single",
     "category": "Redis",
     "difficulty": "简单",
@@ -53736,7 +53736,7 @@
     "frequency": "高频"
   },
   {
-    "id": 8112,
+    "id": 8097,
     "type": "single",
     "category": "Redis",
     "difficulty": "简单",
@@ -53772,7 +53772,7 @@
     "frequency": "低频"
   },
   {
-    "id": 8113,
+    "id": 8098,
     "type": "single",
     "category": "Redis",
     "difficulty": "简单",
@@ -53808,7 +53808,7 @@
     "frequency": "中频"
   },
   {
-    "id": 8114,
+    "id": 8099,
     "type": "single",
     "category": "Redis",
     "difficulty": "简单",
@@ -53844,7 +53844,7 @@
     "frequency": "低频"
   },
   {
-    "id": 8115,
+    "id": 8100,
     "category": "Redis",
     "difficulty": "中等",
     "question": "Redis 五大数据类型分别是什么？各自适合什么业务场景？",
@@ -53859,7 +53859,7 @@
     "type": "short"
   },
   {
-    "id": 8116,
+    "id": 8101,
     "category": "Redis",
     "difficulty": "中等",
     "question": "缓存穿透、缓存击穿、缓存雪崩有什么区别？分别如何解决？",
@@ -53875,7 +53875,7 @@
     "type": "short"
   },
   {
-    "id": 8117,
+    "id": 8102,
     "category": "Redis",
     "difficulty": "中等",
     "question": "Redis 的 RDB 和 AOF 持久化有什么区别？生产环境应该怎么配置？",
@@ -53890,7 +53890,7 @@
     "type": "short"
   },
   {
-    "id": 8118,
+    "id": 8103,
     "category": "Redis",
     "difficulty": "中等",
     "question": "Redis 的过期删除策略和内存淘汰策略分别是什么？两者有何区别？",
@@ -53905,7 +53905,7 @@
     "type": "short"
   },
   {
-    "id": 8119,
+    "id": 8104,
     "category": "Redis",
     "difficulty": "中等",
     "question": "Redis 单线程为什么还能这么快？6.0 之后的多线程又解决了什么问题？",
@@ -53920,7 +53920,7 @@
     "type": "short"
   },
   {
-    "id": 8120,
+    "id": 8105,
     "category": "Redis",
     "difficulty": "困难",
     "question": "Redis 主从、哨兵、集群三种架构有什么区别？各自解决什么问题、有什么局限？",
@@ -53936,7 +53936,7 @@
     "type": "short"
   },
   {
-    "id": 8121,
+    "id": 8106,
     "category": "Redis",
     "difficulty": "困难",
     "question": "用 Redis 实现分布式锁有哪些坑？如何保证锁的安全性和正确性？",
@@ -53951,7 +53951,7 @@
     "type": "short"
   },
   {
-    "id": 8122,
+    "id": 8107,
     "category": "Redis",
     "difficulty": "中等",
     "question": "什么是 Redis 大 key 和热 key？如何发现并治理？",
@@ -53966,7 +53966,7 @@
     "type": "short"
   },
   {
-    "id": 8123,
+    "id": 8108,
     "type": "single",
     "category": "Redis",
     "difficulty": "中等",
@@ -54002,7 +54002,7 @@
     "frequency": "高频"
   },
   {
-    "id": 8124,
+    "id": 8109,
     "type": "multiple",
     "category": "Redis",
     "difficulty": "中等",
@@ -54040,7 +54040,7 @@
     "frequency": "高频"
   },
   {
-    "id": 8125,
+    "id": 8110,
     "type": "single",
     "category": "Redis",
     "difficulty": "困难",
@@ -54076,7 +54076,7 @@
     "frequency": "中频"
   },
   {
-    "id": 8126,
+    "id": 8111,
     "type": "short",
     "category": "Redis",
     "difficulty": "困难",
@@ -54091,7 +54091,7 @@
     "frequency": "高频"
   },
   {
-    "id": 8127,
+    "id": 8112,
     "type": "short",
     "category": "Redis",
     "difficulty": "简单",
@@ -54106,7 +54106,7 @@
     "frequency": "高频"
   },
   {
-    "id": 8128,
+    "id": 8113,
     "type": "short",
     "category": "Redis",
     "difficulty": "中等",
@@ -54122,7 +54122,7 @@
     "frequency": "高频"
   },
   {
-    "id": 8129,
+    "id": 8114,
     "type": "short",
     "category": "Redis",
     "difficulty": "中等",
@@ -54138,7 +54138,7 @@
     "frequency": "高频"
   },
   {
-    "id": 8130,
+    "id": 8115,
     "type": "short",
     "category": "Redis",
     "difficulty": "中等",
@@ -54153,7 +54153,7 @@
     "frequency": "中频"
   },
   {
-    "id": 8131,
+    "id": 8116,
     "type": "short",
     "category": "Redis",
     "difficulty": "简单",
@@ -54168,7 +54168,7 @@
     "frequency": "高频"
   },
   {
-    "id": 8132,
+    "id": 8117,
     "type": "short",
     "category": "Redis",
     "difficulty": "中等",
@@ -54183,7 +54183,7 @@
     "frequency": "高频"
   },
   {
-    "id": 8133,
+    "id": 8118,
     "type": "short",
     "category": "Redis",
     "difficulty": "中等",
@@ -54198,7 +54198,7 @@
     "frequency": "高频"
   },
   {
-    "id": 8134,
+    "id": 8119,
     "type": "short",
     "category": "Redis",
     "difficulty": "中等",
@@ -54214,7 +54214,7 @@
     "frequency": "高频"
   },
   {
-    "id": 8135,
+    "id": 8120,
     "type": "single",
     "category": "Redis",
     "difficulty": "困难",
@@ -54251,7 +54251,7 @@
     ]
   },
   {
-    "id": 8136,
+    "id": 8121,
     "type": "single",
     "category": "Redis",
     "difficulty": "中等",
@@ -54288,7 +54288,7 @@
     ]
   },
   {
-    "id": 8137,
+    "id": 8122,
     "type": "single",
     "category": "Redis",
     "difficulty": "中等",
@@ -54325,7 +54325,7 @@
     ]
   },
   {
-    "id": 8138,
+    "id": 8123,
     "type": "single",
     "category": "Redis",
     "difficulty": "中等",
@@ -54362,7 +54362,7 @@
     ]
   },
   {
-    "id": 8139,
+    "id": 8124,
     "type": "multiple",
     "category": "Redis",
     "difficulty": "困难",
@@ -61569,7 +61569,7 @@
     ]
   },
   {
-    "id": 9100,
+    "id": 9097,
     "type": "single",
     "category": "Shell 脚本",
     "difficulty": "简单",
@@ -61605,7 +61605,7 @@
     "frequency": "高频"
   },
   {
-    "id": 9101,
+    "id": 9098,
     "type": "single",
     "category": "Shell 脚本",
     "difficulty": "简单",
@@ -61641,7 +61641,7 @@
     "frequency": "高频"
   },
   {
-    "id": 9102,
+    "id": 9099,
     "type": "single",
     "category": "Shell 脚本",
     "difficulty": "简单",
@@ -61677,7 +61677,7 @@
     "frequency": "中频"
   },
   {
-    "id": 9103,
+    "id": 9100,
     "type": "single",
     "category": "Shell 脚本",
     "difficulty": "简单",
@@ -61713,7 +61713,7 @@
     "frequency": "中频"
   },
   {
-    "id": 9104,
+    "id": 9101,
     "type": "single",
     "category": "Shell 脚本",
     "difficulty": "简单",
@@ -61749,7 +61749,7 @@
     "frequency": "中频"
   },
   {
-    "id": 9105,
+    "id": 9102,
     "type": "single",
     "category": "Shell 脚本",
     "difficulty": "简单",
@@ -61785,7 +61785,7 @@
     "frequency": "高频"
   },
   {
-    "id": 9106,
+    "id": 9103,
     "type": "single",
     "category": "Shell 脚本",
     "difficulty": "简单",
@@ -61821,7 +61821,7 @@
     "frequency": "中频"
   },
   {
-    "id": 9107,
+    "id": 9104,
     "type": "single",
     "category": "Shell 脚本",
     "difficulty": "简单",
@@ -61857,7 +61857,7 @@
     "frequency": "高频"
   },
   {
-    "id": 9108,
+    "id": 9105,
     "type": "single",
     "category": "Shell 脚本",
     "difficulty": "简单",
@@ -61893,7 +61893,7 @@
     "frequency": "高频"
   },
   {
-    "id": 9109,
+    "id": 9106,
     "type": "single",
     "category": "Shell 脚本",
     "difficulty": "简单",
@@ -61929,7 +61929,7 @@
     "frequency": "中频"
   },
   {
-    "id": 9110,
+    "id": 9107,
     "type": "single",
     "category": "Shell 脚本",
     "difficulty": "简单",
@@ -61965,7 +61965,7 @@
     "frequency": "高频"
   },
   {
-    "id": 9111,
+    "id": 9108,
     "type": "single",
     "category": "Shell 脚本",
     "difficulty": "简单",
@@ -62001,7 +62001,7 @@
     "frequency": "中频"
   },
   {
-    "id": 9112,
+    "id": 9109,
     "type": "single",
     "category": "Shell 脚本",
     "difficulty": "简单",
@@ -62037,7 +62037,7 @@
     "frequency": "低频"
   },
   {
-    "id": 9113,
+    "id": 9110,
     "type": "single",
     "category": "Shell 脚本",
     "difficulty": "简单",
@@ -62073,7 +62073,7 @@
     "frequency": "低频"
   },
   {
-    "id": 9114,
+    "id": 9111,
     "type": "single",
     "category": "Shell 脚本",
     "difficulty": "简单",
@@ -62109,7 +62109,7 @@
     "frequency": "低频"
   },
   {
-    "id": 9115,
+    "id": 9112,
     "category": "Shell 脚本",
     "difficulty": "简单",
     "question": "Shell 脚本开头写 set -euo pipefail 有什么作用？分别解释每个选项。",
@@ -62124,7 +62124,7 @@
     "type": "short"
   },
   {
-    "id": 9116,
+    "id": 9113,
     "category": "Shell 脚本",
     "difficulty": "中等",
     "question": "如何获取管道中每个命令的退出码？$? 在管道里为什么不准确？",
@@ -62139,7 +62139,7 @@
     "type": "short"
   },
   {
-    "id": 9117,
+    "id": 9114,
     "type": "short",
     "category": "Shell 脚本",
     "difficulty": "中等",
@@ -62154,7 +62154,7 @@
     "frequency": "中频"
   },
   {
-    "id": 9118,
+    "id": 9115,
     "category": "Shell 脚本",
     "difficulty": "中等",
     "question": "用 find 找到的文件名含空格或特殊字符时，怎样配合 xargs 安全处理？",
@@ -62168,7 +62168,7 @@
     "type": "short"
   },
   {
-    "id": 9119,
+    "id": 9116,
     "category": "Shell 脚本",
     "difficulty": "简单",
     "question": "编写一段 Shell 逻辑：判断文件是否存在且可读、判断目录是否存在，并说明 test 常用表达式。",
@@ -62182,7 +62182,7 @@
     "type": "short"
   },
   {
-    "id": 9120,
+    "id": 9117,
     "category": "Shell 脚本",
     "difficulty": "中等",
     "question": "写一个日志清理脚本：删除 /var/log/app 下 7 天前的 .log 文件，并记录清理结果，要求安全可重复执行。",
@@ -62197,7 +62197,7 @@
     "type": "short"
   },
   {
-    "id": 9121,
+    "id": 9118,
     "category": "Shell 脚本",
     "difficulty": "中等",
     "question": "Shell 中数组如何定义、遍历和取长度？关联数组（map）怎么用？有哪些坑？",
@@ -62212,7 +62212,7 @@
     "type": "short"
   },
   {
-    "id": 9122,
+    "id": 9119,
     "type": "single",
     "category": "Shell 脚本",
     "difficulty": "简单",
@@ -62247,7 +62247,7 @@
     "frequency": "高频"
   },
   {
-    "id": 9123,
+    "id": 9120,
     "type": "multiple",
     "category": "Shell 脚本",
     "difficulty": "中等",
@@ -62285,7 +62285,7 @@
     "frequency": "中频"
   },
   {
-    "id": 9124,
+    "id": 9121,
     "type": "single",
     "category": "Shell 脚本",
     "difficulty": "中等",
@@ -62320,7 +62320,7 @@
     "frequency": "高频"
   },
   {
-    "id": 9125,
+    "id": 9122,
     "type": "short",
     "category": "Shell 脚本",
     "difficulty": "简单",
@@ -62334,7 +62334,7 @@
     "frequency": "高频"
   },
   {
-    "id": 9126,
+    "id": 9123,
     "type": "short",
     "category": "Shell 脚本",
     "difficulty": "简单",
@@ -62348,7 +62348,7 @@
     "frequency": "高频"
   },
   {
-    "id": 9127,
+    "id": 9124,
     "type": "short",
     "category": "Shell 脚本",
     "difficulty": "简单",
@@ -62362,7 +62362,7 @@
     "frequency": "高频"
   },
   {
-    "id": 9128,
+    "id": 9125,
     "type": "short",
     "category": "Shell 脚本",
     "difficulty": "中等",
@@ -62376,7 +62376,7 @@
     "frequency": "高频"
   },
   {
-    "id": 9129,
+    "id": 9126,
     "type": "short",
     "category": "Shell 脚本",
     "difficulty": "中等",
@@ -62390,7 +62390,7 @@
     "frequency": "中频"
   },
   {
-    "id": 9130,
+    "id": 9127,
     "type": "single",
     "category": "Shell 脚本",
     "difficulty": "简单",
@@ -62426,7 +62426,7 @@
     ]
   },
   {
-    "id": 9131,
+    "id": 9128,
     "type": "single",
     "category": "Shell 脚本",
     "difficulty": "中等",
@@ -62462,7 +62462,7 @@
     ]
   },
   {
-    "id": 9132,
+    "id": 9129,
     "type": "single",
     "category": "Shell 脚本",
     "difficulty": "中等",
@@ -62498,7 +62498,7 @@
     ]
   },
   {
-    "id": 9133,
+    "id": 9130,
     "type": "single",
     "category": "Shell 脚本",
     "difficulty": "困难",
@@ -62534,7 +62534,7 @@
     ]
   },
   {
-    "id": 9134,
+    "id": 9131,
     "type": "single",
     "category": "Shell 脚本",
     "difficulty": "困难",
@@ -62570,7 +62570,7 @@
     ]
   },
   {
-    "id": 9135,
+    "id": 9132,
     "type": "single",
     "category": "Shell 脚本",
     "difficulty": "困难",
@@ -62606,7 +62606,7 @@
     ]
   },
   {
-    "id": 9136,
+    "id": 9133,
     "type": "single",
     "category": "Shell 脚本",
     "difficulty": "简单",
@@ -62642,7 +62642,7 @@
     ]
   },
   {
-    "id": 9137,
+    "id": 9134,
     "type": "single",
     "category": "Shell 脚本",
     "difficulty": "中等",
@@ -62678,7 +62678,7 @@
     ]
   },
   {
-    "id": 9138,
+    "id": 9135,
     "type": "single",
     "category": "Shell 脚本",
     "difficulty": "中等",
@@ -62714,7 +62714,7 @@
     ]
   },
   {
-    "id": 9139,
+    "id": 9136,
     "type": "single",
     "category": "Shell 脚本",
     "difficulty": "简单",
@@ -62750,7 +62750,7 @@
     ]
   },
   {
-    "id": 9140,
+    "id": 9137,
     "type": "single",
     "category": "Shell 脚本",
     "difficulty": "中等",
@@ -62786,7 +62786,7 @@
     ]
   },
   {
-    "id": 9141,
+    "id": 9138,
     "type": "single",
     "category": "Shell 脚本",
     "difficulty": "中等",
@@ -62822,7 +62822,7 @@
     ]
   },
   {
-    "id": 9142,
+    "id": 9139,
     "type": "single",
     "category": "Shell 脚本",
     "difficulty": "中等",
@@ -62858,7 +62858,7 @@
     ]
   },
   {
-    "id": 9143,
+    "id": 9140,
     "type": "single",
     "category": "Shell 脚本",
     "difficulty": "中等",
@@ -62894,7 +62894,7 @@
     ]
   },
   {
-    "id": 9144,
+    "id": 9141,
     "type": "single",
     "category": "Shell 脚本",
     "difficulty": "困难",
@@ -62930,7 +62930,7 @@
     ]
   },
   {
-    "id": 9145,
+    "id": 9142,
     "type": "single",
     "category": "Shell 脚本",
     "difficulty": "简单",
@@ -62966,7 +62966,7 @@
     ]
   },
   {
-    "id": 9146,
+    "id": 9143,
     "type": "single",
     "category": "Shell 脚本",
     "difficulty": "中等",
@@ -63002,7 +63002,7 @@
     ]
   },
   {
-    "id": 9147,
+    "id": 9144,
     "type": "single",
     "category": "Shell 脚本",
     "difficulty": "中等",
@@ -63038,7 +63038,7 @@
     ]
   },
   {
-    "id": 9149,
+    "id": 9145,
     "type": "single",
     "category": "Shell 脚本",
     "difficulty": "中等",
@@ -63075,7 +63075,7 @@
     ]
   },
   {
-    "id": 9150,
+    "id": 9146,
     "type": "single",
     "category": "Shell 脚本",
     "difficulty": "简单",
@@ -63926,7 +63926,7 @@
     "frequency": "中频"
   },
   {
-    "id": 9544,
+    "id": 9543,
     "type": "single",
     "category": "网络基础",
     "difficulty": "中等",
@@ -63962,7 +63962,7 @@
     "frequency": "中频"
   },
   {
-    "id": 9545,
+    "id": 9544,
     "type": "multiple",
     "category": "网络基础",
     "difficulty": "中等",
@@ -64000,7 +64000,7 @@
     "frequency": "中频"
   },
   {
-    "id": 9546,
+    "id": 9545,
     "type": "single",
     "category": "网络基础",
     "difficulty": "中等",
@@ -64036,7 +64036,7 @@
     "frequency": "中频"
   },
   {
-    "id": 9547,
+    "id": 9546,
     "type": "multiple",
     "category": "网络基础",
     "difficulty": "困难",
@@ -64074,7 +64074,7 @@
     "frequency": "低频"
   },
   {
-    "id": 9548,
+    "id": 9547,
     "type": "single",
     "category": "网络基础",
     "difficulty": "中等",
@@ -64110,7 +64110,7 @@
     "frequency": "中频"
   },
   {
-    "id": 9549,
+    "id": 9548,
     "type": "multiple",
     "category": "网络基础",
     "difficulty": "中等",
@@ -64147,7 +64147,7 @@
     "frequency": "中频"
   },
   {
-    "id": 9550,
+    "id": 9549,
     "type": "single",
     "category": "网络基础",
     "difficulty": "简单",
@@ -64183,7 +64183,7 @@
     "frequency": "高频"
   },
   {
-    "id": 9551,
+    "id": 9550,
     "type": "single",
     "category": "网络基础",
     "difficulty": "简单",
@@ -64219,7 +64219,7 @@
     "frequency": "高频"
   },
   {
-    "id": 9552,
+    "id": 9551,
     "type": "single",
     "category": "网络基础",
     "difficulty": "简单",
@@ -64255,7 +64255,7 @@
     "frequency": "高频"
   },
   {
-    "id": 9553,
+    "id": 9552,
     "type": "single",
     "category": "网络基础",
     "difficulty": "简单",
@@ -64291,7 +64291,7 @@
     "frequency": "中频"
   },
   {
-    "id": 9554,
+    "id": 9553,
     "type": "single",
     "category": "网络基础",
     "difficulty": "简单",
@@ -64327,7 +64327,7 @@
     "frequency": "中频"
   },
   {
-    "id": 9555,
+    "id": 9554,
     "type": "single",
     "category": "网络基础",
     "difficulty": "简单",
@@ -64363,7 +64363,7 @@
     "frequency": "中频"
   },
   {
-    "id": 9556,
+    "id": 9555,
     "type": "single",
     "category": "网络基础",
     "difficulty": "简单",
@@ -64399,7 +64399,7 @@
     "frequency": "高频"
   },
   {
-    "id": 9557,
+    "id": 9556,
     "type": "single",
     "category": "网络基础",
     "difficulty": "简单",
@@ -64435,7 +64435,7 @@
     "frequency": "中频"
   },
   {
-    "id": 9558,
+    "id": 9557,
     "type": "single",
     "category": "网络基础",
     "difficulty": "简单",
@@ -64471,7 +64471,7 @@
     "frequency": "中频"
   },
   {
-    "id": 9559,
+    "id": 9558,
     "type": "single",
     "category": "网络基础",
     "difficulty": "简单",
@@ -64507,7 +64507,7 @@
     "frequency": "低频"
   },
   {
-    "id": 9560,
+    "id": 9559,
     "type": "single",
     "category": "网络基础",
     "difficulty": "简单",
@@ -64543,7 +64543,7 @@
     "frequency": "中频"
   },
   {
-    "id": 9561,
+    "id": 9560,
     "type": "single",
     "category": "网络基础",
     "difficulty": "简单",
@@ -64579,7 +64579,7 @@
     "frequency": "高频"
   },
   {
-    "id": 9562,
+    "id": 9561,
     "type": "single",
     "category": "网络基础",
     "difficulty": "简单",
@@ -64615,7 +64615,7 @@
     "frequency": "高频"
   },
   {
-    "id": 9563,
+    "id": 9562,
     "type": "single",
     "category": "网络基础",
     "difficulty": "简单",
@@ -64651,7 +64651,7 @@
     "frequency": "中频"
   },
   {
-    "id": 9564,
+    "id": 9563,
     "type": "single",
     "category": "网络基础",
     "difficulty": "简单",
@@ -64687,7 +64687,7 @@
     "frequency": "高频"
   },
   {
-    "id": 9565,
+    "id": 9564,
     "type": "single",
     "category": "网络基础",
     "difficulty": "简单",
@@ -64723,7 +64723,7 @@
     "frequency": "中频"
   },
   {
-    "id": 9566,
+    "id": 9565,
     "type": "single",
     "category": "网络基础",
     "difficulty": "简单",
@@ -64759,7 +64759,7 @@
     "frequency": "中频"
   },
   {
-    "id": 9567,
+    "id": 9566,
     "type": "single",
     "category": "网络基础",
     "difficulty": "简单",
@@ -64795,7 +64795,7 @@
     "frequency": "中频"
   },
   {
-    "id": 9568,
+    "id": 9567,
     "type": "single",
     "category": "网络基础",
     "difficulty": "简单",
@@ -64831,7 +64831,7 @@
     "frequency": "低频"
   },
   {
-    "id": 9569,
+    "id": 9568,
     "type": "single",
     "category": "网络基础",
     "difficulty": "简单",
@@ -64867,7 +64867,7 @@
     "frequency": "低频"
   },
   {
-    "id": 9570,
+    "id": 9569,
     "type": "single",
     "category": "网络基础",
     "difficulty": "中等",
@@ -64903,7 +64903,7 @@
     "frequency": "高频"
   },
   {
-    "id": 9571,
+    "id": 9570,
     "type": "single",
     "category": "网络基础",
     "difficulty": "中等",
@@ -64939,7 +64939,7 @@
     "frequency": "高频"
   },
   {
-    "id": 9572,
+    "id": 9571,
     "type": "single",
     "category": "网络基础",
     "difficulty": "中等",
@@ -64975,7 +64975,7 @@
     "frequency": "高频"
   },
   {
-    "id": 9573,
+    "id": 9572,
     "type": "single",
     "category": "网络基础",
     "difficulty": "中等",
@@ -65011,7 +65011,7 @@
     "frequency": "高频"
   },
   {
-    "id": 9574,
+    "id": 9573,
     "type": "single",
     "category": "网络基础",
     "difficulty": "中等",
@@ -65047,7 +65047,7 @@
     "frequency": "高频"
   },
   {
-    "id": 9575,
+    "id": 9574,
     "type": "single",
     "category": "网络基础",
     "difficulty": "中等",
@@ -65083,7 +65083,7 @@
     "frequency": "中频"
   },
   {
-    "id": 9576,
+    "id": 9575,
     "type": "single",
     "category": "网络基础",
     "difficulty": "中等",
@@ -65119,7 +65119,7 @@
     "frequency": "高频"
   },
   {
-    "id": 9577,
+    "id": 9576,
     "type": "single",
     "category": "网络基础",
     "difficulty": "中等",
@@ -65155,7 +65155,7 @@
     "frequency": "中频"
   },
   {
-    "id": 9578,
+    "id": 9577,
     "type": "single",
     "category": "网络基础",
     "difficulty": "中等",
@@ -65191,7 +65191,7 @@
     "frequency": "中频"
   },
   {
-    "id": 9579,
+    "id": 9578,
     "type": "single",
     "category": "网络基础",
     "difficulty": "中等",
@@ -65227,7 +65227,7 @@
     "frequency": "中频"
   },
   {
-    "id": 9580,
+    "id": 9579,
     "type": "single",
     "category": "网络基础",
     "difficulty": "中等",
@@ -65262,7 +65262,7 @@
     "frequency": "中频"
   },
   {
-    "id": 9581,
+    "id": 9580,
     "type": "single",
     "category": "网络基础",
     "difficulty": "中等",
@@ -65298,7 +65298,7 @@
     "frequency": "中频"
   },
   {
-    "id": 9582,
+    "id": 9581,
     "type": "single",
     "category": "网络基础",
     "difficulty": "中等",
@@ -65334,7 +65334,7 @@
     "frequency": "低频"
   },
   {
-    "id": 9583,
+    "id": 9582,
     "type": "single",
     "category": "网络基础",
     "difficulty": "中等",
@@ -65370,7 +65370,7 @@
     "frequency": "低频"
   },
   {
-    "id": 9584,
+    "id": 9583,
     "type": "single",
     "category": "网络基础",
     "difficulty": "中等",
@@ -65406,7 +65406,7 @@
     "frequency": "低频"
   },
   {
-    "id": 9585,
+    "id": 9584,
     "type": "single",
     "category": "网络基础",
     "difficulty": "困难",
@@ -65442,7 +65442,7 @@
     "frequency": "中频"
   },
   {
-    "id": 9586,
+    "id": 9585,
     "type": "single",
     "category": "网络基础",
     "difficulty": "困难",
@@ -65478,7 +65478,7 @@
     "frequency": "中频"
   },
   {
-    "id": 9587,
+    "id": 9586,
     "type": "single",
     "category": "网络基础",
     "difficulty": "困难",
@@ -65514,7 +65514,7 @@
     "frequency": "中频"
   },
   {
-    "id": 9588,
+    "id": 9587,
     "type": "single",
     "category": "网络基础",
     "difficulty": "困难",
@@ -65550,7 +65550,7 @@
     "frequency": "低频"
   },
   {
-    "id": 9589,
+    "id": 9588,
     "type": "single",
     "category": "网络基础",
     "difficulty": "困难",
@@ -65586,7 +65586,7 @@
     "frequency": "中频"
   },
   {
-    "id": 9590,
+    "id": 9589,
     "type": "single",
     "category": "网络基础",
     "difficulty": "困难",
@@ -65622,7 +65622,7 @@
     "frequency": "中频"
   },
   {
-    "id": 9591,
+    "id": 9590,
     "type": "single",
     "category": "网络基础",
     "difficulty": "困难",
@@ -65657,7 +65657,7 @@
     "frequency": "中频"
   },
   {
-    "id": 9592,
+    "id": 9591,
     "type": "single",
     "category": "网络基础",
     "difficulty": "困难",
@@ -65693,7 +65693,7 @@
     "frequency": "中频"
   },
   {
-    "id": 9593,
+    "id": 9592,
     "type": "single",
     "category": "网络基础",
     "difficulty": "困难",
@@ -65729,7 +65729,7 @@
     "frequency": "中频"
   },
   {
-    "id": 9594,
+    "id": 9593,
     "type": "single",
     "category": "网络基础",
     "difficulty": "困难",
@@ -65765,7 +65765,7 @@
     "frequency": "中频"
   },
   {
-    "id": 9595,
+    "id": 9594,
     "type": "single",
     "category": "网络基础",
     "difficulty": "中等",
@@ -65801,7 +65801,7 @@
     ]
   },
   {
-    "id": 9596,
+    "id": 9595,
     "type": "single",
     "category": "网络基础",
     "difficulty": "中等",
@@ -65836,7 +65836,7 @@
     ]
   },
   {
-    "id": 9597,
+    "id": 9596,
     "type": "single",
     "category": "网络基础",
     "difficulty": "简单",
@@ -65872,7 +65872,7 @@
     ]
   },
   {
-    "id": 9598,
+    "id": 9597,
     "type": "single",
     "category": "网络基础",
     "difficulty": "中等",
@@ -65908,7 +65908,7 @@
     ]
   },
   {
-    "id": 9599,
+    "id": 9598,
     "type": "single",
     "category": "网络基础",
     "difficulty": "中等",
@@ -65944,7 +65944,7 @@
     ]
   },
   {
-    "id": 9601,
+    "id": 9599,
     "type": "single",
     "category": "网络基础",
     "difficulty": "简单",
@@ -65980,7 +65980,7 @@
     "frequency": "中频"
   },
   {
-    "id": 9602,
+    "id": 9600,
     "type": "single",
     "category": "网络基础",
     "difficulty": "简单",
@@ -66016,7 +66016,7 @@
     "frequency": "高频"
   },
   {
-    "id": 9603,
+    "id": 9601,
     "type": "single",
     "category": "网络基础",
     "difficulty": "简单",
@@ -66052,7 +66052,7 @@
     "frequency": "高频"
   },
   {
-    "id": 9604,
+    "id": 9602,
     "type": "single",
     "category": "网络基础",
     "difficulty": "简单",
@@ -66088,7 +66088,7 @@
     "frequency": "高频"
   },
   {
-    "id": 9605,
+    "id": 9603,
     "type": "single",
     "category": "网络基础",
     "difficulty": "简单",
@@ -66124,7 +66124,7 @@
     "frequency": "中频"
   },
   {
-    "id": 9606,
+    "id": 9604,
     "type": "single",
     "category": "网络基础",
     "difficulty": "简单",
@@ -66160,7 +66160,7 @@
     "frequency": "高频"
   },
   {
-    "id": 9607,
+    "id": 9605,
     "type": "single",
     "category": "网络基础",
     "difficulty": "简单",
@@ -66196,7 +66196,7 @@
     "frequency": "低频"
   },
   {
-    "id": 9608,
+    "id": 9606,
     "type": "single",
     "category": "网络基础",
     "difficulty": "简单",
@@ -66232,7 +66232,7 @@
     "frequency": "中频"
   },
   {
-    "id": 9609,
+    "id": 9607,
     "type": "single",
     "category": "网络基础",
     "difficulty": "简单",
@@ -66268,7 +66268,7 @@
     "frequency": "低频"
   },
   {
-    "id": 9610,
+    "id": 9608,
     "type": "single",
     "category": "网络基础",
     "difficulty": "简单",
@@ -66304,7 +66304,7 @@
     "frequency": "中频"
   },
   {
-    "id": 9611,
+    "id": 9609,
     "type": "single",
     "category": "网络基础",
     "difficulty": "简单",
@@ -66340,7 +66340,7 @@
     "frequency": "高频"
   },
   {
-    "id": 9612,
+    "id": 9610,
     "type": "single",
     "category": "网络基础",
     "difficulty": "简单",
@@ -66376,7 +66376,7 @@
     "frequency": "低频"
   },
   {
-    "id": 9614,
+    "id": 9611,
     "type": "single",
     "category": "网络基础",
     "difficulty": "简单",
@@ -66412,7 +66412,7 @@
     "frequency": "中频"
   },
   {
-    "id": 9615,
+    "id": 9612,
     "category": "网络基础",
     "difficulty": "中等",
     "question": "TCP 为什么是三次握手而不是两次？两次握手会带来什么问题？",
@@ -66427,7 +66427,7 @@
     "type": "short"
   },
   {
-    "id": 9616,
+    "id": 9613,
     "category": "网络基础",
     "difficulty": "中等",
     "question": "TCP 四次挥手时，主动关闭方为什么要进入 TIME_WAIT 状态并等待 2MSL？",
@@ -66442,7 +66442,7 @@
     "type": "short"
   },
   {
-    "id": 9617,
+    "id": 9614,
     "category": "网络基础",
     "difficulty": "困难",
     "question": "在浏览器输入 URL 到页面完全展示，中间经历了哪些环节？请按顺序说明。",
@@ -66458,7 +66458,7 @@
     "type": "short"
   },
   {
-    "id": 9618,
+    "id": 9615,
     "category": "网络基础",
     "difficulty": "中等",
     "question": "如何用 tcpdump 定位一个「客户端连不上服务端」的问题？请给出抓包命令和分析思路。",
@@ -66473,7 +66473,7 @@
     "type": "short"
   },
   {
-    "id": 9619,
+    "id": 9616,
     "category": "网络基础",
     "difficulty": "中等",
     "question": "请描述 DNS 解析的完整过程，以及常见的解析故障如何排查？",
@@ -66488,7 +66488,7 @@
     "type": "short"
   },
   {
-    "id": 9620,
+    "id": 9617,
     "category": "网络基础",
     "difficulty": "中等",
     "question": "服务端应用正常但外部访问不通，请给出从下到上的排查顺序和对应命令。",
@@ -66502,7 +66502,7 @@
     "type": "short"
   },
   {
-    "id": 9621,
+    "id": 9618,
     "category": "网络基础",
     "difficulty": "简单",
     "question": "TCP 和 UDP 的核心区别是什么？各自适用的业务场景有哪些？",
@@ -66517,7 +66517,7 @@
     "type": "short"
   },
   {
-    "id": 9622,
+    "id": 9619,
     "category": "网络基础",
     "difficulty": "中等",
     "question": "HTTP 502 与 504 有什么区别？分别应该往哪个方向排查？",
@@ -66533,7 +66533,7 @@
     "type": "short"
   },
   {
-    "id": 9623,
+    "id": 9620,
     "type": "single",
     "category": "网络基础",
     "difficulty": "简单",
@@ -66569,7 +66569,7 @@
     "frequency": "中频"
   },
   {
-    "id": 9624,
+    "id": 9621,
     "type": "multiple",
     "category": "网络基础",
     "difficulty": "简单",
@@ -66606,7 +66606,7 @@
     "frequency": "中频"
   },
   {
-    "id": 9625,
+    "id": 9622,
     "type": "single",
     "category": "网络基础",
     "difficulty": "中等",
@@ -66642,7 +66642,7 @@
     "frequency": "高频"
   },
   {
-    "id": 9626,
+    "id": 9623,
     "type": "single",
     "category": "网络基础",
     "difficulty": "中等",
@@ -66678,7 +66678,7 @@
     "frequency": "中频"
   },
   {
-    "id": 9627,
+    "id": 9624,
     "type": "short",
     "category": "网络基础",
     "difficulty": "中等",
@@ -66693,7 +66693,7 @@
     "frequency": "高频"
   },
   {
-    "id": 9628,
+    "id": 9625,
     "type": "short",
     "category": "网络基础",
     "difficulty": "中等",
@@ -66706,7 +66706,7 @@
     "frequency": "高频"
   },
   {
-    "id": 9629,
+    "id": 9626,
     "type": "short",
     "category": "网络基础",
     "difficulty": "中等",
@@ -66722,7 +66722,7 @@
     "frequency": "高频"
   },
   {
-    "id": 9630,
+    "id": 9627,
     "type": "short",
     "category": "网络基础",
     "difficulty": "简单",
@@ -66737,7 +66737,7 @@
     "frequency": "中频"
   },
   {
-    "id": 9631,
+    "id": 9628,
     "type": "short",
     "category": "网络基础",
     "difficulty": "简单",
@@ -66752,7 +66752,7 @@
     "frequency": "高频"
   },
   {
-    "id": 9632,
+    "id": 9629,
     "type": "short",
     "category": "网络基础",
     "difficulty": "简单",
@@ -66767,7 +66767,7 @@
     "frequency": "高频"
   },
   {
-    "id": 9633,
+    "id": 9630,
     "type": "short",
     "category": "网络基础",
     "difficulty": "中等",
@@ -66783,7 +66783,7 @@
     "frequency": "高频"
   },
   {
-    "id": 9634,
+    "id": 9631,
     "type": "short",
     "category": "网络基础",
     "difficulty": "简单",
@@ -66798,7 +66798,7 @@
     "frequency": "高频"
   },
   {
-    "id": 9635,
+    "id": 9632,
     "type": "single",
     "category": "网络基础",
     "difficulty": "简单",
@@ -66834,7 +66834,7 @@
     ]
   },
   {
-    "id": 9636,
+    "id": 9633,
     "type": "single",
     "category": "网络基础",
     "difficulty": "中等",
@@ -66870,7 +66870,7 @@
     ]
   },
   {
-    "id": 9637,
+    "id": 9634,
     "type": "single",
     "category": "网络基础",
     "difficulty": "中等",
@@ -66906,7 +66906,7 @@
     ]
   },
   {
-    "id": 9638,
+    "id": 9635,
     "type": "single",
     "category": "网络基础",
     "difficulty": "中等",
@@ -66942,7 +66942,7 @@
     ]
   },
   {
-    "id": 9639,
+    "id": 9636,
     "type": "single",
     "category": "网络基础",
     "difficulty": "困难",
@@ -66978,7 +66978,7 @@
     ]
   },
   {
-    "id": 9640,
+    "id": 9637,
     "type": "single",
     "category": "网络基础",
     "difficulty": "中等",
@@ -67014,7 +67014,7 @@
     ]
   },
   {
-    "id": 9641,
+    "id": 9638,
     "type": "single",
     "category": "网络基础",
     "difficulty": "中等",
@@ -67050,7 +67050,7 @@
     ]
   },
   {
-    "id": 9642,
+    "id": 9639,
     "type": "single",
     "category": "网络基础",
     "difficulty": "中等",
@@ -67086,7 +67086,7 @@
     ]
   },
   {
-    "id": 9643,
+    "id": 9640,
     "type": "single",
     "category": "网络基础",
     "difficulty": "简单",
@@ -67122,7 +67122,7 @@
     ]
   },
   {
-    "id": 9644,
+    "id": 9641,
     "type": "single",
     "category": "网络基础",
     "difficulty": "困难",
@@ -67158,7 +67158,7 @@
     ]
   },
   {
-    "id": 9645,
+    "id": 9642,
     "type": "single",
     "category": "网络基础",
     "difficulty": "中等",
@@ -67194,7 +67194,7 @@
     ]
   },
   {
-    "id": 9646,
+    "id": 9643,
     "type": "single",
     "category": "网络基础",
     "difficulty": "中等",
@@ -67230,7 +67230,7 @@
     ]
   },
   {
-    "id": 9647,
+    "id": 9644,
     "type": "single",
     "category": "网络基础",
     "difficulty": "中等",
@@ -67266,7 +67266,7 @@
     ]
   },
   {
-    "id": 9648,
+    "id": 9645,
     "type": "single",
     "category": "网络基础",
     "difficulty": "简单",
@@ -67302,7 +67302,7 @@
     ]
   },
   {
-    "id": 9649,
+    "id": 9646,
     "type": "single",
     "category": "网络基础",
     "difficulty": "中等",
@@ -67338,7 +67338,7 @@
     ]
   },
   {
-    "id": 9650,
+    "id": 9647,
     "type": "single",
     "category": "网络基础",
     "difficulty": "困难",
@@ -67374,7 +67374,7 @@
     ]
   },
   {
-    "id": 9651,
+    "id": 9648,
     "type": "single",
     "category": "网络基础",
     "difficulty": "困难",
@@ -67410,7 +67410,7 @@
     ]
   },
   {
-    "id": 9652,
+    "id": 9649,
     "type": "single",
     "category": "网络基础",
     "difficulty": "简单",
@@ -67446,7 +67446,7 @@
     ]
   },
   {
-    "id": 9653,
+    "id": 9650,
     "type": "single",
     "category": "网络基础",
     "difficulty": "中等",
@@ -67482,7 +67482,7 @@
     ]
   },
   {
-    "id": 9654,
+    "id": 9651,
     "type": "single",
     "category": "网络基础",
     "difficulty": "困难",
@@ -67519,7 +67519,7 @@
     ]
   },
   {
-    "id": 9655,
+    "id": 9652,
     "type": "short",
     "category": "网络基础",
     "difficulty": "中等",
@@ -67535,7 +67535,7 @@
     ]
   },
   {
-    "id": 9656,
+    "id": 9653,
     "type": "single",
     "category": "网络基础",
     "difficulty": "中等",
@@ -67571,7 +67571,7 @@
     ]
   },
   {
-    "id": 9657,
+    "id": 9654,
     "type": "single",
     "category": "网络基础",
     "difficulty": "困难",
@@ -67944,7 +67944,7 @@
     "frequency": "高频"
   },
   {
-    "id": 10015,
+    "id": 10014,
     "type": "short",
     "category": "Kubernetes",
     "difficulty": "中等",
@@ -67959,7 +67959,7 @@
     "frequency": "高频"
   },
   {
-    "id": 10016,
+    "id": 10015,
     "type": "multiple",
     "category": "Kubernetes",
     "difficulty": "中等",
@@ -67997,7 +67997,7 @@
     "frequency": "高频"
   },
   {
-    "id": 10017,
+    "id": 10016,
     "type": "short",
     "category": "Kubernetes",
     "difficulty": "中等",
@@ -68012,7 +68012,7 @@
     "frequency": "高频"
   },
   {
-    "id": 10018,
+    "id": 10017,
     "type": "short",
     "category": "Kubernetes",
     "difficulty": "简单",
@@ -68027,7 +68027,7 @@
     "frequency": "中频"
   },
   {
-    "id": 10020,
+    "id": 10018,
     "type": "short",
     "category": "Kubernetes",
     "difficulty": "中等",
@@ -68042,7 +68042,7 @@
     "frequency": "高频"
   },
   {
-    "id": 10021,
+    "id": 10019,
     "type": "short",
     "category": "Kubernetes",
     "difficulty": "中等",
@@ -68057,7 +68057,7 @@
     "frequency": "高频"
   },
   {
-    "id": 10022,
+    "id": 10020,
     "type": "multiple",
     "category": "Kubernetes",
     "difficulty": "中等",
@@ -68095,7 +68095,7 @@
     "frequency": "中频"
   },
   {
-    "id": 10023,
+    "id": 10021,
     "type": "short",
     "category": "Kubernetes",
     "difficulty": "中等",
@@ -68110,7 +68110,7 @@
     "frequency": "中频"
   },
   {
-    "id": 10024,
+    "id": 10022,
     "type": "single",
     "category": "Kubernetes",
     "difficulty": "简单",
@@ -68146,7 +68146,7 @@
     "frequency": "高频"
   },
   {
-    "id": 10025,
+    "id": 10023,
     "type": "short",
     "category": "Kubernetes",
     "difficulty": "中等",
@@ -68161,7 +68161,7 @@
     "frequency": "高频"
   },
   {
-    "id": 10026,
+    "id": 10024,
     "type": "multiple",
     "category": "Kubernetes",
     "difficulty": "中等",
@@ -68199,7 +68199,7 @@
     "frequency": "高频"
   },
   {
-    "id": 10027,
+    "id": 10025,
     "type": "short",
     "category": "Kubernetes",
     "difficulty": "中等",
@@ -68214,7 +68214,7 @@
     "frequency": "中频"
   },
   {
-    "id": 10028,
+    "id": 10026,
     "type": "short",
     "category": "Kubernetes",
     "difficulty": "中等",
@@ -68228,7 +68228,7 @@
     "frequency": "高频"
   },
   {
-    "id": 10029,
+    "id": 10027,
     "type": "single",
     "category": "Kubernetes",
     "difficulty": "中等",
@@ -68264,7 +68264,7 @@
     "frequency": "中频"
   },
   {
-    "id": 10030,
+    "id": 10028,
     "type": "short",
     "category": "Kubernetes",
     "difficulty": "中等",
@@ -68279,7 +68279,7 @@
     "frequency": "高频"
   },
   {
-    "id": 10031,
+    "id": 10029,
     "type": "short",
     "category": "Kubernetes",
     "difficulty": "中等",
@@ -68294,7 +68294,7 @@
     "frequency": "中频"
   },
   {
-    "id": 10032,
+    "id": 10030,
     "type": "multiple",
     "category": "Kubernetes",
     "difficulty": "困难",
@@ -68333,7 +68333,7 @@
     "frequency": "中频"
   },
   {
-    "id": 10033,
+    "id": 10031,
     "type": "short",
     "category": "Kubernetes",
     "difficulty": "中等",
@@ -68348,7 +68348,7 @@
     "frequency": "高频"
   },
   {
-    "id": 10034,
+    "id": 10032,
     "type": "single",
     "category": "Kubernetes",
     "difficulty": "中等",
@@ -68383,7 +68383,7 @@
     ]
   },
   {
-    "id": 10035,
+    "id": 10033,
     "type": "single",
     "category": "Kubernetes",
     "difficulty": "中等",
@@ -68419,7 +68419,7 @@
     ]
   },
   {
-    "id": 10036,
+    "id": 10034,
     "type": "single",
     "category": "Kubernetes",
     "difficulty": "中等",
@@ -68455,7 +68455,7 @@
     ]
   },
   {
-    "id": 10037,
+    "id": 10035,
     "type": "multiple",
     "category": "Kubernetes",
     "difficulty": "中等",
@@ -68492,7 +68492,7 @@
     "frequency": "中频"
   },
   {
-    "id": 10038,
+    "id": 10036,
     "type": "single",
     "category": "Kubernetes",
     "difficulty": "中等",
@@ -68528,7 +68528,7 @@
     ]
   },
   {
-    "id": 10039,
+    "id": 10037,
     "type": "single",
     "category": "Kubernetes",
     "difficulty": "简单",
@@ -68564,7 +68564,7 @@
     "frequency": "高频"
   },
   {
-    "id": 10040,
+    "id": 10038,
     "type": "short",
     "category": "Kubernetes",
     "difficulty": "困难",
@@ -68579,7 +68579,7 @@
     "frequency": "高频"
   },
   {
-    "id": 10041,
+    "id": 10039,
     "type": "short",
     "category": "Kubernetes",
     "difficulty": "中等",
@@ -68594,7 +68594,7 @@
     "frequency": "中频"
   },
   {
-    "id": 10042,
+    "id": 10040,
     "type": "multiple",
     "category": "Kubernetes",
     "difficulty": "困难",
@@ -68632,7 +68632,7 @@
     "frequency": "中频"
   },
   {
-    "id": 10043,
+    "id": 10041,
     "type": "short",
     "category": "Kubernetes",
     "difficulty": "中等",
@@ -68646,7 +68646,7 @@
     "frequency": "高频"
   },
   {
-    "id": 10045,
+    "id": 10042,
     "type": "short",
     "category": "Kubernetes",
     "difficulty": "困难",
@@ -68661,7 +68661,7 @@
     "frequency": "高频"
   },
   {
-    "id": 10046,
+    "id": 10043,
     "type": "short",
     "category": "Kubernetes",
     "difficulty": "中等",
@@ -68676,7 +68676,7 @@
     "frequency": "中频"
   },
   {
-    "id": 10047,
+    "id": 10044,
     "type": "multiple",
     "category": "Kubernetes",
     "difficulty": "中等",
@@ -68714,7 +68714,7 @@
     "frequency": "中频"
   },
   {
-    "id": 10048,
+    "id": 10045,
     "type": "short",
     "category": "Kubernetes",
     "difficulty": "中等",
@@ -68729,7 +68729,7 @@
     "frequency": "中频"
   },
   {
-    "id": 10049,
+    "id": 10046,
     "type": "single",
     "category": "Kubernetes",
     "difficulty": "中等",
@@ -68765,7 +68765,7 @@
     "frequency": "高频"
   },
   {
-    "id": 10050,
+    "id": 10047,
     "type": "short",
     "category": "Kubernetes",
     "difficulty": "困难",
@@ -68780,7 +68780,7 @@
     "frequency": "中频"
   },
   {
-    "id": 10051,
+    "id": 10048,
     "type": "single",
     "category": "Kubernetes",
     "difficulty": "简单",
@@ -68816,7 +68816,7 @@
     "frequency": "高频"
   },
   {
-    "id": 10052,
+    "id": 10049,
     "type": "single",
     "category": "Kubernetes",
     "difficulty": "简单",
@@ -68851,7 +68851,7 @@
     "frequency": "高频"
   },
   {
-    "id": 10053,
+    "id": 10050,
     "type": "single",
     "category": "Kubernetes",
     "difficulty": "简单",
@@ -68886,7 +68886,7 @@
     "frequency": "高频"
   },
   {
-    "id": 10054,
+    "id": 10051,
     "type": "single",
     "category": "Kubernetes",
     "difficulty": "简单",
@@ -68921,7 +68921,7 @@
     "frequency": "高频"
   },
   {
-    "id": 10055,
+    "id": 10052,
     "type": "single",
     "category": "Kubernetes",
     "difficulty": "简单",
@@ -68957,7 +68957,7 @@
     "frequency": "高频"
   },
   {
-    "id": 10056,
+    "id": 10053,
     "type": "single",
     "category": "Kubernetes",
     "difficulty": "简单",
@@ -68993,7 +68993,7 @@
     "frequency": "中频"
   },
   {
-    "id": 10057,
+    "id": 10054,
     "type": "single",
     "category": "Kubernetes",
     "difficulty": "简单",
@@ -69029,7 +69029,7 @@
     "frequency": "中频"
   },
   {
-    "id": 10058,
+    "id": 10055,
     "type": "single",
     "category": "Kubernetes",
     "difficulty": "简单",
@@ -69065,7 +69065,7 @@
     "frequency": "中频"
   },
   {
-    "id": 10059,
+    "id": 10056,
     "type": "single",
     "category": "Kubernetes",
     "difficulty": "简单",
@@ -69101,7 +69101,7 @@
     "frequency": "中频"
   },
   {
-    "id": 10060,
+    "id": 10057,
     "type": "single",
     "category": "Kubernetes",
     "difficulty": "简单",
@@ -69136,7 +69136,7 @@
     "frequency": "中频"
   },
   {
-    "id": 10061,
+    "id": 10058,
     "type": "single",
     "category": "Kubernetes",
     "difficulty": "简单",
@@ -69172,7 +69172,7 @@
     "frequency": "低频"
   },
   {
-    "id": 10062,
+    "id": 10059,
     "type": "single",
     "category": "Kubernetes",
     "difficulty": "简单",
@@ -69208,7 +69208,7 @@
     "frequency": "中频"
   },
   {
-    "id": 10063,
+    "id": 10060,
     "type": "single",
     "category": "Kubernetes",
     "difficulty": "简单",
@@ -69244,7 +69244,7 @@
     "frequency": "中频"
   },
   {
-    "id": 10064,
+    "id": 10061,
     "type": "single",
     "category": "Kubernetes",
     "difficulty": "简单",
@@ -69280,7 +69280,7 @@
     "frequency": "中频"
   },
   {
-    "id": 10065,
+    "id": 10062,
     "type": "single",
     "category": "Kubernetes",
     "difficulty": "困难",
@@ -69315,7 +69315,7 @@
     ]
   },
   {
-    "id": 10066,
+    "id": 10063,
     "type": "single",
     "category": "Kubernetes",
     "difficulty": "简单",
@@ -69351,7 +69351,7 @@
     "frequency": "中频"
   },
   {
-    "id": 10067,
+    "id": 10064,
     "type": "single",
     "category": "Kubernetes",
     "difficulty": "简单",
@@ -69387,7 +69387,7 @@
     "frequency": "中频"
   },
   {
-    "id": 10068,
+    "id": 10065,
     "type": "single",
     "category": "Kubernetes",
     "difficulty": "简单",
@@ -69423,7 +69423,7 @@
     "frequency": "中频"
   },
   {
-    "id": 10069,
+    "id": 10066,
     "type": "single",
     "category": "Kubernetes",
     "difficulty": "简单",
@@ -69459,7 +69459,7 @@
     "frequency": "中频"
   },
   {
-    "id": 10070,
+    "id": 10067,
     "type": "single",
     "category": "Kubernetes",
     "difficulty": "简单",
@@ -69494,7 +69494,7 @@
     "frequency": "中频"
   },
   {
-    "id": 10071,
+    "id": 10068,
     "type": "single",
     "category": "Kubernetes",
     "difficulty": "中等",
@@ -69529,7 +69529,7 @@
     "frequency": "高频"
   },
   {
-    "id": 10072,
+    "id": 10069,
     "type": "single",
     "category": "Kubernetes",
     "difficulty": "中等",
@@ -69565,7 +69565,7 @@
     "frequency": "中频"
   },
   {
-    "id": 10073,
+    "id": 10070,
     "type": "single",
     "category": "Kubernetes",
     "difficulty": "中等",
@@ -69601,7 +69601,7 @@
     "frequency": "中频"
   },
   {
-    "id": 10074,
+    "id": 10071,
     "type": "single",
     "category": "Kubernetes",
     "difficulty": "中等",
@@ -69637,7 +69637,7 @@
     "frequency": "高频"
   },
   {
-    "id": 10075,
+    "id": 10072,
     "type": "single",
     "category": "Kubernetes",
     "difficulty": "中等",
@@ -69673,7 +69673,7 @@
     "frequency": "高频"
   },
   {
-    "id": 10076,
+    "id": 10073,
     "type": "single",
     "category": "Kubernetes",
     "difficulty": "中等",
@@ -69709,7 +69709,7 @@
     "frequency": "中频"
   },
   {
-    "id": 10077,
+    "id": 10074,
     "type": "single",
     "category": "Kubernetes",
     "difficulty": "中等",
@@ -69745,7 +69745,7 @@
     "frequency": "中频"
   },
   {
-    "id": 10078,
+    "id": 10075,
     "type": "single",
     "category": "Kubernetes",
     "difficulty": "中等",
@@ -69781,7 +69781,7 @@
     "frequency": "中频"
   },
   {
-    "id": 10079,
+    "id": 10076,
     "type": "single",
     "category": "Kubernetes",
     "difficulty": "中等",
@@ -69817,7 +69817,7 @@
     "frequency": "中频"
   },
   {
-    "id": 10080,
+    "id": 10077,
     "type": "single",
     "category": "Kubernetes",
     "difficulty": "中等",
@@ -69853,7 +69853,7 @@
     "frequency": "中频"
   },
   {
-    "id": 10081,
+    "id": 10078,
     "type": "single",
     "category": "Kubernetes",
     "difficulty": "中等",
@@ -69889,7 +69889,7 @@
     ]
   },
   {
-    "id": 10082,
+    "id": 10079,
     "type": "single",
     "category": "Kubernetes",
     "difficulty": "中等",
@@ -69925,7 +69925,7 @@
     "frequency": "中频"
   },
   {
-    "id": 10083,
+    "id": 10080,
     "type": "single",
     "category": "Kubernetes",
     "difficulty": "中等",
@@ -69961,7 +69961,7 @@
     "frequency": "中频"
   },
   {
-    "id": 10084,
+    "id": 10081,
     "type": "single",
     "category": "Kubernetes",
     "difficulty": "中等",
@@ -69997,7 +69997,7 @@
     "frequency": "中频"
   },
   {
-    "id": 10085,
+    "id": 10082,
     "type": "single",
     "category": "Kubernetes",
     "difficulty": "中等",
@@ -70033,7 +70033,7 @@
     "frequency": "低频"
   },
   {
-    "id": 10086,
+    "id": 10083,
     "type": "single",
     "category": "Kubernetes",
     "difficulty": "困难",
@@ -70069,7 +70069,7 @@
     "frequency": "中频"
   },
   {
-    "id": 10087,
+    "id": 10084,
     "type": "single",
     "category": "Kubernetes",
     "difficulty": "困难",
@@ -70105,7 +70105,7 @@
     "frequency": "中频"
   },
   {
-    "id": 10088,
+    "id": 10085,
     "type": "single",
     "category": "Kubernetes",
     "difficulty": "困难",
@@ -70141,7 +70141,7 @@
     "frequency": "中频"
   },
   {
-    "id": 10089,
+    "id": 10086,
     "type": "single",
     "category": "Kubernetes",
     "difficulty": "困难",
@@ -70177,7 +70177,7 @@
     "frequency": "中频"
   },
   {
-    "id": 10090,
+    "id": 10087,
     "type": "single",
     "category": "Kubernetes",
     "difficulty": "困难",
@@ -70213,7 +70213,7 @@
     "frequency": "中频"
   },
   {
-    "id": 10091,
+    "id": 10088,
     "type": "single",
     "category": "Kubernetes",
     "difficulty": "困难",
@@ -70249,7 +70249,7 @@
     "frequency": "中频"
   },
   {
-    "id": 10092,
+    "id": 10089,
     "type": "single",
     "category": "Kubernetes",
     "difficulty": "困难",
@@ -70285,7 +70285,7 @@
     "frequency": "中频"
   },
   {
-    "id": 10093,
+    "id": 10090,
     "type": "single",
     "category": "Kubernetes",
     "difficulty": "困难",
@@ -70321,7 +70321,7 @@
     "frequency": "中频"
   },
   {
-    "id": 10094,
+    "id": 10091,
     "type": "single",
     "category": "Kubernetes",
     "difficulty": "困难",
@@ -70357,7 +70357,7 @@
     "frequency": "中频"
   },
   {
-    "id": 10095,
+    "id": 10092,
     "type": "single",
     "category": "Kubernetes",
     "difficulty": "困难",
@@ -70393,7 +70393,7 @@
     "frequency": "中频"
   },
   {
-    "id": 10096,
+    "id": 10093,
     "type": "single",
     "category": "Kubernetes",
     "difficulty": "中等",
@@ -70429,7 +70429,7 @@
     ]
   },
   {
-    "id": 10097,
+    "id": 10094,
     "type": "single",
     "category": "Kubernetes",
     "difficulty": "中等",
@@ -70465,7 +70465,7 @@
     ]
   },
   {
-    "id": 10098,
+    "id": 10095,
     "type": "multiple",
     "category": "Kubernetes",
     "difficulty": "困难",
@@ -70508,7 +70508,7 @@
     ]
   },
   {
-    "id": 10099,
+    "id": 10096,
     "type": "single",
     "category": "Kubernetes",
     "difficulty": "中等",
@@ -70544,7 +70544,7 @@
     ]
   },
   {
-    "id": 10104,
+    "id": 10097,
     "type": "single",
     "category": "Kubernetes",
     "difficulty": "简单",
@@ -70580,7 +70580,7 @@
     "frequency": "中频"
   },
   {
-    "id": 10105,
+    "id": 10098,
     "type": "single",
     "category": "Kubernetes",
     "difficulty": "简单",
@@ -70616,7 +70616,7 @@
     "frequency": "中频"
   },
   {
-    "id": 10106,
+    "id": 10099,
     "type": "single",
     "category": "Kubernetes",
     "difficulty": "简单",
@@ -70652,7 +70652,7 @@
     "frequency": "高频"
   },
   {
-    "id": 10107,
+    "id": 10100,
     "type": "single",
     "category": "Kubernetes",
     "difficulty": "简单",
@@ -70688,7 +70688,7 @@
     "frequency": "中频"
   },
   {
-    "id": 10108,
+    "id": 10101,
     "type": "single",
     "category": "Kubernetes",
     "difficulty": "简单",
@@ -70724,7 +70724,7 @@
     "frequency": "低频"
   },
   {
-    "id": 10109,
+    "id": 10102,
     "type": "single",
     "category": "Kubernetes",
     "difficulty": "简单",
@@ -70760,7 +70760,7 @@
     "frequency": "低频"
   },
   {
-    "id": 10110,
+    "id": 10103,
     "type": "single",
     "category": "Kubernetes",
     "difficulty": "简单",
@@ -70796,7 +70796,7 @@
     "frequency": "低频"
   },
   {
-    "id": 10111,
+    "id": 10104,
     "type": "single",
     "category": "Kubernetes",
     "difficulty": "简单",
@@ -70832,7 +70832,7 @@
     "frequency": "高频"
   },
   {
-    "id": 10113,
+    "id": 10105,
     "type": "single",
     "category": "Kubernetes",
     "difficulty": "简单",
@@ -70868,7 +70868,7 @@
     "frequency": "中频"
   },
   {
-    "id": 10114,
+    "id": 10106,
     "type": "single",
     "category": "Kubernetes",
     "difficulty": "简单",
@@ -70904,7 +70904,7 @@
     "frequency": "中频"
   },
   {
-    "id": 10116,
+    "id": 10107,
     "category": "Kubernetes",
     "difficulty": "简单",
     "question": "容器和虚拟机有什么区别？容器为什么更轻量？",
@@ -70920,7 +70920,7 @@
     "type": "short"
   },
   {
-    "id": 10118,
+    "id": 10108,
     "category": "Kubernetes",
     "difficulty": "中等",
     "question": "Kubernetes 的 Pod 生命周期有哪些阶段？liveness、readiness、startup 三种探针有什么区别？",
@@ -70935,7 +70935,7 @@
     "type": "short"
   },
   {
-    "id": 10119,
+    "id": 10109,
     "category": "Kubernetes",
     "difficulty": "困难",
     "question": "Pod 被 OOMKilled 的原因是什么？requests 和 limits 如何影响调度与运行时行为？",
@@ -70951,7 +70951,7 @@
     "type": "short"
   },
   {
-    "id": 10120,
+    "id": 10110,
     "category": "Kubernetes",
     "difficulty": "中等",
     "question": "Kubernetes 中 ClusterIP、NodePort、LoadBalancer、Ingress 分别是什么？流量是怎么进来的？",
@@ -70966,7 +70966,7 @@
     "type": "short"
   },
   {
-    "id": 10121,
+    "id": 10111,
     "category": "Kubernetes",
     "difficulty": "中等",
     "question": "Pod 一直处于 CrashLoopBackOff 状态，请给出完整的排查步骤。",
@@ -70981,7 +70981,7 @@
     "type": "short"
   },
   {
-    "id": 10122,
+    "id": 10112,
     "category": "Kubernetes",
     "difficulty": "中等",
     "question": "Deployment 的滚动更新是如何工作的？如何保证更新不影响可用性并实现快速回滚？",
@@ -70996,7 +70996,7 @@
     "type": "short"
   },
   {
-    "id": 10124,
+    "id": 10113,
     "type": "single",
     "category": "Kubernetes",
     "difficulty": "中等",
@@ -71032,7 +71032,7 @@
     "frequency": "高频"
   },
   {
-    "id": 10125,
+    "id": 10114,
     "type": "multiple",
     "category": "Kubernetes",
     "difficulty": "中等",
@@ -71070,7 +71070,7 @@
     "frequency": "高频"
   },
   {
-    "id": 10126,
+    "id": 10115,
     "type": "short",
     "category": "Kubernetes",
     "difficulty": "简单",
@@ -71085,7 +71085,7 @@
     "frequency": "高频"
   },
   {
-    "id": 10127,
+    "id": 10116,
     "type": "short",
     "category": "Kubernetes",
     "difficulty": "简单",
@@ -71100,7 +71100,7 @@
     "frequency": "高频"
   },
   {
-    "id": 10128,
+    "id": 10117,
     "type": "short",
     "category": "Kubernetes",
     "difficulty": "中等",
@@ -71116,7 +71116,7 @@
     "frequency": "高频"
   },
   {
-    "id": 10129,
+    "id": 10118,
     "type": "short",
     "category": "Kubernetes",
     "difficulty": "中等",
@@ -71131,7 +71131,7 @@
     "frequency": "高频"
   },
   {
-    "id": 10130,
+    "id": 10119,
     "type": "short",
     "category": "Kubernetes",
     "difficulty": "中等",
@@ -71146,7 +71146,7 @@
     "frequency": "中频"
   },
   {
-    "id": 10131,
+    "id": 10120,
     "type": "short",
     "category": "Kubernetes",
     "difficulty": "简单",
@@ -71161,7 +71161,7 @@
     "frequency": "高频"
   },
   {
-    "id": 10132,
+    "id": 10121,
     "type": "short",
     "category": "Kubernetes",
     "difficulty": "简单",
@@ -71176,7 +71176,7 @@
     "frequency": "高频"
   },
   {
-    "id": 10133,
+    "id": 10122,
     "type": "short",
     "category": "Kubernetes",
     "difficulty": "中等",
@@ -71191,7 +71191,7 @@
     "frequency": "高频"
   },
   {
-    "id": 10134,
+    "id": 10123,
     "type": "short",
     "category": "Kubernetes",
     "difficulty": "简单",
@@ -71206,7 +71206,7 @@
     "frequency": "中频"
   },
   {
-    "id": 10135,
+    "id": 10124,
     "type": "short",
     "category": "Kubernetes",
     "difficulty": "中等",
@@ -71221,7 +71221,7 @@
     "frequency": "中频"
   },
   {
-    "id": 10136,
+    "id": 10125,
     "type": "short",
     "category": "Kubernetes",
     "difficulty": "中等",
@@ -71236,7 +71236,7 @@
     "frequency": "高频"
   },
   {
-    "id": 10137,
+    "id": 10126,
     "type": "short",
     "category": "Kubernetes",
     "difficulty": "简单",
@@ -71251,7 +71251,7 @@
     "frequency": "高频"
   },
   {
-    "id": 10138,
+    "id": 10127,
     "type": "short",
     "category": "Kubernetes",
     "difficulty": "中等",
@@ -71266,7 +71266,7 @@
     "frequency": "中频"
   },
   {
-    "id": 10139,
+    "id": 10128,
     "type": "short",
     "category": "Kubernetes",
     "difficulty": "中等",
@@ -71281,7 +71281,7 @@
     "frequency": "高频"
   },
   {
-    "id": 10140,
+    "id": 10129,
     "type": "short",
     "category": "Kubernetes",
     "difficulty": "简单",
@@ -71297,7 +71297,7 @@
     "frequency": "高频"
   },
   {
-    "id": 10141,
+    "id": 10130,
     "type": "short",
     "category": "Kubernetes",
     "difficulty": "简单",
@@ -71312,7 +71312,7 @@
     "frequency": "高频"
   },
   {
-    "id": 10142,
+    "id": 10131,
     "type": "short",
     "category": "Kubernetes",
     "difficulty": "中等",
@@ -71327,7 +71327,7 @@
     "frequency": "中频"
   },
   {
-    "id": 10143,
+    "id": 10132,
     "type": "short",
     "category": "Kubernetes",
     "difficulty": "简单",
@@ -71342,7 +71342,7 @@
     "frequency": "高频"
   },
   {
-    "id": 10144,
+    "id": 10133,
     "type": "short",
     "category": "Kubernetes",
     "difficulty": "简单",
@@ -71357,7 +71357,7 @@
     "frequency": "高频"
   },
   {
-    "id": 10145,
+    "id": 10134,
     "type": "short",
     "category": "Kubernetes",
     "difficulty": "中等",
@@ -71373,7 +71373,7 @@
     "frequency": "高频"
   },
   {
-    "id": 10146,
+    "id": 10135,
     "type": "short",
     "category": "Kubernetes",
     "difficulty": "中等",
@@ -71388,7 +71388,7 @@
     "frequency": "中频"
   },
   {
-    "id": 10147,
+    "id": 10136,
     "type": "short",
     "category": "Kubernetes",
     "difficulty": "中等",
@@ -71403,7 +71403,7 @@
     "frequency": "高频"
   },
   {
-    "id": 10148,
+    "id": 10137,
     "type": "short",
     "category": "Kubernetes",
     "difficulty": "中等",
@@ -71417,7 +71417,7 @@
     "frequency": "高频"
   },
   {
-    "id": 10149,
+    "id": 10138,
     "type": "short",
     "category": "Kubernetes",
     "difficulty": "中等",
@@ -71433,7 +71433,7 @@
     "frequency": "高频"
   },
   {
-    "id": 10150,
+    "id": 10139,
     "type": "short",
     "category": "Kubernetes",
     "difficulty": "中等",
@@ -71447,7 +71447,7 @@
     "frequency": "高频"
   },
   {
-    "id": 10151,
+    "id": 10140,
     "type": "short",
     "category": "Kubernetes",
     "difficulty": "中等",
@@ -71463,7 +71463,7 @@
     "frequency": "中频"
   },
   {
-    "id": 10152,
+    "id": 10141,
     "type": "short",
     "category": "Kubernetes",
     "difficulty": "中等",
@@ -71478,7 +71478,7 @@
     "frequency": "中频"
   },
   {
-    "id": 10153,
+    "id": 10142,
     "type": "short",
     "category": "Kubernetes",
     "difficulty": "中等",
@@ -71494,7 +71494,7 @@
     "frequency": "高频"
   },
   {
-    "id": 10154,
+    "id": 10143,
     "type": "short",
     "category": "Kubernetes",
     "difficulty": "中等",
@@ -71508,7 +71508,7 @@
     "frequency": "中频"
   },
   {
-    "id": 10155,
+    "id": 10144,
     "type": "short",
     "category": "Kubernetes",
     "difficulty": "简单",
@@ -71524,7 +71524,7 @@
     "frequency": "高频"
   },
   {
-    "id": 10156,
+    "id": 10145,
     "type": "short",
     "category": "Kubernetes",
     "difficulty": "中等",
@@ -71540,7 +71540,7 @@
     "frequency": "中频"
   },
   {
-    "id": 10157,
+    "id": 10146,
     "type": "short",
     "category": "Kubernetes",
     "difficulty": "中等",
@@ -71555,7 +71555,7 @@
     "frequency": "高频"
   },
   {
-    "id": 10158,
+    "id": 10147,
     "type": "short",
     "category": "Kubernetes",
     "difficulty": "中等",
@@ -71570,7 +71570,7 @@
     "frequency": "中频"
   },
   {
-    "id": 10159,
+    "id": 10148,
     "type": "short",
     "category": "Kubernetes",
     "difficulty": "中等",
@@ -71585,7 +71585,7 @@
     "frequency": "高频"
   },
   {
-    "id": 10160,
+    "id": 10149,
     "type": "short",
     "category": "Kubernetes",
     "difficulty": "中等",
@@ -71600,7 +71600,7 @@
     "frequency": "高频"
   },
   {
-    "id": 10161,
+    "id": 10150,
     "type": "short",
     "category": "Kubernetes",
     "difficulty": "中等",
@@ -71616,7 +71616,7 @@
     "frequency": "中频"
   },
   {
-    "id": 10162,
+    "id": 10151,
     "type": "short",
     "category": "Kubernetes",
     "difficulty": "中等",
@@ -71631,7 +71631,7 @@
     "frequency": "中频"
   },
   {
-    "id": 10163,
+    "id": 10152,
     "type": "short",
     "category": "Kubernetes",
     "difficulty": "中等",
@@ -71646,7 +71646,7 @@
     "frequency": "低频"
   },
   {
-    "id": 10164,
+    "id": 10153,
     "type": "short",
     "category": "Kubernetes",
     "difficulty": "中等",
@@ -71661,7 +71661,7 @@
     "frequency": "高频"
   },
   {
-    "id": 10165,
+    "id": 10154,
     "type": "short",
     "category": "Kubernetes",
     "difficulty": "中等",
@@ -71676,7 +71676,7 @@
     "frequency": "中频"
   },
   {
-    "id": 10169,
+    "id": 10155,
     "type": "short",
     "category": "Kubernetes",
     "difficulty": "简单",
@@ -71691,7 +71691,7 @@
     "frequency": "中频"
   },
   {
-    "id": 10170,
+    "id": 10156,
     "type": "short",
     "category": "Kubernetes",
     "difficulty": "简单",
@@ -71706,7 +71706,7 @@
     "frequency": "高频"
   },
   {
-    "id": 10171,
+    "id": 10157,
     "type": "short",
     "category": "Kubernetes",
     "difficulty": "中等",
@@ -71721,7 +71721,7 @@
     "frequency": "高频"
   },
   {
-    "id": 10172,
+    "id": 10158,
     "type": "short",
     "category": "Kubernetes",
     "difficulty": "中等",
@@ -71737,7 +71737,7 @@
     "frequency": "高频"
   },
   {
-    "id": 10173,
+    "id": 10159,
     "type": "short",
     "category": "Kubernetes",
     "difficulty": "中等",
@@ -71752,7 +71752,7 @@
     "frequency": "中频"
   },
   {
-    "id": 10174,
+    "id": 10160,
     "type": "short",
     "category": "Kubernetes",
     "difficulty": "中等",
@@ -71768,7 +71768,7 @@
     "frequency": "中频"
   },
   {
-    "id": 10175,
+    "id": 10161,
     "type": "single",
     "category": "Kubernetes",
     "difficulty": "中等",
@@ -71804,7 +71804,7 @@
     ]
   },
   {
-    "id": 10176,
+    "id": 10162,
     "type": "single",
     "category": "Kubernetes",
     "difficulty": "简单",
@@ -71840,7 +71840,7 @@
     ]
   },
   {
-    "id": 10177,
+    "id": 10163,
     "type": "single",
     "category": "Kubernetes",
     "difficulty": "中等",
@@ -71876,7 +71876,7 @@
     ]
   },
   {
-    "id": 10178,
+    "id": 10164,
     "type": "single",
     "category": "Kubernetes",
     "difficulty": "困难",
@@ -71912,7 +71912,7 @@
     ]
   },
   {
-    "id": 10179,
+    "id": 10165,
     "type": "single",
     "category": "Kubernetes",
     "difficulty": "中等",
@@ -71948,7 +71948,7 @@
     ]
   },
   {
-    "id": 10180,
+    "id": 10166,
     "type": "single",
     "category": "Kubernetes",
     "difficulty": "简单",
@@ -71984,7 +71984,7 @@
     ]
   },
   {
-    "id": 10181,
+    "id": 10167,
     "type": "single",
     "category": "Kubernetes",
     "difficulty": "中等",
@@ -72020,7 +72020,7 @@
     ]
   },
   {
-    "id": 10182,
+    "id": 10168,
     "type": "single",
     "category": "Kubernetes",
     "difficulty": "困难",
@@ -72056,7 +72056,7 @@
     ]
   },
   {
-    "id": 10183,
+    "id": 10169,
     "type": "single",
     "category": "Kubernetes",
     "difficulty": "简单",
@@ -72092,7 +72092,7 @@
     ]
   },
   {
-    "id": 10184,
+    "id": 10170,
     "type": "single",
     "category": "Kubernetes",
     "difficulty": "中等",
@@ -72128,7 +72128,7 @@
     ]
   },
   {
-    "id": 10185,
+    "id": 10171,
     "type": "single",
     "category": "Kubernetes",
     "difficulty": "中等",
@@ -72164,7 +72164,7 @@
     ]
   },
   {
-    "id": 10186,
+    "id": 10172,
     "type": "single",
     "category": "Kubernetes",
     "difficulty": "中等",
@@ -72200,7 +72200,7 @@
     ]
   },
   {
-    "id": 10187,
+    "id": 10173,
     "type": "single",
     "category": "Kubernetes",
     "difficulty": "困难",
@@ -72236,7 +72236,7 @@
     ]
   },
   {
-    "id": 10188,
+    "id": 10174,
     "type": "single",
     "category": "Kubernetes",
     "difficulty": "简单",
@@ -72272,7 +72272,7 @@
     ]
   },
   {
-    "id": 10189,
+    "id": 10175,
     "type": "single",
     "category": "Kubernetes",
     "difficulty": "简单",
@@ -72308,7 +72308,7 @@
     ]
   },
   {
-    "id": 10190,
+    "id": 10176,
     "type": "single",
     "category": "Kubernetes",
     "difficulty": "中等",
@@ -72344,7 +72344,7 @@
     ]
   },
   {
-    "id": 10191,
+    "id": 10177,
     "type": "single",
     "category": "Kubernetes",
     "difficulty": "中等",
@@ -72380,7 +72380,7 @@
     ]
   },
   {
-    "id": 10192,
+    "id": 10178,
     "type": "single",
     "category": "Kubernetes",
     "difficulty": "困难",
@@ -72416,7 +72416,7 @@
     ]
   },
   {
-    "id": 10193,
+    "id": 10179,
     "type": "single",
     "category": "Kubernetes",
     "difficulty": "困难",
@@ -72453,7 +72453,7 @@
     ]
   },
   {
-    "id": 10194,
+    "id": 10180,
     "type": "multiple",
     "category": "Kubernetes",
     "difficulty": "困难",
@@ -72491,7 +72491,7 @@
     ]
   },
   {
-    "id": 10195,
+    "id": 10181,
     "type": "short",
     "category": "Kubernetes",
     "difficulty": "中等",
@@ -72507,7 +72507,7 @@
     ]
   },
   {
-    "id": 10196,
+    "id": 10182,
     "type": "single",
     "category": "Kubernetes",
     "difficulty": "中等",
@@ -72544,7 +72544,7 @@
     ]
   },
   {
-    "id": 10197,
+    "id": 10183,
     "type": "multiple",
     "category": "Kubernetes",
     "difficulty": "困难",
@@ -72583,7 +72583,7 @@
     ]
   },
   {
-    "id": 10198,
+    "id": 10184,
     "type": "short",
     "category": "Kubernetes",
     "difficulty": "困难",
@@ -72599,7 +72599,7 @@
     ]
   },
   {
-    "id": 10199,
+    "id": 10185,
     "type": "single",
     "category": "Kubernetes",
     "difficulty": "困难",
@@ -72636,7 +72636,7 @@
     ]
   },
   {
-    "id": 10200,
+    "id": 10186,
     "type": "single",
     "category": "Kubernetes",
     "difficulty": "中等",
@@ -72673,7 +72673,7 @@
     ]
   },
   {
-    "id": 10201,
+    "id": 10187,
     "type": "short",
     "category": "Kubernetes",
     "difficulty": "困难",
@@ -72689,7 +72689,7 @@
     ]
   },
   {
-    "id": 10202,
+    "id": 10188,
     "type": "single",
     "category": "Kubernetes",
     "difficulty": "中等",
@@ -72726,7 +72726,7 @@
     ]
   },
   {
-    "id": 10203,
+    "id": 10189,
     "type": "multiple",
     "category": "Kubernetes",
     "difficulty": "困难",
@@ -72768,7 +72768,7 @@
     ]
   },
   {
-    "id": 10204,
+    "id": 10190,
     "type": "single",
     "category": "Kubernetes",
     "difficulty": "困难",
@@ -75554,7 +75554,7 @@
     ]
   },
   {
-    "id": 10601,
+    "id": 10590,
     "type": "single",
     "category": "CI/CD",
     "difficulty": "简单",
@@ -75590,7 +75590,7 @@
     "frequency": "中频"
   },
   {
-    "id": 10602,
+    "id": 10591,
     "type": "single",
     "category": "CI/CD",
     "difficulty": "简单",
@@ -75626,7 +75626,7 @@
     "frequency": "高频"
   },
   {
-    "id": 10603,
+    "id": 10592,
     "type": "single",
     "category": "CI/CD",
     "difficulty": "简单",
@@ -75662,7 +75662,7 @@
     "frequency": "中频"
   },
   {
-    "id": 10604,
+    "id": 10593,
     "type": "single",
     "category": "CI/CD",
     "difficulty": "简单",
@@ -75698,7 +75698,7 @@
     "frequency": "高频"
   },
   {
-    "id": 10605,
+    "id": 10594,
     "type": "single",
     "category": "CI/CD",
     "difficulty": "简单",
@@ -75734,7 +75734,7 @@
     "frequency": "中频"
   },
   {
-    "id": 10606,
+    "id": 10595,
     "type": "single",
     "category": "CI/CD",
     "difficulty": "简单",
@@ -75770,7 +75770,7 @@
     "frequency": "高频"
   },
   {
-    "id": 10607,
+    "id": 10596,
     "type": "single",
     "category": "CI/CD",
     "difficulty": "简单",
@@ -75805,7 +75805,7 @@
     "frequency": "低频"
   },
   {
-    "id": 10608,
+    "id": 10597,
     "type": "single",
     "category": "CI/CD",
     "difficulty": "简单",
@@ -75841,7 +75841,7 @@
     "frequency": "低频"
   },
   {
-    "id": 10609,
+    "id": 10598,
     "type": "single",
     "category": "CI/CD",
     "difficulty": "简单",
@@ -75877,7 +75877,7 @@
     "frequency": "高频"
   },
   {
-    "id": 10610,
+    "id": 10599,
     "type": "single",
     "category": "CI/CD",
     "difficulty": "简单",
@@ -75913,7 +75913,7 @@
     "frequency": "高频"
   },
   {
-    "id": 10611,
+    "id": 10600,
     "type": "single",
     "category": "CI/CD",
     "difficulty": "简单",
@@ -75949,7 +75949,7 @@
     "frequency": "中频"
   },
   {
-    "id": 10612,
+    "id": 10601,
     "type": "single",
     "category": "CI/CD",
     "difficulty": "简单",
@@ -75985,7 +75985,7 @@
     "frequency": "中频"
   },
   {
-    "id": 10613,
+    "id": 10602,
     "type": "single",
     "category": "CI/CD",
     "difficulty": "简单",
@@ -76021,7 +76021,7 @@
     "frequency": "低频"
   },
   {
-    "id": 10614,
+    "id": 10603,
     "type": "single",
     "category": "CI/CD",
     "difficulty": "简单",
@@ -76057,7 +76057,7 @@
     "frequency": "中频"
   },
   {
-    "id": 10615,
+    "id": 10604,
     "category": "CI/CD",
     "difficulty": "中等",
     "question": "设计一条完整的 CI/CD 流水线，你会包含哪些阶段？每个阶段的准入条件是什么？",
@@ -76072,7 +76072,7 @@
     "type": "short"
   },
   {
-    "id": 10616,
+    "id": 10605,
     "category": "CI/CD",
     "difficulty": "中等",
     "question": "蓝绿发布、灰度发布、滚动发布有什么区别？各自适合什么场景？",
@@ -76087,7 +76087,7 @@
     "type": "short"
   },
   {
-    "id": 10617,
+    "id": 10606,
     "category": "CI/CD",
     "difficulty": "中等",
     "question": "制品（artifact）如何管理？版本号、存储与可追溯性分别怎么设计？",
@@ -76102,7 +76102,7 @@
     "type": "short"
   },
   {
-    "id": 10618,
+    "id": 10607,
     "category": "CI/CD",
     "difficulty": "中等",
     "question": "生产发布失败时，如何做到快速回滚？数据库变更怎么处理？",
@@ -76117,7 +76117,7 @@
     "type": "short"
   },
   {
-    "id": 10619,
+    "id": 10608,
     "category": "CI/CD",
     "difficulty": "中等",
     "question": "如何优化 CI 流水线的构建速度？请说出你能落地的具体手段。",
@@ -76132,7 +76132,7 @@
     "type": "short"
   },
   {
-    "id": 10620,
+    "id": 10609,
     "category": "CI/CD",
     "difficulty": "中等",
     "question": "常见 Git 分支策略有哪些（Git Flow / GitHub Flow / Trunk Based）？团队规模不同该怎么选？",
@@ -76147,7 +76147,7 @@
     "type": "short"
   },
   {
-    "id": 10621,
+    "id": 10610,
     "type": "single",
     "category": "CI/CD",
     "difficulty": "中等",
@@ -76183,7 +76183,7 @@
     "frequency": "中频"
   },
   {
-    "id": 10622,
+    "id": 10611,
     "type": "short",
     "category": "CI/CD",
     "difficulty": "简单",
@@ -76198,7 +76198,7 @@
     "frequency": "高频"
   },
   {
-    "id": 10623,
+    "id": 10612,
     "type": "short",
     "category": "CI/CD",
     "difficulty": "中等",
@@ -76213,7 +76213,7 @@
     "frequency": "高频"
   },
   {
-    "id": 10624,
+    "id": 10613,
     "type": "short",
     "category": "CI/CD",
     "difficulty": "简单",
@@ -76228,7 +76228,7 @@
     "frequency": "中频"
   },
   {
-    "id": 10625,
+    "id": 10614,
     "type": "multiple",
     "category": "CI/CD",
     "difficulty": "中等",
@@ -76266,7 +76266,7 @@
     "frequency": "高频"
   },
   {
-    "id": 10626,
+    "id": 10615,
     "type": "single",
     "category": "CI/CD",
     "difficulty": "简单",
@@ -76302,7 +76302,7 @@
     ]
   },
   {
-    "id": 10627,
+    "id": 10616,
     "type": "single",
     "category": "CI/CD",
     "difficulty": "中等",
@@ -76338,7 +76338,7 @@
     ]
   },
   {
-    "id": 10628,
+    "id": 10617,
     "type": "single",
     "category": "CI/CD",
     "difficulty": "中等",
@@ -76374,7 +76374,7 @@
     ]
   },
   {
-    "id": 10629,
+    "id": 10618,
     "type": "single",
     "category": "CI/CD",
     "difficulty": "困难",
@@ -76410,7 +76410,7 @@
     ]
   },
   {
-    "id": 10630,
+    "id": 10619,
     "type": "single",
     "category": "CI/CD",
     "difficulty": "中等",
@@ -76446,7 +76446,7 @@
     ]
   },
   {
-    "id": 10631,
+    "id": 10620,
     "type": "single",
     "category": "CI/CD",
     "difficulty": "中等",
@@ -76482,7 +76482,7 @@
     ]
   },
   {
-    "id": 10632,
+    "id": 10621,
     "type": "single",
     "category": "CI/CD",
     "difficulty": "简单",
@@ -76518,7 +76518,7 @@
     ]
   },
   {
-    "id": 10633,
+    "id": 10622,
     "type": "single",
     "category": "CI/CD",
     "difficulty": "中等",
@@ -76554,7 +76554,7 @@
     ]
   },
   {
-    "id": 10634,
+    "id": 10623,
     "type": "single",
     "category": "CI/CD",
     "difficulty": "中等",
@@ -76590,7 +76590,7 @@
     ]
   },
   {
-    "id": 10635,
+    "id": 10624,
     "type": "single",
     "category": "CI/CD",
     "difficulty": "困难",
@@ -76626,7 +76626,7 @@
     ]
   },
   {
-    "id": 10636,
+    "id": 10625,
     "type": "single",
     "category": "CI/CD",
     "difficulty": "中等",
@@ -76662,7 +76662,7 @@
     ]
   },
   {
-    "id": 10637,
+    "id": 10626,
     "type": "single",
     "category": "CI/CD",
     "difficulty": "中等",
@@ -76698,7 +76698,7 @@
     ]
   },
   {
-    "id": 10638,
+    "id": 10627,
     "type": "single",
     "category": "CI/CD",
     "difficulty": "困难",
@@ -76734,7 +76734,7 @@
     ]
   },
   {
-    "id": 10639,
+    "id": 10628,
     "type": "single",
     "category": "CI/CD",
     "difficulty": "中等",
@@ -76770,7 +76770,7 @@
     ]
   },
   {
-    "id": 10640,
+    "id": 10629,
     "type": "single",
     "category": "CI/CD",
     "difficulty": "简单",
@@ -76806,7 +76806,7 @@
     ]
   },
   {
-    "id": 10641,
+    "id": 10630,
     "type": "single",
     "category": "CI/CD",
     "difficulty": "中等",
@@ -76842,7 +76842,7 @@
     ]
   },
   {
-    "id": 10642,
+    "id": 10631,
     "type": "single",
     "category": "CI/CD",
     "difficulty": "简单",
@@ -76878,7 +76878,7 @@
     ]
   },
   {
-    "id": 10643,
+    "id": 10632,
     "type": "single",
     "category": "CI/CD",
     "difficulty": "中等",
@@ -76914,7 +76914,7 @@
     ]
   },
   {
-    "id": 10998,
+    "id": 10633,
     "type": "short",
     "category": "CI/CD",
     "difficulty": "中等",
@@ -76930,7 +76930,7 @@
     ]
   },
   {
-    "id": 10999,
+    "id": 10634,
     "type": "single",
     "category": "CI/CD",
     "difficulty": "中等",
@@ -79754,7 +79754,7 @@
     ]
   },
   {
-    "id": 11100,
+    "id": 11092,
     "type": "single",
     "category": "监控告警",
     "difficulty": "简单",
@@ -79790,7 +79790,7 @@
     "frequency": "高频"
   },
   {
-    "id": 11101,
+    "id": 11093,
     "type": "single",
     "category": "监控告警",
     "difficulty": "简单",
@@ -79826,7 +79826,7 @@
     "frequency": "中频"
   },
   {
-    "id": 11102,
+    "id": 11094,
     "type": "single",
     "category": "监控告警",
     "difficulty": "简单",
@@ -79862,7 +79862,7 @@
     "frequency": "中频"
   },
   {
-    "id": 11104,
+    "id": 11095,
     "type": "single",
     "category": "监控告警",
     "difficulty": "简单",
@@ -79898,7 +79898,7 @@
     "frequency": "高频"
   },
   {
-    "id": 11105,
+    "id": 11096,
     "type": "single",
     "category": "监控告警",
     "difficulty": "简单",
@@ -79934,7 +79934,7 @@
     "frequency": "低频"
   },
   {
-    "id": 11106,
+    "id": 11097,
     "type": "single",
     "category": "监控告警",
     "difficulty": "简单",
@@ -79970,7 +79970,7 @@
     "frequency": "中频"
   },
   {
-    "id": 11107,
+    "id": 11098,
     "type": "single",
     "category": "监控告警",
     "difficulty": "简单",
@@ -80006,7 +80006,7 @@
     "frequency": "中频"
   },
   {
-    "id": 11108,
+    "id": 11099,
     "type": "single",
     "category": "监控告警",
     "difficulty": "简单",
@@ -80042,7 +80042,7 @@
     "frequency": "中频"
   },
   {
-    "id": 11110,
+    "id": 11100,
     "type": "single",
     "category": "监控告警",
     "difficulty": "简单",
@@ -80078,7 +80078,7 @@
     "frequency": "高频"
   },
   {
-    "id": 11111,
+    "id": 11101,
     "type": "single",
     "category": "监控告警",
     "difficulty": "简单",
@@ -80114,7 +80114,7 @@
     "frequency": "中频"
   },
   {
-    "id": 11112,
+    "id": 11102,
     "type": "single",
     "category": "监控告警",
     "difficulty": "简单",
@@ -80150,7 +80150,7 @@
     "frequency": "低频"
   },
   {
-    "id": 11113,
+    "id": 11103,
     "type": "single",
     "category": "监控告警",
     "difficulty": "简单",
@@ -80186,7 +80186,7 @@
     "frequency": "低频"
   },
   {
-    "id": 11114,
+    "id": 11104,
     "type": "single",
     "category": "监控告警",
     "difficulty": "简单",
@@ -80222,7 +80222,7 @@
     "frequency": "高频"
   },
   {
-    "id": 11115,
+    "id": 11105,
     "category": "监控告警",
     "difficulty": "中等",
     "question": "什么是「黄金指标」？为什么监控应该优先看这几类指标？",
@@ -80237,7 +80237,7 @@
     "type": "short"
   },
   {
-    "id": 11116,
+    "id": 11106,
     "category": "监控告警",
     "difficulty": "中等",
     "question": "Prometheus 的四种指标类型分别是什么？counter 为什么要配合 rate 使用？",
@@ -80253,7 +80253,7 @@
     "type": "short"
   },
   {
-    "id": 11117,
+    "id": 11107,
     "category": "监控告警",
     "difficulty": "困难",
     "question": "PromQL 中 rate 和 irate 有什么区别？计算 P99 时为什么常写 histogram_quantile(0.99, sum by (le) (rate(...[5m])))？",
@@ -80268,7 +80268,7 @@
     "type": "short"
   },
   {
-    "id": 11118,
+    "id": 11108,
     "category": "监控告警",
     "difficulty": "中等",
     "question": "如何设计告警规则，避免告警风暴和告警疲劳？请说出具体的工程手段。",
@@ -80284,7 +80284,7 @@
     "type": "short"
   },
   {
-    "id": 11119,
+    "id": 11109,
     "category": "监控告警",
     "difficulty": "中等",
     "question": "监控体系中的 metrics、logging、tracing 三者有什么区别与联系？什么场景该用哪个？",
@@ -80299,7 +80299,7 @@
     "type": "short"
   },
   {
-    "id": 11120,
+    "id": 11110,
     "category": "监控告警",
     "difficulty": "困难",
     "question": "SLI、SLO、SLA 分别是什么？如何用错误预算（Error Budget）指导发布决策？",
@@ -80315,7 +80315,7 @@
     "type": "short"
   },
   {
-    "id": 11121,
+    "id": 11111,
     "category": "监控告警",
     "difficulty": "中等",
     "question": "线上故障时，值班工程师的标准响应流程是什么？如何做到快速止血并有效升级？",
@@ -80331,7 +80331,7 @@
     "type": "short"
   },
   {
-    "id": 11122,
+    "id": 11112,
     "type": "single",
     "category": "监控告警",
     "difficulty": "中等",
@@ -80367,7 +80367,7 @@
     "frequency": "中频"
   },
   {
-    "id": 11123,
+    "id": 11113,
     "type": "single",
     "category": "监控告警",
     "difficulty": "中等",
@@ -80403,7 +80403,7 @@
     "frequency": "高频"
   },
   {
-    "id": 11124,
+    "id": 11114,
     "type": "short",
     "category": "监控告警",
     "difficulty": "中等",
@@ -80418,7 +80418,7 @@
     "frequency": "高频"
   },
   {
-    "id": 11125,
+    "id": 11115,
     "type": "short",
     "category": "监控告警",
     "difficulty": "简单",
@@ -80433,7 +80433,7 @@
     "frequency": "中频"
   },
   {
-    "id": 11126,
+    "id": 11116,
     "type": "multiple",
     "category": "监控告警",
     "difficulty": "中等",
@@ -80471,7 +80471,7 @@
     "frequency": "高频"
   },
   {
-    "id": 11127,
+    "id": 11117,
     "type": "single",
     "category": "监控告警",
     "difficulty": "中等",
@@ -80507,7 +80507,7 @@
     ]
   },
   {
-    "id": 11128,
+    "id": 11118,
     "type": "single",
     "category": "监控告警",
     "difficulty": "中等",
@@ -80543,7 +80543,7 @@
     ]
   },
   {
-    "id": 11129,
+    "id": 11119,
     "type": "single",
     "category": "监控告警",
     "difficulty": "简单",
@@ -80579,7 +80579,7 @@
     ]
   },
   {
-    "id": 11130,
+    "id": 11120,
     "type": "single",
     "category": "监控告警",
     "difficulty": "中等",
@@ -80615,7 +80615,7 @@
     ]
   },
   {
-    "id": 11131,
+    "id": 11121,
     "type": "single",
     "category": "监控告警",
     "difficulty": "困难",
@@ -80651,7 +80651,7 @@
     ]
   },
   {
-    "id": 11132,
+    "id": 11122,
     "type": "single",
     "category": "监控告警",
     "difficulty": "中等",
@@ -80687,7 +80687,7 @@
     ]
   },
   {
-    "id": 11133,
+    "id": 11123,
     "type": "single",
     "category": "监控告警",
     "difficulty": "困难",
@@ -80723,7 +80723,7 @@
     ]
   },
   {
-    "id": 11134,
+    "id": 11124,
     "type": "single",
     "category": "监控告警",
     "difficulty": "中等",
@@ -80759,7 +80759,7 @@
     ]
   },
   {
-    "id": 11135,
+    "id": 11125,
     "type": "single",
     "category": "监控告警",
     "difficulty": "简单",
@@ -80795,7 +80795,7 @@
     ]
   },
   {
-    "id": 11136,
+    "id": 11126,
     "type": "single",
     "category": "监控告警",
     "difficulty": "简单",
@@ -80831,7 +80831,7 @@
     ]
   },
   {
-    "id": 11137,
+    "id": 11127,
     "type": "single",
     "category": "监控告警",
     "difficulty": "困难",
@@ -80867,7 +80867,7 @@
     ]
   },
   {
-    "id": 11138,
+    "id": 11128,
     "type": "single",
     "category": "监控告警",
     "difficulty": "中等",
@@ -80903,7 +80903,7 @@
     ]
   },
   {
-    "id": 11139,
+    "id": 11129,
     "type": "single",
     "category": "监控告警",
     "difficulty": "中等",
@@ -80938,7 +80938,7 @@
     ]
   },
   {
-    "id": 11140,
+    "id": 11130,
     "type": "single",
     "category": "监控告警",
     "difficulty": "中等",
@@ -80974,7 +80974,7 @@
     ]
   },
   {
-    "id": 11141,
+    "id": 11131,
     "type": "single",
     "category": "监控告警",
     "difficulty": "中等",
@@ -81010,7 +81010,7 @@
     ]
   },
   {
-    "id": 11142,
+    "id": 11132,
     "type": "single",
     "category": "监控告警",
     "difficulty": "简单",
@@ -81046,7 +81046,7 @@
     ]
   },
   {
-    "id": 11143,
+    "id": 11133,
     "type": "single",
     "category": "监控告警",
     "difficulty": "中等",
@@ -81083,7 +81083,7 @@
     ]
   },
   {
-    "id": 11144,
+    "id": 11134,
     "type": "single",
     "category": "监控告警",
     "difficulty": "中等",
@@ -81119,7 +81119,7 @@
     ]
   },
   {
-    "id": 11145,
+    "id": 11135,
     "type": "short",
     "category": "监控告警",
     "difficulty": "中等",
@@ -83835,7 +83835,7 @@
     ]
   },
   {
-    "id": 11600,
+    "id": 11590,
     "type": "single",
     "category": "安全与跳板机",
     "difficulty": "简单",
@@ -83870,7 +83870,7 @@
     "frequency": "高频"
   },
   {
-    "id": 11601,
+    "id": 11591,
     "type": "single",
     "category": "安全与跳板机",
     "difficulty": "简单",
@@ -83905,7 +83905,7 @@
     "frequency": "中频"
   },
   {
-    "id": 11602,
+    "id": 11592,
     "type": "single",
     "category": "安全与跳板机",
     "difficulty": "简单",
@@ -83940,7 +83940,7 @@
     "frequency": "高频"
   },
   {
-    "id": 11603,
+    "id": 11593,
     "type": "single",
     "category": "安全与跳板机",
     "difficulty": "简单",
@@ -83974,7 +83974,7 @@
     "frequency": "高频"
   },
   {
-    "id": 11604,
+    "id": 11594,
     "type": "single",
     "category": "安全与跳板机",
     "difficulty": "简单",
@@ -84009,7 +84009,7 @@
     "frequency": "中频"
   },
   {
-    "id": 11605,
+    "id": 11595,
     "type": "single",
     "category": "安全与跳板机",
     "difficulty": "简单",
@@ -84044,7 +84044,7 @@
     "frequency": "中频"
   },
   {
-    "id": 11606,
+    "id": 11596,
     "type": "single",
     "category": "安全与跳板机",
     "difficulty": "简单",
@@ -84079,7 +84079,7 @@
     "frequency": "高频"
   },
   {
-    "id": 11607,
+    "id": 11597,
     "type": "single",
     "category": "安全与跳板机",
     "difficulty": "简单",
@@ -84114,7 +84114,7 @@
     "frequency": "中频"
   },
   {
-    "id": 11608,
+    "id": 11598,
     "type": "single",
     "category": "安全与跳板机",
     "difficulty": "简单",
@@ -84149,7 +84149,7 @@
     "frequency": "低频"
   },
   {
-    "id": 11609,
+    "id": 11599,
     "type": "single",
     "category": "安全与跳板机",
     "difficulty": "简单",
@@ -84184,7 +84184,7 @@
     "frequency": "低频"
   },
   {
-    "id": 11610,
+    "id": 11600,
     "type": "single",
     "category": "安全与跳板机",
     "difficulty": "简单",
@@ -84219,7 +84219,7 @@
     "frequency": "中频"
   },
   {
-    "id": 11611,
+    "id": 11601,
     "type": "single",
     "category": "安全与跳板机",
     "difficulty": "简单",
@@ -84254,7 +84254,7 @@
     "frequency": "低频"
   },
   {
-    "id": 11612,
+    "id": 11602,
     "type": "single",
     "category": "安全与跳板机",
     "difficulty": "简单",
@@ -84289,7 +84289,7 @@
     "frequency": "中频"
   },
   {
-    "id": 11613,
+    "id": 11603,
     "type": "single",
     "category": "安全与跳板机",
     "difficulty": "简单",
@@ -84324,7 +84324,7 @@
     "frequency": "高频"
   },
   {
-    "id": 11614,
+    "id": 11604,
     "type": "single",
     "category": "安全与跳板机",
     "difficulty": "简单",
@@ -84359,7 +84359,7 @@
     "frequency": "高频"
   },
   {
-    "id": 11615,
+    "id": 11605,
     "category": "安全与跳板机",
     "difficulty": "中等",
     "question": "如何加固一台面向公网的 Linux 服务器？请给出关键措施清单。",
@@ -84375,7 +84375,7 @@
     "type": "short"
   },
   {
-    "id": 11616,
+    "id": 11606,
     "category": "安全与跳板机",
     "difficulty": "困难",
     "question": "主机疑似被入侵，发现异常外联和反弹 shell，你会如何处置？请说明排查与应急顺序。",
@@ -84391,7 +84391,7 @@
     "type": "short"
   },
   {
-    "id": 11617,
+    "id": 11607,
     "category": "安全与跳板机",
     "difficulty": "中等",
     "question": "什么是最小权限原则？在 Linux 运维和容器环境中如何落地？",
@@ -84407,7 +84407,7 @@
     "type": "short"
   },
   {
-    "id": 11618,
+    "id": 11608,
     "category": "安全与跳板机",
     "difficulty": "中等",
     "question": "SQL 注入的原理是什么？运维侧能做哪些防护（不止依赖开发改代码）？",
@@ -84422,7 +84422,7 @@
     "type": "short"
   },
   {
-    "id": 11619,
+    "id": 11609,
     "category": "安全与跳板机",
     "difficulty": "中等",
     "question": "TLS 证书过期导致服务不可用，如何提前发现并做到自动续期？",
@@ -84438,7 +84438,7 @@
     "type": "short"
   },
   {
-    "id": 11620,
+    "id": 11610,
     "category": "安全与跳板机",
     "difficulty": "困难",
     "question": "密钥与敏感配置在运维中如何安全管理？请对比几种常见做法及其风险。",
@@ -84454,7 +84454,7 @@
     "type": "short"
   },
   {
-    "id": 11621,
+    "id": 11611,
     "type": "multiple",
     "category": "安全与跳板机",
     "difficulty": "中等",
@@ -84491,7 +84491,7 @@
     "frequency": "高频"
   },
   {
-    "id": 11622,
+    "id": 11612,
     "type": "single",
     "category": "安全与跳板机",
     "difficulty": "中等",
@@ -99238,7 +99238,7 @@
     ]
   },
   {
-    "id": 14999,
+    "id": 14550,
     "type": "single",
     "category": "SRE 与故障管理",
     "difficulty": "困难",
@@ -100959,7 +100959,7 @@
     ]
   },
   {
-    "id": 15450,
+    "id": 15050,
     "type": "single",
     "category": "网关与服务发现",
     "difficulty": "中等",
