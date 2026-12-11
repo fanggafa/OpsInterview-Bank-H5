@@ -41,7 +41,3 @@
     <figcaption>文件名含空格时默认 xargs 会拆散它：用 -print0 + xargs -0，或直接 find -exec（+ 批量 / 分号逐个）</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

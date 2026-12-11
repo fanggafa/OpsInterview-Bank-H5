@@ -42,7 +42,3 @@
     <figcaption>先看退出码（137 OOM / 143 SIGTERM / 1 应用异常）再看 logs --previous；容器没起来时日志自然是空的</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

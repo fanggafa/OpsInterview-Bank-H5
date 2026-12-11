@@ -39,7 +39,3 @@
     <figcaption>基数是标签组合数：user_id/URL 全路径等标签会爆炸；排查用 count by 找序列最多的指标，治理靠改模板与 relabel</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

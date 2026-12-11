@@ -45,7 +45,3 @@
     <figcaption>keepalive 由内核探链路存活（能发现被掐断），心跳探应用正常（能发现假死）；长连接通常两者都配</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

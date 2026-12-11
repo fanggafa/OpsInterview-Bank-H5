@@ -46,7 +46,3 @@
     <figcaption>TIME_WAIT 是为了让最后一个 ACK 可重传、并让旧报文消亡；服务端 TIME_WAIT 多通常意味着短连接过多</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

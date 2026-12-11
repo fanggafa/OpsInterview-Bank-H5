@@ -74,7 +74,3 @@
     <figcaption>搞清楚「动了哪一层」，Git 的绝大多数「莫名其妙」都有解释</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

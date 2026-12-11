@@ -53,7 +53,3 @@
     <figcaption>used_memory 是逻辑占用、rss 是物理占用；比值 &gt;1.5 是碎片、&lt;1 是被 swap，后者更危险</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

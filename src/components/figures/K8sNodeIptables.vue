@@ -41,7 +41,3 @@
     <figcaption>KUBE-* 链由 kube-proxy 生成（Services 转发）、CNI 链管网络策略；排查顺着链名找并配 TRACE，别手改别清空</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

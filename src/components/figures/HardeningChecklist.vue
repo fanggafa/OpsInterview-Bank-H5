@@ -41,7 +41,3 @@
     <figcaption>加固分四层：账号认证、网络服务、内核权限、审计监控；每层都要有可验证的手段</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

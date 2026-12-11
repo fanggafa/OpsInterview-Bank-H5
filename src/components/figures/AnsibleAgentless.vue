@@ -71,7 +71,3 @@
     <figcaption>控制机读 inventory → 经 SSH 把临时脚本推到被控机 → 执行后即删除收集结果；被控端不需要任何 agent，配合幂等可随时重跑</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

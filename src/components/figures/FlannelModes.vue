@@ -41,7 +41,3 @@
     <figcaption>VXLAN 可跨三层但有封装开销、host-gw 无封装但要求同二层、UDP 已淘汰；flannel 不支持 NetworkPolicy</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

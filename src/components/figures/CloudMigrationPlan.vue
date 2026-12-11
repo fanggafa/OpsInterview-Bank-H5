@@ -40,7 +40,3 @@
     <figcaption>四阶段：资产依赖盘点、选型与试点、按风险分批迁移（无状态→有状态→核心）、灰度切换再优化；易翻车在网络/数据/带宽/老系统</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

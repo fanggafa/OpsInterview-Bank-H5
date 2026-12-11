@@ -42,7 +42,3 @@
     <figcaption>删除六步：打标记、preStop、SIGTERM、宽限期、SIGKILL、清理资源；卡 Terminating 多为应用退出慢或卷卸载卡住</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

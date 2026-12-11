@@ -69,7 +69,3 @@
     <figcaption>三个线程两段日志；排查延迟先看是「传不过来」还是「重放不完」</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

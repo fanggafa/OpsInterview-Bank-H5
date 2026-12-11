@@ -48,7 +48,3 @@
     <figcaption>CMS 标记清除会产生碎片并退化为长 Full GC，JDK 14 已废弃；G1 分区复制整理、可设停顿目标，大堆更稳</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

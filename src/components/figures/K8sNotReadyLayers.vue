@@ -48,7 +48,3 @@
     <figcaption>NotReady 按「节点资源 → kubelet → 容器运行时 → 网络」四层排查，journalctl -u kubelet 通常最快出答案</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

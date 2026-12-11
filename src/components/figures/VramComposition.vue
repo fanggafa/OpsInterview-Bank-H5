@@ -34,7 +34,3 @@
     <figcaption>显存三块：权重（参数量×精度）基本固定，KV Cache 随上下文×并发线性增长，激活随 batch；解法按代价排序：砍上下文、降并发、量化、分页引擎、张量并行、换小模型</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

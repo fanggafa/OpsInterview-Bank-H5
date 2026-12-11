@@ -42,7 +42,3 @@
     <figcaption>100GB/日要围绕采集(agent)、缓冲(队列)、索引与保留(ILM)、降级路径四个决策；先算容量账再动手</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

@@ -39,7 +39,3 @@
     <figcaption>sh 在常见发行版指向 dash，功能更少但更快；bash 功能全、zsh 交互强；shebang 写错会导致「本机正常、别处报错」</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

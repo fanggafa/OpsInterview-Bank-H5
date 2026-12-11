@@ -43,7 +43,3 @@
     <figcaption>rr 适合同质后端、wrr 应对配置差异、lc/wlc 应对耗时差异与长连接、sh 做会话保持但易不均</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

@@ -40,7 +40,3 @@
     <figcaption>root 把完整 URI 拼到目录后（多一层），alias 替换掉 location 匹配段；漏写结尾斜杠也会导致路径粘连</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

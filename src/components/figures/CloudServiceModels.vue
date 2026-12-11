@@ -38,7 +38,3 @@
     <figcaption>IaaS 管操作系统以上、PaaS 管应用与配置、SaaS 只管账号与数据；越往上运维重心越向配置与容量转移</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

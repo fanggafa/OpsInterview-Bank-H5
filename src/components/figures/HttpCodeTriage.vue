@@ -54,7 +54,3 @@
     <figcaption>状态码先分「谁的问题」：401/403 是认证与授权、502/504 是网关连不上与等超时</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

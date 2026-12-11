@@ -47,7 +47,3 @@
     <figcaption>传统是流水线持凭据推送、不纠漂移；GitOps 是集群内控制器拉 Git 并持续调和，回滚就是回退 commit</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

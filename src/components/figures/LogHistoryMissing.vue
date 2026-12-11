@@ -40,7 +40,3 @@
     <figcaption>查不到历史日志多为 ILM 已删、保留期与时区错、索引别名写错、Kibana 时间范围；先看 _cat/indices 还剩什么</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

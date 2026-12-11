@@ -42,7 +42,3 @@
     <figcaption>零停机升级四阶段：代码双兼容、数据先迁移、灰度切从库到主、回退预案；最容易翻车在字符集、驱动、认证插件</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

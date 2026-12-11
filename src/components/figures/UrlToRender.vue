@@ -43,7 +43,3 @@
     <figcaption>DNS → TCP → TLS → HTTP → 服务端 → 响应 → 渲染；每段都有对应的排查工具，这才是这道题的价值</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

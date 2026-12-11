@@ -5,391 +5,1544 @@
  * - 零额外请求、可离线、随主题自动变色（用 currentColor 与 --fig-* 变量）
  * - 不引入 v-html，标记只认白名单 id，避免 XSS
  *
- * 新增插图：在 figures/ 下加一个 .vue 组件，然后在此登记一行。
+ * ## 为什么是「异步组件」
+ *
+ * 这里共 379 张图。早先是 379 条**同步** `import`，Rollup 会把它们
+ * 全部塞进同一个共享 chunk —— 实测产出 `gestures-*.js` **1293.9 KB**，
+ * 占全部 JS（1522 KB）的 **85%**，而且被首屏同步依赖：
+ * 用户只想看一道题，却要先下完 379 个 SVG。
+ *
+ * 改成 `defineAsyncComponent` 后每张图是**独立 chunk**，只有真正渲染某个 id 时
+ * 才去加载它（同一张图第二次渲染会走缓存）。代价是首次渲染某张图多一次
+ * 几十毫秒的请求，换来首屏少下 1 MB 以上 —— 这个交换非常划算。
+ *
+ * `suspensible: false` 是刻意的：让异步组件不要挂到上层 `<Suspense>` 上，
+ * 否则一张图没加载完会把整页内容一起挂起（白屏），而这里只该图自己占位。
+ *
+ * 新增插图：在 figures/ 下加一个 .vue 组件，然后在下面登记一行。
+ * **不要手写这一大段** —— 跑 `node scripts/async-figures.mjs --write` 重新生成。
  * 注意：id 一经使用就不要改名（题库里的 [[图:id]] 会失效），
  *       tests/figures.test.js 会校验「所有引用的 id 都已注册」。
  */
-import WaitNotComputeTree from './WaitNotComputeTree.vue'
-import HalfUsersDimensions from './HalfUsersDimensions.vue'
-import DualActivePhases from './DualActivePhases.vue'
-import HourlySpikeTriage from './HourlySpikeTriage.vue'
-import IntermittentIssueStrategy from './IntermittentIssueStrategy.vue'
-import RedisTimeoutPaths from './RedisTimeoutPaths.vue'
-import MidnightCpuSurge from './MidnightCpuSurge.vue'
-import ReplicationLagTriage from './ReplicationLagTriage.vue'
-import FixedTimeSlowness from './FixedTimeSlowness.vue'
-import MultiRegionLayers from './MultiRegionLayers.vue'
-import ConfigDriftDecision from './ConfigDriftDecision.vue'
-import CodeVsEnvBisect from './CodeVsEnvBisect.vue'
-import MemoryGrowthDecision from './MemoryGrowthDecision.vue'
-import RestartTriggers from './RestartTriggers.vue'
-import DiskFullSafeTriage from './DiskFullSafeTriage.vue'
-import MicroserviceObservability from './MicroserviceObservability.vue'
-import AlertFatigueTriage from './AlertFatigueTriage.vue'
-import MonitorBlindSpots from './MonitorBlindSpots.vue'
-import EnvParityGap from './EnvParityGap.vue'
-import ZombieVsOrphan from './ZombieVsOrphan.vue'
-import InodeVsBlock from './InodeVsBlock.vue'
-import NicePriorityLevels from './NicePriorityLevels.vue'
-import FlowVsCongestion from './FlowVsCongestion.vue'
-import HttpCodeTriage from './HttpCodeTriage.vue'
-import CurlLayers from './CurlLayers.vue'
-import ObjectVsFileSystem from './ObjectVsFileSystem.vue'
-import LiveMigrationPhases from './LiveMigrationPhases.vue'
-import MqComparison from './MqComparison.vue'
-import KafkaIsrMechanism from './KafkaIsrMechanism.vue'
-import EsThreadPoolTriage from './EsThreadPoolTriage.vue'
-import PrometheusScaling from './PrometheusScaling.vue'
-import MongoOplogFlow from './MongoOplogFlow.vue'
-import WiredTigerMechanisms from './WiredTigerMechanisms.vue'
-import RedisMemoryMetrics from './RedisMemoryMetrics.vue'
-import RedisFailoverTriage from './RedisFailoverTriage.vue'
-import K8sWorkloadTypes from './K8sWorkloadTypes.vue'
-import K8sNotReadyLayers from './K8sNotReadyLayers.vue'
-import CiPipelineStages from './CiPipelineStages.vue'
-import TestPyramid from './TestPyramid.vue'
-import GitBranchStrategies from './GitBranchStrategies.vue'
-import RolloutStrategies from './RolloutStrategies.vue'
-import PipelineExitCode from './PipelineExitCode.vue'
-import XargsSafeUsage from './XargsSafeUsage.vue'
-import HardeningChecklist from './HardeningChecklist.vue'
-import IncidentResponseOrder from './IncidentResponseOrder.vue'
-import IptablesPolicyVsRule from './IptablesPolicyVsRule.vue'
-import LvsForwardModes from './LvsForwardModes.vue'
-import TerraformVsAnsible from './TerraformVsAnsible.vue'
-import MysqlIsolationLevels from './MysqlIsolationLevels.vue'
-import RdsHaComparison from './RdsHaComparison.vue'
-import JvmOomTypes from './JvmOomTypes.vue'
-import MergeVsRebase from './MergeVsRebase.vue'
-import GitlabComponents from './GitlabComponents.vue'
-import EsQueryVsFilter from './EsQueryVsFilter.vue'
-import VmDiskFormats from './VmDiskFormats.vue'
-import NginxVsApacheModel from './NginxVsApacheModel.vue'
-import TimeWaitReason from './TimeWaitReason.vue'
-import UrlToRender from './UrlToRender.vue'
-import RedisArchEvolution from './RedisArchEvolution.vue'
-import K8sProbes from './K8sProbes.vue'
-import K8sServiceTypes from './K8sServiceTypes.vue'
-import CrashLoopTriage from './CrashLoopTriage.vue'
-import PrometheusMetricTypes from './PrometheusMetricTypes.vue'
-import NginxTimingSplit from './NginxTimingSplit.vue'
-import BPlusTreeReason from './BPlusTreeReason.vue'
-import LeftmostPrefix from './LeftmostPrefix.vue'
-import ExplainFields from './ExplainFields.vue'
-import K8sResourcesQos from './K8sResourcesQos.vue'
-import LvsThreeLayers from './LvsThreeLayers.vue'
-import VpcLayers from './VpcLayers.vue'
-import EsShardDesign from './EsShardDesign.vue'
-import DnsFailureLayers from './DnsFailureLayers.vue'
-import DnsNdotsSearch from './DnsNdotsSearch.vue'
-import MultiARecords from './MultiARecords.vue'
-import ConntrackFull from './ConntrackFull.vue'
-import FirewalldVsIptables from './FirewalldVsIptables.vue'
-import TomcatRequestFlow from './TomcatRequestFlow.vue'
-import Cpu100Locate from './Cpu100Locate.vue'
-import AnsibleVarPriority from './AnsibleVarPriority.vue'
-import ShellQuotes from './ShellQuotes.vue'
-import LeastPrivilegeLayers from './LeastPrivilegeLayers.vue'
-import TlsCertLifecycle from './TlsCertLifecycle.vue'
-import RsyncIncremental from './RsyncIncremental.vue'
-import CephComponents from './CephComponents.vue'
-import KvmVsXenVmware from './KvmVsXenVmware.vue'
-import LvsScheduling from './LvsScheduling.vue'
-import GitStash from './GitStash.vue'
-import TcpdumpConnectFail from './TcpdumpConnectFail.vue'
-import RateVsIrate from './RateVsIrate.vue'
-import ObservabilityPillars from './ObservabilityPillars.vue'
-import MongoEsrPrinciple from './MongoEsrPrinciple.vue'
-import MongoDeployModes from './MongoDeployModes.vue'
-import SloErrorBudget from './SloErrorBudget.vue'
-import OncallResponseFlow from './OncallResponseFlow.vue'
-import TcpVsUdp from './TcpVsUdp.vue'
-import HttpsTlsHandshake from './HttpsTlsHandshake.vue'
-import HttpCacheLevels from './HttpCacheLevels.vue'
-import CdnPrinciples from './CdnPrinciples.vue'
-import KeepaliveVsHeartbeat from './KeepaliveVsHeartbeat.vue'
-import SsVsNetstat from './SsVsNetstat.vue'
-import TracerouteVsMtr from './TracerouteVsMtr.vue'
-import CrossDcNetwork from './CrossDcNetwork.vue'
-import PingFailTriage from './PingFailTriage.vue'
-import BackupVsDr from './BackupVsDr.vue'
-import BackupDesignElements from './BackupDesignElements.vue'
-import StorageActiveActive from './StorageActiveActive.vue'
-import HotColdTiering from './HotColdTiering.vue'
-import EsIlmStages from './EsIlmStages.vue'
-import LokiVsElk from './LokiVsElk.vue'
-import EsOomTriage from './EsOomTriage.vue'
-import LogTraceCorrelation from './LogTraceCorrelation.vue'
-import ShellOperators from './ShellOperators.vue'
-import BackgroundRunModes from './BackgroundRunModes.vue'
-import ShellTestSytax from './ShellTestSytax.vue'
-import FindExecVsXargs from './FindExecVsXargs.vue'
-import ZeroTrustVsPerimeter from './ZeroTrustVsPerimeter.vue'
-import KubeProxyModes from './KubeProxyModes.vue'
-import NodeMaintenanceFlow from './NodeMaintenanceFlow.vue'
-import PodEvictedTriage from './PodEvictedTriage.vue'
-import ConfigMapVsSecret from './ConfigMapVsSecret.vue'
-import MqBacklogTriage from './MqBacklogTriage.vue'
-import MqOrderingGuarantee from './MqOrderingGuarantee.vue'
-import MqBroadcastVsCluster from './MqBroadcastVsCluster.vue'
-import KafkaPartitionPlanning from './KafkaPartitionPlanning.vue'
-import CloudServiceModels from './CloudServiceModels.vue'
-import SlbVsAlb from './SlbVsAlb.vue'
-import CrossVpcConnect from './CrossVpcConnect.vue'
-import CloudLatencyTriage from './CloudLatencyTriage.vue'
-import MetricCardinality from './MetricCardinality.vue'
-import P99SpikeTriage from './P99SpikeTriage.vue'
-import K8sMetricsSources from './K8sMetricsSources.vue'
-import PrometheusStorage from './PrometheusStorage.vue'
-import ProcessStates from './ProcessStates.vue'
-import BootFlow from './BootFlow.vue'
-import Signals from './Signals.vue'
-import SelinuxModes from './SelinuxModes.vue'
-import AuditReplay from './AuditReplay.vue'
-import SuspiciousAccountTriage from './SuspiciousAccountTriage.vue'
-import SecretManagement from './SecretManagement.vue'
-import SqlInjection from './SqlInjection.vue'
-import PythonGil from './PythonGil.vue'
-import PythonConcurrency from './PythonConcurrency.vue'
-import PythonMemoryLeak from './PythonMemoryLeak.vue'
-import PythonTriage from './PythonTriage.vue'
-import ArchExplaining from './ArchExplaining.vue'
-import ConfigABDifference from './ConfigABDifference.vue'
-import K8sMigrationPlan from './K8sMigrationPlan.vue'
-import HaRefactorLayers from './HaRefactorLayers.vue'
-import MongoMemoryTriage from './MongoMemoryTriage.vue'
-import MongoReadConcern from './MongoReadConcern.vue'
-import MongoNotWritable from './MongoNotWritable.vue'
-import MongoChunkMigrate from './MongoChunkMigrate.vue'
-import VmIoPerformance from './VmIoPerformance.vue'
-import VmNetwork from './VmNetwork.vue'
-import VmHostSlow from './VmHostSlow.vue'
-import VmThrottle from './VmThrottle.vue'
-import ConfigCenterVsAnsible from './ConfigCenterVsAnsible.vue'
-import AutomationArchitecture from './AutomationArchitecture.vue'
-import AnsibleCopyVsTemplate from './AnsibleCopyVsTemplate.vue'
-import AnsibleImportVsInclude from './AnsibleImportVsInclude.vue'
-import Nginx502504 from './Nginx502504.vue'
-import NginxReloadRestart from './NginxReloadRestart.vue'
-import NginxRootAlias from './NginxRootAlias.vue'
-import NginxStreamVsHttp from './NginxStreamVsHttp.vue'
-import IptablesDropReject from './IptablesDropReject.vue'
-import IptablesOrder from './IptablesOrder.vue'
-import SecGroupVsIptables from './SecGroupVsIptables.vue'
-import K8sNodeIptables from './K8sNodeIptables.vue'
-import LvsResponseIssue from './LvsResponseIssue.vue'
-import LvsRealIp from './LvsRealIp.vue'
-import LvsActiveStandby from './LvsActiveStandby.vue'
-import PartialUsersFail from './PartialUsersFail.vue'
-import LogicalVsPhysicalBackup from './LogicalVsPhysicalBackup.vue'
-import SnapshotVsClone from './SnapshotVsClone.vue'
-import IscsiVsNfs from './IscsiVsNfs.vue'
-import ArchiveVsBackup from './ArchiveVsBackup.vue'
-import LogHistoryMissing from './LogHistoryMissing.vue'
-import EsIndexPlanning from './EsIndexPlanning.vue'
-import LogAlertOptions from './LogAlertOptions.vue'
-import LogPlatformDesign from './LogPlatformDesign.vue'
-import CmsVsG1 from './CmsVsG1.vue'
-import JvmMemoryLeakTriage from './JvmMemoryLeakTriage.vue'
-import JvmToolsMap from './JvmToolsMap.vue'
-import TomcatSlowStart from './TomcatSlowStart.vue'
-import GitopsVsCicd from './GitopsVsCicd.vue'
-import TestLayersPipeline from './TestLayersPipeline.vue'
-import ArtifactRegistryPlan from './ArtifactRegistryPlan.vue'
-import ZeroDowntimeUpgrade from './ZeroDowntimeUpgrade.vue'
-import Utf8VsUtf8mb4 from './Utf8VsUtf8mb4.vue'
-import MysqlReplLag from './MysqlReplLag.vue'
-import SlowSqlTriage from './SlowSqlTriage.vue'
-import ZsetStructure from './ZsetStructure.vue'
-import ExpireVsEviction from './ExpireVsEviction.vue'
-import RedisPerfTriage from './RedisPerfTriage.vue'
-import ConnStateTriage from './ConnStateTriage.vue'
-import LimitLayers from './LimitLayers.vue'
-import LogrotateFlow from './LogrotateFlow.vue'
-import SystemdFailure from './SystemdFailure.vue'
-import ShellFileLock from './ShellFileLock.vue'
-import ShellDialects from './ShellDialects.vue'
-import PositionalParams from './PositionalParams.vue'
-import GrepSedAwk from './GrepSedAwk.vue'
-import RabbitAlarm from './RabbitAlarm.vue'
-import KafkaLeaderElection from './KafkaLeaderElection.vue'
-import MqCapacityPlanning from './MqCapacityPlanning.vue'
-import GitCloneSlow from './GitCloneSlow.vue'
-import GitlabCiStructure from './GitlabCiStructure.vue'
-import SubmoduleVsSubtree from './SubmoduleVsSubtree.vue'
-import PreventAccidentalDelete from './PreventAccidentalDelete.vue'
-import ReadReplicaAndHa from './ReadReplicaAndHa.vue'
-import DrTiers from './DrTiers.vue'
-import TracingConcepts from './TracingConcepts.vue'
-import CapacityPlanning from './CapacityPlanning.vue'
-import MonitorTriagePath from './MonitorTriagePath.vue'
-import DnsRecursiveIterative from './DnsRecursiveIterative.vue'
-import DnsServerFaults from './DnsServerFaults.vue'
-import NginxChangeFlow from './NginxChangeFlow.vue'
-import NginxAccessLog from './NginxAccessLog.vue'
-import MongoVsMysql from './MongoVsMysql.vue'
-import PythonDeps from './PythonDeps.vue'
-import PythonContainers from './PythonContainers.vue'
-import CrossDcSync from './CrossDcSync.vue'
-import AnsibleUnreachable from './AnsibleUnreachable.vue'
-import CronjobVsJob from './CronjobVsJob.vue'
-import SingleDomainSlow from './SingleDomainSlow.vue'
-import VirtualizationPlan from './VirtualizationPlan.vue'
-import MongoReplSetSetup from './MongoReplSetSetup.vue'
-import DataLifecycle from './DataLifecycle.vue'
-import VirtualizationCapacity from './VirtualizationCapacity.vue'
-import KibanaErrorSpike from './KibanaErrorSpike.vue'
-import OpsDevVsOps from './OpsDevVsOps.vue'
-import DnsResolutionChain from './DnsResolutionChain.vue'
-import CopyVsAdd from './CopyVsAdd.vue'
-import CpuSpikeIncident from './CpuSpikeIncident.vue'
-import CloudMigrationPlan from './CloudMigrationPlan.vue'
-import ArchEvolutionPlan from './ArchEvolutionPlan.vue'
-import PromotionLoadTest from './PromotionLoadTest.vue'
-import K8sWorkflow from './K8sWorkflow.vue'
-import PodCreateFlow from './PodCreateFlow.vue'
-import PodDeleteFlow from './PodDeleteFlow.vue'
-import K8sComponentHa from './K8sComponentHa.vue'
-import PodTypes from './PodTypes.vue'
-import KubeadmVsBinary from './KubeadmVsBinary.vue'
-import SentinelVsCluster from './SentinelVsCluster.vue'
-import RedisSlot from './RedisSlot.vue'
-import RabbitMessageLoss from './RabbitMessageLoss.vue'
-import UndeletePrinciple from './UndeletePrinciple.vue'
-import RestartPolicy from './RestartPolicy.vue'
-import ImagePullPolicy from './ImagePullPolicy.vue'
-import PvPvc from './PvPvc.vue'
-import DaemonsetTraits from './DaemonsetTraits.vue'
-import FlannelModes from './FlannelModes.vue'
-import K8sInstallSteps from './K8sInstallSteps.vue'
-import DeploymentYaml from './DeploymentYaml.vue'
-import PodNetworkTriage from './PodNetworkTriage.vue'
-import PodTriageSteps from './PodTriageSteps.vue'
-import NodeFailureTriage from './NodeFailureTriage.vue'
-import ServiceTypes from './ServiceTypes.vue'
-import KubeProxyMechanism from './KubeProxyMechanism.vue'
-import StatefulsetDeploy from './StatefulsetDeploy.vue'
-import AffinityTypes from './AffinityTypes.vue'
-import AutoRecoveryLayers from './AutoRecoveryLayers.vue'
-import NetworkPolicyMechanism from './NetworkPolicyMechanism.vue'
-import CanaryMethods from './CanaryMethods.vue'
-import EtcdCommands from './EtcdCommands.vue'
-import DockerImageOptimize from './DockerImageOptimize.vue'
-import DockerSecrets from './DockerSecrets.vue'
-import K8sComponents from './K8sComponents.vue'
-import DeploymentCreate from './DeploymentCreate.vue'
-import RollingUpdate from './RollingUpdate.vue'
-import ApiserverHa from './ApiserverHa.vue'
-import PvLifecycle from './PvLifecycle.vue'
-import FlannelVsCalico from './FlannelVsCalico.vue'
-import PodSchedulingMethods from './PodSchedulingMethods.vue'
-import FiveXxTriage from './FiveXxTriage.vue'
-import HpaMechanism from './HpaMechanism.vue'
-import DockerMonitoring from './DockerMonitoring.vue'
-import RedisDataTypes from './RedisDataTypes.vue'
-import DfVsLsblk from './DfVsLsblk.vue'
-import KafkaPartitionConsumer from './KafkaPartitionConsumer.vue'
-import PythonConcurrencyModes from './PythonConcurrencyModes.vue'
-import K8sSecurityLayers from './K8sSecurityLayers.vue'
-import LlmVsMl from './LlmVsMl.vue'
-import TokenBilling from './TokenBilling.vue'
-import RagPipeline from './RagPipeline.vue'
-import AgentLoop from './AgentLoop.vue'
-import HallucinationMitigation from './HallucinationMitigation.vue'
-import PromptPrinciples from './PromptPrinciples.vue'
-import TemperatureEffect from './TemperatureEffect.vue'
-import ContextWindowLimits from './ContextWindowLimits.vue'
-import FinetuneVsRag from './FinetuneVsRag.vue'
-import SftVsRlhf from './SftVsRlhf.vue'
-import LoraStructure from './LoraStructure.vue'
-import VectorEmbedding from './VectorEmbedding.vue'
-import TokenCostBreakdown from './TokenCostBreakdown.vue'
-import PromptInjectionDefense from './PromptInjectionDefense.vue'
-import DataMaskingFlow from './DataMaskingFlow.vue'
-import AiGatewayRoles from './AiGatewayRoles.vue'
-import AiDataSecurityLayers from './AiDataSecurityLayers.vue'
-import LlmObservabilityGap from './LlmObservabilityGap.vue'
-import LogAiAnalysisFlow from './LogAiAnalysisFlow.vue'
-import AiSlowTriage from './AiSlowTriage.vue'
-import LlmApiMonitoring from './LlmApiMonitoring.vue'
-import VllmArchitecture from './VllmArchitecture.vue'
-import VramComposition from './VramComposition.vue'
-import GpuVsCpu from './GpuVsCpu.vue'
-import DnsResolve from './DnsResolve.vue'
-import DnsRecordTypes from './DnsRecordTypes.vue'
-import IptablesChainFlow from './IptablesChainFlow.vue'
-import NginxLocationMatch from './NginxLocationMatch.vue'
-import NginxProxyPass from './NginxProxyPass.vue'
-import RaidLevels from './RaidLevels.vue'
-import Backup321 from './Backup321.vue'
-import MysqlReplicationFlow from './MysqlReplicationFlow.vue'
-import EsShardReplica from './EsShardReplica.vue'
-import MultiAzArch from './MultiAzArch.vue'
-import K8sRollingUpdate from './K8sRollingUpdate.vue'
-import TcpHandshake from './TcpHandshake.vue'
-import LvsModes from './LvsModes.vue'
-import RedisPersistence from './RedisPersistence.vue'
-import MonitorLayers from './MonitorLayers.vue'
-import ContainerVsVm from './ContainerVsVm.vue'
-import CpuBottleneckTree from './CpuBottleneckTree.vue'
-import JvmMemoryAreas from './JvmMemoryAreas.vue'
-import MqDelivery from './MqDelivery.vue'
-import MongoReplicaShard from './MongoReplicaShard.vue'
-import DeployStrategies from './DeployStrategies.vue'
-import GitAreas from './GitAreas.vue'
-import ShellSafety from './ShellSafety.vue'
-import BastionAccess from './BastionAccess.vue'
-import AutomationFlow from './AutomationFlow.vue'
-import VmCpuOvercommit from './VmCpuOvercommit.vue'
-import IncidentFlow from './IncidentFlow.vue'
-import SlowServiceLayers from './SlowServiceLayers.vue'
-import DeployIncidentTriage from './DeployIncidentTriage.vue'
-import HttpStatusGroups from './HttpStatusGroups.vue'
-import MysqlIndexLookup from './MysqlIndexLookup.vue'
-import DockerLayers from './DockerLayers.vue'
-import CacheProblems from './CacheProblems.vue'
-import AlertFunnel from './AlertFunnel.vue'
-import LinuxBootFlow from './LinuxBootFlow.vue'
-import SudoPrivilege from './SudoPrivilege.vue'
-import AnsibleAgentless from './AnsibleAgentless.vue'
-import LinkInode from './LinkInode.vue'
-import OsiSevenLayers from './OsiSevenLayers.vue'
-import TcpipVsOsi from './TcpipVsOsi.vue'
-import NatWorkflow from './NatWorkflow.vue'
-import TcpStateMachine from './TcpStateMachine.vue'
-import KafkaArchitecture from './KafkaArchitecture.vue'
-import RabbitmqArchitecture from './RabbitmqArchitecture.vue'
-import KafkaComponents from './KafkaComponents.vue'
-import KafkaOrdering from './KafkaOrdering.vue'
-import HaArchitecture from './HaArchitecture.vue'
-import EventualConsistency from './EventualConsistency.vue'
-import DistributedLock from './DistributedLock.vue'
-import MultiactiveMultiRegion from './MultiactiveMultiRegion.vue'
-import LogTraceSystem from './LogTraceSystem.vue'
-import DbFailover from './DbFailover.vue'
-import DbChangeSafety from './DbChangeSafety.vue'
-import HealthCheckDesign from './HealthCheckDesign.vue'
-import NginxModules from './NginxModules.vue'
-import LvsThreeModes from './LvsThreeModes.vue'
-import RedisReplication from './RedisReplication.vue'
-import GatewayMigrationPhases from './GatewayMigrationPhases.vue'
-import GatewayRoutePriority from './GatewayRoutePriority.vue'
-import ShadowTrafficFlow from './ShadowTrafficFlow.vue'
-import IncidentResponseTimeline from './IncidentResponseTimeline.vue'
-import LogSurgeTriage from './LogSurgeTriage.vue'
-import LogTraceLinkage from './LogTraceLinkage.vue'
-import GatewayLatencyTradeoff from './GatewayLatencyTradeoff.vue'
-import IncidentResponseStages from './IncidentResponseStages.vue'
-import SreAdoptionLadder from './SreAdoptionLadder.vue'
-import StabilityInvestmentCase from './StabilityInvestmentCase.vue'
-import CrossTimezoneIncident from './CrossTimezoneIncident.vue'
-import BuildVsBuyDecision from './BuildVsBuyDecision.vue'
-import ObservabilityGovernance from './ObservabilityGovernance.vue'
-import ObservabilityPlatformTradeoffs from './ObservabilityPlatformTradeoffs.vue'
-import CapacityPlanningCalc from './CapacityPlanningCalc.vue'
-import LowImpactBugDecision from './LowImpactBugDecision.vue'
+import { defineAsyncComponent } from 'vue'
 
-/** @type {Record<string, object>} */
+const DnsResolve = defineAsyncComponent({
+  loader: () => import('./DnsResolve.vue'),
+  suspensible: false,
+})
+const DnsRecordTypes = defineAsyncComponent({
+  loader: () => import('./DnsRecordTypes.vue'),
+  suspensible: false,
+})
+const IptablesChainFlow = defineAsyncComponent({
+  loader: () => import('./IptablesChainFlow.vue'),
+  suspensible: false,
+})
+const NginxLocationMatch = defineAsyncComponent({
+  loader: () => import('./NginxLocationMatch.vue'),
+  suspensible: false,
+})
+const NginxProxyPass = defineAsyncComponent({
+  loader: () => import('./NginxProxyPass.vue'),
+  suspensible: false,
+})
+const RaidLevels = defineAsyncComponent({
+  loader: () => import('./RaidLevels.vue'),
+  suspensible: false,
+})
+const Backup321 = defineAsyncComponent({
+  loader: () => import('./Backup321.vue'),
+  suspensible: false,
+})
+const MysqlReplicationFlow = defineAsyncComponent({
+  loader: () => import('./MysqlReplicationFlow.vue'),
+  suspensible: false,
+})
+const EsShardReplica = defineAsyncComponent({
+  loader: () => import('./EsShardReplica.vue'),
+  suspensible: false,
+})
+const MultiAzArch = defineAsyncComponent({
+  loader: () => import('./MultiAzArch.vue'),
+  suspensible: false,
+})
+const K8sRollingUpdate = defineAsyncComponent({
+  loader: () => import('./K8sRollingUpdate.vue'),
+  suspensible: false,
+})
+const TcpHandshake = defineAsyncComponent({
+  loader: () => import('./TcpHandshake.vue'),
+  suspensible: false,
+})
+const LvsModes = defineAsyncComponent({
+  loader: () => import('./LvsModes.vue'),
+  suspensible: false,
+})
+const RedisPersistence = defineAsyncComponent({
+  loader: () => import('./RedisPersistence.vue'),
+  suspensible: false,
+})
+const MonitorLayers = defineAsyncComponent({
+  loader: () => import('./MonitorLayers.vue'),
+  suspensible: false,
+})
+const ContainerVsVm = defineAsyncComponent({
+  loader: () => import('./ContainerVsVm.vue'),
+  suspensible: false,
+})
+const CpuBottleneckTree = defineAsyncComponent({
+  loader: () => import('./CpuBottleneckTree.vue'),
+  suspensible: false,
+})
+const JvmMemoryAreas = defineAsyncComponent({
+  loader: () => import('./JvmMemoryAreas.vue'),
+  suspensible: false,
+})
+const MqDelivery = defineAsyncComponent({
+  loader: () => import('./MqDelivery.vue'),
+  suspensible: false,
+})
+const MongoReplicaShard = defineAsyncComponent({
+  loader: () => import('./MongoReplicaShard.vue'),
+  suspensible: false,
+})
+const DeployStrategies = defineAsyncComponent({
+  loader: () => import('./DeployStrategies.vue'),
+  suspensible: false,
+})
+const GitAreas = defineAsyncComponent({
+  loader: () => import('./GitAreas.vue'),
+  suspensible: false,
+})
+const ShellSafety = defineAsyncComponent({
+  loader: () => import('./ShellSafety.vue'),
+  suspensible: false,
+})
+const BastionAccess = defineAsyncComponent({
+  loader: () => import('./BastionAccess.vue'),
+  suspensible: false,
+})
+const AutomationFlow = defineAsyncComponent({
+  loader: () => import('./AutomationFlow.vue'),
+  suspensible: false,
+})
+const VmCpuOvercommit = defineAsyncComponent({
+  loader: () => import('./VmCpuOvercommit.vue'),
+  suspensible: false,
+})
+const IncidentFlow = defineAsyncComponent({
+  loader: () => import('./IncidentFlow.vue'),
+  suspensible: false,
+})
+const SlowServiceLayers = defineAsyncComponent({
+  loader: () => import('./SlowServiceLayers.vue'),
+  suspensible: false,
+})
+const DeployIncidentTriage = defineAsyncComponent({
+  loader: () => import('./DeployIncidentTriage.vue'),
+  suspensible: false,
+})
+const HttpStatusGroups = defineAsyncComponent({
+  loader: () => import('./HttpStatusGroups.vue'),
+  suspensible: false,
+})
+const MysqlIndexLookup = defineAsyncComponent({
+  loader: () => import('./MysqlIndexLookup.vue'),
+  suspensible: false,
+})
+const DockerLayers = defineAsyncComponent({
+  loader: () => import('./DockerLayers.vue'),
+  suspensible: false,
+})
+const CacheProblems = defineAsyncComponent({
+  loader: () => import('./CacheProblems.vue'),
+  suspensible: false,
+})
+const AlertFunnel = defineAsyncComponent({
+  loader: () => import('./AlertFunnel.vue'),
+  suspensible: false,
+})
+const WaitNotComputeTree = defineAsyncComponent({
+  loader: () => import('./WaitNotComputeTree.vue'),
+  suspensible: false,
+})
+const HalfUsersDimensions = defineAsyncComponent({
+  loader: () => import('./HalfUsersDimensions.vue'),
+  suspensible: false,
+})
+const DualActivePhases = defineAsyncComponent({
+  loader: () => import('./DualActivePhases.vue'),
+  suspensible: false,
+})
+const HourlySpikeTriage = defineAsyncComponent({
+  loader: () => import('./HourlySpikeTriage.vue'),
+  suspensible: false,
+})
+const IntermittentIssueStrategy = defineAsyncComponent({
+  loader: () => import('./IntermittentIssueStrategy.vue'),
+  suspensible: false,
+})
+const RedisTimeoutPaths = defineAsyncComponent({
+  loader: () => import('./RedisTimeoutPaths.vue'),
+  suspensible: false,
+})
+const MidnightCpuSurge = defineAsyncComponent({
+  loader: () => import('./MidnightCpuSurge.vue'),
+  suspensible: false,
+})
+const ReplicationLagTriage = defineAsyncComponent({
+  loader: () => import('./ReplicationLagTriage.vue'),
+  suspensible: false,
+})
+const FixedTimeSlowness = defineAsyncComponent({
+  loader: () => import('./FixedTimeSlowness.vue'),
+  suspensible: false,
+})
+const MultiRegionLayers = defineAsyncComponent({
+  loader: () => import('./MultiRegionLayers.vue'),
+  suspensible: false,
+})
+const ConfigDriftDecision = defineAsyncComponent({
+  loader: () => import('./ConfigDriftDecision.vue'),
+  suspensible: false,
+})
+const CodeVsEnvBisect = defineAsyncComponent({
+  loader: () => import('./CodeVsEnvBisect.vue'),
+  suspensible: false,
+})
+const MemoryGrowthDecision = defineAsyncComponent({
+  loader: () => import('./MemoryGrowthDecision.vue'),
+  suspensible: false,
+})
+const RestartTriggers = defineAsyncComponent({
+  loader: () => import('./RestartTriggers.vue'),
+  suspensible: false,
+})
+const DiskFullSafeTriage = defineAsyncComponent({
+  loader: () => import('./DiskFullSafeTriage.vue'),
+  suspensible: false,
+})
+const MicroserviceObservability = defineAsyncComponent({
+  loader: () => import('./MicroserviceObservability.vue'),
+  suspensible: false,
+})
+const AlertFatigueTriage = defineAsyncComponent({
+  loader: () => import('./AlertFatigueTriage.vue'),
+  suspensible: false,
+})
+const MonitorBlindSpots = defineAsyncComponent({
+  loader: () => import('./MonitorBlindSpots.vue'),
+  suspensible: false,
+})
+const EnvParityGap = defineAsyncComponent({
+  loader: () => import('./EnvParityGap.vue'),
+  suspensible: false,
+})
+const ZombieVsOrphan = defineAsyncComponent({
+  loader: () => import('./ZombieVsOrphan.vue'),
+  suspensible: false,
+})
+const InodeVsBlock = defineAsyncComponent({
+  loader: () => import('./InodeVsBlock.vue'),
+  suspensible: false,
+})
+const NicePriorityLevels = defineAsyncComponent({
+  loader: () => import('./NicePriorityLevels.vue'),
+  suspensible: false,
+})
+const FlowVsCongestion = defineAsyncComponent({
+  loader: () => import('./FlowVsCongestion.vue'),
+  suspensible: false,
+})
+const HttpCodeTriage = defineAsyncComponent({
+  loader: () => import('./HttpCodeTriage.vue'),
+  suspensible: false,
+})
+const CurlLayers = defineAsyncComponent({
+  loader: () => import('./CurlLayers.vue'),
+  suspensible: false,
+})
+const ObjectVsFileSystem = defineAsyncComponent({
+  loader: () => import('./ObjectVsFileSystem.vue'),
+  suspensible: false,
+})
+const LiveMigrationPhases = defineAsyncComponent({
+  loader: () => import('./LiveMigrationPhases.vue'),
+  suspensible: false,
+})
+const MqComparison = defineAsyncComponent({
+  loader: () => import('./MqComparison.vue'),
+  suspensible: false,
+})
+const KafkaIsrMechanism = defineAsyncComponent({
+  loader: () => import('./KafkaIsrMechanism.vue'),
+  suspensible: false,
+})
+const EsThreadPoolTriage = defineAsyncComponent({
+  loader: () => import('./EsThreadPoolTriage.vue'),
+  suspensible: false,
+})
+const PrometheusScaling = defineAsyncComponent({
+  loader: () => import('./PrometheusScaling.vue'),
+  suspensible: false,
+})
+const MongoOplogFlow = defineAsyncComponent({
+  loader: () => import('./MongoOplogFlow.vue'),
+  suspensible: false,
+})
+const WiredTigerMechanisms = defineAsyncComponent({
+  loader: () => import('./WiredTigerMechanisms.vue'),
+  suspensible: false,
+})
+const RedisMemoryMetrics = defineAsyncComponent({
+  loader: () => import('./RedisMemoryMetrics.vue'),
+  suspensible: false,
+})
+const RedisFailoverTriage = defineAsyncComponent({
+  loader: () => import('./RedisFailoverTriage.vue'),
+  suspensible: false,
+})
+const K8sWorkloadTypes = defineAsyncComponent({
+  loader: () => import('./K8sWorkloadTypes.vue'),
+  suspensible: false,
+})
+const K8sNotReadyLayers = defineAsyncComponent({
+  loader: () => import('./K8sNotReadyLayers.vue'),
+  suspensible: false,
+})
+const CiPipelineStages = defineAsyncComponent({
+  loader: () => import('./CiPipelineStages.vue'),
+  suspensible: false,
+})
+const TestPyramid = defineAsyncComponent({
+  loader: () => import('./TestPyramid.vue'),
+  suspensible: false,
+})
+const GitBranchStrategies = defineAsyncComponent({
+  loader: () => import('./GitBranchStrategies.vue'),
+  suspensible: false,
+})
+const RolloutStrategies = defineAsyncComponent({
+  loader: () => import('./RolloutStrategies.vue'),
+  suspensible: false,
+})
+const PipelineExitCode = defineAsyncComponent({
+  loader: () => import('./PipelineExitCode.vue'),
+  suspensible: false,
+})
+const XargsSafeUsage = defineAsyncComponent({
+  loader: () => import('./XargsSafeUsage.vue'),
+  suspensible: false,
+})
+const HardeningChecklist = defineAsyncComponent({
+  loader: () => import('./HardeningChecklist.vue'),
+  suspensible: false,
+})
+const IncidentResponseOrder = defineAsyncComponent({
+  loader: () => import('./IncidentResponseOrder.vue'),
+  suspensible: false,
+})
+const IptablesPolicyVsRule = defineAsyncComponent({
+  loader: () => import('./IptablesPolicyVsRule.vue'),
+  suspensible: false,
+})
+const LvsForwardModes = defineAsyncComponent({
+  loader: () => import('./LvsForwardModes.vue'),
+  suspensible: false,
+})
+const TerraformVsAnsible = defineAsyncComponent({
+  loader: () => import('./TerraformVsAnsible.vue'),
+  suspensible: false,
+})
+const MysqlIsolationLevels = defineAsyncComponent({
+  loader: () => import('./MysqlIsolationLevels.vue'),
+  suspensible: false,
+})
+const RdsHaComparison = defineAsyncComponent({
+  loader: () => import('./RdsHaComparison.vue'),
+  suspensible: false,
+})
+const JvmOomTypes = defineAsyncComponent({
+  loader: () => import('./JvmOomTypes.vue'),
+  suspensible: false,
+})
+const MergeVsRebase = defineAsyncComponent({
+  loader: () => import('./MergeVsRebase.vue'),
+  suspensible: false,
+})
+const GitlabComponents = defineAsyncComponent({
+  loader: () => import('./GitlabComponents.vue'),
+  suspensible: false,
+})
+const EsQueryVsFilter = defineAsyncComponent({
+  loader: () => import('./EsQueryVsFilter.vue'),
+  suspensible: false,
+})
+const VmDiskFormats = defineAsyncComponent({
+  loader: () => import('./VmDiskFormats.vue'),
+  suspensible: false,
+})
+const NginxVsApacheModel = defineAsyncComponent({
+  loader: () => import('./NginxVsApacheModel.vue'),
+  suspensible: false,
+})
+const TimeWaitReason = defineAsyncComponent({
+  loader: () => import('./TimeWaitReason.vue'),
+  suspensible: false,
+})
+const UrlToRender = defineAsyncComponent({
+  loader: () => import('./UrlToRender.vue'),
+  suspensible: false,
+})
+const RedisArchEvolution = defineAsyncComponent({
+  loader: () => import('./RedisArchEvolution.vue'),
+  suspensible: false,
+})
+const K8sProbes = defineAsyncComponent({
+  loader: () => import('./K8sProbes.vue'),
+  suspensible: false,
+})
+const K8sServiceTypes = defineAsyncComponent({
+  loader: () => import('./K8sServiceTypes.vue'),
+  suspensible: false,
+})
+const CrashLoopTriage = defineAsyncComponent({
+  loader: () => import('./CrashLoopTriage.vue'),
+  suspensible: false,
+})
+const PrometheusMetricTypes = defineAsyncComponent({
+  loader: () => import('./PrometheusMetricTypes.vue'),
+  suspensible: false,
+})
+const NginxTimingSplit = defineAsyncComponent({
+  loader: () => import('./NginxTimingSplit.vue'),
+  suspensible: false,
+})
+const BPlusTreeReason = defineAsyncComponent({
+  loader: () => import('./BPlusTreeReason.vue'),
+  suspensible: false,
+})
+const LeftmostPrefix = defineAsyncComponent({
+  loader: () => import('./LeftmostPrefix.vue'),
+  suspensible: false,
+})
+const ExplainFields = defineAsyncComponent({
+  loader: () => import('./ExplainFields.vue'),
+  suspensible: false,
+})
+const K8sResourcesQos = defineAsyncComponent({
+  loader: () => import('./K8sResourcesQos.vue'),
+  suspensible: false,
+})
+const LvsThreeLayers = defineAsyncComponent({
+  loader: () => import('./LvsThreeLayers.vue'),
+  suspensible: false,
+})
+const VpcLayers = defineAsyncComponent({
+  loader: () => import('./VpcLayers.vue'),
+  suspensible: false,
+})
+const EsShardDesign = defineAsyncComponent({
+  loader: () => import('./EsShardDesign.vue'),
+  suspensible: false,
+})
+const DnsFailureLayers = defineAsyncComponent({
+  loader: () => import('./DnsFailureLayers.vue'),
+  suspensible: false,
+})
+const DnsNdotsSearch = defineAsyncComponent({
+  loader: () => import('./DnsNdotsSearch.vue'),
+  suspensible: false,
+})
+const MultiARecords = defineAsyncComponent({
+  loader: () => import('./MultiARecords.vue'),
+  suspensible: false,
+})
+const ConntrackFull = defineAsyncComponent({
+  loader: () => import('./ConntrackFull.vue'),
+  suspensible: false,
+})
+const FirewalldVsIptables = defineAsyncComponent({
+  loader: () => import('./FirewalldVsIptables.vue'),
+  suspensible: false,
+})
+const TomcatRequestFlow = defineAsyncComponent({
+  loader: () => import('./TomcatRequestFlow.vue'),
+  suspensible: false,
+})
+const Cpu100Locate = defineAsyncComponent({
+  loader: () => import('./Cpu100Locate.vue'),
+  suspensible: false,
+})
+const AnsibleVarPriority = defineAsyncComponent({
+  loader: () => import('./AnsibleVarPriority.vue'),
+  suspensible: false,
+})
+const ShellQuotes = defineAsyncComponent({
+  loader: () => import('./ShellQuotes.vue'),
+  suspensible: false,
+})
+const LeastPrivilegeLayers = defineAsyncComponent({
+  loader: () => import('./LeastPrivilegeLayers.vue'),
+  suspensible: false,
+})
+const TlsCertLifecycle = defineAsyncComponent({
+  loader: () => import('./TlsCertLifecycle.vue'),
+  suspensible: false,
+})
+const RsyncIncremental = defineAsyncComponent({
+  loader: () => import('./RsyncIncremental.vue'),
+  suspensible: false,
+})
+const CephComponents = defineAsyncComponent({
+  loader: () => import('./CephComponents.vue'),
+  suspensible: false,
+})
+const KvmVsXenVmware = defineAsyncComponent({
+  loader: () => import('./KvmVsXenVmware.vue'),
+  suspensible: false,
+})
+const LvsScheduling = defineAsyncComponent({
+  loader: () => import('./LvsScheduling.vue'),
+  suspensible: false,
+})
+const GitStash = defineAsyncComponent({
+  loader: () => import('./GitStash.vue'),
+  suspensible: false,
+})
+const TcpdumpConnectFail = defineAsyncComponent({
+  loader: () => import('./TcpdumpConnectFail.vue'),
+  suspensible: false,
+})
+const RateVsIrate = defineAsyncComponent({
+  loader: () => import('./RateVsIrate.vue'),
+  suspensible: false,
+})
+const ObservabilityPillars = defineAsyncComponent({
+  loader: () => import('./ObservabilityPillars.vue'),
+  suspensible: false,
+})
+const MongoEsrPrinciple = defineAsyncComponent({
+  loader: () => import('./MongoEsrPrinciple.vue'),
+  suspensible: false,
+})
+const MongoDeployModes = defineAsyncComponent({
+  loader: () => import('./MongoDeployModes.vue'),
+  suspensible: false,
+})
+const SloErrorBudget = defineAsyncComponent({
+  loader: () => import('./SloErrorBudget.vue'),
+  suspensible: false,
+})
+const OncallResponseFlow = defineAsyncComponent({
+  loader: () => import('./OncallResponseFlow.vue'),
+  suspensible: false,
+})
+const TcpVsUdp = defineAsyncComponent({
+  loader: () => import('./TcpVsUdp.vue'),
+  suspensible: false,
+})
+const HttpsTlsHandshake = defineAsyncComponent({
+  loader: () => import('./HttpsTlsHandshake.vue'),
+  suspensible: false,
+})
+const HttpCacheLevels = defineAsyncComponent({
+  loader: () => import('./HttpCacheLevels.vue'),
+  suspensible: false,
+})
+const CdnPrinciples = defineAsyncComponent({
+  loader: () => import('./CdnPrinciples.vue'),
+  suspensible: false,
+})
+const KeepaliveVsHeartbeat = defineAsyncComponent({
+  loader: () => import('./KeepaliveVsHeartbeat.vue'),
+  suspensible: false,
+})
+const SsVsNetstat = defineAsyncComponent({
+  loader: () => import('./SsVsNetstat.vue'),
+  suspensible: false,
+})
+const TracerouteVsMtr = defineAsyncComponent({
+  loader: () => import('./TracerouteVsMtr.vue'),
+  suspensible: false,
+})
+const CrossDcNetwork = defineAsyncComponent({
+  loader: () => import('./CrossDcNetwork.vue'),
+  suspensible: false,
+})
+const PingFailTriage = defineAsyncComponent({
+  loader: () => import('./PingFailTriage.vue'),
+  suspensible: false,
+})
+const BackupVsDr = defineAsyncComponent({
+  loader: () => import('./BackupVsDr.vue'),
+  suspensible: false,
+})
+const BackupDesignElements = defineAsyncComponent({
+  loader: () => import('./BackupDesignElements.vue'),
+  suspensible: false,
+})
+const StorageActiveActive = defineAsyncComponent({
+  loader: () => import('./StorageActiveActive.vue'),
+  suspensible: false,
+})
+const HotColdTiering = defineAsyncComponent({
+  loader: () => import('./HotColdTiering.vue'),
+  suspensible: false,
+})
+const EsIlmStages = defineAsyncComponent({
+  loader: () => import('./EsIlmStages.vue'),
+  suspensible: false,
+})
+const LokiVsElk = defineAsyncComponent({
+  loader: () => import('./LokiVsElk.vue'),
+  suspensible: false,
+})
+const EsOomTriage = defineAsyncComponent({
+  loader: () => import('./EsOomTriage.vue'),
+  suspensible: false,
+})
+const LogTraceCorrelation = defineAsyncComponent({
+  loader: () => import('./LogTraceCorrelation.vue'),
+  suspensible: false,
+})
+const ShellOperators = defineAsyncComponent({
+  loader: () => import('./ShellOperators.vue'),
+  suspensible: false,
+})
+const BackgroundRunModes = defineAsyncComponent({
+  loader: () => import('./BackgroundRunModes.vue'),
+  suspensible: false,
+})
+const ShellTestSytax = defineAsyncComponent({
+  loader: () => import('./ShellTestSytax.vue'),
+  suspensible: false,
+})
+const FindExecVsXargs = defineAsyncComponent({
+  loader: () => import('./FindExecVsXargs.vue'),
+  suspensible: false,
+})
+const ZeroTrustVsPerimeter = defineAsyncComponent({
+  loader: () => import('./ZeroTrustVsPerimeter.vue'),
+  suspensible: false,
+})
+const KubeProxyModes = defineAsyncComponent({
+  loader: () => import('./KubeProxyModes.vue'),
+  suspensible: false,
+})
+const NodeMaintenanceFlow = defineAsyncComponent({
+  loader: () => import('./NodeMaintenanceFlow.vue'),
+  suspensible: false,
+})
+const PodEvictedTriage = defineAsyncComponent({
+  loader: () => import('./PodEvictedTriage.vue'),
+  suspensible: false,
+})
+const ConfigMapVsSecret = defineAsyncComponent({
+  loader: () => import('./ConfigMapVsSecret.vue'),
+  suspensible: false,
+})
+const MqBacklogTriage = defineAsyncComponent({
+  loader: () => import('./MqBacklogTriage.vue'),
+  suspensible: false,
+})
+const MqOrderingGuarantee = defineAsyncComponent({
+  loader: () => import('./MqOrderingGuarantee.vue'),
+  suspensible: false,
+})
+const MqBroadcastVsCluster = defineAsyncComponent({
+  loader: () => import('./MqBroadcastVsCluster.vue'),
+  suspensible: false,
+})
+const KafkaPartitionPlanning = defineAsyncComponent({
+  loader: () => import('./KafkaPartitionPlanning.vue'),
+  suspensible: false,
+})
+const CloudServiceModels = defineAsyncComponent({
+  loader: () => import('./CloudServiceModels.vue'),
+  suspensible: false,
+})
+const SlbVsAlb = defineAsyncComponent({
+  loader: () => import('./SlbVsAlb.vue'),
+  suspensible: false,
+})
+const CrossVpcConnect = defineAsyncComponent({
+  loader: () => import('./CrossVpcConnect.vue'),
+  suspensible: false,
+})
+const CloudLatencyTriage = defineAsyncComponent({
+  loader: () => import('./CloudLatencyTriage.vue'),
+  suspensible: false,
+})
+const MetricCardinality = defineAsyncComponent({
+  loader: () => import('./MetricCardinality.vue'),
+  suspensible: false,
+})
+const ProcessStates = defineAsyncComponent({
+  loader: () => import('./ProcessStates.vue'),
+  suspensible: false,
+})
+const BootFlow = defineAsyncComponent({
+  loader: () => import('./BootFlow.vue'),
+  suspensible: false,
+})
+const Signals = defineAsyncComponent({
+  loader: () => import('./Signals.vue'),
+  suspensible: false,
+})
+const SelinuxModes = defineAsyncComponent({
+  loader: () => import('./SelinuxModes.vue'),
+  suspensible: false,
+})
+const AuditReplay = defineAsyncComponent({
+  loader: () => import('./AuditReplay.vue'),
+  suspensible: false,
+})
+const SuspiciousAccountTriage = defineAsyncComponent({
+  loader: () => import('./SuspiciousAccountTriage.vue'),
+  suspensible: false,
+})
+const SecretManagement = defineAsyncComponent({
+  loader: () => import('./SecretManagement.vue'),
+  suspensible: false,
+})
+const SqlInjection = defineAsyncComponent({
+  loader: () => import('./SqlInjection.vue'),
+  suspensible: false,
+})
+const PythonGil = defineAsyncComponent({
+  loader: () => import('./PythonGil.vue'),
+  suspensible: false,
+})
+const PythonConcurrency = defineAsyncComponent({
+  loader: () => import('./PythonConcurrency.vue'),
+  suspensible: false,
+})
+const PythonMemoryLeak = defineAsyncComponent({
+  loader: () => import('./PythonMemoryLeak.vue'),
+  suspensible: false,
+})
+const PythonTriage = defineAsyncComponent({
+  loader: () => import('./PythonTriage.vue'),
+  suspensible: false,
+})
+const ArchExplaining = defineAsyncComponent({
+  loader: () => import('./ArchExplaining.vue'),
+  suspensible: false,
+})
+const ConfigABDifference = defineAsyncComponent({
+  loader: () => import('./ConfigABDifference.vue'),
+  suspensible: false,
+})
+const K8sMigrationPlan = defineAsyncComponent({
+  loader: () => import('./K8sMigrationPlan.vue'),
+  suspensible: false,
+})
+const HaRefactorLayers = defineAsyncComponent({
+  loader: () => import('./HaRefactorLayers.vue'),
+  suspensible: false,
+})
+const MongoMemoryTriage = defineAsyncComponent({
+  loader: () => import('./MongoMemoryTriage.vue'),
+  suspensible: false,
+})
+const MongoReadConcern = defineAsyncComponent({
+  loader: () => import('./MongoReadConcern.vue'),
+  suspensible: false,
+})
+const MongoNotWritable = defineAsyncComponent({
+  loader: () => import('./MongoNotWritable.vue'),
+  suspensible: false,
+})
+const MongoChunkMigrate = defineAsyncComponent({
+  loader: () => import('./MongoChunkMigrate.vue'),
+  suspensible: false,
+})
+const VmIoPerformance = defineAsyncComponent({
+  loader: () => import('./VmIoPerformance.vue'),
+  suspensible: false,
+})
+const VmNetwork = defineAsyncComponent({
+  loader: () => import('./VmNetwork.vue'),
+  suspensible: false,
+})
+const VmHostSlow = defineAsyncComponent({
+  loader: () => import('./VmHostSlow.vue'),
+  suspensible: false,
+})
+const VmThrottle = defineAsyncComponent({
+  loader: () => import('./VmThrottle.vue'),
+  suspensible: false,
+})
+const ConfigCenterVsAnsible = defineAsyncComponent({
+  loader: () => import('./ConfigCenterVsAnsible.vue'),
+  suspensible: false,
+})
+const AutomationArchitecture = defineAsyncComponent({
+  loader: () => import('./AutomationArchitecture.vue'),
+  suspensible: false,
+})
+const AnsibleCopyVsTemplate = defineAsyncComponent({
+  loader: () => import('./AnsibleCopyVsTemplate.vue'),
+  suspensible: false,
+})
+const AnsibleImportVsInclude = defineAsyncComponent({
+  loader: () => import('./AnsibleImportVsInclude.vue'),
+  suspensible: false,
+})
+const Nginx502504 = defineAsyncComponent({
+  loader: () => import('./Nginx502504.vue'),
+  suspensible: false,
+})
+const NginxReloadRestart = defineAsyncComponent({
+  loader: () => import('./NginxReloadRestart.vue'),
+  suspensible: false,
+})
+const NginxRootAlias = defineAsyncComponent({
+  loader: () => import('./NginxRootAlias.vue'),
+  suspensible: false,
+})
+const NginxStreamVsHttp = defineAsyncComponent({
+  loader: () => import('./NginxStreamVsHttp.vue'),
+  suspensible: false,
+})
+const P99SpikeTriage = defineAsyncComponent({
+  loader: () => import('./P99SpikeTriage.vue'),
+  suspensible: false,
+})
+const K8sMetricsSources = defineAsyncComponent({
+  loader: () => import('./K8sMetricsSources.vue'),
+  suspensible: false,
+})
+const PrometheusStorage = defineAsyncComponent({
+  loader: () => import('./PrometheusStorage.vue'),
+  suspensible: false,
+})
+const IptablesDropReject = defineAsyncComponent({
+  loader: () => import('./IptablesDropReject.vue'),
+  suspensible: false,
+})
+const IptablesOrder = defineAsyncComponent({
+  loader: () => import('./IptablesOrder.vue'),
+  suspensible: false,
+})
+const SecGroupVsIptables = defineAsyncComponent({
+  loader: () => import('./SecGroupVsIptables.vue'),
+  suspensible: false,
+})
+const K8sNodeIptables = defineAsyncComponent({
+  loader: () => import('./K8sNodeIptables.vue'),
+  suspensible: false,
+})
+const LvsResponseIssue = defineAsyncComponent({
+  loader: () => import('./LvsResponseIssue.vue'),
+  suspensible: false,
+})
+const LvsRealIp = defineAsyncComponent({
+  loader: () => import('./LvsRealIp.vue'),
+  suspensible: false,
+})
+const LvsActiveStandby = defineAsyncComponent({
+  loader: () => import('./LvsActiveStandby.vue'),
+  suspensible: false,
+})
+const PartialUsersFail = defineAsyncComponent({
+  loader: () => import('./PartialUsersFail.vue'),
+  suspensible: false,
+})
+const LogicalVsPhysicalBackup = defineAsyncComponent({
+  loader: () => import('./LogicalVsPhysicalBackup.vue'),
+  suspensible: false,
+})
+const SnapshotVsClone = defineAsyncComponent({
+  loader: () => import('./SnapshotVsClone.vue'),
+  suspensible: false,
+})
+const IscsiVsNfs = defineAsyncComponent({
+  loader: () => import('./IscsiVsNfs.vue'),
+  suspensible: false,
+})
+const ArchiveVsBackup = defineAsyncComponent({
+  loader: () => import('./ArchiveVsBackup.vue'),
+  suspensible: false,
+})
+const LogHistoryMissing = defineAsyncComponent({
+  loader: () => import('./LogHistoryMissing.vue'),
+  suspensible: false,
+})
+const EsIndexPlanning = defineAsyncComponent({
+  loader: () => import('./EsIndexPlanning.vue'),
+  suspensible: false,
+})
+const LogAlertOptions = defineAsyncComponent({
+  loader: () => import('./LogAlertOptions.vue'),
+  suspensible: false,
+})
+const LogPlatformDesign = defineAsyncComponent({
+  loader: () => import('./LogPlatformDesign.vue'),
+  suspensible: false,
+})
+const CmsVsG1 = defineAsyncComponent({
+  loader: () => import('./CmsVsG1.vue'),
+  suspensible: false,
+})
+const JvmMemoryLeakTriage = defineAsyncComponent({
+  loader: () => import('./JvmMemoryLeakTriage.vue'),
+  suspensible: false,
+})
+const JvmToolsMap = defineAsyncComponent({
+  loader: () => import('./JvmToolsMap.vue'),
+  suspensible: false,
+})
+const TomcatSlowStart = defineAsyncComponent({
+  loader: () => import('./TomcatSlowStart.vue'),
+  suspensible: false,
+})
+const GitopsVsCicd = defineAsyncComponent({
+  loader: () => import('./GitopsVsCicd.vue'),
+  suspensible: false,
+})
+const TestLayersPipeline = defineAsyncComponent({
+  loader: () => import('./TestLayersPipeline.vue'),
+  suspensible: false,
+})
+const ArtifactRegistryPlan = defineAsyncComponent({
+  loader: () => import('./ArtifactRegistryPlan.vue'),
+  suspensible: false,
+})
+const ZeroDowntimeUpgrade = defineAsyncComponent({
+  loader: () => import('./ZeroDowntimeUpgrade.vue'),
+  suspensible: false,
+})
+const Utf8VsUtf8mb4 = defineAsyncComponent({
+  loader: () => import('./Utf8VsUtf8mb4.vue'),
+  suspensible: false,
+})
+const MysqlReplLag = defineAsyncComponent({
+  loader: () => import('./MysqlReplLag.vue'),
+  suspensible: false,
+})
+const SlowSqlTriage = defineAsyncComponent({
+  loader: () => import('./SlowSqlTriage.vue'),
+  suspensible: false,
+})
+const ZsetStructure = defineAsyncComponent({
+  loader: () => import('./ZsetStructure.vue'),
+  suspensible: false,
+})
+const ExpireVsEviction = defineAsyncComponent({
+  loader: () => import('./ExpireVsEviction.vue'),
+  suspensible: false,
+})
+const RedisPerfTriage = defineAsyncComponent({
+  loader: () => import('./RedisPerfTriage.vue'),
+  suspensible: false,
+})
+const ConnStateTriage = defineAsyncComponent({
+  loader: () => import('./ConnStateTriage.vue'),
+  suspensible: false,
+})
+const LimitLayers = defineAsyncComponent({
+  loader: () => import('./LimitLayers.vue'),
+  suspensible: false,
+})
+const LogrotateFlow = defineAsyncComponent({
+  loader: () => import('./LogrotateFlow.vue'),
+  suspensible: false,
+})
+const SystemdFailure = defineAsyncComponent({
+  loader: () => import('./SystemdFailure.vue'),
+  suspensible: false,
+})
+const ShellFileLock = defineAsyncComponent({
+  loader: () => import('./ShellFileLock.vue'),
+  suspensible: false,
+})
+const ShellDialects = defineAsyncComponent({
+  loader: () => import('./ShellDialects.vue'),
+  suspensible: false,
+})
+const PositionalParams = defineAsyncComponent({
+  loader: () => import('./PositionalParams.vue'),
+  suspensible: false,
+})
+const GrepSedAwk = defineAsyncComponent({
+  loader: () => import('./GrepSedAwk.vue'),
+  suspensible: false,
+})
+const RabbitAlarm = defineAsyncComponent({
+  loader: () => import('./RabbitAlarm.vue'),
+  suspensible: false,
+})
+const KafkaLeaderElection = defineAsyncComponent({
+  loader: () => import('./KafkaLeaderElection.vue'),
+  suspensible: false,
+})
+const MqCapacityPlanning = defineAsyncComponent({
+  loader: () => import('./MqCapacityPlanning.vue'),
+  suspensible: false,
+})
+const GitCloneSlow = defineAsyncComponent({
+  loader: () => import('./GitCloneSlow.vue'),
+  suspensible: false,
+})
+const GitlabCiStructure = defineAsyncComponent({
+  loader: () => import('./GitlabCiStructure.vue'),
+  suspensible: false,
+})
+const SubmoduleVsSubtree = defineAsyncComponent({
+  loader: () => import('./SubmoduleVsSubtree.vue'),
+  suspensible: false,
+})
+const PreventAccidentalDelete = defineAsyncComponent({
+  loader: () => import('./PreventAccidentalDelete.vue'),
+  suspensible: false,
+})
+const ReadReplicaAndHa = defineAsyncComponent({
+  loader: () => import('./ReadReplicaAndHa.vue'),
+  suspensible: false,
+})
+const DrTiers = defineAsyncComponent({
+  loader: () => import('./DrTiers.vue'),
+  suspensible: false,
+})
+const TracingConcepts = defineAsyncComponent({
+  loader: () => import('./TracingConcepts.vue'),
+  suspensible: false,
+})
+const CapacityPlanning = defineAsyncComponent({
+  loader: () => import('./CapacityPlanning.vue'),
+  suspensible: false,
+})
+const MonitorTriagePath = defineAsyncComponent({
+  loader: () => import('./MonitorTriagePath.vue'),
+  suspensible: false,
+})
+const DnsRecursiveIterative = defineAsyncComponent({
+  loader: () => import('./DnsRecursiveIterative.vue'),
+  suspensible: false,
+})
+const DnsServerFaults = defineAsyncComponent({
+  loader: () => import('./DnsServerFaults.vue'),
+  suspensible: false,
+})
+const NginxChangeFlow = defineAsyncComponent({
+  loader: () => import('./NginxChangeFlow.vue'),
+  suspensible: false,
+})
+const NginxAccessLog = defineAsyncComponent({
+  loader: () => import('./NginxAccessLog.vue'),
+  suspensible: false,
+})
+const MongoVsMysql = defineAsyncComponent({
+  loader: () => import('./MongoVsMysql.vue'),
+  suspensible: false,
+})
+const PythonDeps = defineAsyncComponent({
+  loader: () => import('./PythonDeps.vue'),
+  suspensible: false,
+})
+const PythonContainers = defineAsyncComponent({
+  loader: () => import('./PythonContainers.vue'),
+  suspensible: false,
+})
+const CrossDcSync = defineAsyncComponent({
+  loader: () => import('./CrossDcSync.vue'),
+  suspensible: false,
+})
+const AnsibleUnreachable = defineAsyncComponent({
+  loader: () => import('./AnsibleUnreachable.vue'),
+  suspensible: false,
+})
+const CronjobVsJob = defineAsyncComponent({
+  loader: () => import('./CronjobVsJob.vue'),
+  suspensible: false,
+})
+const SingleDomainSlow = defineAsyncComponent({
+  loader: () => import('./SingleDomainSlow.vue'),
+  suspensible: false,
+})
+const VirtualizationPlan = defineAsyncComponent({
+  loader: () => import('./VirtualizationPlan.vue'),
+  suspensible: false,
+})
+const MongoReplSetSetup = defineAsyncComponent({
+  loader: () => import('./MongoReplSetSetup.vue'),
+  suspensible: false,
+})
+const DataLifecycle = defineAsyncComponent({
+  loader: () => import('./DataLifecycle.vue'),
+  suspensible: false,
+})
+const VirtualizationCapacity = defineAsyncComponent({
+  loader: () => import('./VirtualizationCapacity.vue'),
+  suspensible: false,
+})
+const KibanaErrorSpike = defineAsyncComponent({
+  loader: () => import('./KibanaErrorSpike.vue'),
+  suspensible: false,
+})
+const OpsDevVsOps = defineAsyncComponent({
+  loader: () => import('./OpsDevVsOps.vue'),
+  suspensible: false,
+})
+const DnsResolutionChain = defineAsyncComponent({
+  loader: () => import('./DnsResolutionChain.vue'),
+  suspensible: false,
+})
+const CopyVsAdd = defineAsyncComponent({
+  loader: () => import('./CopyVsAdd.vue'),
+  suspensible: false,
+})
+const CpuSpikeIncident = defineAsyncComponent({
+  loader: () => import('./CpuSpikeIncident.vue'),
+  suspensible: false,
+})
+const CloudMigrationPlan = defineAsyncComponent({
+  loader: () => import('./CloudMigrationPlan.vue'),
+  suspensible: false,
+})
+const ArchEvolutionPlan = defineAsyncComponent({
+  loader: () => import('./ArchEvolutionPlan.vue'),
+  suspensible: false,
+})
+const PromotionLoadTest = defineAsyncComponent({
+  loader: () => import('./PromotionLoadTest.vue'),
+  suspensible: false,
+})
+const K8sWorkflow = defineAsyncComponent({
+  loader: () => import('./K8sWorkflow.vue'),
+  suspensible: false,
+})
+const PodCreateFlow = defineAsyncComponent({
+  loader: () => import('./PodCreateFlow.vue'),
+  suspensible: false,
+})
+const PodDeleteFlow = defineAsyncComponent({
+  loader: () => import('./PodDeleteFlow.vue'),
+  suspensible: false,
+})
+const K8sComponentHa = defineAsyncComponent({
+  loader: () => import('./K8sComponentHa.vue'),
+  suspensible: false,
+})
+const PodTypes = defineAsyncComponent({
+  loader: () => import('./PodTypes.vue'),
+  suspensible: false,
+})
+const KubeadmVsBinary = defineAsyncComponent({
+  loader: () => import('./KubeadmVsBinary.vue'),
+  suspensible: false,
+})
+const SentinelVsCluster = defineAsyncComponent({
+  loader: () => import('./SentinelVsCluster.vue'),
+  suspensible: false,
+})
+const RedisSlot = defineAsyncComponent({
+  loader: () => import('./RedisSlot.vue'),
+  suspensible: false,
+})
+const RabbitMessageLoss = defineAsyncComponent({
+  loader: () => import('./RabbitMessageLoss.vue'),
+  suspensible: false,
+})
+const UndeletePrinciple = defineAsyncComponent({
+  loader: () => import('./UndeletePrinciple.vue'),
+  suspensible: false,
+})
+const RestartPolicy = defineAsyncComponent({
+  loader: () => import('./RestartPolicy.vue'),
+  suspensible: false,
+})
+const ImagePullPolicy = defineAsyncComponent({
+  loader: () => import('./ImagePullPolicy.vue'),
+  suspensible: false,
+})
+const PvPvc = defineAsyncComponent({
+  loader: () => import('./PvPvc.vue'),
+  suspensible: false,
+})
+const DaemonsetTraits = defineAsyncComponent({
+  loader: () => import('./DaemonsetTraits.vue'),
+  suspensible: false,
+})
+const FlannelModes = defineAsyncComponent({
+  loader: () => import('./FlannelModes.vue'),
+  suspensible: false,
+})
+const K8sInstallSteps = defineAsyncComponent({
+  loader: () => import('./K8sInstallSteps.vue'),
+  suspensible: false,
+})
+const DeploymentYaml = defineAsyncComponent({
+  loader: () => import('./DeploymentYaml.vue'),
+  suspensible: false,
+})
+const PodNetworkTriage = defineAsyncComponent({
+  loader: () => import('./PodNetworkTriage.vue'),
+  suspensible: false,
+})
+const PodTriageSteps = defineAsyncComponent({
+  loader: () => import('./PodTriageSteps.vue'),
+  suspensible: false,
+})
+const NodeFailureTriage = defineAsyncComponent({
+  loader: () => import('./NodeFailureTriage.vue'),
+  suspensible: false,
+})
+const ServiceTypes = defineAsyncComponent({
+  loader: () => import('./ServiceTypes.vue'),
+  suspensible: false,
+})
+const KubeProxyMechanism = defineAsyncComponent({
+  loader: () => import('./KubeProxyMechanism.vue'),
+  suspensible: false,
+})
+const StatefulsetDeploy = defineAsyncComponent({
+  loader: () => import('./StatefulsetDeploy.vue'),
+  suspensible: false,
+})
+const AffinityTypes = defineAsyncComponent({
+  loader: () => import('./AffinityTypes.vue'),
+  suspensible: false,
+})
+const AutoRecoveryLayers = defineAsyncComponent({
+  loader: () => import('./AutoRecoveryLayers.vue'),
+  suspensible: false,
+})
+const NetworkPolicyMechanism = defineAsyncComponent({
+  loader: () => import('./NetworkPolicyMechanism.vue'),
+  suspensible: false,
+})
+const CanaryMethods = defineAsyncComponent({
+  loader: () => import('./CanaryMethods.vue'),
+  suspensible: false,
+})
+const EtcdCommands = defineAsyncComponent({
+  loader: () => import('./EtcdCommands.vue'),
+  suspensible: false,
+})
+const DockerImageOptimize = defineAsyncComponent({
+  loader: () => import('./DockerImageOptimize.vue'),
+  suspensible: false,
+})
+const DockerSecrets = defineAsyncComponent({
+  loader: () => import('./DockerSecrets.vue'),
+  suspensible: false,
+})
+const K8sComponents = defineAsyncComponent({
+  loader: () => import('./K8sComponents.vue'),
+  suspensible: false,
+})
+const DeploymentCreate = defineAsyncComponent({
+  loader: () => import('./DeploymentCreate.vue'),
+  suspensible: false,
+})
+const RollingUpdate = defineAsyncComponent({
+  loader: () => import('./RollingUpdate.vue'),
+  suspensible: false,
+})
+const ApiserverHa = defineAsyncComponent({
+  loader: () => import('./ApiserverHa.vue'),
+  suspensible: false,
+})
+const PvLifecycle = defineAsyncComponent({
+  loader: () => import('./PvLifecycle.vue'),
+  suspensible: false,
+})
+const FlannelVsCalico = defineAsyncComponent({
+  loader: () => import('./FlannelVsCalico.vue'),
+  suspensible: false,
+})
+const PodSchedulingMethods = defineAsyncComponent({
+  loader: () => import('./PodSchedulingMethods.vue'),
+  suspensible: false,
+})
+const FiveXxTriage = defineAsyncComponent({
+  loader: () => import('./FiveXxTriage.vue'),
+  suspensible: false,
+})
+const HpaMechanism = defineAsyncComponent({
+  loader: () => import('./HpaMechanism.vue'),
+  suspensible: false,
+})
+const DockerMonitoring = defineAsyncComponent({
+  loader: () => import('./DockerMonitoring.vue'),
+  suspensible: false,
+})
+const RedisDataTypes = defineAsyncComponent({
+  loader: () => import('./RedisDataTypes.vue'),
+  suspensible: false,
+})
+const DfVsLsblk = defineAsyncComponent({
+  loader: () => import('./DfVsLsblk.vue'),
+  suspensible: false,
+})
+const KafkaPartitionConsumer = defineAsyncComponent({
+  loader: () => import('./KafkaPartitionConsumer.vue'),
+  suspensible: false,
+})
+const PythonConcurrencyModes = defineAsyncComponent({
+  loader: () => import('./PythonConcurrencyModes.vue'),
+  suspensible: false,
+})
+const K8sSecurityLayers = defineAsyncComponent({
+  loader: () => import('./K8sSecurityLayers.vue'),
+  suspensible: false,
+})
+const LlmVsMl = defineAsyncComponent({
+  loader: () => import('./LlmVsMl.vue'),
+  suspensible: false,
+})
+const TokenBilling = defineAsyncComponent({
+  loader: () => import('./TokenBilling.vue'),
+  suspensible: false,
+})
+const RagPipeline = defineAsyncComponent({
+  loader: () => import('./RagPipeline.vue'),
+  suspensible: false,
+})
+const AgentLoop = defineAsyncComponent({
+  loader: () => import('./AgentLoop.vue'),
+  suspensible: false,
+})
+const HallucinationMitigation = defineAsyncComponent({
+  loader: () => import('./HallucinationMitigation.vue'),
+  suspensible: false,
+})
+const PromptPrinciples = defineAsyncComponent({
+  loader: () => import('./PromptPrinciples.vue'),
+  suspensible: false,
+})
+const TemperatureEffect = defineAsyncComponent({
+  loader: () => import('./TemperatureEffect.vue'),
+  suspensible: false,
+})
+const ContextWindowLimits = defineAsyncComponent({
+  loader: () => import('./ContextWindowLimits.vue'),
+  suspensible: false,
+})
+const FinetuneVsRag = defineAsyncComponent({
+  loader: () => import('./FinetuneVsRag.vue'),
+  suspensible: false,
+})
+const SftVsRlhf = defineAsyncComponent({
+  loader: () => import('./SftVsRlhf.vue'),
+  suspensible: false,
+})
+const LoraStructure = defineAsyncComponent({
+  loader: () => import('./LoraStructure.vue'),
+  suspensible: false,
+})
+const VectorEmbedding = defineAsyncComponent({
+  loader: () => import('./VectorEmbedding.vue'),
+  suspensible: false,
+})
+const TokenCostBreakdown = defineAsyncComponent({
+  loader: () => import('./TokenCostBreakdown.vue'),
+  suspensible: false,
+})
+const PromptInjectionDefense = defineAsyncComponent({
+  loader: () => import('./PromptInjectionDefense.vue'),
+  suspensible: false,
+})
+const DataMaskingFlow = defineAsyncComponent({
+  loader: () => import('./DataMaskingFlow.vue'),
+  suspensible: false,
+})
+const AiGatewayRoles = defineAsyncComponent({
+  loader: () => import('./AiGatewayRoles.vue'),
+  suspensible: false,
+})
+const AiDataSecurityLayers = defineAsyncComponent({
+  loader: () => import('./AiDataSecurityLayers.vue'),
+  suspensible: false,
+})
+const LlmObservabilityGap = defineAsyncComponent({
+  loader: () => import('./LlmObservabilityGap.vue'),
+  suspensible: false,
+})
+const LogAiAnalysisFlow = defineAsyncComponent({
+  loader: () => import('./LogAiAnalysisFlow.vue'),
+  suspensible: false,
+})
+const AiSlowTriage = defineAsyncComponent({
+  loader: () => import('./AiSlowTriage.vue'),
+  suspensible: false,
+})
+const LlmApiMonitoring = defineAsyncComponent({
+  loader: () => import('./LlmApiMonitoring.vue'),
+  suspensible: false,
+})
+const VllmArchitecture = defineAsyncComponent({
+  loader: () => import('./VllmArchitecture.vue'),
+  suspensible: false,
+})
+const VramComposition = defineAsyncComponent({
+  loader: () => import('./VramComposition.vue'),
+  suspensible: false,
+})
+const GpuVsCpu = defineAsyncComponent({
+  loader: () => import('./GpuVsCpu.vue'),
+  suspensible: false,
+})
+const LinuxBootFlow = defineAsyncComponent({
+  loader: () => import('./LinuxBootFlow.vue'),
+  suspensible: false,
+})
+const SudoPrivilege = defineAsyncComponent({
+  loader: () => import('./SudoPrivilege.vue'),
+  suspensible: false,
+})
+const AnsibleAgentless = defineAsyncComponent({
+  loader: () => import('./AnsibleAgentless.vue'),
+  suspensible: false,
+})
+const LinkInode = defineAsyncComponent({
+  loader: () => import('./LinkInode.vue'),
+  suspensible: false,
+})
+const OsiSevenLayers = defineAsyncComponent({
+  loader: () => import('./OsiSevenLayers.vue'),
+  suspensible: false,
+})
+const TcpipVsOsi = defineAsyncComponent({
+  loader: () => import('./TcpipVsOsi.vue'),
+  suspensible: false,
+})
+const NatWorkflow = defineAsyncComponent({
+  loader: () => import('./NatWorkflow.vue'),
+  suspensible: false,
+})
+const TcpStateMachine = defineAsyncComponent({
+  loader: () => import('./TcpStateMachine.vue'),
+  suspensible: false,
+})
+const KafkaArchitecture = defineAsyncComponent({
+  loader: () => import('./KafkaArchitecture.vue'),
+  suspensible: false,
+})
+const RabbitmqArchitecture = defineAsyncComponent({
+  loader: () => import('./RabbitmqArchitecture.vue'),
+  suspensible: false,
+})
+const KafkaComponents = defineAsyncComponent({
+  loader: () => import('./KafkaComponents.vue'),
+  suspensible: false,
+})
+const KafkaOrdering = defineAsyncComponent({
+  loader: () => import('./KafkaOrdering.vue'),
+  suspensible: false,
+})
+const HaArchitecture = defineAsyncComponent({
+  loader: () => import('./HaArchitecture.vue'),
+  suspensible: false,
+})
+const EventualConsistency = defineAsyncComponent({
+  loader: () => import('./EventualConsistency.vue'),
+  suspensible: false,
+})
+const DistributedLock = defineAsyncComponent({
+  loader: () => import('./DistributedLock.vue'),
+  suspensible: false,
+})
+const MultiactiveMultiRegion = defineAsyncComponent({
+  loader: () => import('./MultiactiveMultiRegion.vue'),
+  suspensible: false,
+})
+const LogTraceSystem = defineAsyncComponent({
+  loader: () => import('./LogTraceSystem.vue'),
+  suspensible: false,
+})
+const DbFailover = defineAsyncComponent({
+  loader: () => import('./DbFailover.vue'),
+  suspensible: false,
+})
+const DbChangeSafety = defineAsyncComponent({
+  loader: () => import('./DbChangeSafety.vue'),
+  suspensible: false,
+})
+const HealthCheckDesign = defineAsyncComponent({
+  loader: () => import('./HealthCheckDesign.vue'),
+  suspensible: false,
+})
+const NginxModules = defineAsyncComponent({
+  loader: () => import('./NginxModules.vue'),
+  suspensible: false,
+})
+const LvsThreeModes = defineAsyncComponent({
+  loader: () => import('./LvsThreeModes.vue'),
+  suspensible: false,
+})
+const RedisReplication = defineAsyncComponent({
+  loader: () => import('./RedisReplication.vue'),
+  suspensible: false,
+})
+const GatewayMigrationPhases = defineAsyncComponent({
+  loader: () => import('./GatewayMigrationPhases.vue'),
+  suspensible: false,
+})
+const GatewayRoutePriority = defineAsyncComponent({
+  loader: () => import('./GatewayRoutePriority.vue'),
+  suspensible: false,
+})
+const ShadowTrafficFlow = defineAsyncComponent({
+  loader: () => import('./ShadowTrafficFlow.vue'),
+  suspensible: false,
+})
+const IncidentResponseTimeline = defineAsyncComponent({
+  loader: () => import('./IncidentResponseTimeline.vue'),
+  suspensible: false,
+})
+const LogSurgeTriage = defineAsyncComponent({
+  loader: () => import('./LogSurgeTriage.vue'),
+  suspensible: false,
+})
+const LogTraceLinkage = defineAsyncComponent({
+  loader: () => import('./LogTraceLinkage.vue'),
+  suspensible: false,
+})
+const GatewayLatencyTradeoff = defineAsyncComponent({
+  loader: () => import('./GatewayLatencyTradeoff.vue'),
+  suspensible: false,
+})
+const IncidentResponseStages = defineAsyncComponent({
+  loader: () => import('./IncidentResponseStages.vue'),
+  suspensible: false,
+})
+const SreAdoptionLadder = defineAsyncComponent({
+  loader: () => import('./SreAdoptionLadder.vue'),
+  suspensible: false,
+})
+const StabilityInvestmentCase = defineAsyncComponent({
+  loader: () => import('./StabilityInvestmentCase.vue'),
+  suspensible: false,
+})
+const CrossTimezoneIncident = defineAsyncComponent({
+  loader: () => import('./CrossTimezoneIncident.vue'),
+  suspensible: false,
+})
+const BuildVsBuyDecision = defineAsyncComponent({
+  loader: () => import('./BuildVsBuyDecision.vue'),
+  suspensible: false,
+})
+const ObservabilityGovernance = defineAsyncComponent({
+  loader: () => import('./ObservabilityGovernance.vue'),
+  suspensible: false,
+})
+const ObservabilityPlatformTradeoffs = defineAsyncComponent({
+  loader: () => import('./ObservabilityPlatformTradeoffs.vue'),
+  suspensible: false,
+})
+const CapacityPlanningCalc = defineAsyncComponent({
+  loader: () => import('./CapacityPlanningCalc.vue'),
+  suspensible: false,
+})
+const LowImpactBugDecision = defineAsyncComponent({
+  loader: () => import('./LowImpactBugDecision.vue'),
+  suspensible: false,
+})
+
 export const FIGURES = {
   'dns-resolve': DnsResolve,
   'dns-record-types': DnsRecordTypes,
@@ -774,8 +1927,12 @@ export const FIGURES = {
 
 /**
  * 按 id 取组件。
+ *
+ * 返回的是 `defineAsyncComponent` 包出来的**组件定义**，不是实例；
+ * 调用方直接 `<component :is="comp" />` 即可，加载与占位由 Vue 负责。
+ *
  * @param {string} id
- * @returns {object|null}
+ * @returns {object|null} 未注册返回 null（调用方应回退成纯文本标记）
  */
 export function getFigure(id) {
   return FIGURES[id] || null

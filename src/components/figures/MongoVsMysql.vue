@@ -46,7 +46,3 @@
     <figcaption>MongoDB 文档模型 schema 灵活、内嵌减少 join，适合形态多变；MySQL 强事务强关联，适合交易；也常并存使用</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

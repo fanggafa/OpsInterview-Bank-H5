@@ -40,7 +40,3 @@
     <figcaption>按成本从低到高：排除网络/客户端→慢查询→大key→内存淘汰→持久化 fork→CPU阻塞；KEYS/FLUSHALL/大key DEL 是杀手</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

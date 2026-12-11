@@ -38,7 +38,3 @@
     <figcaption>五层排查：Pod 内地址、同节点互通、跨节点隧道、Service Endpoints、NetworkPolicy；同节点通而跨节点不通优先查 CNI</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

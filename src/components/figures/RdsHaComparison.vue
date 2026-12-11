@@ -49,7 +49,3 @@
     <figcaption>RDS 多可用区自动切换但要为副本付费；自建灵活但切换/备份/防脑裂全靠自己；两者都需要演练</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

@@ -37,7 +37,3 @@
     <figcaption>六步：3 台异故障域主机、mongod.conf 配副本集、keyFile 认证、rs.initiate、验证主从与切换、监控延迟与备份</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

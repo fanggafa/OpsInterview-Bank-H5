@@ -96,7 +96,3 @@
     <figcaption>硬链接 = 多个目录项指向同一 inode（Links 计数）；软链接 = 独立 inode 存路径；跨分区不行因为 inode 编号按文件系统独立</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

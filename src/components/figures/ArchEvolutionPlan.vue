@@ -42,7 +42,3 @@
     <figcaption>四步：业务目标锚定、现状与差距、每年一个主题的分阶段路线、可验证里程碑；演进而非重写，不追新</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

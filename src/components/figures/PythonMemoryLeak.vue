@@ -47,7 +47,3 @@
     <figcaption>先确认是否真泄漏（重启回落），tracemalloc 定位分配行、objgraph 定位持有者；RSS 涨而 tracemalloc 平 → 碎片或 C 层</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

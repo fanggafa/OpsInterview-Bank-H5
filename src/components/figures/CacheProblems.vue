@@ -38,7 +38,3 @@
     <figcaption>三者的区别：不存在（穿透）、单个过期（击穿）、大面积过期（雪崩）</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

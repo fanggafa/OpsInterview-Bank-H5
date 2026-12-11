@@ -43,7 +43,3 @@
     <figcaption>选饱和度指标、看周月趋势外推、留余量并设 60~70% 触发线；别用日均值规划，要守 N+1 原则</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

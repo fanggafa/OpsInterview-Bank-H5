@@ -41,7 +41,3 @@
     <figcaption>换域名就快说明问题在这个域名的链路；用 curl -w 分段计时区分 DNS/TLS/网络/后端，再用 mtr 对比路径</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

@@ -41,7 +41,3 @@
     <figcaption>把耗时拆成 DNS/建连/TTFB/传输四段，再用「同机房 vs 跨机房」两端对照，判断是网络还是代码</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

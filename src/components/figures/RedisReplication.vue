@@ -105,7 +105,3 @@
     <figcaption>首次同步必然全量（BGSAVE 出 RDB + 缓冲区补差），之后靠命令传播；断线时 offset 还在 backlog 窗口内就只补增量，滚出窗口就得整份重来</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

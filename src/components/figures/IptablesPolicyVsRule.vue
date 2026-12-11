@@ -45,7 +45,3 @@
     <figcaption>policy 是链走完都没命中的兜底动作；规则 ACCEPT 命中即停。清规则不清 policy 会立刻锁死自己</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

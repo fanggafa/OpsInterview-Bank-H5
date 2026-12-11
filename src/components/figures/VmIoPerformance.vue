@@ -42,7 +42,3 @@
     <figcaption>IO 差要看缓存策略、队列深度、存储后端与超分四层；用 fio 测裸存储基线再与业务 IO 对比定位</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

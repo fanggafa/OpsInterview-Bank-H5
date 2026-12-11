@@ -40,7 +40,3 @@
     <figcaption>metrics 看趋势与告警、tracing 定位哪一段慢、logging 看具体原因；日志带 trace_id 才能三者串联</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

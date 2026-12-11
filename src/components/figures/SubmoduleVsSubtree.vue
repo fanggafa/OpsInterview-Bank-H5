@@ -48,7 +48,3 @@
     <figcaption>submodule 只存 commit 指针、代码在独立仓库（clone 需再初始化，CI 易漏）；subtree 复制代码本仓库可 clone 即用但历史混入</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

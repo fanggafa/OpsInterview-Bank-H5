@@ -64,7 +64,3 @@
     <figcaption>配置不一致先别急着统一：查清原因、评估参数作用，再在「补齐/以它为基准/保留为例外」里选一个</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

@@ -56,7 +56,3 @@
     <figcaption>写错一个斜杠就 404，排查时对比浏览器请求路径与后端 access log 的路径</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

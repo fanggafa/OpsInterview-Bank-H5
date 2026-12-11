@@ -38,7 +38,3 @@
     <figcaption>MON 维护集群地图（3 个奇数节点）、OSD 存数据并管副本、MDS 只服务 CephFS；三者挂了的后果不同</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

@@ -38,7 +38,3 @@
     <figcaption>Token 按子词切分，中英文开销不同；输入并行计算便宜，输出串行逐 token 生成所以贵 2~4 倍，账单主要被长回答吃掉</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

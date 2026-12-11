@@ -40,7 +40,3 @@
     <figcaption>安装三段：前置准备（关 swap、开转发、规划网段）、装运行时与三个组件、kubeadm init 后装 CNI 再 join</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

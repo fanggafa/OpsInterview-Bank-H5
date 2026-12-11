@@ -40,7 +40,3 @@
     <figcaption>P99 升高多为长尾：GC 停顿、下游偶发慢、连接池排队、缓存未命中、锁竞争；最有效是抓慢请求样本对比</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

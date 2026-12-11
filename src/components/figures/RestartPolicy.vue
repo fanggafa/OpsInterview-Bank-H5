@@ -36,7 +36,3 @@
     <figcaption>Always 看退出就重启、OnFailure 仅非 0 才重启、Never 不重启；它只管容器，Pod 级重建由控制器负责，探针管假死</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

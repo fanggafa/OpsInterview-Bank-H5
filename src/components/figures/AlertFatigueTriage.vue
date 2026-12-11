@@ -47,7 +47,3 @@
     <figcaption>告警治理先量化再分类：通知类移出、抖动类加 for、重复类做聚合抑制、无效类删除或重校准</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

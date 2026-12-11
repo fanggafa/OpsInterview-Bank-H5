@@ -39,7 +39,3 @@
     <figcaption>滚动省资源但风险逐步扩大、蓝绿可秒回但吃双倍资源、金丝雀风险最小但必须有按版本观测能力</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

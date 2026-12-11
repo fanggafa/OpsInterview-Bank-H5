@@ -45,7 +45,3 @@
     <figcaption>集群消费在组内分摊（可扩容）、广播每个消费者都收全量（不可扩容）；Kafka 用不同 group 实现广播</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

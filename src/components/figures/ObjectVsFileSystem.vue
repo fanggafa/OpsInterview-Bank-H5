@@ -59,7 +59,3 @@
     <figcaption>对象存储是「HTTP 存取不可变对象」：扁平 key、只能整体覆盖、重命名等于复制，所以不能当数据库用</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

@@ -41,7 +41,3 @@
     <figcaption>$? 只看管道的最后一个命令；要看各段用 PIPESTATUS（须紧接着读），要整体失败用 set -o pipefail</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

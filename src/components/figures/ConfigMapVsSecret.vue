@@ -43,7 +43,3 @@
     <figcaption>ConfigMap 存普通配置、Secret 存敏感数据；但 Secret 默认只是 base64，须开静态加密 + 严格 RBAC + 外部密钥管理</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

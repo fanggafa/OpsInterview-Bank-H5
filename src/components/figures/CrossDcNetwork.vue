@@ -41,7 +41,3 @@
     <figcaption>专线最稳最贵、VPN 便宜但受公网影响、SD-WAN 多链路择优、云商专线省运维、VPC 对等同厂商最简</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

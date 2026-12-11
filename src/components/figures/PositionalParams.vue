@@ -39,7 +39,3 @@
     <figcaption>$0 脚本名、$# 个数、$? 退出码；"$@" 保持多项而 "$*" 合并成一项，遍历参数必须用 "$@"</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

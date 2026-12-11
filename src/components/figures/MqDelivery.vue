@@ -64,7 +64,3 @@
     <figcaption>「消息会不会丢」要分三段看；多数线上「丢消息」其实是第三段先提交 offset 导致的</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

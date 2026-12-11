@@ -55,7 +55,3 @@
     <figcaption>ISR 用「同步进度门槛」把跟不上的副本踢出去，让 acks=all 不被慢节点拖死；ISR 不足则拒绝写入</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

@@ -40,7 +40,3 @@
     <figcaption>五种方法：nodeName（绕过调度器）、nodeSelector（精确匹配）、亲和性（表达式/软约束）、污点容忍、Pod 反亲和</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

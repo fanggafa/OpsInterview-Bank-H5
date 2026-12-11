@@ -46,7 +46,3 @@
     <figcaption>traceroute 看路径形状、mtr 持续统计丢包率；星号多为设备不回探测包，要看「是否延续到目标」</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

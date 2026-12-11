@@ -47,7 +47,3 @@
     <figcaption>主备用一半资源但简单可靠，主主全用上但需保证单台能扛全量与防脑裂；优先主备，演练漂移才算验证</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

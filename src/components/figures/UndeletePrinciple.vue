@@ -42,7 +42,3 @@
     <figcaption>rm 只标记 inode 与数据块空闲、不清零内容；能否恢复取决于是否被覆盖，抢救要立刻停写并做镜像</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

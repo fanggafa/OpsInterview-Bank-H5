@@ -46,7 +46,3 @@
     <figcaption>stream 只转发 TCP/UDP 字节流（适合数据库/缓存/MQ），http 解析报文可路由改写；两者常组合成前置四层 + 七层</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

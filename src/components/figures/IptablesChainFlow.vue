@@ -67,7 +67,3 @@
     </figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

@@ -47,7 +47,3 @@
     <figcaption>GIL 只在 CPU 密集时致命：I/O 等待会释放；绕开靠多进程、asyncio 或把热点交给 C 扩展</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

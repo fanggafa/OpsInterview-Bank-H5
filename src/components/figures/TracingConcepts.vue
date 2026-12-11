@@ -40,7 +40,3 @@
     <figcaption>trace 是整条请求、span 是其中一段，靠 trace_id 与父子关系串联；落地关键在透传、采样（尤其尾部采样）与存储</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

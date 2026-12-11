@@ -44,7 +44,3 @@
     <figcaption>请求依次经过 Connector → Engine → Host → Context → Wrapper；这决定了配置层级与 context path 的访问规则</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

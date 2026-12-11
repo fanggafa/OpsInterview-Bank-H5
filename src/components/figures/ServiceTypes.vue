@@ -38,7 +38,3 @@
     <figcaption>Service 提供稳定 IP、DNS 与负载均衡，解决 Pod 易变；四种类型 ClusterIP/NodePort/LoadBalancer/ExternalName 按场景选</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

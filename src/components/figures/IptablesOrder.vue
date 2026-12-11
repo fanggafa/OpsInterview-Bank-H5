@@ -39,7 +39,3 @@
     <figcaption>iptables 逐条比对、首条匹配即终止；允许规则写在 DROP 之后就无效，应「先精细允许、最后兜底拒绝」</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

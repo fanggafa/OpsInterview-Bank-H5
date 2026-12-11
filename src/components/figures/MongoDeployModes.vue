@@ -35,7 +35,3 @@
     <figcaption>单机无冗余、副本集最少 3 节点（多数派 2）、分片集群需 shard + 3 节点 config + mongos</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

@@ -39,7 +39,3 @@
     <figcaption>UNREACHABLE 是连接/解释器层问题，区别于任务 FAILED；顺序查网络端口、认证、Python 缺失、become 提权，用 -vvv 看真实命令</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

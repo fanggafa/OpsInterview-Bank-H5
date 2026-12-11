@@ -40,7 +40,3 @@
     <figcaption>网关把密钥、配额、路由、成本与安全收口到一处，让 LLM 调用从「各接各家」变成可管可算</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

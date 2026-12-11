@@ -45,7 +45,3 @@
     <figcaption>cAdvisor 报容器资源用量（CPU/内存/网络）、KSM 报对象状态（副本/就绪/重启）；两者互补，缺一会漏一半问题</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

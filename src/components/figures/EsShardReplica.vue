@@ -66,7 +66,3 @@
     <figcaption>副作用最小的排查入口：GET _cluster/allocation/explain 会直接说明分片为何没分配</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

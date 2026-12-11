@@ -47,7 +47,3 @@
     <figcaption>逻辑备份可跨版本可挑表但慢、恢复更慢；物理备份快但绑版本。生产用「物理全量 + 增量 + binlog」组合</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

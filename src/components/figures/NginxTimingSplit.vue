@@ -48,7 +48,3 @@
     <figcaption>两者接近说明后端慢；request_time 远大于 upstream 说明慢在网关或传输；按上游 IP 分组能定位具体后端</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

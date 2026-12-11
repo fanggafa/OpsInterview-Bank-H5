@@ -44,7 +44,3 @@
     <figcaption>COPY 只复制、行为可预测；ADD 会自动解压并支持远程 URL，正因不透明而容易出错，默认应使用 COPY</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

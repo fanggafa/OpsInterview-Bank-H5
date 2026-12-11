@@ -44,7 +44,3 @@
     <figcaption>用 Relay_Log 堆积判断是主库产生快还是从库应用慢；解法分别是拆事务错峰与并行复制/加资源</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

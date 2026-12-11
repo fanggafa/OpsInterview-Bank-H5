@@ -45,7 +45,3 @@
     <figcaption>；无视成败都执行、&amp;&amp; 成功才继续、|| 失败才继续；{} 在当前 shell（能改变量）、() 在子 shell（隔离副作用）</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

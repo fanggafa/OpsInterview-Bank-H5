@@ -42,7 +42,3 @@
     <figcaption>「发布后出问题」先按错误形态分诊，再决定回滚还是修配置——不要一律重启</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

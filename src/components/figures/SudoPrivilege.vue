@@ -65,7 +65,3 @@
     <figcaption>sudo 靠 SUID 位以 root 身份运行、再查 sudoers 授权；它只放大「被允许的那条命令」，所以别授权 vim/less/find 这类能拿到 shell 的程序</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

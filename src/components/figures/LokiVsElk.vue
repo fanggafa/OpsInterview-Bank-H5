@@ -46,7 +46,3 @@
     <figcaption>ELK 全文索引、查询快但贵；Loki 只索引标签、成本低但需按标签查；按查询模式与预算选，也可并存</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

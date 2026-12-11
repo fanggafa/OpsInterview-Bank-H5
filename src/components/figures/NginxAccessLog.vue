@@ -39,7 +39,3 @@
     <figcaption>status 看失败、request_time 看体感、upstream 看后端；两耗时相减即可区分网络慢与后端慢，但需自定义 log_format</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

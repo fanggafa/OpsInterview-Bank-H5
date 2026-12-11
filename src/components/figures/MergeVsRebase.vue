@@ -42,7 +42,3 @@
     <figcaption>merge 保留分叉与真实协作史，rebase 让历史变干净但改写了提交；共享分支上禁止 rebase</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

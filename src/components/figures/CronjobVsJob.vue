@@ -45,7 +45,3 @@
     <figcaption>Job 跑完即完成、CronJob 按时建 Job；坑在上一轮未完成、调度延迟、UTC 时区、历史对象堆积，需配并发策略与 historyLimit</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

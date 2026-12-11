@@ -39,7 +39,3 @@
     <figcaption>私有化只覆盖「不出域」，还需访问控制、内容脱敏审查与全量审计，并把向量库当敏感数据对待</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

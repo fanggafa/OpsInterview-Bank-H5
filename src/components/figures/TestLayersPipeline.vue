@@ -39,7 +39,3 @@
     <figcaption>单元测试占多数且最快、集成居中、E2E 少而慢；流水线按 lint→单元→集成→E2E 排，PR 阶段必须几分钟出结果</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

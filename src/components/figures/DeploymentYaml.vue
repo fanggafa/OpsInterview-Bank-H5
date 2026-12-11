@@ -38,7 +38,3 @@
     <figcaption>Deployment YAML 三层：元数据、期望状态（replicas/selector/strategy）、Pod 模板；最易错是 selector 与 labels 不匹配</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

@@ -43,7 +43,3 @@
     <figcaption>结构化提示词把角色、任务、输入、约束、输出格式五块分开写；原则是给例子、说清不知道的边界、拆步执行、用可检验的标准替代空泛形容词</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

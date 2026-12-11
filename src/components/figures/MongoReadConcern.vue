@@ -40,7 +40,3 @@
     <figcaption>local 最快但可能读到未达多数的写、majority 保证不回滚（需配套写确认）、linearizable 最严但延迟最高</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

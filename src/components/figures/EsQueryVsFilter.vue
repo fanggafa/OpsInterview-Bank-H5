@@ -54,7 +54,3 @@
     <figcaption>query 算相关性分数不缓存，filter 不算分且可缓存；只筛选就用 filter，需排序打分才用 query</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

@@ -41,7 +41,3 @@
     <figcaption>五道关卡由外到内：安全组、网络 ACL、主机防火墙、服务监听、应用层；两端同时抓包是定位挡在哪层的最快手段</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

@@ -47,7 +47,3 @@
     <figcaption>requirements 是扁平清单、pyproject 是工程元数据；生产关键是把「声明」与「锁定（含 hash）」分开，传递依赖也要锁</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

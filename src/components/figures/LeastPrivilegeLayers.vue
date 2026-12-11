@@ -42,7 +42,3 @@
     <figcaption>最小权限分四层：账号分层、按角色授权、JIT 临时提权、服务账户隔离；容器还要非 root + 限能力</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

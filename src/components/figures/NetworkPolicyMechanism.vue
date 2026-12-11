@@ -38,7 +38,3 @@
     <figcaption>K8s 存策略、CNI 执行（flannel 不支持）；白名单语义：一旦被选中就默认拒绝，Ingress/Egress 相互独立</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

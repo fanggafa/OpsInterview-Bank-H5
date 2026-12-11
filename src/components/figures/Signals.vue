@@ -41,7 +41,3 @@
     <figcaption>TERM 可捕获做优雅退出、KILL 不能捕获（会丢缓冲与锁）、HUP 常表示重载；停机应先 TERM 等一段再 KILL</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

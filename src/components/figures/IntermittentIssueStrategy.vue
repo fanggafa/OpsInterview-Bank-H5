@@ -53,7 +53,3 @@
     <figcaption>偶发问题靠「定义 → 观测 → 抓现场 → 固化」，而不是靠反复重试碰运气</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

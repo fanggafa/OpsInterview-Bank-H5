@@ -40,7 +40,3 @@
     <figcaption>三类原因：主已切换（应用连旧地址）、客户端连从节点、多数派不足选不出主；用 rs.status 看 stateStr 与连接串写法</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

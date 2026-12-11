@@ -47,7 +47,3 @@
     <figcaption>僵尸是子进程已死、父进程未收尸（会耗尽 PID）；孤儿是父进程先死、被 init 收养（一般无害）</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

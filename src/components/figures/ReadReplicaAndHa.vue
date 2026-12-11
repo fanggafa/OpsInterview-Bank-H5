@@ -47,7 +47,3 @@
     <figcaption>多可用区保主库高可用、只读实例做查询分流，两者可组合；关键是只读实例也要跨可用区并考虑延迟一致性</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

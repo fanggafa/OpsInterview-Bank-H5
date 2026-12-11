@@ -47,7 +47,3 @@
     <figcaption>CPU 高用 py-spy top/record 找热点，卡住用 py-spy dump 看等待栈；最常见根因是调用外部接口没设超时</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

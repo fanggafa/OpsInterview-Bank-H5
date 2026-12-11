@@ -39,7 +39,3 @@
     <figcaption>grep 筛行、sed 改行、awk 按字段计算与统计；只用 grep+cut 做统计往往不如一条 awk</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

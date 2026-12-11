@@ -46,7 +46,3 @@
     <figcaption>备份保证数据可恢复（慢但便宜）、容灾保证业务可继续（快但贵）；RPO 管丢多少、RTO 管多久恢复</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

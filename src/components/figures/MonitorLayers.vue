@@ -51,7 +51,3 @@
     <figcaption>「资源指标全绿但业务失败」是监控体系最常见的失效模式——必须有业务层指标兜底</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

@@ -35,7 +35,3 @@
     <figcaption>Deployment 创建三级链路：Deployment→ReplicaSet→Pod；RS 的存在是为滚动升级与回滚（旧 RS 保留即回滚依据）</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

@@ -46,7 +46,3 @@
     <figcaption>过期删除按 TTL（惰性+定期），内存淘汰在 maxmemory 满后按策略驱逐；默认 noeviction 会让写入直接失败</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

@@ -115,7 +115,7 @@ ops-interview-h5/
 │   ├── router/index.js         # 9 条路由 + 守卫 + 页面 title
 │   ├── views/                  # 页面（9 个 + 404）
 │   ├── components/             # TabBar / AppHeader / QuestionCard / AnswerText / Pagination / Ring …
-│   │   └── figures/            # 379 张内联 SVG 插图组件 + index.js 注册表
+│   │   └── figures/            # 379 张内联 SVG 插图组件（异步 chunk）+ index.js 注册表
 │   ├── assets/styles.css       # CSS 变量与全局样式（含深色主题）
 │   └── utils/                  # 纯函数工具（见下）
 ├── tests/                      # vitest（62 个文件 / 998 个用例）
@@ -146,6 +146,35 @@ ops-interview-h5/
 > 首页与设置页的分类相关展示、`groupByCategory` 的分组顺序都遵守这条。
 > **不要**按题库遍历顺序或 id 顺序排，那会让同一批分类在两个页面上排列不同。
 | `scroll.js` | 回到顶部（兼容测试环境） |
+
+## 图解的异步加载（首屏性能，别改回同步 import）
+
+`src/components/figures/index.js` 里 **379 张 SVG 图全部用 `defineAsyncComponent` 懒加载**，
+每张图是独立 chunk。这不是风格偏好，是实测出来的硬要求。
+
+**改之前是什么样**：379 条同步 `import` 被 Rollup 合并进同一个共享 chunk ——
+产出 `gestures-*.js` **1293.9 KB，占全部 JS（1522 KB）的 85%**，而且被首屏同步依赖。
+用户打开首页只想看一道题，却必须先下完 379 个 SVG，这是首屏最大的单笔开销。
+
+**改之后**：该 chunk 降到 **96.1 KB**，单张图平均 **3.5 KB**（用到才下，二次渲染走缓存）。
+首屏 JS 从约 **1428 KB → 232 KB（-84%）**。
+
+> 2026-12 实测数据，`npm run build` 后可见。回归由 `tests/figures.test.js`
+> 的「插图必须保持异步加载」四条用例守护：禁止同步 import、要求 `defineAsyncComponent`、
+> 抽查 `__asyncLoader`、要求 `suspensible: false`。
+
+**两条容易踩的注意点**：
+
+1. **`suspensible: false` 不能去掉**。留着默认的 `true` 会让异步组件挂到上层
+   `<Suspense>` 上 —— 一张图没加载完就把整页内容一起挂起，表现为白屏；
+   而这个场景只该图自己占位。
+2. **测试里必须用宏任务等待，不能只 `flushPromises()`**。异步组件的 loader 是真正的
+   动态 `import()`，落在宏任务上，而 `flushPromises()` 只清微任务队列。现象是
+   `.ans-fig` 已存在但内部仍是 `<!---->` 空占位，`.fig` 永远不出现。
+   `tests/answer-readability.test.js` 里的 `waitForFigure()` 用 `setTimeout(0)` 轮询解决。
+
+**新增插图不要手写那一千多行**，跑 `node scripts/async-figures.mjs --write` 重新生成
+注册表（脚本幂等，重跑无改动；它同时会校验「登记项都有对应 .vue」「无重复 id」）。
 
 ## 数据流
 

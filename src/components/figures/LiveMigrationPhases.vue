@@ -52,7 +52,3 @@
     <figcaption>热迁移靠「全量 + 反复拷脏页」把停机压缩到最后几十毫秒；脏页收敛不了就只能强制停机</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

@@ -46,7 +46,3 @@
     <figcaption>测试与生产的差异分六类，治理优先做「脱敏副本 + 边界数据」，性价比最高</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

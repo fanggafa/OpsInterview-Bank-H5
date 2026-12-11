@@ -39,7 +39,3 @@
     <figcaption>四个命令看健康/成员/端点状态/备份；重点看 isLeader、raftIndex 差、dbSize；dbSize 触配额会让集群变只读</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

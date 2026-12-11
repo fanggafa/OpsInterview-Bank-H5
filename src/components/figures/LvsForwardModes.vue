@@ -39,7 +39,3 @@
     <figcaption>NAT 响应要过 LVS（通用但成瓶颈）、DR 响应直接回（最快但需同二层）、TUN 可跨机房</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

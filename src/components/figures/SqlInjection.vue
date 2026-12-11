@@ -39,7 +39,3 @@
     <figcaption>注入源于拼接，代码层参数化才根治；运维侧靠最小权限、只读账号、WAF、审计降低影响面，过滤关键字不可靠</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

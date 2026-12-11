@@ -39,7 +39,3 @@
     <figcaption>&amp; 放后台但会被挂断杀掉、nohup 抗 SIGHUP、disown 移出作业表、setsid 脱离会话、systemd 才是生产级托管</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

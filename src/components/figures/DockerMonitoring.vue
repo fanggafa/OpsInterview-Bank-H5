@@ -38,7 +38,3 @@
     <figcaption>docker stats 与宿主机工具都可用；容器内 free 不代表 limit（要读 cgroup）；优化方向按 CPU/内存/IO/网络分</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

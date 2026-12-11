@@ -39,7 +39,3 @@
     <figcaption>SLI 是度量、SLO 是内部目标、SLA 是对外合同；错误预算把稳定性与发布速度的取舍量化成可用分钟数</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

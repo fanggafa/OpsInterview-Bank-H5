@@ -47,7 +47,3 @@
     <figcaption>reload 启新 worker 等旧 worker 处理完再退（不丢连接），restart 有中断窗口；改配置先 nginx -t 再 reload</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

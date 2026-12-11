@@ -64,7 +64,3 @@
     <figcaption>凌晨多机 CPU 飙高：先止血，再按 us/sy/wa 分流，最后别忘「多台同时」的共同因素</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

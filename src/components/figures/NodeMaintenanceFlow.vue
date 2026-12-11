@@ -40,7 +40,3 @@
     <figcaption>cordon 只停新调度、drain 驱逐现有 Pod、delete 只是删对象；维护顺序应是 cordon → drain → 维护 → uncordon</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

@@ -40,7 +40,3 @@
     <figcaption>桥接/NAT/仅主机三种模式的差异决定「外部不通是否正常」；排查从 VM 内地址一路向上到虚拟交换机与上行链路</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

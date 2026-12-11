@@ -41,7 +41,3 @@
     <figcaption>ILM 四阶段：hot 写入滚动、warm 只读合并、cold 压缩降副本、delete 到期删索引；滚动按大小而非固定时间</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

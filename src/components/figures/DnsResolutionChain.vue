@@ -39,7 +39,3 @@
     <figcaption>解析五级：本地缓存→递归服务器→根→顶级→权威；超时/NXDOMAIN/错地址/SERVFAIL 各自指向不同层级</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

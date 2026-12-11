@@ -77,7 +77,3 @@
     <figcaption>七层从上到下：应用→表示→会话→传输→网络→链路→物理；每层认自己的标识，交换机在 L2、路由器在 L3</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

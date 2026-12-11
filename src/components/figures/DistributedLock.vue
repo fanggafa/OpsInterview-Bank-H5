@@ -91,7 +91,3 @@
     <figcaption>Redis 靠过期+看门狗、ZK 靠临时节点、DB 靠事务；过期、主从切换、等待三个难题都需业务侧幂等兜底</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

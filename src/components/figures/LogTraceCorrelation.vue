@@ -39,7 +39,3 @@
     <figcaption>追踪给结构与耗时、日志给细节；靠日志每行带 trace_id 串起来，异步/线程池/MQ 是最易断的地方</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

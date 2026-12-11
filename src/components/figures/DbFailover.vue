@@ -85,7 +85,3 @@
     <figcaption>切换七步固定顺序，先旧主只读再停写才不双写；恢复的旧主必须降级为从，否则脑裂导致数据分叉</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

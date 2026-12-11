@@ -48,7 +48,3 @@
     <figcaption>微服务排查靠「追踪 + 统一日志 + 拓扑」三件套，重点守住 trace_id 不断</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

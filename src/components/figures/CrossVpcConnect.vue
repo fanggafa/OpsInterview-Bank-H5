@@ -40,7 +40,3 @@
     <figcaption>同账号用 VPC 对等、跨账号需授权并互放安全组、跨厂商走专线或 VPN；不通时按建成/路由/安全组/监听四层查</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

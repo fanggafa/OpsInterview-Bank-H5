@@ -48,7 +48,3 @@
     <figcaption>import_tasks 在解析时静态展开、tags 可控；include_tasks 运行时动态加载、可用变量决定文件，但 tags 抓不到内部任务</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

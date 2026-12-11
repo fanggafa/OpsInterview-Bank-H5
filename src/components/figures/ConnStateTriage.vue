@@ -48,7 +48,3 @@
     <figcaption>TIME_WAIT 多来自短连接主动关闭（正常保护，风险是端口耗尽）；ESTABLISHED 异常多是泄漏或攻击，必须查来源</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

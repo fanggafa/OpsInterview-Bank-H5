@@ -58,7 +58,3 @@
     <figcaption>「CPU 100%」不是结论，先看是 us/sy/wa/st 哪一种——它决定了该往哪里查</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

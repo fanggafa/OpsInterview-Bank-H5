@@ -41,7 +41,3 @@
     <figcaption>成本由输入/输出 token 与各自单价决定，降本先减请求、再缩输入、最后才是输出</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

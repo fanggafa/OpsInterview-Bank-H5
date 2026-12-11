@@ -42,7 +42,3 @@
     <figcaption>D 状态卡在内核 I/O、连 kill -9 都无效，是「负载高而 CPU 空闲」的元凶；Z 的处理对象是父进程</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

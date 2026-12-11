@@ -56,7 +56,3 @@
     <figcaption>流量控制怕接收方撑不住、拥塞控制怕网络撑不住；发送量取两者最小值，拥塞控制走「慢启动→避免→快重传→快恢复」</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

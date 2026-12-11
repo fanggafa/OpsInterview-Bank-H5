@@ -46,7 +46,3 @@
     <figcaption>递归由服务器代劳、客户端只问一次；迭代是服务器只给下一步地址；实际解析是分工组合，dig +trace 可看迭代过程</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

@@ -39,7 +39,3 @@
     <figcaption>提交 YAML 只写进 etcd，之后由控制器生成 ReplicaSet/Pod、调度器选节点、kubelet 落地；Pending 卡在调度、ContainerCreating 卡在落地</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

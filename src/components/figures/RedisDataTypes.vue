@@ -40,7 +40,3 @@
     <figcaption>String 缓存/计数/锁、Hash 对象、List 队列、Set 去重交集、ZSet 排行榜；进阶有 Bitmap/HLL/GEO/Stream</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

@@ -46,7 +46,3 @@
     <figcaption>502 因连不上或响应无效（进程挂/端口不通/协议配错），504 因后端没在超时内回；看后端有无请求记录即可分流</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

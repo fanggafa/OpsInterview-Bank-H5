@@ -67,7 +67,3 @@
     <figcaption>开机六环：固件 → GRUB → 内核 → initramfs → init 系统 → 登录；能走到 init 说明前四环都过了，再查服务依赖</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

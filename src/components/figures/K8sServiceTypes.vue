@@ -43,7 +43,3 @@
     <figcaption>ClusterIP 集群内、NodePort 每节点端口、LoadBalancer 云 LB 各占一个；Ingress 是七层路由，底层仍靠 Service</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

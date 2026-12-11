@@ -39,7 +39,3 @@
     <figcaption>三层：基础可用性（状态码/延迟/探活）；AI 特有（token、TTFT、tokens/s、上下文分布、截断）；质量层（解析失败率、拒答率、抽检与漂移）</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

@@ -41,7 +41,3 @@
     <figcaption>强缓存命中不发请求、协商缓存回 304、no-store 才是不存；Cache-Control 优先于 Expires，静态资源靠文件名哈希破缓存</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

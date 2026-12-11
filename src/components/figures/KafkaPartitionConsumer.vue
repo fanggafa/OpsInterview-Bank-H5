@@ -40,7 +40,3 @@
     <figcaption>消费者少于/等于/多于分区三种关系；多于分区会空转，扩容要先加分区再加消费者；同组分摊、不同组各拿全量</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

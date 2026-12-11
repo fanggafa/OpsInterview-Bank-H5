@@ -44,7 +44,3 @@
     <figcaption>utf8 实为 utf8mb3（最多 3 字节，存不了 emoji 与生僻字），utf8mb4 才是完整实现；迁移要同步改索引与排序规则</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

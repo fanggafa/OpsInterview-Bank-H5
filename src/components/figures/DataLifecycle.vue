@@ -38,7 +38,3 @@
     <figcaption>四阶段：入库分级打标签、活跃期按时序分区、归档保持可检索、到期真删除（含备份副本）并留审计</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

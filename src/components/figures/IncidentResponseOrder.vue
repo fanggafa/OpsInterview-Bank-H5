@@ -40,7 +40,3 @@
     <figcaption>先隔离止损，再取证；取证包括进程/连接/持久化项；最后清除、轮换凭据、查清入口</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

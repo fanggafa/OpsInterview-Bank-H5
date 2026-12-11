@@ -48,7 +48,3 @@
     <figcaption>ES 拒绝先按线程池分流：write 看分片与刷新、search 看查询、bulk 看客户端并发、management 看元数据操作</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

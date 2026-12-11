@@ -64,7 +64,3 @@
     <figcaption>「止血优先于定位」——业务还在受损时，分析根因不是第一优先级</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

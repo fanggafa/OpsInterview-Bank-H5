@@ -40,7 +40,3 @@
     <figcaption>滚动升级三步：建新 RS、按 maxSurge/maxUnavailable 替换、旧 RS 保留供回滚；卡住多为新 Pod 探针不过</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

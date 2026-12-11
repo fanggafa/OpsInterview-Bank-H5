@@ -43,7 +43,3 @@
     <figcaption>alarm 触发后 RabbitMQ 阻塞发布者而非报错；内存与磁盘两类阈值，处置是先清盘扩容救急，再补消费者/惰性队列治本</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

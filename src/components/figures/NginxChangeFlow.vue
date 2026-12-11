@@ -38,7 +38,3 @@
     <figcaption>五步：备份、编辑、nginx -t 校验、reload 平滑重载、观察日志；反模式是跳过 -t 或直接 restart</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

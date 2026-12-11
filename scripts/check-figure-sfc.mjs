@@ -178,14 +178,21 @@ for (const f of files) {
   const src = readFileSync(resolve(DIR, f), 'utf8')
   const errs = []
 
-  // 1) 三个顶层块各一次
-  for (const [tag, label] of [
-    ['script setup', '<script setup>'],
-    ['template', '<template>'],
-    ['style scoped', '<style scoped>'],
+  // 1) script / template 各恰好一次；style 块可选（0 或 1）
+  //
+  // 为什么 style 放宽成「0 或 1」：插图基础样式已改为全局引入
+  // （见 scripts/globalize-figure-css.mjs 与 docs/architecture.md），
+  // 图组件不再需要 `<style scoped>@import './figure-base.css'</style>`。
+  // 但如果某张图确实需要自有样式，仍然允许写 1 个 scoped 块。
+  // 保留「最多 1 个」是为了继续拦住历史上那类「重复粘贴出两个 style 块」的错。
+  for (const [tag, label, required] of [
+    ['script setup', '<script setup>', true],
+    ['template', '<template>', true],
+    ['style scoped', '<style scoped>', false],
   ]) {
     const openCount = (src.match(new RegExp(`<${tag}`.replace(' ', ' '), 'g')) || []).length
-    if (openCount !== 1) errs.push(`${label} 出现 ${openCount} 次（应为 1 次）`)
+    if (required && openCount !== 1) errs.push(`${label} 出现 ${openCount} 次（应为 1 次）`)
+    if (!required && openCount > 1) errs.push(`${label} 出现 ${openCount} 次（最多 1 次）`)
   }
 
   // 2) 非法闭合标签白名单（只允许这些）
@@ -219,13 +226,22 @@ for (const f of files) {
     if (/<\s+<[a-zA-Z]/.test(line)) errs.push(`第 ${i + 1} 行：\`< <\` —— 标签前有多余字符`)
   }
 
-  // 5) 顶层块之后不应再有内容（正常文件以 </style> 结尾）
+  // 5) 顶层块之后不应再有内容
+  //
+  // 正常文件现在以 `</template>` 结尾（style 块已全局化）；若某张图仍带自有样式，
+  // 则以 `</style>` 结尾。两种形态都允许，只要求「最后一个顶层块之后没有垃圾」——
+  // 这条曾经抓到过重复粘贴 `</template></figure></template><style scoped>` 的错误。
+  const lastTemplate = src.lastIndexOf('</template>')
   const styleClose = src.lastIndexOf('</style>')
-  if (styleClose === -1) {
-    errs.push('缺少 </style> 闭合')
+  const lastBlockEnd = styleClose > lastTemplate ? styleClose : lastTemplate
+  const lastBlockTag = styleClose > lastTemplate ? '</style>' : '</template>'
+  if (lastBlockEnd === -1) {
+    errs.push('缺少 </template> 或 </style> 闭合')
   } else {
-    const tail = src.slice(styleClose + '</style>'.length).trim()
-    if (tail) errs.push(`</style> 之后还有内容：${tail.slice(0, 50).replace(/\n/g, ' ')}`)
+    const tail = src.slice(lastBlockEnd + lastBlockTag.length).trim()
+    if (tail) {
+      errs.push(`${lastBlockTag} 之后还有内容：${tail.slice(0, 50).replace(/\n/g, ' ')}`)
+    }
   }
 
   // 6) SVG 文字互相压字（check-figure-text 只管「超出画布」，管不到这个）

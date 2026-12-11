@@ -42,7 +42,3 @@
     <figcaption>四档安全性：ENV 最差（永久留镜像层）、-e 可见于 inspect、构建期 BuildKit secret、运行期挂载或外部密钥管理</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

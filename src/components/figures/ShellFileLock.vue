@@ -46,7 +46,3 @@
     <figcaption>flock 对 fd 加锁、进程消失即释放；手写锁在 kill -9 后残留且要自己判断陈旧锁。常见来源是 cron 任务重叠</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

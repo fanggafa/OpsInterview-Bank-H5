@@ -38,7 +38,3 @@
     <figcaption>apiserver 多副本并行、etcd 靠 Raft 多数派、controller-manager/scheduler 选主只 leader 干活；kubelet 非 HA 对象</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

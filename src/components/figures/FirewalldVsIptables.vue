@@ -46,7 +46,3 @@
     <figcaption>两者共用 netfilter 规则集，firewalld 只是更高层抽象（zone 按信任等级分组）；同时启用会互相覆盖</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

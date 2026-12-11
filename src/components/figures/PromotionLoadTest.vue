@@ -36,7 +36,3 @@
     <figcaption>五步：估算峰值目标、分层压测、找先饱和的环节、扩容限流降级预案并演练、全链路复盘；压测流量要贴近真实用户分布</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

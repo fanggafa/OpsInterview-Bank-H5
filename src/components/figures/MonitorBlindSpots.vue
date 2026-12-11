@@ -52,7 +52,3 @@
     <figcaption>指标正常不等于用户体验正常：补齐 P99、端到端、业务成功率与用户旅程的监控</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

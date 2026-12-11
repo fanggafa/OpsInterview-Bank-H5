@@ -46,7 +46,3 @@
     <figcaption>「服务慢」的答案永远在四层里的某一层；分层是为了不瞎猜</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

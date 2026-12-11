@@ -43,7 +43,3 @@
     <figcaption>冷备→温备→热备→双活，成本递增、RTO 递减；按业务分级定目标，核心交易与内部系统不该用同一档</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

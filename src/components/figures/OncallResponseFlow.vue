@@ -44,7 +44,3 @@
     <figcaption>响应流程：确认真假 → 评估影响 → 止血 → 通报 → 查根因 → 复盘；先止血是最重要的一条</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

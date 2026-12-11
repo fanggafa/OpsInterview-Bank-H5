@@ -46,7 +46,3 @@
     <figcaption>共用索引省事但 mapping、保留期、权限会冲突；按「环境-应用-类型-日期」分开并用读写别名解耦</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

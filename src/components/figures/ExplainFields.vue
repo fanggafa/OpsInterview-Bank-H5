@@ -42,7 +42,3 @@
     <figcaption>type 看访问方式、key 看用哪个索引、rows 看扫描量、Extra 看覆盖与排序；四者合起来才能判断为什么慢</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

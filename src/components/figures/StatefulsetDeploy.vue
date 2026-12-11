@@ -39,7 +39,3 @@
     <figcaption>StatefulSet 三件套：稳定网络标识（Headless + 固定名）、独立 PVC、有序启停；有序不等于数据复制，需应用层或 Operator</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

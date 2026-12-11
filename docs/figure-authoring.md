@@ -38,11 +38,20 @@
     <figcaption><一句话总结></figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>
 ```
+
+> **不要写 `<style>` 块**（2026-12 起）。
+>
+> 原先每个图组件都带着 `<style scoped>@import './figure-base.css';</style>`。
+> 图解改成异步加载后，每个组件成了独立 chunk，这份样式也跟着变成独立 CSS 文件 ——
+> 实测 CSS 从 15 个暴涨到 **394 个**、PWA 预缓存从 44 条涨到 **802** 条，
+> 同一个 855 字节的基础样式被复制了 379 遍。
+>
+> 现在 `figure-base.css` 在 `src/assets/styles.css` 里**全局引入一次**，
+> 图组件只管写 `<script setup>` + `<template>` 两个块。
+> 确有必要写自有样式时仍可加 **1 个** `<style scoped>`（但不能多，`check:figure-sfc` 会拦）。
+>
+> 迁移由 `node scripts/globalize-figure-css.mjs` 完成（幂等，重跑无改动）。
 
 ## 硬性约束
 
@@ -56,7 +65,7 @@
 | 文字重叠 | 两段文字纵向间隔 > 3px 且横向重叠 > 6px 视为重叠，**必须避免** |
 | 行距 | 相邻文字行距 ≥ 字号 × 1.05 |
 | 合法标签 | 只用合法 SVG 标签，`<text>` 必须 `</text>` 闭合 |
-| SFC 完整性 | `</style>` 之后不能再有任何内容（Windows 上不一定报错，CI 会崩） |
+| SFC 完整性 | 只允许 `<script setup>` + `<template>` 两个块；自带样式时**最多 1 个** `<style scoped>`，且最后一个顶层块之后不能再有任何内容（Windows 上不一定报错，CI 会崩） |
 | **`<path>` 线条** | **必须带 `fill="none"`** —— 否则折线会被自动闭合填充成黑色块 |
 
 > 最后一条踩过：`LvsThreeModes.vue` 有 4 条 `M` + `L` 的 polyline 缺 `fill="none"`，
@@ -91,8 +100,9 @@
 
 ## 新增一张插图
 
-1. 在 `src/components/figures/` 下新建 `.vue` 组件（照抄现有文件结构）
-2. 在 `src/components/figures/index.js` 的 `FIGURES` 里登记一行
+1. 在 `src/components/figures/` 下新建 `.vue` 组件（照抄现有文件结构，**不写 `<style>` 块**）
+2. 跑 `node scripts/async-figures.mjs --write` 重新生成注册表
+   （不要手写 `index.js` —— 它有近 2000 行，脚本幂等且会自动校验「登记项都有对应 .vue」「无重复 id」）
 3. 在题目答案里写 `[[图:你的-id]]`
 4. 在 [figures-registry.md](figures-registry.md) 追加一行（**否则清单与实际不符**）
 5. 跑 `npm run check:figures && npm run check:figure-sfc`

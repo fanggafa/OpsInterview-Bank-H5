@@ -47,7 +47,3 @@
     <figcaption>clone 慢分仓库大（历史/大文件）与网络服务端慢两类；缓解靠浅克隆、单分支、部分克隆，根因是 LFS 与历史清理</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

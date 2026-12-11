@@ -38,7 +38,3 @@
     <figcaption>制品仓库要放镜像/二进制/依赖缓存，分 snapshot 与不可变 release；只靠镜像会丢失源码追溯与非镜像制品的回滚</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

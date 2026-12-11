@@ -58,7 +58,3 @@
     <figcaption>超分是「透支」：st 高时问题在宿主机，不在虚拟机里</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

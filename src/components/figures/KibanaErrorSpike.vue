@@ -38,7 +38,3 @@
     <figcaption>四步：建基线看板、按维度拆 Top N、对齐变更时间、用 trace_id 下钻；先分清「量变了」还是「新类型错误」</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

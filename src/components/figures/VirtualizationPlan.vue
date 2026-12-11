@@ -37,7 +37,3 @@
     <figcaption>五层规划：硬件同型号、计算定超分、存储算 IOPS、网络分离三张网、管理面接监控；存储 IOPS 与网络常先成瓶颈</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

@@ -40,7 +40,3 @@
     <figcaption>Watcher 省组件但耦合 ES 且能力有限；第三方更灵活但多一个服务；把错误转成指标走 Alertmanager 能力最全</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

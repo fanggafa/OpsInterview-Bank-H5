@@ -36,7 +36,3 @@
     <figcaption>Always 始终拉、IfNotPresent 有就不拉、Never 从不拉；latest 默认 Always、固定 tag 默认 IfNotPresent；发布应换 tag</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

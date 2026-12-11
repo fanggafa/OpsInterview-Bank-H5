@@ -165,7 +165,3 @@
     <figcaption>建立阶段两端只差一格（SYN_SENT 对 SYN_RECEIVED）；TIME_WAIT 在主动关闭方（保 ACK 送达 + 旧报文消散，堆积会耗尽端口），CLOSE_WAIT 在被动关闭方，堆积就是应用没调 close() 的代码 bug</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

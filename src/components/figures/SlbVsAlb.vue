@@ -43,7 +43,3 @@
     <figcaption>四层只看 IP+端口、性能高但不能按内容分流；七层可解析 HTTP 做域名/路径路由与 TLS，性能略低</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

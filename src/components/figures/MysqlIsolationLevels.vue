@@ -44,7 +44,3 @@
     <figcaption>四级别分别解决脏读/不可重复读/幻读；InnoDB 在 RR 下靠 MVCC 处理快照读、间隙锁处理当前读</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

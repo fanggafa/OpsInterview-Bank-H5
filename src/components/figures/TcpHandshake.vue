@@ -60,7 +60,3 @@
     <figcaption>握手 3 次确立双向可达，挥手 4 次因为「半关闭」——TIME_WAIT 不是故障，是保护</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

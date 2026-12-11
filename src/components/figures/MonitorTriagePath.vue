@@ -39,7 +39,3 @@
     <figcaption>五步路径：确认影响面、看 RED 三指标、分层下钻到依赖、对齐最近变更、对比基线；从用户感知接口倒推更快</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

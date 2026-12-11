@@ -41,7 +41,3 @@
     <figcaption>conntrack 满时新连接随机失败、老连接照常；先看 count/max 与 dmesg，再调上限、缩短超时、减少短连接</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

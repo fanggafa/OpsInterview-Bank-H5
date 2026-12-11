@@ -38,7 +38,3 @@
     <figcaption>PV 是集群级存储实体、PVC 是命名空间级申请，Pod 只挂 PVC；访问模式 RWO/ROX/RWX 决定能否多节点共享</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

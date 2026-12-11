@@ -37,7 +37,3 @@
     <figcaption>apiserver 无状态故多副本并行，靠 VIP/LB 统一入口 + 共享 etcd；kubeconfig 必须指向 VIP 而非具体节点 IP</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

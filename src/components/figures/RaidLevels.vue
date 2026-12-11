@@ -72,7 +72,3 @@
     <figcaption>选 RAID 看三件事：容错几块、写惩罚多重、重建窗口多长</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

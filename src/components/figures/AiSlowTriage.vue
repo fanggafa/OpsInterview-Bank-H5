@@ -44,7 +44,3 @@
     <figcaption>变慢先拆网络 / 检索 / 推理三段量占比；TTFT 高查排队与 prompt 长度，tokens/s 低查算力与显存</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

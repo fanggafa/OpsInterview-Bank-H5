@@ -100,7 +100,3 @@
     <figcaption>四种模式比的是「能写的地方有几处」：单写无冲突、双写必冲突、单元化把每片收成单写——所以它最务实</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

@@ -47,7 +47,3 @@
     <figcaption>整点变差几乎不是「随机抖动」：把整点任务列出来，逐个停掉验证即可定位</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>
