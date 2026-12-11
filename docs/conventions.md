@@ -118,7 +118,24 @@ npm run test:watch  # 改代码时持续跑
 | 位置 | `tests/*.test.js` |
 | 目标 | 优先测**纯函数**与**回归路径**（曾经坏过的行为必须有测试守住） |
 | 防御性测试 | 新增守卫逻辑时，临时移除它确认测试会失败（证明测试真的有效） |
-| 规模 | 当前 58 个文件 / 898 个用例 |
+| 规模 | 当前 62 个文件 / 1002 个用例 |
+
+**异步组件不能用 `flushPromises()` 等**：图解改成
+`defineAsyncComponent` 后，`flushPromises()` 只清**微任务**，
+而 loader 里的真 `import()` 落在**宏任务**上。现象很有迷惑性 ——
+`.ans-fig` 明明已经渲染出来了，但它的内层还是 `<!---->` 空占位，
+断言报 `expected null not to be null`，看起来像「组件坏了」，
+实际只是「还没加载完」。
+要这样等：
+
+```js
+// tests/answer-readability.test.js 的 waitForFigure()
+for (let i = 0; i < rounds; i++) {
+  if (document.querySelector(selector)) return true
+  await new Promise((r) => setTimeout(r, 0))  // 宏任务，才能推进 import()
+  await nextTick()
+}
+```
 
 **默认题序是随机**：凡断言具体题序/题号的测试，必须显式传
 `{ mode: 'sequential' }`，否则队列顺序不稳定（会 flaky）。
