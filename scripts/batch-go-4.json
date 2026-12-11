@@ -1,0 +1,236 @@
+[
+  {
+    "id": 16040,
+    "type": "short",
+    "category": "Go 语言",
+    "difficulty": "困难",
+    "frequency": "中频",
+    "question": "线上 Go 服务 P99 延迟突然从 50ms 涨到 800ms，CPU 使用率却只有 20%。请说明你的排查思路和会用到的工具。",
+    "answer": "## 一、先分类：延迟高但 CPU 低意味着什么\n\n```\n这个组合基本排除了「算得太慢」，指向三类：\n\n① 在等（waiting）\n   · 等锁、等 channel、等网络、等磁盘\n② 被 GC 卡住\n   · GC 辅助标记（mark assist）会暂停业务 goroutine\n③ 被调度拖住\n   · GOMAXPROCS 太小，或 P 被 syscall 占满\n```\n\n**第一步不是抓 profile，而是确认延迟的形态。**\n\n## 二、先看形态（30 秒内能判断方向）\n\n```promql\n# ① 是尖刺还是持续抬高\nhistogram_quantile(0.99, rate(http_duration_bucket[1m]))\n\n# ② 是否有周期性（对齐到分钟看）\n#    周期性尖刺 → 定时任务 / GC 周期 / 连接池重建\n\n# ③ 是否只在某个实例上\nhistogram_quantile(0.99, rate(http_duration_bucket[1m])) by (instance)\n```\n\n**分流判断**：\n\n| 形态 | 方向 |\n|---|---|\n| 周期性尖刺（每分钟/每 2 分钟） | GC、定时任务、缓存刷新 |\n| 持续抬高但平稳 | 锁竞争、连接池耗尽、依赖变慢 |\n| 阶梯式抬升 | 连接泄漏、goroutine 堆积 |\n| 只有部分实例 | 单机问题（磁盘、网络、邻居干扰） |\n\n## 三、四个必看工具\n\n### ① goroutine profile（发现堆积）\n\n```bash\ncurl -s 'localhost:6060/debug/pprof/goroutine?debug=1' | head -30\n```\n\n看总数和分布。**间隔对比是关键**：\n\n```bash\ncurl -s 'localhost:6060/debug/pprof/goroutine?debug=1' > g1.txt\nsleep 60\ncurl -s 'localhost:6060/debug/pprof/goroutine?debug=1' > g2.txt\ndiff <(sort -k2 g1.txt) <(sort -k2 g2.txt)\n```\n\n### ② block profile（找等待，这是核心）\n\n**CPU 低但延迟高，block profile 最直接。**\n\n```bash\n# 需要先开启采样率\n# 在 main 里加：runtime.SetBlockProfileRate(1)  （1 = 每次阻塞都采样）\n\ncurl -s 'localhost:6060/debug/pprof/block?seconds=30' > block.out\ngo tool pprof -http=:8080 block.out\n```\n\n能直接告诉你：\n\n```\n· 阻塞在哪个函数\n· 平均阻塞多久\n· 累计阻塞总量\n```\n\n### ③ mutex profile（锁竞争）\n\n```go\nruntime.SetMutexProfileFraction(1)\n```\n\n```bash\ncurl -s 'localhost:6060/debug/pprof/mutex?seconds=30' > mutex.out\ngo tool pprof -http=:8080 mutex.out\n```\n\n### ④ trace（看调度延迟和 GC）\n\n```bash\ncurl -s 'localhost:6060/debug/pprof/trace?seconds=5' > trace.out\ngo tool trace trace.out\n```\n\n**trace 里专门看两个东西**：\n\n```\n· GC 的 STW 和 mark assist 时长\n· goroutine 的「就绪 → 运行」延迟（runqueue latency）\n  → 这个值大说明 CPU 调度跟不上（GOMAXPROCS 不足或被 syscall 占住）\n```\n\n## 四、按优先级排查的五个根因\n\n| 根因 | 特征 | 确认方式 |\n|---|---|---|\n| **连接池耗尽** | 阻塞在 Dial / 等连接 | block profile 显示 `net.Dial` 或 semaphore |\n| **全局锁竞争** | CPU 低、QPS 上不去 | mutex profile 排行第一 |\n| **GC 压力** | 周期性延迟、allocs 高 | `GODEBUG=gctrace=1` |\n| **GOMAXPROCS 不足** | runqueue 延迟高 | trace |\n| **外部依赖变慢** | 阻塞在 IO wait | block profile + 下游监控 |\n\n## 五、快速验证 GC 是否是元凶\n\n```bash\n# 临时加环境变量重启（或热更新如果支持）\nGODEBUG=gctrace=1 ./app\n\n# 输出：\ngc 100 @1234.5s 2%: 0.01+5.2+0.002 ms clock, 96→48→24 MB, 200 MB goal\n#        ↑GC次数    ↑GC占总CPU 2%      ↑mark assist 5.2ms 可能伤业务\n```\n\n**判断标准**：\n\n```\n· GC 占总 CPU < 5% → 不是 GC 问题\n· mark assist 时间 > 1ms 且频繁 → 确实是 GC 拖累\n· 堆目标持续上涨 → 可能泄漏\n```\n\n## 六、一个常被忽略的方向：syscall 与文件描述符\n\n```bash\n# ① 看是否 fd 快用满\nls /proc/<pid>/fd | wc -l\ncat /proc/<pid>/limits | grep 'open files'\n\n# ② 看线程数是否爆炸（syscall 阻塞会让 runtime 新建 M）\nls /proc/<pid>/task | wc -l\n\n# ③ 看连接状态\nss -s\nss -tanp | grep <pid> | awk '{print $1}' | sort | uniq -c\n```\n\n**Go 特有现象**：如果一个 goroutine 阻塞在不可中断的 syscall，\nruntime 会把 P 交给其他 M，但 M 本身会一直挂着。\n大量这种 M 会导致**线程数暴涨**，最终撞上 `ulimit -u`。\n\n## 七、我的实际排查顺序\n\n```\n1. 看监控确认形态（尖刺 / 持续 / 部分实例）      —— 1 分钟\n2. 抓 goroutine profile，对比两次看是否堆积       —— 2 分钟\n3. 开 block profile 采 30 秒，看阻塞排行          —— 5 分钟\n4. 同时开 gctrace，确认 GC 占比                   —— 2 分钟\n5. 如果以上都正常 → trace 看调度延迟              —— 5 分钟\n6. 如果指向外部依赖 → 查下游监控和网络            —— 视情况\n```\n\n**关键原则**：先花 1 分钟确认形态，比盲目抓 profile 有效得多。\n因为不同形态对应的工具完全不同 —— 周期性尖刺抓 block profile 是浪费时间，\n该直接看 GC 和定时任务。",
+    "tags": [
+      "排查",
+      "性能",
+      "pprof",
+      "Go"
+    ]
+  },
+  {
+    "id": 16041,
+    "type": "short",
+    "category": "Go 语言",
+    "difficulty": "中等",
+    "frequency": "高频",
+    "question": "你接手一个用 Go 写的开源组件（如 etcd、Prometheus），需要把它编译并部署到内网环境。请说明完整流程和注意点。",
+    "answer": "## 一、整体流程\n\n```\n拉源码 → 固定版本 → 处理依赖 → 编译（静态、可复现）\n   → 构建镜像 → 配置 → 部署 → 验证\n```\n\n## 二、第一步：固定版本（最容易被忽略）\n\n```bash\ngit clone https://github.com/etcd-io/etcd.git\ncd etcd\ngit checkout v3.5.15          # ← 必须用 release tag，不要用 main\n\ngit verify-tag v3.5.15        # ← 有 GPG 签名时验证\n```\n\n**为什么不用 main**：\n\n```\n· main 随时可能编译不过\n· 也可能引入未发布的破坏性变更\n· 出问题无法复现（别人 checkout 到不同的 commit）\n\n生产环境只认 release tag + 校验和。\n```\n\n## 三、第二步：处理依赖\n\n```bash\n# ① 若仓库带 vendor/，直接离线编译\ngo build -mod=vendor ./...\n\n# ② 否则先下载（需要网络）\ngo mod download\n\n# ③ 内网环境：\n#    - 在能上网的机器上 go mod vendor，把 vendor/ 拷进去\n#    - 或搭内网 GOPROXY（Athens）\nexport GOPROXY=http://athens.internal:3000\n```\n\n**检查 go.mod 里的 go 指令**：\n\n```bash\nhead -5 go.mod\n# module go.etcd.io/etcd/v3\n# go 1.21                    ← 需要本地 Go ≥ 1.21\n```\n\n## 四、第三步：编译（关键参数）\n\n```bash\nCGO_ENABLED=0 GOOS=linux GOARCH=amd64 \\\n  go build -mod=vendor \\\n  -ldflags=\"-s -w \\\n    -X main.version=v3.5.15 \\\n    -X main.buildDate=$(date -u +%Y-%m-%dT%H:%M:%SZ)\" \\\n  -o bin/etcd ./cmd/etcd\n```\n\n**各参数的作用**：\n\n```\nCGO_ENABLED=0   纯静态，能进 scratch/distroless\ngoOS/goARCH    跨平台（在 mac 上编 linux 版）\n-s -w           去符号表和调试信息（体积减 30%）\n-X main.version 注入版本号（运维排查必看）\n```\n\n**验证产物**：\n\n```bash\nfile bin/etcd\n# ELF 64-bit LSB executable, statically linked  ← 要这个\n\n./bin/etcd --version\n# etcd Version: 3.5.15\n# Git SHA: ...\n```\n\n## 五、第四步：构建镜像\n\n```dockerfile\nFROM golang:1.21 AS build\nWORKDIR /src\nCOPY go.mod go.sum ./\nRUN go mod download\nCOPY . .\nRUN CGO_ENABLED=0 go build -ldflags=\"-s -w\" -o /out/etcd ./cmd/etcd\n\nFROM gcr.io/distroless/static-debian12:nonroot\nCOPY --from=build /out/etcd /usr/local/bin/etcd\nEXPOSE 2379 2380\nENTRYPOINT [\"/usr/local/bin/etcd\"]\n```\n\n**注意 `:nonroot` 标签**：默认以 UID 65532 运行，\n安全合规要求容器非 root 时直接用这个。\n\n## 六、第五步：配置与部署注意点\n\n### etcd 这类有状态组件\n\n```\n· 数据目录必须挂持久卷（--data-dir）\n· 集群必须奇数节点（3/5/7），否则脑裂风险\n· --initial-cluster 必须一次性配好，中途改很危险\n· 成员之间要能双向访问 2379（客户端）和 2380（peer）\n```\n\n### 通用注意点\n\n```yaml\n# ① 资源限制\nresources:\n  requests: {cpu: \"500m\", memory: \"512Mi\"}\n  limits:   {memory: \"2Gi\"}       # 注意：etcd 对内存敏感\n\n# ② 探针要正确\nlivenessProbe:\n  httpGet: {path: /health, port: 2379}\n  initialDelaySeconds: 10\nreadinessProbe:\n  httpGet: {path: /readyz, port: 2379}\n\n# ③ 优雅退出\nterminationGracePeriodSeconds: 30\n```\n\n## 七、运维必做的三件事\n\n### ① 版本信息可追溯\n\n```\n把 -X main.version 注入的版本号暴露到指标/日志里\n出问题时能立刻确认「线上跑的是哪个版本」\n```\n\n### ② 配置外置\n\n```\n不要改镜像里的默认值\n用配置文件或环境变量覆盖\n→ 镜像可复用，配置可版本控制\n```\n\n### ③ 备份策略（有状态组件必须）\n\n```bash\n# etcd 快照\nETCDCTL_API=3 etcdctl snapshot save /backup/etcd-$(date +%F).db\n\n# 定期 + 异地保存 + 定期演练恢复\n```\n\n## 八、常见坑\n\n| 坑 | 现象 | 解法 |\n|---|---|---|\n| 用了 CGO | 容器里启动失败 | `CGO_ENABLED=0` |\n| 没固定版本 | 不同人编出不同二进制 | 用 release tag |\n| 依赖公网 | 内网构建失败 | vendor 或内网 proxy |\n| 缺 CA 证书 | 调用 HTTPS 报 x509 | distroless 或拷证书 |\n| 时区不对 | 日志时间差 8 小时 | 拷 zoneinfo 或设 TZ |\n| 以 root 运行 | 安全扫描不过 | distroless:nonroot |\n\n## 九、验证清单\n\n```bash\n□ file 确认 statically linked\n□ --version 输出正确\n□ 容器内能启动，日志无报错\n□ 健康检查端点正常\n□ 数据目录持久化生效（重启后数据还在）\n□ 以非 root 运行确认（id 命令或 ps 看 UID）\n□ 关闭 SIGTERM 能优雅退出\n```",
+    "tags": [
+      "运维",
+      "编译",
+      "部署",
+      "Go"
+    ]
+  },
+  {
+    "id": 16042,
+    "type": "short",
+    "category": "Go 语言",
+    "difficulty": "中等",
+    "frequency": "中频",
+    "question": "请解释 Go 的 GOMAXPROCS 在容器环境下的常见问题，以及如何正确设置。",
+    "answer": "## 一、GOMAXPROCS 是什么\n\n```\n它决定同时有多少个 P（逻辑处理器）能执行 Go 代码\n默认值 = runtime.NumCPU()\n\n注意：它限制的是「并行执行 Go 代码的线程数」\n     不限制 goroutine 数量，也不限制系统调用\n```\n\n## 二、容器环境的核心问题\n\n```\nGo 1.24 及更早：\n  runtime.NumCPU() 读的是 **宿主机** 的 CPU 数\n  而不是容器的 CPU limit\n\n场景：宿主机 64 核，Pod limit = 2 核\n  → GOMAXPROCS = 64（错误！）\n  → 64 个 P 抢 2 核的 CPU 配额\n```\n\n**后果**：\n\n```\n① 线程数暴涨（每个 P 可能绑一个 M）\n   → 内存开销上升（线程栈 2MB 虚拟地址）\n\n② 上下文切换频繁\n   → CPU 大量时间花在切换而非计算\n   → 表现为「CPU 使用率高但 QPS 不高」\n\n③ 调度延迟上升\n   → goroutine 就绪后要等更久才被调度\n   → P99 延迟变差\n\n④ 如果开了 CPU limit（cfs quota），还会触发限流：\n   64 个线程在 100ms 周期内飞快用完 2 核的配额\n   → 被 cgroup 强制 throttled\n   → 延迟出现周期性尖刺\n```\n\n## 三、怎么确认问题存在\n\n```bash\n# ① 看容器实际能用的核数\ncat /sys/fs/cgroup/cpu.max           # cgroup v2\n# 200000 100000  → 表示 2 核\n\ncat /sys/fs/cgroup/cpu/cpu.cfs_quota_us   # cgroup v1\ncat /sys/fs/cgroup/cpu/cpu.cfs_period_us\n\n# ② 看 Go 实际拿到的值\n# 在服务里暴露指标或打日志：\nlog.Printf(\"GOMAXPROCS=%d NumCPU=%d\", runtime.GOMAXPROCS(0), runtime.NumCPU())\n\n# ③ 看是否被 throttled\ncat /sys/fs/cgroup/cpu.stat\n# nr_throttled 持续增长 → 正在被限流\n```\n\n**Prometheus 有现成指标**：\n\n```promql\n# 容器 CPU 限流\nrate(container_cpu_cfs_throttled_periods_total[5m])\n  / rate(container_cpu_cfs_periods_total[5m])\n\n# 对比 GOMAXPROCS 与 CPU limit 是否匹配\n```\n\n## 四、三种解法\n\n### ① 升级 Go 1.25+（最省事）\n\n```\nGo 1.25 起，runtime 默认感知 cgroup CPU 限制\n→ GOMAXPROCS 自动等于容器的 CPU limit\n→ 无需任何配置\n\n验证：runtime.GOMAXPROCS(0) 应等于 limit 核数\n```\n\n### ② 用 automaxprocs 库（Go < 1.25 的标准做法）\n\n```go\nimport _ \"go.uber.org/automaxprocs\"\n\n// 只要 import 就会在 init 时自动设置\n// 它读取 cgroup 的 quota，算出合适的值\n```\n\n或显式调用：\n\n```go\nimport \"go.uber.org/automaxprocs/maxprocs\"\n\nfunc main() {\n    if _, err := maxprocs.Set(); err != nil {\n        log.Printf(\"automaxprocs: %v\", err)\n    }\n    // ...\n}\n```\n\n### ③ 用环境变量手工设置\n\n```yaml\nenv:\n  - name: GOMAXPROCS\n    value: \"2\"          # 与 CPU limit 一致\n```\n\n**缺点**：硬编码，改资源配置时必须同步改，容易忘。\n\n## 五、设置成多少才对\n\n```\n经验值：GOMAXPROCS = CPU limit（向上取整）\n\nlimit = 2 核     → GOMAXPROCS = 2\nlimit = 1.5 核   → GOMAXPROCS = 2\nlimit = 500m     → GOMAXPROCS = 1\n```\n\n**几个例外**：\n\n```\n① 大量阻塞 IO（网络密集型）\n   → 可以适当调大（如 limit 的 1.5 倍），提高吞吐\n   → 但要观察上下文切换和 throttled 指标\n\n② 有 CGO 调用\n   → CGO 不占 P，影响较小\n\n③ 设置了 CPU request 但没设 limit\n   → 理论上能用到宿主机全部核，保持默认即可\n   → 但这在生产上不推荐（无上限易被邻居影响）\n```\n\n## 六、验证是否生效\n\n```bash\n# ① 启动日志确认\n#    Go 1.25 / automaxprocs 会打印：\n#    maxprocs: Leaving GOMAXPROCS=2: CPU quota 2\n\n# ② 运行中查询（暴露成指标）\n# ③ 观察改进效果：\n#    · nr_throttled 下降\n#    · 线程数（/proc/<pid>/status 的 Threads）下降\n#    · P99 延迟尖刺消失\n```\n\n## 七、一句话总结\n\n> **容器里不设 GOMAXPROCS，Go 会按宿主机核数开 P，\n> 导致线程过多、调度开销大、还可能被 cgroup 限流。\n> Go 1.25+ 自动解决，更早版本用 automaxprocs 或显式设置。**",
+    "tags": [
+      "运维",
+      "GOMAXPROCS",
+      "容器",
+      "Go"
+    ]
+  },
+  {
+    "id": 16043,
+    "type": "short",
+    "category": "Go 语言",
+    "difficulty": "中等",
+    "frequency": "中频",
+    "question": "请说明 Go 服务的持续性能观测方案：应该暴露哪些指标、怎么采集、怎么用它定位问题。",
+    "answer": "## 一、三层观测\n\n```\n① 运行时指标（Go 自带，反映进程内部）\n② 业务指标（自定义，反映服务质量）\n③ 依赖指标（下游、DB、缓存）\n```\n\n## 二、第一层：Go 运行时指标（拿来即用）\n\n```go\nimport (\n    \"net/http\"\n    \"github.com/prometheus/client_golang/prometheus/promhttp\"\n)\n\nhttp.Handle(\"/metrics\", promhttp.Handler())\n```\n\n**默认就有的关键指标**：\n\n| 指标 | 含义 | 关注点 |\n|---|---|---|\n| `go_goroutines` | goroutine 数 | 持续增长 = 泄漏 |\n| `go_memstats_alloc_bytes` | 已分配堆内存 | 锯齿正常，单调涨 = 泄漏 |\n| `go_gc_duration_seconds` | GC 停顿分布 | P99 停顿变大要警惕 |\n| `go_gc_cycles_total` | GC 次数 | 频率突增 = 分配压力大 |\n| `go_threads` | OS 线程数 | 暴涨 = syscall 阻塞或 GOMAXPROCS 过大 |\n| `process_open_fds` | fd 数 | 接近 ulimit 要扩容 |\n| `process_resident_memory_bytes` | RSS | 与容器 limit 对比 |\n\n**这七个基本够定位 80% 的运行时问题。**\n\n## 三、第二层：业务指标（重点在 RED）\n\n### RED 方法\n\n```\nRate     → 每秒请求数\nErrors   → 错误率\nDuration → 延迟分布（用 Histogram）\n```\n\n```go\nvar (\n    httpTotal = prometheus.NewCounterVec(\n        prometheus.CounterOpts{\n            Name: \"http_requests_total\",\n            Help: \"Total HTTP requests\",\n        },\n        []string{\"method\", \"route\", \"status\"},   // ← route 用模板，不用实际路径\n    )\n\n    httpDuration = prometheus.NewHistogramVec(\n        prometheus.HistogramOpts{\n            Name:    \"http_request_duration_seconds\",\n            Buckets: []float64{.005, .01, .025, .05, .1, .25, .5, 1, 2.5, 5, 10},\n        },\n        []string{\"method\", \"route\"},\n    )\n)\n```\n\n**label 的铁律**：\n\n```\n✅ method、status、route 模板\n❌ 用户 ID、URL 实际路径、时间戳、UUID\n\n基数爆炸是 Prometheus 挂掉的头号原因。\n```\n\n## 四、第三层：依赖指标\n\n```go\n// database/sql\nprometheus.MustRegister(prometheus.NewGaugeFunc(\n    prometheus.GaugeOpts{Name: \"db_open_connections\"},\n    func() float64 { return float64(db.Stats().OpenConnections) },\n))\n\n// 关键：等待情况\ndb.WaitCount          → 累计等待次数（持续增长 = 池太小）\ndb.WaitDuration       → 累计等待时长\n```\n\n**HTTP 客户端**（可选，但很有用）：\n\n```\n· 出站请求延迟\n· 每个下游的失败率\n· 连接池复用率\n```\n\n## 五、告警规则（只列真正该报的）\n\n```yaml\ngroups:\n- name: go-service\n  rules:\n  # ① goroutine 泄漏\n  - alert: GoroutineLeak\n    expr: |\n      go_goroutines > 2 * avg_over_time(go_goroutines[7d] offset 1d)\n      and go_goroutines > 1000\n    for: 15m\n\n  # ② 内存逼近 limit\n  - alert: MemoryNearLimit\n    expr: |\n      process_resident_memory_bytes\n      / container_spec_memory_limit_bytes > 0.85\n    for: 10m\n\n  # ③ GC 占比过高\n  - alert: HighGCPressure\n    expr: |\n      rate(go_gc_duration_seconds_sum[5m])\n      / rate(go_gc_duration_seconds_count[5m]) > 0.05\n    for: 10m\n\n  # ④ CPU 被限流（容器场景必配）\n  - alert: CPUThrottling\n    expr: |\n      rate(container_cpu_cfs_throttled_periods_total[5m])\n      / rate(container_cpu_cfs_periods_total[5m]) > 0.2\n    for: 10m\n\n  # ⑤ fd 耗尽风险\n  - alert: FDNearLimit\n    expr: process_open_fds / process_max_fds > 0.8\n    for: 5m\n\n  # ⑥ 错误率\n  - alert: HighErrorRate\n    expr: |\n      sum(rate(http_requests_total{status=~\"5..\"}[5m]))\n      / sum(rate(http_requests_total[5m])) > 0.01\n    for: 5m\n```\n\n## 六、怎么用这些指标定位问题\n\n### 场景一：内存涨\n\n```promql\n# 看是堆还是 RSS\nrate(go_memstats_alloc_bytes[5m])          # 分配速率\ngo_memstats_heap_inuse_bytes                # 堆在用\nprocess_resident_memory_bytes               # 总 RSS\n\n# 若 heap 不涨但 RSS 涨 → 可能是：\n#   · goroutine 栈堆积（看 go_goroutines）\n#   · 内存碎片（Go 1.16+ 有 page allocator 改善）\n#   · CGO 内存（不受 GC 管）\n```\n\n### 场景二：延迟抖动\n\n```promql\n# ① GC 停顿是否对得上\nhistogram_quantile(0.99, rate(go_gc_duration_seconds_bucket[5m]))\n\n# ② 是否被 CPU 限流\nrate(container_cpu_cfs_throttled_periods_total[5m])\n\n# ③ goroutine 数是否抖动\n#    大量 goroutine 同时就绪 → 调度延迟\n```\n\n### 场景三：QPS 上不去\n\n```promql\n# ① 连接池是否满\ndb_open_connections / db_max_open_connections\n\n# ② 等待是否在增长\nrate(db_wait_count_total[5m])\n\n# ③ goroutine 是否阻塞\n#    → 需要 block profile，指标只能指示方向\n```\n\n## 七、必须配的持续 profiling\n\n指标能告诉你「有问题」，profile 才能告诉你「问题在哪」。\n\n```go\n// 方案 A：随时可抓（推荐）\nimport _ \"net/http/pprof\"   // 但只监听 127.0.0.1\n\n// 方案 B：持续采样（更专业）\n// 用 Pyroscope / Parca，常驻低开销采集\n```\n\n**Pyroscope 集成**：\n\n```go\nimport \"github.com/grafana/pyroscope-go\"\n\npyroscope.Start(pyroscope.Config{\n    ApplicationName: \"my-service\",\n    ServerAddress:   \"http://pyroscope:4040\",\n    ProfileTypes: []pyroscope.ProfileType{\n        pyroscope.ProfileCPU,\n        pyroscope.ProfileAllocObjects,\n        pyroscope.ProfileGoroutine,\n    },\n})\n```\n\n**价值**：偶发问题发生时可以**回溯**那段时间的 profile，\n而不需要「等它再出现一次」。\n\n## 八、最小可用方案\n\n如果只能做三件事：\n\n```\n① 暴露 /metrics，接入 Prometheus\n② 配四条告警：goroutine 增长、内存逼近 limit、CPU 限流、5xx 率\n③ 保留 pprof 端口（仅内网），出事能抓\n\n这三件做完，绝大多数 Go 服务的运行时问题都能定位。\n```",
+    "tags": [
+      "运维",
+      "监控",
+      "可观测性",
+      "Go"
+    ]
+  },
+  {
+    "id": 16044,
+    "type": "short",
+    "category": "Go 语言",
+    "difficulty": "困难",
+    "frequency": "中频",
+    "question": "请说明在 Kubernetes 里运行 Go 服务时，资源限制（request/limit）应该怎么设置，以及常见的配置错误。",
+    "answer": "## 一、先理解 request 与 limit\n\n```\nrequest：调度依据，保证「至少能拿到这么多」\nlimit  ：上限，超出会被限制（CPU 限流 / 内存 OOMKilled）\n\nCPU：可压缩资源 —— 超了是「变慢」（被 throttle）\n内存：不可压缩 —— 超了直接 OOMKilled，没有商量\n```\n\n**这个区别是所有配置决策的基础。**\n\n## 二、CPU 怎么设\n\n### 推荐：request 设准，limit 慎设\n\n```yaml\nresources:\n  requests:\n    cpu: \"500m\"        # 按稳态用量设\n  # limit: 不设，或设为 request 的 2–3 倍\n```\n\n**为什么 limit 要慎设**：\n\n```\n设了 CPU limit（cfs quota）后：\n  每个 100ms 周期内，用量超配额就被强制暂停到下一周期\n\n后果：\n  · 延迟出现周期性尖刺（尖刺周期 = cfs period）\n  · Go 的 GOMAXPROCS 可能远大于配额 → 加剧限流\n\n不设 limit：\n  可以用到宿主机空闲 CPU，突发流量时不会被打断\n  代价：邻居可能被影响（但 request 已保证基本配额）\n```\n\n### 如果必须设 limit（多数公司合规要求）\n\n```yaml\nresources:\n  requests: {cpu: \"500m\"}\n  limits:   {cpu: \"1000m\"}     # request 的 2 倍，留突发空间\n```\n\n### 必须配套：GOMAXPROCS\n\n```yaml\n# Go < 1.25\nenv:\n  - name: GOMAXPROCS\n    value: \"1\"          # 与 limit 向上取整一致\n\n# Go 1.25+ 自动感知，无需设置\n```\n\n**不匹配的后果**（前面踩过的坑）：\nlimit=1 核但 GOMAXPROCS=64 → 64 个线程抢 1 核 → 严重限流。\n\n## 三、内存怎么设\n\n```yaml\nresources:\n  requests:\n    memory: \"512Mi\"     # 稳态用量\n  limits:\n    memory: \"1Gi\"       # 峰值 + 余量\nenv:\n  - name: GOMEMLIMIT\n    value: \"900MiB\"     # 略低于 limit\n```\n\n**三层关系**：\n\n```\n实际用量 < GOMEMLIMIT < limit\n\nGOMEMLIMIT ≈ limit × 0.85–0.9\n理由：\n  · Go 的 GOMEMLIMIT 不算栈、CGO、mmap、runtime 元数据\n  · 留 10–15% 给这些非堆内存\n  · 设置后 GC 会更积极，避免硬撞 limit\n```\n\n**为什么 request 和 limit 不要相等**：\n\n```\n相等 → QoS 变成 Guaranteed（好），但：\n  · 失去突发能力，稍微超一点就 OOMKilled\n  · 内存 request = limit，调度时按 limit 占位，集群利用率低\n\n一般数据库/有状态服务才用 Guaranteed\n无状态 Go 服务建议 Burstable\n```\n\n## 四、五个常见配置错误\n\n### ① 只设 limit 不设 request\n\n```yaml\nresources:\n  limits: {cpu: \"2\", memory: \"2Gi\"}    # ✗ 没有 request\n```\n\n```\n后果：\n· request 默认为 limit，调度按 2 核 2G 占位\n· QoS = Guaranteed\n· 集群利用率低，且失去突发能力\n```\n\n### ② 内存 limit 设得和实测峰值一样\n\n```\n实测峰值 980MB，limit 设 1Gi\n→ 稍有波动就 OOMKilled\n\n正确：limit = 峰值 × 1.3 ~ 1.5\n→ 或先设宽松，观察一周再收紧\n```\n\n### ③ GOMAXPROCS 与 CPU limit 不匹配\n\n```\n前面详述过，是「CPU 用满但 QPS 低」的头号原因。\n```\n\n### ④ 忘了 GOMEMLIMIT\n\n```\n只设容器 limit 不设 GOMEMLIMIT：\n  Go 按 GOGC=100 跑，堆翻倍才 GC\n  → 可能一口气冲到 limit 被 OOMKilled\n\n设了 GOMEMLIMIT：\n  接近上限时提前 GC，平稳运行\n```\n\n### ⑤ 所有服务用同一套数值\n\n```\n「复制粘贴 1核2G」是常见偷懒\n后果：轻量服务浪费，重量服务不够\n\n正确：压测得出，或用 VPA 的 recommend 模式先观察\n```\n\n## 五、怎么确定合适的值\n\n### 方法一：观察现有用量\n\n```promql\n# CPU P95 用量\nquantile(0.95, rate(container_cpu_usage_seconds_total[7d]))\n\n# 内存峰值\nmax_over_time(container_memory_working_set_bytes[7d])\n```\n\n```\nrequest = CPU P95（或略高）\nlimit   = CPU P95 × 2\n\nmemory request = 内存稳态\nmemory limit   = 内存峰值 × 1.3\n```\n\n### 方法二：VPA 推荐\n\n```yaml\napiVersion: autoscaling.k8s.io/v1\nkind: VerticalPodAutoscaler\nspec:\n  updatePolicy:\n    updateMode: \"Off\"        # 只推荐不修改\n```\n\n```bash\nkubectl describe vpa my-vpa\n# 看 Recommendation 里的 target / upperBound\n```\n\n**先跑一周 Off 模式看推荐值**，比拍脑袋准得多。\n\n### 方法三：压测\n\n```bash\n# 逐步加压，观察 P99 和 CPU\n# 找到「延迟开始劣化」的拐点，request 设在拐点对应的负载\n```\n\n## 六、Go 特有的两个检查点\n\n```\n① 启动时的内存峰值\n   Go 服务启动瞬间可能有较高分配\n   → limit 要能容纳启动峰值，否则启动即 OOM\n\n② GOGC 与 limit 的交互\n   GOGC=100（默认）+ 大 limit → GC 不积极，堆可能很大\n   可考虑 GOGC=50 + GOMEMLIMIT 组合\n```\n\n## 七、一份可用的模板\n\n```yaml\nresources:\n  requests:\n    cpu: \"500m\"\n    memory: \"512Mi\"\n  limits:\n    memory: \"1Gi\"              # CPU limit 视合规要求\nenv:\n  - name: GOMEMLIMIT\n    value: \"900MiB\"\n  # Go < 1.25 才需要\n  - name: GOMAXPROCS\n    value: \"2\"\n```\n\n**上线后必看三个指标**：\n\n```promql\ncontainer_cpu_cfs_throttled_periods_total   # 是否被限流\ncontainer_memory_working_set_bytes          # 是否逼近 limit\ngo_gc_duration_seconds                      # GC 是否过频\n```\n\n## 八、一句话总结\n\n> **CPU：request 设准、limit 慎设（设了必须配 GOMAXPROCS）。\n> 内存：limit 留 30% 余量，配 GOMEMLIMIT 略低于 limit。\n> 数值靠观察和压测得出，不要复制粘贴。**",
+    "tags": [
+      "运维",
+      "Kubernetes",
+      "资源限制",
+      "Go"
+    ]
+  },
+  {
+    "id": 16045,
+    "type": "single",
+    "category": "Go 语言",
+    "difficulty": "中等",
+    "frequency": "中频",
+    "question": "Go 的 `init` 函数，下面哪个说法是对的？",
+    "options": [
+      {
+        "key": "A",
+        "text": "init 函数可以被显式调用，用包名前缀限定即可，如 mypkg.init() 能重新触发初始化"
+      },
+      {
+        "key": "B",
+        "text": "init 里若发生 panic，runtime 会捕获并跳过该包剩余初始化，服务仍能正常启动"
+      },
+      {
+        "key": "C",
+        "text": "初始化顺序由导入关系决定：被导入的包先 init；同包内按文件名序，同文件内按出现序"
+      },
+      {
+        "key": "D",
+        "text": "同一个包里有多个 init 时，按它们在源文件中的书写先后顺序依次执行，先写的先跑"
+      }
+    ],
+    "answer": [
+      "C"
+    ],
+    "explanation": "## 一、初始化顺序的完整规则\n\n```\n① 先初始化导入的包（深度优先，递归）\n② 同一个包内：\n   · 按**文件名**的字典序（不是书写顺序）\n   · 同一文件内按出现顺序\n③ 包级变量先于 init 初始化\n④ main 包的 init 最后执行\n```\n\n**注意 A 的错**：跨文件时按**文件名排序**，不是书写顺序。\n\n```\n// 文件 a.go\nfunc init() { fmt.Println(\"a\") }\n\n// 文件 b.go\nfunc init() { fmt.Println(\"b\") }\n\n→ 输出 a, b（按文件名 a < b）\n```\n\n## 二、依赖关系决定跨包顺序\n\n```\nmain → imports A → imports B\n\n执行顺序：\n  B 的变量初始化 → B 的 init\n  → A 的变量初始化 → A 的 init\n  → main 的变量初始化 → main 的 init → main.main()\n\n即「最深的依赖最先初始化」\n```\n\n## 三、init 不能被显式调用\n\n```go\nmypkg.init()      // ✗ 编译错误：cannot refer to init\n```\n\n**原因**：\n\n```\n· init 是编译器特殊处理的函数\n· 它不属于包的导出符号，无法被引用\n· 一个包只能初始化一次（由 runtime 保证）\n```\n\n要「重置全局状态」，应该显式写一个 Reset 函数：\n\n```go\nvar conn *sql.DB\n\nfunc Init() error {        // ← 普通函数，可调用\n    var err error\n    conn, err = sql.Open(...)\n    return err\n}\n\nfunc Reset() {             // ← 测试里用\n    conn.Close()\n    conn = nil\n}\n```\n\n所以 **C 错**。\n\n## 四、init 里 panic 的后果\n\n```go\nfunc init() {\n    panic(\"config missing\")\n}\n\n// 运行结果：\n// panic: config missing\n// → 程序直接退出（exit code 2）\n// → 不是「跳过该包」，是「整个进程终止」\n```\n\n**没有 recover 的机会**：`init` 阶段发生的 panic 会在\n任何用户代码有机会注册 recover 之前就终止进程。\n\n所以 **D 错**，而且这通常是**期望行为** —— 配置缺失就应该快速失败，\n而不是带着零值继续跑。\n\n## 五、init 的四个使用陷阱\n\n### ① 隐式依赖，难以测试\n\n```go\n// 包级变量在 init 里初始化\nvar db = mustOpenDB()      // ← 无法在测试里替换\n\n// 更好：显式初始化\nfunc New(cfg Config) (*App, error) { ... }\n```\n\n### ② 慢 init 拖慢启动\n\n```\ninit 里做网络请求 / 加载大文件\n→ 启动慢\n→ K8s 的 initialDelaySeconds 不好设\n→ 探针可能误杀（启动期间就失败）\n```\n\n### ③ 顺序敏感导致诡异 bug\n\n```go\n// a.go\nvar A = B + 1\n\n// b.go\nvar B = 10\n\n// 若 a.go 先初始化（文件名序），A = 0 + 1 = 1，不是 11！\n// 因为包级变量按「依赖关系 + 文件名」顺序初始化\n```\n\nGo 会检测**变量之间的依赖**并按拓扑序初始化，\n上例中 `A` 依赖 `B`，所以 `B` 会先初始化 → `A = 11`。\n但如果依赖是**跨包的循环式**（通过函数间接），\n检测不出来，就可能拿到零值。\n\n### ④ 副作用不可控\n\n```go\n// 第三方库在 init 里注册全局 handler\n// 无法选择不注册，也无法调整参数\n```\n\n## 六、运维视角\n\n```\n① 启动慢排查：\n   看是否有包在 init 里做慢操作\n   用 time go build 看不出，要运行时打点\n\n② 启动即 panic：\n   看栈顶是不是 init\n   常见原因：配置缺失、环境变量未设、文件不存在\n\n③ 依赖注入框架（如 wire）优于 init\n   编译期生成，顺序明确\n```\n\n## 七、正确用法\n\n```go\n// ✅ 适合放 init 的：\n//   · 注册驱动（import _ \"github.com/go-sql-driver/mysql\"）\n//   · 注册 prometheus 指标\n//   · 简单的常量表构建\n\n// ❌ 不该放 init 的：\n//   · 网络请求、数据库连接\n//   · 读配置文件\n//   · 启动 goroutine\n//   · 任何可能失败的、耗时的操作\n```",
+    "tags": [
+      "原理",
+      "init",
+      "初始化",
+      "Go"
+    ]
+  },
+  {
+    "id": 16046,
+    "type": "single",
+    "category": "Go 语言",
+    "difficulty": "中等",
+    "frequency": "中频",
+    "question": "Go 1.22 修改了 `for` 循环变量的语义，这对并发代码有什么影响？",
+    "options": [
+      {
+        "key": "A",
+        "text": "每次迭代都创建新的循环变量，闭包或 goroutine 捕获到的是本次迭代的值，不必再手动复制"
+      },
+      {
+        "key": "B",
+        "text": "循环变量的作用域被扩大到整个函数体，循环结束后仍能引用最后一个元素的值"
+      },
+      {
+        "key": "C",
+        "text": "该变更只影响 for-range，三段式 for 的变量语义不变，启动 goroutine 仍需复制"
+      },
+      {
+        "key": "D",
+        "text": "每次迭代都会为循环变量重新分配堆内存，大数据量下 range 循环会比旧版本慢"
+      }
+    ],
+    "answer": [
+      "A"
+    ],
+    "explanation": "## 一、Go 1.22 之前的老坑\n\n```go\n// ✗ 经典 bug（Go 1.21 及之前）\nfor _, v := range items {\n    go func() {\n        fmt.Println(v)      // 所有 goroutine 打印同一个值！\n    }()\n}\n```\n\n**原因**：整个循环共享**同一个** `v` 变量，\n所有闭包捕获的都是它的地址。循环结束得比 goroutine 执行还快，\n于是全都打印最后一个元素。\n\n**老版本的三种修法**：\n\n```go\n// ① 手动复制（最常见）\nfor _, v := range items {\n    v := v              // ← 立刻踩坑时的标准姿势\n    go func() { fmt.Println(v) }()\n}\n\n// ② 传参\nfor _, v := range items {\n    go func(v T) { fmt.Println(v) }(v)\n}\n\n// ③ 用索引\nfor i := range items {\n    go func(i int) { fmt.Println(items[i]) }(i)\n}\n```\n\n## 二、Go 1.22 的变化\n\n```\n每次迭代创建新的循环变量\n→ 闭包捕获的是本次迭代的副本\n→ 不需要 v := v 了\n```\n\n```go\n// ✓ Go 1.22+ 直接就可以\nfor _, v := range items {\n    go func() { fmt.Println(v) }()\n}\n```\n\n## 三、关键：**三段式 for 也受影响**\n\nC 是错的。Go 1.22 的变更同时覆盖：\n\n```go\n// for-range\nfor _, v := range items { ... }\n\n// 三段式 for  ← 同样改了！\nfor i := 0; i < 10; i++ { ... }\n```\n\n```go\n// Go 1.22+ 下这也是安全的\nfor i := 0; i < 10; i++ {\n    go func() { fmt.Println(i) }()\n}\n// 每个 goroutine 打印自己的 i\n```\n\n**官方说明**：变更影响「所有使用 `:=` 声明循环变量的 for 语句」。\n\n## 四、怎么控制这个行为\n\n```go\n// 由 go.mod 的 go 指令决定！\ngo 1.22    → 新语义生效\ngo 1.21    → 旧语义（即使编译器是新版本）\n```\n\n**这是关键**：语言变更受 `go.mod` 里的版本控制，\n不会因为升级工具链就自动改变行为。\n\n```\n迁移建议：\n  升级 go.mod 到 1.22 前，先确认现有代码没有\n  依赖旧的「共享变量」语义（极罕见，但要审查）\n\n  反之，若发现某处依赖旧语义（比如故意让所有\n  goroutine 共享一个可变变量），升级后要显式改\n```\n\n## 五、性能影响（C 错）\n\n```\n新语义只是让变量「逻辑上」每次迭代是新的\n编译器仍然可以把它分配在栈上，通常不增加堆分配\n\n实测：微基准下差异在噪声范围内\n```\n\n唯一的注意点：**取地址后逃逸**的场景可能多一次分配，\n但这是语义要求导致的，与「性能退化」不是一回事。\n\n## 六、B 错在哪\n\n```\n循环变量的作用域没有扩大，反而缩小了\n\nGo 1.22 后每个迭代的变量只在该迭代内有效\n（这正是不再共享的原因）\n\n在循环外引用 i 或 v 依然会编译错误\n```\n\n## 七、运维与 Code Review 视角\n\n```\n① 老代码里看到 v := v 不要急着删\n   要看 go.mod 的 go 指令是否 ≥ 1.22\n   小于时它是必需的\n\n② 升级 go.mod 版本时\n   golangci-lint 的 copyloopvar 检查会提示\n   「这个复制已多余」\n\n③ 新代码不要再写 v := v\n   （前提是 go.mod ≥ 1.22）\n```\n\n## 八、一个仍然要注意的场景\n\n```go\n// 即使 Go 1.22+，这个依然有问题：\nvar wg sync.WaitGroup\nfor _, v := range items {\n    wg.Add(1)\n    go func() {\n        defer wg.Done()\n        v.field = compute()    // ← 修改共享对象的字段\n    }()\n}\n```\n\n**变量是新的，但指向的对象还是同一个** —— \n如果 `items` 里存的是指针或结构体值，修改字段依然是数据竞争。\n\n**Go 1.22 修的是「变量共享」问题，不是「对象共享」问题。**",
+    "tags": [
+      "原理",
+      "循环变量",
+      "并发",
+      "Go"
+    ]
+  },
+  {
+    "id": 16047,
+    "type": "single",
+    "category": "Go 语言",
+    "difficulty": "困难",
+    "frequency": "中频",
+    "question": "Go 的 `context` 在 HTTP 服务里，关于取消传播，下面哪个理解是对的？",
+    "options": [
+      {
+        "key": "A",
+        "text": "客户端断开时 net/http 会自动取消 request context，下游 DB 和 RPC 若传了该 ctx 会一起取消"
+      },
+      {
+        "key": "B",
+        "text": "request 的 Context 在 handler 返回后立即取消，后台任务可直接持有它长期使用"
+      },
+      {
+        "key": "C",
+        "text": "CancelFunc 不调用会导致内部监听 goroutine 永久泄漏，每个 WithCancel 都要配 defer"
+      },
+      {
+        "key": "D",
+        "text": "context 的取消是同步的，父 context 会阻塞到所有子 context 完成清理才继续"
+      }
+    ],
+    "answer": [
+      "A"
+    ],
+    "explanation": "## 一、取消传播是 context 的核心价值\n\n```\nHTTP 请求进来 → net/http 创建 ctx\n客户端断开 → ctx 被 cancel\n→ 所有派生 ctx 全部收到 Done 信号\n→ 下游操作（DB / RPC / 计算）据此提前退出\n\n好处：不再浪费资源在「没人要的结果」上\n```\n\n**这是 Go 服务做「优雅降载」的基础机制。**\n\n```go\nfunc handler(w http.ResponseWriter, r *http.Request) {\n    ctx := r.Context()\n\n    // 这条查询会在客户端断开时自动被取消\n    rows, err := db.QueryContext(ctx, \"SELECT ...\")\n    if err != nil {\n        // context.Canceled 或 DeadlineExceeded\n        return\n    }\n}\n```\n\n**关键前提**：下游必须接收并使用 ctx。\n`db.Query` 不用 ctx 的版本不会响应取消。\n\n## 二、取消是异步的，不是同步等待（B 错）\n\n```\ncontext.CancelFunc 的语义：\n  ① 关闭 Done channel（广播信号）\n  ② 立即返回\n\n它**不会**等待子 context 处理完\n```\n\n```go\nctx, cancel := context.WithCancel(parent)\ngo func() {\n    <-ctx.Done()\n    time.Sleep(time.Hour)     // 子方慢慢清理\n}()\n\ncancel()                      // 立刻返回，不等上面那行\n```\n\n**这是刻意的设计**：取消不能因为某个不听话的子任务而阻塞。\n\n## 三、CancelFunc 必须调用（D 说对了原因，但结论有偏差）\n\nC 的描述**部分正确**：\n\n```go\n// ✗ 泄漏\nfunc bad() {\n    ctx, _ := context.WithCancel(context.Background())\n    // cancel 从未调用\n    // → 父 context 的 children map 里永远留着一个引用\n    // → 若父是长生命周期的，会持续累积\n}\n\n// ✓\nfunc good() {\n    ctx, cancel := context.WithCancel(parent)\n    defer cancel()\n}\n```\n\n**但 D 的表述有两处问题**：\n\n```\n① 「内部用于监听的 goroutine 永久泄漏」——\n   现代 Go 的 context 用 children map + 回调，\n   并不为每个子 context 起一个 goroutine\n   （WithTimeout 会用到 timer，但也不是常驻 goroutine）\n\n② 「即使父 context 已失效也要调」这个说法是对的，\n   但理由不是「防泄漏」这么简单 ——\n   主要是「及时从父的 children map 摘除」\n```\n\ngit 历史上 Go 确实改过实现（1.7 用 goroutine，1.21 改成 children map），\n所以「泄漏 goroutine」这个说法**在旧版本上成立，现在不准确**。\n\n**结论**：`defer cancel()` 必须写，但 D 的机制描述过时了。\n本题单选最优选 A。\n\n## 四、C 的两处错误\n\n```go\n// C 说：handler 返回后 ctx 立即取消，所以后台任务可以直接持有\n// 前半句对，后半句完全反了！\n\nfunc handler(w http.ResponseWriter, r *http.Request) {\n    ctx := r.Context()\n    go func() {\n        time.Sleep(10 * time.Second)\n        doWork(ctx)      // ✗ handler 早已返回，ctx 已取消\n    }()\n}\n```\n\n**正确做法**：后台任务要用**独立的 context**：\n\n```go\nfunc handler(w http.ResponseWriter, r *http.Request) {\n    // 脱离请求生命周期，但要设超时\n    bg, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 30*time.Second)\n    defer cancel()\n    go func() { doWork(bg) }()\n}\n```\n\n`context.WithoutCancel`（Go 1.21+）保留 ctx 的值但去掉取消信号，\n正是为这个场景设计的。\n\n## 五、WithTimeout 与 WithCancel 的选择\n\n```go\n// ① 请求级别的超时\nctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)\ndefer cancel()\n\n// ② 纯手动控制\nctx, cancel := context.WithCancel(parent)\ndefer cancel()\n\n// ③ 只要值不要取消\nctx := context.WithoutCancel(parent)    // Go 1.21+\n```\n\n## 六、运维视角：为什么这很重要\n\n```\n① 没有取消传播的服务，在流量突降时会「空转」\n   → 大量 goroutine 在做无用功\n   → 客户端早已断开，服务端还在查 DB\n\n② 排查这类问题的现象：\n   · goroutine 数高\n   · DB 慢查询多但结果没人用\n   · CPU 不低但有效 QPS 不高\n\n③ 正确的服务应该在客户端断开后迅速释放资源\n```\n\n## 七、一个检查清单\n\n```go\n□ 所有 DB 调用用 QueryContext/ExecContext，不传 context.Background()\n□ 所有 RPC 调用传 ctx（gRPC 的 client 方法都带 ctx）\n□ 长循环里检查 ctx.Done()\n□ 每个 WithCancel/WithTimeout 都有 defer cancel()\n□ 后台任务用 WithoutCancel + 独立超时，不直接持有请求 ctx\n```",
+    "tags": [
+      "原理",
+      "context",
+      "取消传播",
+      "Go"
+    ]
+  },
+  {
+    "id": 16048,
+    "type": "single",
+    "category": "Go 语言",
+    "difficulty": "中等",
+    "frequency": "中频",
+    "question": "用 `go test -bench` 做性能对比时，哪个做法是错的？",
+    "options": [
+      {
+        "key": "A",
+        "text": "用 benchstat 对比两次不同实现的输出，而不是直接看单次运行的 ns/op 判断优劣，因为它会计算标准差和 p 值来确认差异是否显著"
+      },
+      {
+        "key": "B",
+        "text": "把待测逻辑放在 b.N 循环外只执行一次，靠 -benchtime=10s 让框架重复整个基准函数"
+      },
+      {
+        "key": "C",
+        "text": "用 -benchmem 同时看内存分配，用 -count=5 多次运行后取中位数避免偶然性"
+      },
+      {
+        "key": "D",
+        "text": "在循环内把结果赋给一个包级变量或用 b.ReportAllocs，防止编译器把「结果没人用」的计算优化掉，否则测出来的数字会明显偏低"
+      }
+    ],
+    "answer": [
+      "B"
+    ],
+    "explanation": "## 一、b.N 循环是基准测试的核心契约\n\n```go\nfunc BenchmarkX(b *testing.B) {\n    for i := 0; i < b.N; i++ {    // ← 必须有的循环\n        doWork()\n    }\n}\n```\n\n**框架的工作方式**：\n\n```\n① 先用 b.N = 1 试跑\n② 若耗时太短，增大 b.N 重跑（1 → 10 → 100 → ...）\n③ 直到总耗时达到 benchtime（默认 1s）\n④ 用「总耗时 / b.N」算出单次耗时 ns/op\n```\n\n**所以「把逻辑放在循环外只执行一次」是根本性错误**：\n\n```go\n// ✗ 完全错误的基准\nfunc BenchmarkBad(b *testing.B) {\n    result := expensiveWork()      // 只执行一次\n    for i := 0; i < b.N; i++ {\n        _ = result                 // 循环里什么都不做\n    }\n}\n// 结果：ns/op 接近 0，完全没有意义\n```\n\n- `-benchtime=10s` 让**整个基准函数**多跑几轮，\n  但每轮的 ns/op 仍然由「循环体」决定。循环体是空的，数字就是空的。\n\n## 二、编译器优化问题（C 是对的）\n\n```go\n// ✗ 结果没人用，可能被优化掉\nfunc BenchmarkBad(b *testing.B) {\n    for i := 0; i < b.N; i++ {\n        compute(1000)          // 返回值丢弃\n    }\n}\n\n// ✓ 写到包级变量（编译器无法证明「没人读」）\nvar sink int\n\nfunc BenchmarkGood(b *testing.B) {\n    for i := 0; i < b.N; i++ {\n        sink = compute(1000)\n    }\n}\n```\n\n**为什么用包级变量**：局部变量赋值后没人读，编译器仍可能优化；\n包级变量理论上可被其他 goroutine 读到，优化器必须保守。\n\n## 三、内存分配（A 是对的）\n\n```bash\ngo test -bench=. -benchmem\n# BenchmarkParse-8   1000000   1234 ns/op   512 B/op   8 allocs/op\n#                                          ↑字节/次   ↑分配次数/次\n```\n\n**B/op 和 allocs/op 往往比 ns/op 更重要**：\n前者决定 GC 压力，后者暴露隐藏的装箱/扩容。\n\n## 四、多次运行与统计（A、D 是对的）\n\n```bash\ngo test -bench=. -count=5 -benchmem > old.txt\n# 改代码\ngo test -bench=. -count=5 -benchmem > new.txt\n\nbenchstat old.txt new.txt\n```\n\n**benchstat 输出**：\n\n```\nname      old time/op    new time/op    delta\nParse-8   1.23µs ± 2%    0.98µs ± 1%   -20.33%  (p=0.000 n=5)\n                              ↑ 标准差  ↑ 显著性\n```\n\n**为什么要 -count=5**：单次运行的噪声可能达 10%+，\nbenchstat 需要多次采样才能算置信区间。\n\n**为什么不能只看单次 ns/op**：\n\n```\n1.20µs vs 1.18µs 这种差异很可能是噪声\n没有 ± 和 p 值，无法判断是真提升还是抖动\n```\n\n## 五、基准测试的六个常见陷阱\n\n### ① 循环内做 setup\n\n```go\n// ✗ setup 被计入耗时\nfunc BenchmarkBad(b *testing.B) {\n    for i := 0; i < b.N; i++ {\n        data := generateLargeData()    // 每次重建\n        process(data)\n    }\n}\n\n// ✓ setup 放循环外，若必须重建则 StopTimer/StartTimer\nfunc BenchmarkGood(b *testing.B) {\n    data := generateLargeData()\n    b.ResetTimer()\n    for i := 0; i < b.N; i++ {\n        process(data)\n    }\n}\n```\n\n### ② 忽略了 GC 影响\n\n```bash\n# 隔离 GC 影响看纯计算性能\ngo test -bench=. -gcflags=-N -run=^$   # 关优化（调试用，别用于结论）\nGOGC=off go test -bench=.              # 关 GC\n```\n\n### ③ 单核测量掩盖并发问题\n\n```bash\ngo test -bench=. -cpu=1,2,4,8    # 测不同核数\n```\n\n### ④ 输入规模只有一个点\n\n```go\nfunc BenchmarkParse(b *testing.B) {\n    for _, size := range []int{100, 1000, 10000} {\n        b.Run(fmt.Sprintf(\"n=%d\", size), func(b *testing.B) {\n            data := makeData(size)\n            b.ResetTimer()\n            for i := 0; i < b.N; i++ {\n                sink = parse(data)\n            }\n        })\n    }\n}\n```\n\n### ⑤ 并行基准用错\n\n```go\nfunc BenchmarkParallel(b *testing.B) {\n    b.RunParallel(func(pb *testing.PB) {\n        for pb.Next() {          // ← 必须用 pb.Next()，不是 b.N\n            doWork()\n        }\n    })\n}\n```\n\n### ⑥ 测量环境不稳定\n\n```\n· CPU 频率调节（建议关掉 turbo / 固定频率）\n· 后台进程干扰\n· 容器 CPU limit（会被 throttle）\n· 同一台机器跑多个基准\n```\n\n## 六、运维视角：什么时候做基准\n\n```\n✅ 值得：\n  · 热点路径优化前后对比（如序列化、日志）\n  · 选型对比（JSON vs Protobuf、map vs slice）\n  · 定位「为什么这个函数占 30% CPU」\n\n❌ 不值得：\n  · 初始化阶段的一次性代码\n  · 没有明确目标的「先跑个基准看看」\n  · 没有 benchstat 统计支撑的微优化\n```\n\n## 七、一句话总结\n\n> **b.N 循环里必须放被测逻辑，\n> 结果写到包级变量防优化，\n> setup 用 ResetTimer 排除，\n> 结论靠 benchstat 而非单次数字。**",
+    "tags": [
+      "原理",
+      "测试",
+      "基准测试",
+      "Go"
+    ]
+  },
+  {
+    "id": 16049,
+    "type": "short",
+    "category": "Go 语言",
+    "difficulty": "中等",
+    "frequency": "中频",
+    "question": "请说明 Go 服务的日志设计：应该记录什么、用什么格式、如何与链路追踪配合。",
+    "answer": "## 一、日志的三个层次\n\n```\n① 访问日志（access log）：每个请求一条，结构化\n② 应用日志（app log）：业务关键节点、错误\n③ 系统日志（system log）：启动、配置、健康检查\n```\n\n**原则**：**日志是给机器查的，不是给人读的。**\n\n## 二、格式：结构化 JSON\n\n```go\n// Go 1.21+ 标准库\nhandler := slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{\n    Level:     slog.LevelInfo,\n    AddSource: false,        // 生产关掉，性能+体积\n})\nslog.SetDefault(slog.New(handler))\n```\n\n**输出**：\n\n```json\n{\"time\":\"2026-12-12T06:00:00.123+08:00\",\"level\":\"INFO\",\"msg\":\"request done\",\"method\":\"GET\",\"path\":\"/api/users\",\"status\":200,\"duration_ms\":12.5,\"trace_id\":\"abc123\"}\n```\n\n**为什么必须 JSON**：\n\n```\n· Loki / ES 能直接按字段索引和查询\n· 无需写正则提取\n· 字段名统一后可跨服务聚合\n```\n\n## 三、必须记录的字段\n\n### 每条日志的基础字段\n\n```\ntime        RFC3339 带时区（不要用本地格式字符串）\nlevel       debug/info/warn/error\nmsg         简短描述（英文小写，不含变量）\nsource      文件:行号（仅调试级别）\n```\n\n### 请求相关\n\n```\ntrace_id        链路追踪 ID（最关键）\nspan_id         当前 span\nmethod/path     HTTP\nstatus          响应码\nduration_ms     耗时\nuser_id         用户（脱敏后）\nclient_ip       客户端 IP\n```\n\n### 错误相关\n\n```\nerror           错误信息\nerror_type      错误分类（timeout/db/unmarshal...）\nstack           仅在 error 级别记录调用栈\n```\n\n## 四、链路追踪的集成\n\n### OpenTelemetry 方案（推荐）\n\n```go\nimport (\n    \"go.opentelemetry.io/otel\"\n    \"go.opentelemetry.io/otel/trace\"\n)\n\n// 从 context 里取 trace_id 注入日志\nfunc logWithTrace(ctx context.Context, msg string, args ...any) {\n    sc := trace.SpanContextFromContext(ctx)\n    if sc.IsValid() {\n        args = append(args, \"trace_id\", sc.TraceID().String(),\n                            \"span_id\", sc.SpanID().String())\n    }\n    slog.InfoContext(ctx, msg, args...)\n}\n```\n\n**更优雅：自定义 Handler 自动注入**\n\n```go\ntype TraceHandler struct{ slog.Handler }\n\nfunc (h TraceHandler) Handle(ctx context.Context, r slog.Record) error {\n    if sc := trace.SpanContextFromContext(ctx); sc.IsValid() {\n        r.AddAttrs(\n            slog.String(\"trace_id\", sc.TraceID().String()),\n            slog.String(\"span_id\", sc.SpanID().String()),\n        )\n    }\n    return h.Handler.Handle(ctx, r)\n}\n```\n\n**这样所有 `slog.InfoContext(ctx, ...)` 自动带 trace_id**，\n不需要每处手写。\n\n## 五、日志与 trace 的关联查询\n\n```\n① 从日志到 trace：\n   在 Grafana 里点日志行的 trace_id → 跳转到 Tempo/Jaeger\n\n② 从 trace 到日志：\n   在 trace 详情里按 trace_id 过滤 Loki\n\n③ 统一 trace_id 是关键 —— 这是「可观测性三支柱」的粘合剂\n```\n\n**Loki 查询示例**：\n\n```logql\n{app=\"my-service\"} | json | trace_id=\"abc123\"\n{app=\"my-service\"} | json | status >= 500 | line_format \"{{.msg}} {{.error}}\"\n```\n\n## 六、日志级别怎么用\n\n| 级别 | 用途 | 生产是否输出 |\n|---|---|---|\n| DEBUG | 详细调试信息 | ❌ 默认关闭 |\n| INFO | 关键业务节点 | ✅ |\n| WARN | 可恢复的异常 | ✅ |\n| ERROR | 需要人介入 | ✅ + 告警 |\n\n**常见错误**：\n\n```go\n// ✗ ERROR 滥用，导致告警疲劳\nslog.Error(\"user not found\")     // 这是正常的业务分支，应该 Info 或 Debug\n\n// ✗ 用日志代替返回值\nif err != nil {\n    slog.Error(\"failed\", \"err\", err)\n    // 然后继续往下跑，调用方以为成功了\n}\n\n// ✓\nif err != nil {\n    return fmt.Errorf(\"fetch user: %w\", err)\n    // 让上层决定记日志还是返回错误\n}\n```\n\n## 七、性能与成本\n\n### ① 避免在热路径构造昂贵参数\n\n```go\n// ✗ 即使 level 不匹配也会执行\nslog.Debug(\"body\", \"data\", string(bodyBytes))\n\n// ✓ 先判级别\nif slog.Default().Enabled(ctx, slog.LevelDebug) {\n    slog.Debug(\"body\", \"data\", string(bodyBytes))\n}\n```\n\n### ② 大对象不要整条打印\n\n```go\n// ✗ 可能几 MB\nslog.Info(\"request\", \"body\", reqBody)\n\n// ✓ 截断\nslog.Info(\"request\", \"body_len\", len(reqBody), \"body_preview\", truncate(reqBody, 512))\n```\n\n### ③ 采样（高频日志）\n\n```go\n// 成功请求只采样 1%\nif rand.Intn(100) == 0 {\n    slog.Info(\"request done\", ...)\n}\n// 错误请求全量记录\nif status >= 500 {\n    slog.Error(\"request failed\", ...)\n}\n```\n\n## 八、脱敏（合规必做）\n\n```go\nvar sensitiveKeys = map[string]bool{\n    \"password\": true, \"token\": true, \"secret\": true,\n    \"authorization\": true, \"cookie\": true, \"id_card\": true,\n}\n\nfunc sanitize(groups []string, a slog.Attr) slog.Attr {\n    if sensitiveKeys[strings.ToLower(a.Key)] {\n        return slog.String(a.Key, \"***\")\n    }\n    return a\n}\n\nhandler := slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{\n    ReplaceAttr: sanitize,\n})\n```\n\n## 九、输出到哪\n\n```\n✅ stdout（推荐）\n   容器场景的标准做法\n   由 kubelet / 日志驱动统一收集\n   应用不负责轮转和切割\n\n❌ 直接写文件\n   容器里写文件会导致：\n   · 磁盘被写满（Pod 被驱逐）\n   · 多副本时日志分散在各自容器\n   · 需要自己在应用里做轮转\n```\n\n**K8s 里的完整链路**：\n\n```\n应用 stdout → kubelet 落盘 → 日志采集器（Fluent Bit/Promtail）\n  → Loki/ES → Grafana 查询\n```\n\n## 十、一个可用的最小方案\n\n```go\nfunc setupLogger(level string) {\n    var lv slog.Level\n    lv.UnmarshalText([]byte(level))\n\n    h := slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{\n        Level:       lv,\n        AddSource:   lv <= slog.LevelDebug,\n        ReplaceAttr: func(g []string, a slog.Attr) slog.Attr {\n            if a.Key == slog.TimeKey && len(g) == 0 {\n                return slog.String(\"ts\", a.Value.Time().Format(time.RFC3339Nano))\n            }\n            if sensitiveKeys[strings.ToLower(a.Key)] {\n                return slog.String(a.Key, \"***\")\n            }\n            return a\n        },\n    })\n\n    slog.SetDefault(slog.New(&TraceHandler{Handler: h}))\n}\n```\n\n**配套要求**：\n\n```\n□ 全链路用同一个 trace_id（OTel 传播）\n□ 字段命名统一（uid 而非 user_id/userId 混用）\n□ 敏感字段脱敏\n□ 输出到 stdout\n□ 错误日志带堆栈（仅 error 级别）\n```",
+    "tags": [
+      "运维",
+      "日志",
+      "可观测性",
+      "Go"
+    ]
+  }
+]

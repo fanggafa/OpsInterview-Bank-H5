@@ -29,7 +29,7 @@ const ROOT = resolve(import.meta.dirname, '..')
 const WRITE = process.argv.includes('--write')
 
 /** 需要处理的批次文件（尚未提交的新内容） */
-const BATCHES = ['batch-aiops-3.json', 'batch-aiops-4.json', 'batch-aiops-5.json', 'batch-go-2.json']
+const BATCHES = ['batch-go-1.json', 'batch-go-3.json', 'batch-go-4.json']
 
 const LETTERS = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H']
 
