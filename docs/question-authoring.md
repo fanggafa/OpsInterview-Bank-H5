@@ -403,24 +403,33 @@ iptables/firewalld   LVS/HAProxy   Tomcat/JVM   Git/GitLab   CI/CD
 > 段一旦分配**不要回收或重排** —— 已发布的题 id 会进用户的 localStorage，
 > 改 id 等于让用户的刷题记录对不上题。
 
+> **2026-12 已做一次 id 顺序化**：此前区间内的 id 是散落的（谁先写谁先占），
+> 31 个分类里 22 个有空洞、全库合计 1581 个空号，最极端的 CI/CD 同时占着
+> 10500 和 10999、中间空了几百个。现已用 `scripts/renumber-ids.mjs`
+> 把每个分类按原 id 升序压成**从区间下界开始的连续编号**。
+> 当时项目尚无真实用户，直接重编号、不做记录迁移；**现在起 id 必须连续**，
+> `tests/idContinuity.test.js` 会守住这条。
+
 > **新增分类时必须同步 4 处**：`ID_RANGES`（merge-batch.mjs）、`CAT_SLUG`（split-data.mjs）、
 > `CATEGORIES` 与 `CATEGORY_ADVICE`/颜色（constants.js），以及本文档上表 + README。
 > 漏改会被 `tests/idRange.test.js` 与 `tests/categoryOrder.test.js` 拦下。
 
-### 分配新 id 时必须先查空闲块
+### 分配新 id：区间下界 + 当前题数
 
-区间里的 id **不是连续占用的**（历史新增散落各处）。直接用「区间起点 + n」会撞号，
-撞号会被 merge-batch 静默跳过（题目丢失）。
+id 已顺序化，所以**不需要再查空闲块** —— 某分类下一个可用 id 就是
+「该分类区间下界 + 该分类现有题数」。
 
 ```bash
+# 查某分类下一个可用 id（把 Docker 换成目标分类）
 node -e "
 const q=require('./public/data/questions.json');
-const used=new Set(q.map(x=>x.id));
-const free=[];
-for(let i=13500;i<=13999;i++) if(!used.has(i)) free.push(i);
-console.log('Docker 区间空闲 '+free.length+' 个，从 '+free[0]+' 开始');
+const list=q.filter(x=>x.category==='Docker').map(x=>x.id);
+console.log('Docker 共 '+list.length+' 题，下一个 id = '+(13500+list.length));
 "
 ```
+
+> ⚠️ 如果算出来的 id 与别的题冲突，说明该区间**没被顺序化**（比如刚手工改过题库），
+> 先跑 `node scripts/renumber-ids.mjs` 看看计划，别再手工挑号。
 
 ## 分批合并（推荐方式）
 
