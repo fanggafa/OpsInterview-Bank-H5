@@ -54,6 +54,7 @@ const CAT_SLUG = {
   /* 2026-12 新增分类 */
   'AIOps 与智能运维': 'aiops',
   'Go 语言': 'go',
+  平台工程: 'platform',
 }
 
 const bank = JSON.parse(readFileSync(SRC, 'utf8'))
