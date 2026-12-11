@@ -1,0 +1,92 @@
+[
+  {
+    "id": 1615,
+    "type": "single",
+    "category": "iptables/firewalld",
+    "difficulty": "中等",
+    "frequency": "中频",
+    "question": "一台网关机器的 iptables 规则有 8000 条，每秒处理 5 万包时 CPU 被打满。最有效的优化是什么？",
+    "options": [
+      {
+        "key": "A",
+        "text": "开启 conntrack 的状态跟踪，让后续的数据包直接走 ESTABLISHED"
+      },
+      {
+        "key": "B",
+        "text": "把高频匹配的规则前置，或用 ipset 把多条规则合并成一次匹配"
+      },
+      {
+        "key": "C",
+        "text": "增加网关机器的 CPU 核数，用更多的算力分摊规则匹配的开销"
+      },
+      {
+        "key": "D",
+        "text": "把规则从 iptables 迁移到 nftables，用新的框架提升匹配效率"
+      }
+    ],
+    "answer": [
+      "B"
+    ],
+    "explanation": "## 一、iptables 的匹配模型\n\n```\niptables 的规则是**线性链表**：\n\n  包 → 规则1 → 不匹配 → 规则2 → 不匹配 → ... → 规则8000\n\n每条规则都要做一次判断\n8000 条规则 × 5 万包/秒 = 4 亿次规则评估/秒\n→ 这就是 CPU 被打满的原因\n```\n\n**关键**：规则数量直接影响性能，这是 O(n) 的复杂度。\n\n## 二、两个有效手段\n\n### 手段 1：调整规则顺序（零成本，立竿见影）\n\n```bash\n# 看每条规则的命中计数\niptables -L INPUT -n -v --line-numbers\n# pkts 列就是命中次数\n\n# 把命中率最高的规则移到最前面\n# 如果前 10 条覆盖了 90% 的流量，后面的 7990 条就很少被评估\n```\n\n### 手段 2：用 ipset 合并规则（根治）\n\n```bash\n# ❌ 8000 条独立规则\nfor ip in $(cat blacklist.txt); do\n    iptables -A INPUT -s $ip -j DROP\ndone\n\n# ✅ 一个 ipset + 一条规则\nipset create blacklist hash:net maxelem 1000000\nwhile read ip; do ipset add blacklist $ip; done < blacklist.txt\niptables -A INPUT -m set --match-set blacklist src -j DROP\n```\n\n**性能差距**：\n\n```\n8000 条规则：O(n) 线性扫描\nipset 哈希：O(1) 查找\n→ 通常快 100 倍以上\n```\n\n同理，端口、MAC、域名都能用 ipset 管理。\n\n## 三、确认瓶颈\n\n```bash\n# 1. 看软中断分布\nmpstat -P ALL 1\n# ksoftirqd 或 si 高 → 网络栈是瓶颈\n\n# 2. 看 nf_conntrack 状态\ncat /proc/sys/net/netfilter/nf_conntrack_count\ncat /proc/sys/net/netfilter/nf_conntrack_max\n\n# 3. 用 perf 看热点函数\nperf top -g\n# 如果 ipt_do_table 排第一 → 规则匹配是瓶颈\n```\n\n## 四、其他选项的分析\n\n**D 错（迁到 nftables）**：nftables 的**规则集**（set/map）确实更快，\n但那是它用哈希表组织规则的功劳，和「换个框架」本身无关。\n而且迁移成本高（规则语法全变、要回归测试）。\n**先享受 ipset 的收益，再考虑迁移。**\n\n**A 错（conntrack）**：conntrack 默认就是开启的，\nESTABLISHED 包的快速路径确实存在，但它**只对已建立连接生效**。\n题干说的 8000 条规则如果是针对新建连接（比如防攻击黑名单），\nconntrack 帮不上忙。而且 conntrack 表满了会导致严重问题。\n\n**C 错（加 CPU）**：这是**用钱换时间**，而且 iptables 的规则匹配在\n软中断上下文，单核处理能力受限，加核不一定线性提升。\n加机器不如减少规则。\n\n## 五、更彻底的方案\n\n```\n如果规则量真的到几十万条（比如 CDN 的黑名单）：\n  ① 用 eBPF/XDP 在网卡驱动层过滤 —— 性能高一个数量级\n  ② 把防护挪到专用设备（硬件防火墙、云 WAF）\n  ③ 用 DDoS 高防，让攻击流量不进机房\n\n判断标准：\n  < 500 条规则    → 调顺序就够\n  500–5 万条      → ipset\n  > 5 万条        → eBPF 或专用设备\n```",
+    "tags": [
+      "成本",
+      "iptables/firewalld",
+      "ipset",
+      "规则匹配",
+      "性能"
+    ]
+  },
+  {
+    "id": 11622,
+    "type": "single",
+    "category": "安全与跳板机",
+    "difficulty": "中等",
+    "frequency": "中频",
+    "question": "公司有 200 台服务器，运维团队 8 人，现在用共享的 root 密码 + 每人一个跳板机账号登录。要提升安全性但控制成本，最合理的方案是什么？",
+    "options": [
+      {
+        "key": "A",
+        "text": "把服务器改成只允许内网访问，通过 VPN 拨入后再做登录操作"
+      },
+      {
+        "key": "B",
+        "text": "统一用 SSH 证书认证 + 跳板机审计，密钥集中签发并保留操作录像"
+      },
+      {
+        "key": "C",
+        "text": "在每台服务器上部署主机入侵检测系统，实时监控异常行为"
+      },
+      {
+        "key": "D",
+        "text": "给每台服务器配置独立的强密码，用密码管理器统一保管轮换"
+      }
+    ],
+    "answer": [
+      "B"
+    ],
+    "explanation": "## 一、现状的风险有多大\n\n```\n共享 root 密码：\n  ✗ 无法追溯是谁操作的（这是审计的致命伤）\n  ✗ 一人离职 = 全公司改密码\n  ✗ 密码会通过 IM、邮件、便签扩散\n  ✗ 无法做最小权限（所有人都是 root）\n\n每人一个跳板机账号（改善了一半）：\n  ✓ 登录跳板机可追溯\n  ✗ 但从跳板机到 200 台服务器仍是共享 root\n  ✗ 跳板机到目标机的这段是黑盒\n```\n\n## 二、为什么 SSH 证书是性价比最高的方案\n\n```\n成本：\n  OpenSSH 自带，零 License 费用\n  配置工作量：CA 签发一次，然后批量下发公钥（Ansible 半天）\n\n收益：\n  ① 可追溯：每张证书带 principal（用户名）+ serial\n     服务器上 sshd 可以记录「谁用哪张证书登录」\n\n  ② 有效期短：证书 8 小时过期，泄露了也没用\n     （这是比密钥对最大的优势）\n\n  ③ 无密码：私钥在用户本地，服务器上不存任何秘密\n\n  ④ 集中吊销：CA 维护一个 revoked_keys 列表\n     离职时吊销证书，立即失效，不用改 200 台机器\n```\n\n## 三、具体实施\n\n```bash\n# ① 建立 CA（一次）\nssh-keygen -t ed25519 -f /etc/ssh/ca -C \"company-ca\"\n\n# ② 服务器信任 CA（Ansible 批量下发）\n# /etc/ssh/sshd_config\nTrustedUserCAKeys /etc/ssh/ca.pub\n\n# ③ 给运维签发证书（8 小时有效）\nssh-keygen -s /etc/ssh/ca -I \"zhangsan-$(date +%s)\" \\\n           -n zhangsan,root -V +8h ~/.ssh/id_ed25519.pub\n\n# ④ 审计：记录证书身份而非 IP\n# sshd_config\nLogLevel VERBOSE\n# 日志里会有：Accepted publickey for root from 10.1.1.5\n#           port 52134 ssh2: ED25519 SHA256:xxx\n#           ID zhangsan-1701234567 (serial 42)\n```\n\n## 四、其他选项的分析\n\n**D 错（每台独立强密码）**：这是**成本最高、收益最低**的方案。\n\n```\n200 台 × 独立密码 = 密码管理器要维护 200 条记录\n轮换时：200 台机器逐一改密（有服务依赖密码的话直接挂）\n而且密码登录本质上无法避免暴力破解和中间人攻击\n```\n理论上比共享密码好，但工程量巨大且无法解决「无审计」的核心问题。\n\n**C 错（HIDS）**：HIDS 是**检测**手段，不是**准入**手段。\n它能在入侵后报警，但不能阻止共享密码被滥用。\n而且 200 台部署 HIDS 的 License 成本不低（通常按主机数计费），\n对 8 人团队来说运维负担也重。\n\n**A 错（VPN + 内网）**：这提升的是**网络层**的隔离，\n但拨进 VPN 之后仍然是共享 root 密码——**核心问题没解决**。\n而且 VPN 本身的成本（设备/License/维护）不低。\n\n## 五、方案的分层\n\n```\n第 1 层（必须做，成本最低）：\n  SSH 证书认证 + 禁用密码登录\n  → 解决「无法追溯」和「凭据扩散」\n\n第 2 层（建议做）：\n  跳板机操作录像（asciinema / Teleport / JumpServer）\n  → 解决「操作内容不可见」\n\n第 3 层（按需）：\n  sudo 权限细分（不同人不同命令权限）\n  堡垒机的命令拦截（危险命令二次确认）\n\n第 4 层（规模大时）：\n  零信任接入（Teleport / Boundary）\n  统一身份对接（LDAP/SSO）\n```\n\n**给 8 人团队的建议**：做完第 1 层 + 开源的 JumpServer，\n成本几乎为零，安全性提升 90%。",
+    "tags": [
+      "成本",
+      "安全与跳板机",
+      "SSH证书",
+      "跳板机",
+      "审计"
+    ]
+  },
+  {
+    "id": 1616,
+    "type": "short",
+    "category": "iptables/firewalld",
+    "difficulty": "简单",
+    "frequency": "中频",
+    "question": "老板问「我们自建防火墙还是买云上的安全组/WAF」，你会怎么从成本角度给出建议？",
+    "answer": "## 一、先明确「自建防火墙」指什么\n\n```\n选项 A：iptables/firewalld（系统自带）\n  License：0 元\n  成本 = 服务器 + 人力\n\n选项 B：开源防火墙（pfSense / OPNsense / 华为 USG 开源版）\n  License：0 元\n  成本 = 硬件 + 人力 + 学习曲线\n\n选项 C：商业硬件防火墙（深信服 / 山石 / 飞塔）\n  一次性采购 5–30 万，加每年 15–25% 维保\n\n选项 D：云安全组 + 云 WAF\n  按量付费，安全组免费，WAF 按 QPS/域名计费\n```\n\n## 二、按规模算账\n\n### 场景 1：10 台以内，纯内网\n\n```\n自建 iptables：0 元\n云安全组：0 元（免费）\n\n→ 都用系统自带的，没有讨论必要\n```\n\n### 场景 2：50 台，有公网服务\n\n```\n云 WAF（按 QPS 1000 峰值算）：\n  约 3000–8000 元/月 = 3.6–9.6 万/年\n\n自建 Nginx + ModSecurity：\n  服务器 2 台（4C8G）约 600 元/月 = 7,200 元/年\n  人力：规则维护约 0.2 人 = 4 万/年（按 20 万/人年算）\n  合计约 4.7 万/年\n\n→ 自建便宜，但需要有人真的会调规则\n```\n\n### 场景 3：500 台，多地域，有等保要求\n\n```\n云 WAF：5–20 万/年\n自建：硬件防火墙 20 万 + 人力 8 万/年 = 首年 28 万\n\n→ 云 WAF 更便宜，而且等保合规更容易过\n```\n\n## 三、成本之外必须考虑的几项\n\n```\n① 抗 DDoS\n   自建防火墙在带宽被打满时毫无办法\n   云 WAF 通常附带流量清洗，这是自建拿不到的\n\n② 规则更新\n   云 WAF 的漏洞规则库由厂商每天更新\n   自建要自己跟 CVE，人力成本隐性但很高\n\n③ 等保合规\n   等保 2.0 要求「入侵防范」，云 WAF 通常直接满足\n   自建要自己出证明材料\n\n④ 故障责任\n   云 WAF 挂了可以找厂商\n   自建挂了只能自己扛\n\n⑤ 弹性\n   大促时云 WAF 弹性扩容，自建要提前买硬件\n```\n\n## 四、我的建议框架\n\n```\n决策树：\n\n有公网服务吗？\n  没有 → 云安全组足够，0 成本\n  有 → 继续\n\n等高危业务 / 有等保要求吗？\n  是 → 买云 WAF（合规成本远低于自建）\n  否 → 继续\n\n有专职安全人员吗？\n  没有 → 买云 WAF（自己调规则大概率调不对）\n  有 → 继续\n\nQPS 峰值 > 5 万或需要抗 DDoS 吗？\n  是 → 买云 WAF + 高防\n  否 → 自建 Nginx + ModSecurity 可行\n```\n\n## 五、几个反直觉的结论\n\n```\n① 「自建省钱」通常只算了硬件，没算人力\n   一个懂 ModSecurity 规则的人年薪 30 万+\n   这笔钱能买好几年云 WAF\n\n② 小公司自建防火墙的实际防护效果往往比默认配置的云 WAF 更差\n   → 花了钱，安全性反而下降\n\n③ 混合是最优解\n   云 WAF 挡外层（DDoS、通用 Web 攻击）\n   自建安全组做内层精细化控制（东西向流量）\n   两层加起来成本可控，覆盖更全\n```\n\n## 六、怎么向老板汇报\n\n> 「如果只有内网，用云安全组就够，不花钱。\n> 如果有公网服务，我建议买云 WAF——不是因为技术更好，\n> 是因为自建要配一个懂规则的人，年薪 30 万起，\n> 而云 WAF 一年几万块，还附带抗 DDoS 和合规证明。\n> 唯一的例外是我们有特殊需求（比如极低延迟、数据不能出机房），\n> 那时候才值得自建。」",
+    "tags": [
+      "成本",
+      "iptables/firewalld",
+      "WAF",
+      "自建vs云",
+      "TCO"
+    ]
+  }
+]

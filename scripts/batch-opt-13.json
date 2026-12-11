@@ -1,0 +1,92 @@
+[
+  {
+    "id": 4135,
+    "type": "single",
+    "category": "消息队列",
+    "difficulty": "中等",
+    "frequency": "中频",
+    "question": "RabbitMQ 队列堆积 500 万条消息，消费者明明在运行但消费速度极慢，`rabbitmqctl list_queues` 显示队列处于 `flow` 状态。原因是什么？",
+    "options": [
+      {
+        "key": "A",
+        "text": "队列没有设置最大长度，堆积过多导致内部的索引结构退化变慢"
+      },
+      {
+        "key": "B",
+        "text": "消费者数量不够，需要启动更多的消费者实例来分摊处理压力"
+      },
+      {
+        "key": "C",
+        "text": "消息的持久化设置过多，每次投递都要写盘拖慢了整体的吞吐"
+      },
+      {
+        "key": "D",
+        "text": "触发了流控，RabbitMQ 主动阻塞生产者以免内存或磁盘被打爆"
+      }
+    ],
+    "answer": [
+      "D"
+    ],
+    "explanation": "## 一、flow 状态是什么\n\n```\nRabbitMQ 的流控（flow control）机制：\n\n  当内存使用超过 vm_memory_high_watermark（默认 40%）\n  或磁盘空闲低于 disk_free_limit\n  → 阻塞所有生产者的连接（connection.blocked）\n  → 队列状态显示为 flow\n```\n\n**注意**：流控是**保护机制**，不是故障。它在防止 RabbitMQ 因内存/磁盘耗尽而崩溃。\n\n## 二、为什么消费者在跑但还是慢\n\n```\n流控只阻塞生产者，不阻塞消费者\n但以下几种情况会同时发生：\n\n① 消息大量堆积 → 内存上涨 → 触发流控 → 生产者被阻塞\n② 堆积的消息要落盘（持久化队列）→ 磁盘 IO 压力大\n③ 消费者的 prefetch 太大 → 单消费者一次拿太多，内存进一步上涨\n```\n\n## 三、怎么确认\n\n```bash\n# 1. 看内存和磁盘水位\nrabbitmqctl status | grep -A 5 memory\nrabbitmqctl status | grep -A 5 disk_free\n\n# 2. 看流控状态\nrabbitmqctl list_connections name state\n# 状态为 blocked 的连接说明被流控\n\n# 3. 看队列堆积与消费者\nrabbitmqctl list_queues name messages messages_ready messages_unacknowledged consumers\n# messages_unacknowledged 很高 → prefetch 太大或消费者处理慢\n```\n\n## 四、正确处置\n\n```\n第一步：降水位（临时缓解）\n  rabbitmqctl set_vm_memory_high_watermark 0.6\n  # 或加内存/加磁盘\n\n第二步：降低 prefetch（治本）\n  channel.basicQos(10)   // 从默认的 0（无限制）改成 10\n  # prefetch 太大会导致：\n  #   - 消费者内存暴涨\n  #   - 消息分配不均（一个消费者拿太多，其他闲着）\n\n第三步：加速消费\n  - 批量 ack（每 N 条确认一次）\n  - 消费者多线程处理\n  - 拆分队列，增加并行度\n\n第四步：防止再次堆积\n  - 设置队列最大长度 + 死信队列\n  - 监控 messages_ready 并告警\n```\n\n## 五、其他选项的分析\n\n**B 错**：加消费者**会加重问题**。更多消费者意味着更多未确认消息在内存中，\n内存涨得更快，流控更严重。必须先解决 prefetch 和内存问题。\n\n**C 错**：持久化确实影响吞吐，但它不会让队列显示 `flow` 状态。\n`flow` 是内存/磁盘水位触发的，不是持久化设置触发的。\n\n**A 错**：队列没有最大长度限制会导致**无限堆积**（这确实危险，应该配），\n但 RabbitMQ 的内部索引结构不会因此「退化变慢」到影响消费速度。\n真正的瓶颈是内存水位和磁盘 IO。",
+    "tags": [
+      "优化",
+      "消息队列",
+      "RabbitMQ",
+      "流控",
+      "prefetch"
+    ]
+  },
+  {
+    "id": 13564,
+    "type": "single",
+    "category": "Docker",
+    "difficulty": "中等",
+    "frequency": "中频",
+    "question": "一个容器的 CPU 使用率不高，但应用 RT 抖动严重，`docker stats` 显示内存接近 limit，容器没有 OOM 但频繁触发内存回收。最可能的原因是什么？",
+    "options": [
+      {
+        "key": "A",
+        "text": "容器的 CPU 配额被限制，导致应用在等待 CPU 时间片时产生抖动"
+      },
+      {
+        "key": "B",
+        "text": "docker stats 的采样间隔太长，显示的 CPU 数值不够准确及时"
+      },
+      {
+        "key": "C",
+        "text": "内存接近 cgroup 上限，内核频繁回收 page cache 并触发直接回收"
+      },
+      {
+        "key": "D",
+        "text": "宿主机的内存不足，触发了 swap，容器的内存被换出到磁盘上"
+      }
+    ],
+    "answer": [
+      "C"
+    ],
+    "explanation": "## 一、cgroup 内存回收的两种模式\n\n```\n后台回收（kswapd）\n  内存达到 high 水位时异步启动，不影响业务\n\n直接回收（direct reclaim）\n  内存达到 limit 时，**分配内存的进程自己被阻塞**，\n  必须同步等回收完成才能继续\n  → 表现为 RT 突然抖动几百毫秒到几秒\n```\n\n**关键**：`docker stats` 显示 CPU 不高，是因为进程**在等内存回收**，不是在等 CPU。\n\n## 二、怎么确认是直接回收\n\n```bash\n# 1. 看 cgroup 的内存统计\ncat /sys/fs/cgroup/memory.stat        # cgroup v2\ncat /sys/fs/cgroup/memory/memory.stat  # cgroup v1\n# 关注 pgscan_direct / pgsteal_direct，持续增长就是直接回收\n\n# 2. 从容器内部看\ncat /proc/vmstat | grep -E 'pgscan_direct|pgsteal_direct|allocstall'\n# allocstall 持续增长 = 进程被迫进入直接回收\n\n# 3. 看是否接近 limit\ndocker stats --no-stream\n# MEM USAGE / LIMIT 接近 100% 就是信号\n```\n\n## 三、根因通常是这两类\n\n```\n① 应用内存超配，真的快用完了\n   → 调大 limit，或优化内存使用\n\n② page cache 被算进了 cgroup 的 memory.current\n   → 容器里读文件、写日志都会占 page cache\n   → 这些内存在容器被删时才释放\n   → 看起来「内存满了」，其实大部分是可回收的 cache\n```\n\n**第二种极常见**：一个只读大量日志文件的容器，page cache 会涨到 limit，\n然后开始直接回收，业务 RT 抖动。\n\n## 四、解法\n\n```bash\n# 1. 手动释放 page cache（治标，验证用）\necho 1 > /proc/sys/vm/drop_caches\n# （注意：这是全局操作，生产慎用）\n\n# 2. 调大 memory limit，留出 page cache 的空间\nresources:\n  limits:\n    memory: 2Gi     # 实际业务用 1.2G，留 800M 给 cache\n\n# 3. 应用侧减少不必要的文件读写\n#    日志改成 stdout，交给容器运行时收集\n\n# 4. 适当降低 vm.swappiness（减少交换倾向）\nsysctl -w vm.swappiness=10\n```\n\n## 五、其他选项的分析\n\n**A 错**：CPU 配额限制会表现为**线程被 throttle**（`nr_throttled` 增长），\n特征是周期性的、可预测的停顿（每个 CFS 周期末尾）。\n而内存回收的抖动是**随机**的，与 CFS 周期无关。可以用\n`cat /sys/fs/cgroup/cpu.stat` 看 `nr_throttled` 来区分。\n\n**B 错**：`docker stats` 确实采样粗，但题干已经给出「内存接近 limit」这个\n明确线索，问题指向很清楚，不该往「监控不准」上推。\n\n**D 错**：如果容器发生 swap，`docker stats` 会显示，而且 cgroup v2 默认\n对容器禁用 swap（或限制为 0）。这属于另一种场景，与「接近 limit 触发回收」不同。",
+    "tags": [
+      "优化",
+      "Docker",
+      "cgroup",
+      "内存回收",
+      "page cache"
+    ]
+  },
+  {
+    "id": 10998,
+    "type": "short",
+    "category": "CI/CD",
+    "difficulty": "中等",
+    "frequency": "中频",
+    "question": "一个 GitLab CI 的流水线，`npm ci` 步骤每次都要跑 4 分钟。你会怎么把它降下来？请给出具体手段和验证方式。",
+    "answer": "## 一、先分析 4 分钟花在哪\n\n```\nnpm ci 的耗时构成：\n  ① 下载依赖包       2–3 分钟（网络，最大头）\n  ② 解压/写入磁盘    30–60 秒\n  ③ 安装 postinstall 脚本  20–60 秒\n  ④ lockfile 校验    几秒\n\n先加 --loglevel=timing 或看日志，确认是不是卡在下载\n```\n\n## 二、四种手段（按效果排序）\n\n### 1. 缓存 node_modules 或 npm cache（收益最大）\n\n```yaml\n# GitLab CI 的 cache 配置\ncache:\n  key:\n    files:\n      - package-lock.json      # lockfile 变了才失效\n  paths:\n    - .npm/                     # npm 缓存目录\n\nbefore_script:\n  - npm ci --cache .npm --prefer-offline\n```\n\n**关键点**：\n\n```\n❌ cache 的 key 用 branch → 每个分支一份缓存，命中率低\n✅ cache 的 key 用 lockfile 的 hash → 只有依赖变了才失效\n\n❌ 缓存整个 node_modules → 体积大、跨平台二进制不兼容\n✅ 缓存 .npm 缓存目录 → 体积小、平台无关\n```\n\n### 2. 用私有 registry 或镜像源\n\n```bash\nnpm config set registry https://registry.npmmirror.com\n# 或内部 Nexus/Verdaccio 代理，通常比公网快 3–10 倍\n```\n\n### 3. 跳过不必要的脚本\n\n```bash\nnpm ci --ignore-scripts\n# 代价：某些包（如 node-sass、sharp）需要 postinstall 编译\n# 只对纯前端项目安全\n```\n\n### 4. CI runner 的本地持久化\n\n```\n如果 runner 是自建的、任务是串行的：\n  → 可以用 runner 本地的持久目录（volumes）缓存\n  → 比 CI cache 更快（不走对象存储上传下载）\n```\n\n## 三、验证方式\n\n```yaml\n# 在流水线里打印耗时\nscript:\n  - time npm ci\n\n# 或看 GitLab 的 job 详情，每个脚本行都有耗时\n```\n\n**预期效果对比**：\n\n| 方案 | 首次 | 缓存命中 |\n|---|---|---|\n| 原始 | 4:00 | 4:00 |\n| 只加 cache | 4:00 | 1:30 |\n| cache + 镜像源 | 2:30 | 0:40 |\n| 上述 + ignore-scripts | 2:10 | 0:30 |\n\n## 四、必须注意的坑\n\n```\n① cache 的失效条件必须只绑 lockfile\n   如果绑了 package.json 或其他文件，改一行业务代码就失效\n\n② 缓存可能在共享 runner 之间不通用\n   GitLab 的 cache 是按 key 存的，多个 runner 能看到同一份\n   但如果是 GitHub Actions，不同 OS 的缓存要分开\n\n③ ignore-scripts 会跳过恶意包的检测时机\n   反而降低了安全性；且原生模块会编译失败\n\n④ 别忘了 layer 顺序（Docker 场景）\n   如果 CI 是构建镜像，COPY package*.json 必须在 COPY . . 之前\n```\n\n## 五、如果还是不够快\n\n```\n进一步的方向：\n  ① 减少依赖数量（用 npm ls 找出重量级依赖，评估能否替换）\n  ② 用 pnpm（硬链接机制，安装速度通常是 npm 的 2–3 倍）\n  ③ Monorepo 用 pnpm workspace 的过滤安装（只装改动的包）\n  ④ 把依赖安装放进基础镜像层，CI 只做增量构建\n```\n\n**pnpm 是性价比最高的一步**：即使不用 workspace，单独换包管理器\n通常就能把安装时间砍半，且对现有项目侵入性小。",
+    "tags": [
+      "优化",
+      "CI/CD",
+      "npm ci",
+      "缓存",
+      "流水线加速"
+    ]
+  }
+]

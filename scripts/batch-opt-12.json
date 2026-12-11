@@ -1,0 +1,113 @@
+[
+  {
+    "id": 7665,
+    "type": "single",
+    "category": "MySQL",
+    "difficulty": "困难",
+    "frequency": "高频",
+    "question": "MySQL 的 QPS 不高，但 `SHOW ENGINE INNODB STATUS` 里 `pending writes` 和 `fsync` 相关等待偏高，写入 RT 抖动明显。最应优先调整什么？",
+    "options": [
+      {
+        "key": "A",
+        "text": "把 innodb_flush_log_at_trx_commit 从 1 调整为 2，牺牲少量持久性换吞吐"
+      },
+      {
+        "key": "B",
+        "text": "把 innodb_buffer_pool_size 调大，让更多的数据页能常驻在内存里"
+      },
+      {
+        "key": "C",
+        "text": "增加 redo log 的大小，减少 checkpoint 的频率从而降低刷盘压力"
+      },
+      {
+        "key": "D",
+        "text": "把 binlog 的格式从 ROW 改成 STATEMENT，减少写入的日志数据量"
+      }
+    ],
+    "answer": [
+      "A"
+    ],
+    "explanation": "## 一、先看清 fsync 来自哪里\n\n```\nMySQL 的每次事务提交，可能触发多次 fsync：\n\n  innodb_flush_log_at_trx_commit=1（默认，最安全）\n    → 每次提交都 fsync redo log\n    → 磁盘 IOPS 直接决定 tps 上限\n\n  sync_binlog=1（默认，最安全）\n    → 每次提交都 fsync binlog\n\n一个事务 = 至少 2 次 fsync\n15000 tps × 2 = 30000 fsync/s\n```\n\n普通云盘的 IOPS 通常只有 5000–20000，所以 fsync 会排队。\n\n## 二、参数的取舍\n\n```\ninnodb_flush_log_at_trx_commit\n  1 = 每次提交都刷盘（最安全，最快丢 0 个事务）\n  2 = 提交时写到 OS cache，每秒刷盘一次（可能丢 1 秒数据）\n  0 = 每秒刷一次（可能丢 1 秒，且实例崩溃会丢更多）\n\n生产建议：\n  核心交易库      → 1（不能妥协）\n  一般业务        → 2（可接受丢 1 秒）\n  日志/统计数据   → 0 或 2\n```\n\n```ini\n[mysqld]\ninnodb_flush_log_at_trx_commit = 2\nsync_binlog = 0        # 或设为 1000，按事务数刷\n```\n\n**这两个参数必须成对考虑**：只调一个，另一个仍然每次 fsync，收益有限。\n\n## 三、怎么确认瓶颈真的是 fsync\n\n```sql\n-- 1. 看等待事件\nSELECT * FROM performance_schema.events_waits_summary_global_by_event_name\nWHERE EVENT_NAME LIKE '%log%' OR EVENT_NAME LIKE '%sync%'\nORDER BY SUM_TIMER_WAIT DESC LIMIT 10;\n\n-- 2. 看 redo 的写入情况\nSHOW ENGINE INNODB STATUS\\G\n-- 关注 LOG 段落：log sequence number、pending writes\n\n-- 3. 看磁盘 IOPS 是否打满\niostat -x 1\n-- fio 测试盘的实际 fsync 能力：\nfio --name=fsync --rw=write --bs=4k --iodepth=1 --fsync=1 --runtime=30 /dev/sdX\n```\n\n## 四、其他选项的分析\n\n**B 错**：buffer pool 解决的是**读**的性能（减少磁盘读）。\n题干是写入抖动、fsync 等待，buffer pool 与此无关。它是独立的优化项，但不是本题答案。\n\n**C 错**：加大 redo log **确实能减少 checkpoint 频率**，这个方向是对的，\n但它缓解的是「checkpoint 抖动（spike）」，而题干说的 `pending writes` 高\n是**每次提交的 fsync 排队**。\n更关键的是：redo log 大小在 MySQL 8.0.30+ 才支持动态调整，改造代价比改一个参数大得多。\n所以 A 是**更低成本、更直接**的选择。\n\n**D 错**：STATEMENT 格式在**某些**场景能减少 binlog 体积，但它有严重的正确性风险\n（非确定性函数如 `NOW()`、`UUID()` 会导致主从数据不一致）。\n而且它不减少 redo log 的 fsync 次数，对本题问题帮助有限。\n\n## 五、完整的写入优化顺序\n\n```\n① 先确认瓶颈：是 fsync（IOPS）还是锁（并发）\n② fsync 瓶颈 → 调 flush 参数 / 换更高 IOPS 的盘\n③ 锁瓶颈   → 拆大事务、减少二级索引、分批写\n④ 单条 SQL 优化 → 批量插入替代逐条、合并 UPDATE\n```\n\n**必须记住的代价**：`innodb_flush_log_at_trx_commit=2` 在**主机断电**时\n可能丢 1 秒的事务；在**mysqld 进程崩溃**时通常不丢（因为数据在 OS cache）。\n这个取舍要写进变更评审。",
+    "tags": [
+      "优化",
+      "MySQL",
+      "fsync",
+      "innodb_flush_log_at_trx_commit",
+      "写入性能"
+    ]
+  },
+  {
+    "id": 16052,
+    "type": "single",
+    "category": "Go 语言",
+    "difficulty": "中等",
+    "frequency": "中频",
+    "question": "一个 Go 服务用 `encoding/json` 处理大 JSON 响应，profile 显示 JSON 序列化占 40% CPU。以下哪个优化最有效？",
+    "options": [
+      {
+        "key": "A",
+        "text": "把 JSON 的缩进格式关掉，用紧凑格式减少输出的数据体积"
+      },
+      {
+        "key": "B",
+        "text": "给结构体字段加 json tag，让序列化时能正确匹配字段的名称"
+      },
+      {
+        "key": "C",
+        "text": "把 map[string]interface{} 改成具体的结构体类型再序列化"
+      },
+      {
+        "key": "D",
+        "text": "换用 jsoniter 或 go-json 等高性能库，减少反射带来的额外开销"
+      }
+    ],
+    "answer": [
+      "D"
+    ],
+    "explanation": "## 一、`encoding/json` 为什么慢\n\n```\n标准库的核心开销：\n  ① 反射：每次序列化都要遍历结构体字段、读 tag\n  ② 内存分配：大量临时 []byte、string 转换\n  ③ 类型判断：interface{} 的运行时类型匹配\n\nGo 1.20+ 有优化，但反射路径依然是主要成本\n```\n\n## 二、优化效果的层级\n\n| 手段 | 典型提速 | 改造成本 |\n|---|---|---|\n| 换 jsoniter / go-json | **2–4×** | 低（换 import） |\n| 代码生成（easyjson） | **3–6×** | 中（增加构建步骤） |\n| 避免 map[string]interface{} | 1.3–2× | 中（改数据结构） |\n| 预分配 buffer + Encoder | 1.2–1.5× | 低 |\n| 关闭缩进 | <1.05× | 极低 |\n\n**jsoniter 的兼容性很好**，只需替换 import 即可获得 2–4 倍提升：\n\n```go\nimport jsoniter \"github.com/json-iterator/go\"\nvar json = jsoniter.ConfigCompatibleWithStandardLibrary\n// 后续代码不用改，行为与标准库一致\n```\n\n## 三、但先确认「真的是序列化慢」\n\n```bash\ngo tool pprof -http=:8080 http://localhost:6060/debug/pprof/profile\n# 如果热点是 reflect.Value.Interface / encoding/json.marshal，才需要换库\n# 如果热点是内存分配（runtime.mallocgc），先用 sync.Pool 复用 buffer\n```\n\n```go\n// 用 Encoder + 复用 buffer，避免每次分配\nvar bufPool = sync.Pool{New: func() any { return &bytes.Buffer{} }}\n\nbuf := bufPool.Get().(*bytes.Buffer)\nbuf.Reset()\ndefer bufPool.Put(buf)\n\nenc := json.NewEncoder(buf)\nenc.SetEscapeHTML(false)   // 大文本常有 HTML 特殊字符，关掉能省一次扫描\nif err := enc.Encode(data); err != nil { /* ... */ }\nw.Write(buf.Bytes())\n```\n\n## 四、其他选项的分析\n\n**B 错**：不加 tag 也能序列化（用字段名），加了 tag 只是**改变输出名称**，\n不提升性能。如果把 tag 理解成「启用快速路径」，那是误解。\n\n**C 错**：这个方向**正确但收益有限**（1.3–2×），而且改造成本高。\n关键是：即使换成结构体，`encoding/json` 依然走反射。\n**换库是前提**，换数据结构是叠加优化。\n\n**A 错**：当你用 `json.Marshal` 时**默认就是紧凑格式**，根本没有缩进。\n只有调用 `json.MarshalIndent` 才有缩进。所以这个「优化」在多数场景下不存在。\n\n## 五、进阶：什么时候该用代码生成\n\n```\n如果 JSON 是最大的 CPU 消耗点（>50%），且数据结构稳定：\n  → easyjson / ffjson 生成静态编解码代码\n  → 完全消除反射，性能接近手写\n\n代价：\n  ① 需要 go generate 步骤，CI 要加一步\n  ② 结构体改了要重新生成\n  ③ 增加代码量和维护负担\n```\n\n**经验法则**：先用 jsoniter 换库（5 分钟改完，2–4 倍），\n只有当它仍然不够时才考虑代码生成。",
+    "tags": [
+      "优化",
+      "Go 语言",
+      "JSON",
+      "jsoniter",
+      "反射"
+    ]
+  },
+  {
+    "id": 10204,
+    "type": "single",
+    "category": "Kubernetes",
+    "difficulty": "困难",
+    "frequency": "高频",
+    "question": "K8s 上一个 Java 应用 Pod 启动需要 90 秒，滚动更新时经常因为探针配置不当导致新 Pod 反复重启。最合理的调整是什么？",
+    "options": [
+      {
+        "key": "A",
+        "text": "把 livenessProbe 的 failureThreshold 调大，允许多失败几次不重启"
+      },
+      {
+        "key": "B",
+        "text": "把 livenessProbe 的 initialDelaySeconds 调到 120 秒，等应用启动完"
+      },
+      {
+        "key": "C",
+        "text": "加 startupProbe 覆盖启动期，livenessProbe 只在启动完成后才生效"
+      },
+      {
+        "key": "D",
+        "text": "干脆去掉 livenessProbe，只用 readinessProbe 判断能否接收流量"
+      }
+    ],
+    "answer": [
+      "C"
+    ],
+    "explanation": "## 一、三种探针的职责\n\n```\nstartupProbe    启动期专用。成功后 liveness/readiness 才开始生效\nlivenessProbe   运行期健康检查。失败 → 重启容器\nreadinessProbe  就绪检查。失败 → 摘掉流量，但不重启\n```\n\n**核心问题**：liveness 在启动期也在跑。如果启动要 90 秒，而\n`initialDelaySeconds=30`、`failureThreshold=3`，那么应用还没起来就被判定为「死」了，\n反复重启（CrashLoopBackOff）。\n\n## 二、startupProbe 是标准解法\n\n```yaml\nstartupProbe:\n  httpGet:\n    path: /healthz/startup\n    port: 8080\n  failureThreshold: 30      # 30 次\n  periodSeconds: 5          # 每 5 秒一次 → 最多容忍 150 秒启动\n\nlivenessProbe:\n  httpGet:\n    path: /healthz/live\n    port: 8080\n  periodSeconds: 10\n  failureThreshold: 3       # 30 秒无响应才重启\n\nreadinessProbe:\n  httpGet:\n    path: /healthz/ready\n    port: 8080\n  periodSeconds: 5\n  failureThreshold: 2\n```\n\n**关键机制**：`startupProbe` 成功之前，`livenessProbe` **完全不执行**。\n所以启动期再长也不会被误杀，同时运行期的快速失败检测不受影响。\n\n## 三、为什么不是其他三个\n\n**B 错（调 initialDelaySeconds）**：这是**老办法**，问题在于：\n```\n把初始延迟设成 120 秒\n→ 运行期如果真的卡死，要等 120 + 30 = 150 秒才能发现\n→ 故障恢复变慢\n\n而且不同环境启动时间不同（测试 30 秒、生产 90 秒）\n一个固定值总有一边不合适\n```\n\n**A 错（调大 failureThreshold）**：同理，它同时放宽了**运行期**的容错，\n导致真正的死锁/僵死要很久才重启。\n\n**D 错（去掉 liveness）**：这会导致**僵死进程永远不被重启**。\nJava 应用常见的「线程死锁但进程还在」场景，只有 liveness 能救。\n去掉它是把启动期问题换成了运行期问题，更危险。\n\n## 四、探针端点的设计要点\n\n```go\n// ❌ 错误：liveness 检查下游依赖\nfunc liveHandler(w http.ResponseWriter, r *http.Request) {\n    if err := db.Ping(); err != nil {   // DB 挂了会让所有 Pod 重启！\n        w.WriteHeader(500)\n        return\n    }\n}\n\n// ✅ 正确：liveness 只检查自己（进程是否还能响应）\nfunc liveHandler(w http.ResponseWriter, r *http.Request) {\n    w.WriteHeader(200)   // 能响应就说明没僵死\n}\n\n// ✅ readiness 才检查依赖\nfunc readyHandler(w http.ResponseWriter, r *http.Request) {\n    if err := db.Ping(); err != nil {\n        w.WriteHeader(503)   // 摘流量，但不重启\n        return\n    }\n}\n```\n\n**这条规则极其重要**：liveness 检查依赖会导致「DB 抖动 → 全部 Pod 重启 → 雪崩」。\n\n## 五、滚动更新的配套参数\n\n```yaml\nspec:\n  strategy:\n    rollingUpdate:\n      maxSurge: 1              # 先多起 1 个\n      maxUnavailable: 0        # 不允许少（保证容量）\n  minReadySeconds: 10          # 就绪后再观察 10 秒才算可用\n  progressDeadlineSeconds: 600 # 超过 10 分钟没进展就报错\n```\n\n`minReadySeconds` 常被忽略：它让「刚 ready 就崩溃」的 Pod 不算成功，\n避免滚动更新把坏版本铺满全集群。",
+    "tags": [
+      "优化",
+      "Kubernetes",
+      "startupProbe",
+      "探针",
+      "滚动更新"
+    ]
+  }
+]

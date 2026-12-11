@@ -29,7 +29,10 @@ const ROOT = resolve(import.meta.dirname, '..')
 const WRITE = process.argv.includes('--write')
 
 /** 需要处理的批次文件（尚未提交的新内容） */
-const BATCHES = ['batch-go-1.json', 'batch-go-3.json', 'batch-go-4.json']
+const BATCHES = [
+  ...Array.from({ length: 16 }, (_, i) => `batch-opt-${i + 1}.json`),
+  ...['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'].map((s) => `batch-cost-${s}.json`),
+]
 
 const LETTERS = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H']
 

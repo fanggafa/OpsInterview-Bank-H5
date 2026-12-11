@@ -1,0 +1,364 @@
+[
+  {
+    "id": 3118,
+    "type": "single",
+    "category": "Tomcat/JVM",
+    "difficulty": "困难",
+    "frequency": "高频",
+    "question": "8G 堆、老年代长期 30%，但 Full GC 每 10 分钟 6 次、每次停 0.9 秒，回收前后老年代几乎不变，先查什么？",
+    "options": [
+      {
+        "key": "A",
+        "text": "先 dump 堆查泄漏，Full GC 后老年代不降，说明对象被强引用、根本回收不掉"
+      },
+      {
+        "key": "B",
+        "text": "先把堆从 8G 扩到 16G，摊薄分配速率，再看 Full GC 频率是否随之下降"
+      },
+      {
+        "key": "C",
+        "text": "先检查 -Xmx 与 -Xms 是否不一致，堆动态扩缩容本身就会触发一次 Full GC"
+      },
+      {
+        "key": "D",
+        "text": "先看 GC 日志括号里的触发原因，确认是显式 System.gc() 还是元空间扩容"
+      }
+    ],
+    "answer": [
+      "D"
+    ],
+    "explanation": "## 一、根因：Full GC 不等于「堆要满了」\n\nFull GC 的触发条件只有一部分和堆占用有关：\n\n- 老年代分配失败（`Allocation Failure`）\n- Metaspace 扩容越过阈值（`Metadata GC Threshold`）\n- 显式调用 `System.gc()`：RMI 的 DGC 默认每 60 秒一次，部分监控与清理代码也会调\n- `-Xms` 与 `-Xmx` 不一致时的堆扩缩容\n\n「回收前后老年代几乎不变」是决定性线索：老年代没有可回收垃圾，说明这次 Full GC 压根不是因为堆满。此时扩堆、dump 堆、换收集器全在治标。\n\n## 二、怎么确认\n\nGC 日志里 Full GC 后面的括号就是原因：\n\n```\n[Full GC (System.gc()) 1.2G->0.3G(8G), 0.9123456 secs]\n[Full GC (Metadata GC Threshold) 1.2G->0.4G(8G), 1.0321456 secs]\n[Full GC (Allocation Failure) 7.9G->6.8G(8G), 2.1134567 secs]\n```\n\n```bash\njstat -gccause <pid> 1000     # 最后两列 LGCC / GCC 就是原因\njcmd <pid> VM.metaspace       # 元空间容量与已用\njcmd <pid> VM.classloader_stats | sort -k5 -rn | head\n```\n\n## 三、解法\n\n- 显式 GC：加 `-XX:+DisableExplicitGC`；RMI 场景更精准的是把 `-Dsun.rmi.dgc.client.gcInterval` 调大\n- 元空间：显式设 `-XX:MaxMetaspaceSize`，再找持续增长的类加载器（动态代理、热部署、脚本引擎最常见）\n- 堆扩缩容：`-Xms` 与 `-Xmx` 设成同一个值\n\n## 四、取舍\n\n`DisableExplicitGC` 能挡住误调用，但 NIO 的 `DirectByteBuffer` 回收依赖 `System.gc()` 兜底。禁用后要么补 `-XX:+ExplicitGCInvokesConcurrent`（让显式 GC 退化成并发收集），要么把 `-XX:MaxDirectMemorySize` 压到安全值并用 NMT 盯住。只在确认是误调用时开，别当默认基线。\n\n**B 错**：扩堆会让每次 Full GC 扫描范围更大、停顿更长，触发源没变，频率一分都不会降。\n**A 错**：堆没满时「老年代不降」不是泄漏证据；真泄漏的特征是老年代单调上涨直到 OOM。\n**C 错**：`-Xms` 与 `-Xmx` 不一致确实会触发 Full GC，但那是启动期的一次性行为，不会每 10 分钟稳定 6 次。",
+    "tags": [
+      "优化",
+      "FullGC",
+      "GC日志",
+      "System.gc",
+      "Metaspace"
+    ]
+  },
+  {
+    "id": 3119,
+    "type": "single",
+    "category": "Tomcat/JVM",
+    "difficulty": "困难",
+    "frequency": "高频",
+    "question": "Pod limit 4Gi、JDK 8u121，默认 -Xmx 按宿主机 64G 算出 16G，运行中进程被 137 杀掉，怎么改？",
+    "options": [
+      {
+        "key": "A",
+        "text": "把 -Xmx 设成 4G 与 limit 对齐，堆外的元空间与线程栈全交给内核管"
+      },
+      {
+        "key": "B",
+        "text": "升级到 8u191+ 之后或显式指定 -Xmx，老版本 JDK 根本不读 cgroup 限额"
+      },
+      {
+        "key": "C",
+        "text": "关掉 swap 并加 -XX:+AlwaysPreTouch，避免内存增长时被内核判定超限"
+      },
+      {
+        "key": "D",
+        "text": "加上 -XX:MaxRAMPercentage=100，让 JVM 按容器 limit 自动算出堆上限"
+      }
+    ],
+    "answer": [
+      "B"
+    ],
+    "explanation": "## 一、根因：老版本 JDK 看不见 cgroup 限额\n\nJDK 8u191 之前没有 `UseContainerSupport`（8u131 只有实验性的 `UseCGroupMemoryLimitForHeap`），`MaxHeapSize` 按**宿主机物理内存 / 4** 计算：\n\n```\n宿主机 64G        → 默认 -Xmx16g\n容器 limit 4Gi    → cgroup 只约束 RSS，JVM 完全不知道\n```\n\nRSS 越过 4Gi 时是**内核 OOM killer 发 SIGKILL**，不是 JVM 抛 `OutOfMemoryError`。所以应用日志、GC 日志、heap dump 往往什么都没有，只剩退出码 137（128 + 9）。\n\n## 二、怎么确认\n\n```bash\nkubectl describe pod <pod> | grep -A3 'Last State'   # OOMKilled / Exit Code: 137\njava -XX:+PrintFlagsFinal -version | grep MaxHeapSize\ncat /sys/fs/cgroup/memory/memory.limit_in_bytes       # cgroup v1\ncat /sys/fs/cgroup/memory.max                         # cgroup v2\n```\n\n`MaxHeapSize` 算出 16G、limit 只有 4Gi，这条就已经结案。\n\n## 三、解法\n\n- 升级到 8u191+ 或 JDK 11/17，`-XX:+UseContainerSupport` 默认开启\n- 过渡期显式指定 `-Xmx`，经验值是容器 limit 的 60%~75%\n- 用 `-XX:MaxRAMPercentage` 让同一份模板适配不同规格的 Pod\n\n```yaml\nenv:\n  - name: JAVA_TOOL_OPTIONS\n    value: \"-XX:MaxRAMPercentage=70 -XX:MaxMetaspaceSize=256m -XX:MaxDirectMemorySize=512m\"\n```\n\n## 四、取舍\n\n为什么不能把堆设满 limit：Metaspace、线程栈（默认 1M × 线程数）、DirectByteBuffer、CodeCache 全在堆外。limit 4Gi 配 `-Xmx4g`，总 RSS 轻松到 4.6G，照样被杀，而且杀得更晚、更难查。\n\n留多少合适：线程栈约 1M × maxThreads（200 线程约 200M），Metaspace 通常 150~300M，Direct 视框架而定。经验上堆占 limit 的 65%~75% 比较稳。\n\n**A 错**：`-Xmx4g` 等于不给堆外留任何余量，Metaspace 与线程栈一涨就再次 OOMKilled，且这次连余量都没有。\n**D 错**：`MaxRAMPercentage` 依赖容器感知能力，8u121 上算出来的仍是宿主机内存的百分比，等于没改。\n**C 错**：`AlwaysPreTouch` 会在启动时把整个堆摸热置零，RSS 立刻顶到上限，反而更容易被杀。",
+    "tags": [
+      "优化",
+      "OOMKilled",
+      "cgroup",
+      "UseContainerSupport",
+      "Xmx"
+    ]
+  },
+  {
+    "id": 3120,
+    "type": "multiple",
+    "category": "Tomcat/JVM",
+    "difficulty": "困难",
+    "frequency": "高频",
+    "question": "GC 日志单次最长暂停只有 60ms，接口 P99 却抖到 800ms。要确认抖动是否与 JVM 停顿有关，哪些做法有效？（多选）",
+    "options": [
+      {
+        "key": "A",
+        "text": "把慢请求的 trace 起止时间与停顿日志逐条比对，看是否落在同一次停顿里"
+      },
+      {
+        "key": "B",
+        "text": "开 safepoint 日志统计全部 VM 停顿，再与慢请求的起止时间戳逐条对齐"
+      },
+      {
+        "key": "C",
+        "text": "GC 日志里没有出现 Full GC，就说明停顿与 JVM 无关，直接去查下游"
+      },
+      {
+        "key": "D",
+        "text": "看 GC 日志的平均停顿，平均只有 25ms 远小于 800ms，可以干脆排除 JVM"
+      }
+    ],
+    "answer": [
+      "A",
+      "B"
+    ],
+    "explanation": "## 一、根因：尖刺可能来自「非 GC 的 safepoint」\n\nJVM 的全局停顿有两类，只有第一类会写进 GC 日志：\n\n1. GC 停顿：`Pause Young` / `Pause Mixed` / `Full GC`\n2. 非 GC 的 safepoint：偏向锁批量撤销、外部工具发起的 `jstack` / `jmap`、CodeCache 清理、反优化（deoptimization）、类重定义、heap dump\n\n第二类同样是全程 Stop-The-World，但 GC 日志里一行都不会有。所以「GC 日志最长 60ms」推不出「JVM 没停顿」。\n\n另一条线索是**平均值的陷阱**：P99 排查本来就要抓那 1% 的尖刺，用平均停顿 25ms 去否定 800ms 的抖动，逻辑上就是错的。\n\n## 二、怎么确认\n\nJDK 8 用 `-XX:+PrintGCApplicationStoppedTime`，JDK 9+ 用 `-Xlog:safepoint`：\n\n```\n2026-12-12T09:14:22.331+0800: 3521.882: Total time for which application threads were stopped: 0.4123456 seconds, Stopping threads took: 0.0001234 seconds\n```\n\n```bash\n# 把每次停顿的开始时间与耗时拉出来，跟慢请求日志的时间轴叠一起\ngrep 'Total time for which' gc.log | awk '{print $1, $NF-1}' | sort -k2 -rn | head\n```\n\n对齐的判据很硬：慢请求的**起始时间**必须落在某次停顿的起止区间之内才算因果；只是同一分钟内发生不算。\n\n## 三、解法\n\n- 若是 GC：缩短单次暂停（分代大小、G1 的 `MaxGCPauseMillis`、大对象 Humongous 分配）\n- 若是非 GC safepoint：找出谁在触发。周期性 `jstack`（监控 agent 每 30 秒采一次线程栈是重灾区）、堆 dump、偏向锁撤销\n- 若 `Stopping threads took` 很长：检查线程是否卡在不可中断的 native 调用里\n- 若两边都对不上：转查 CPU 抢占、page reclaim、下游依赖与网络重传\n\n## 四、取舍\n\nsafepoint 日志每条 VM 操作都打印一行，会产生可观 IO 开销，建议排查期开、定案后关。同理，定时 `jstack` 采集要降频或改成按需触发，否则监控工具本身就是抖动来源。\n\n**D 错**：平均值会抹平尖刺，P99 排查恰恰不能用平均停顿做排除法，且平均 25ms 也无法解释 800ms 的单点。\n**C 错**：没有 Full GC 不代表没有停顿 —— Young/Mixed GC 同样 STW，非 GC 的 safepoint 更是完全不出现在 GC 日志里。",
+    "tags": [
+      "优化",
+      "P99",
+      "safepoint",
+      "GC日志",
+      "停顿"
+    ]
+  },
+  {
+    "id": 3121,
+    "type": "short",
+    "category": "Tomcat/JVM",
+    "difficulty": "困难",
+    "frequency": "高频",
+    "question": "8G 容器、堆 4G，RSS 却从 4.5G 涨到 7.8G 且不回落。NMT 里该看哪几项？怎么定位到具体的堆外泄漏源？",
+    "answer": "## 一、先算「不明去向」\n\n```\nRSS 7.8G − 堆 4G − Metaspace 0.3G − 线程栈 2000 × 1M ≈ 2G = 剩下的才是不明去向\n```\n\n别一看到 RSS 超限就怀疑堆外泄漏 —— **线程数失控**和**元空间膨胀**同样是堆外大头，必须先排除。\n\n## 二、NMT 该看哪几项\n\n开启：`-XX:NativeMemoryTracking=summary`（5%~10% 开销，别常驻开 detail）。\n\n| 分类 | 对应内容 | 常见泄漏源 |\n|---|---|---|\n| Class | Metaspace | 动态生成类、热部署、脚本引擎 |\n| Thread | 线程栈 | 线程池无界、每请求 new Thread |\n| Code | CodeCache | 大量 CGLIB / 动态代理 |\n| Internal | 直接内存、Unsafe | Netty `DirectByteBuffer`、NIO |\n| Other | JNI、glibc arena、malloc 碎片 | native 库、`MALLOC_ARENA_MAX` |\n\nNetty 走 `PlatformDependent` 自己申请 direct 内存，账常落在 `Other` 或 `Internal`，不一定进 Java 堆的 `DirectByteBuffer` 计数 —— 这正是 `jmap -histo` 看不到泄漏的原因。\n\n## 三、定位到具体位置\n\n```bash\njcmd <pid> VM.native_memory baseline\njcmd <pid> VM.native_memory summary.diff      # 压测后再打一次，看增量\njcmd <pid> VM.native_memory detail.diff       # 需要调用栈时用（开销更大）\n```\n\n`detail.diff` 会给出 `malloc` 的调用栈，能直接看到是 Netty 的 `PoolArena` 还是 JNI 库在涨。Netty 场景再加 `-Dio.netty.leakDetection.level=paranoid`，缓冲区未释放时会打印申请堆栈。\n\n## 四、取舍\n\n堆外泄漏没法靠配置根治，工程上的组合是：**限住上限**（`MaxDirectMemorySize`、`-Xss`、有界线程池）+ **盯住趋势**（NMT summary 定期采样入监控）+ **出问题能抓现场**（detail 只在告警后临时开）。\n\n注意 NMT 的 `committed` 是虚拟内存提交量，不等于 RSS；OOMKilled 看的是 RSS，两者要分开归因。",
+    "tags": [
+      "优化",
+      "堆外内存",
+      "DirectByteBuffer",
+      "NMT",
+      "Netty"
+    ]
+  },
+  {
+    "id": 3122,
+    "type": "single",
+    "category": "Tomcat/JVM",
+    "difficulty": "中等",
+    "frequency": "高频",
+    "question": "压测把 maxThreads 从 400 提到 2000，QPS 没涨，RT 却从 120ms 涨到 900ms，CPU 只到 55%。主要原因？",
+    "options": [
+      {
+        "key": "A",
+        "text": "maxThreads 受 maxConnections 约束，超过连接数上限后新线程配置根本不生效"
+      },
+      {
+        "key": "B",
+        "text": "线程数已远超下游连接池与 CPU 的处理能力，多数线程在排队等 IO，切换变多"
+      },
+      {
+        "key": "C",
+        "text": "线程池队列被占满后开始拒绝请求，客户端重试导致整体 RT 被进一步放大"
+      },
+      {
+        "key": "D",
+        "text": "线程变多后每个线程栈占 1M 堆外内存，直接内存不足触发 Full GC 拖慢响应"
+      }
+    ],
+    "answer": [
+      "B"
+    ],
+    "explanation": "## 一、根因：线程数是「并发上限」，不是「吞吐」\n\n按 Little's Law：`并发 = QPS × RT`。下游连接池只有 50 个连接、数据库或 RPC 只能扛 300 并发时，把 Tomcat 线程加到 2000 并没有凭空造出处理能力，只是把请求从 accept 队列搬进业务线程里排队。\n\n代价是实打实的：\n\n- 每个线程持有一份栈（默认 1M）和请求上下文，2000 线程约 2G native 内存\n- 线程数超过核数后，上下文切换与 CPU cache 失效直接吃掉有效算力\n- CPU 只到 55% 恰恰说明瓶颈不在算力，而在**等待**\n\n## 二、怎么确认\n\n```bash\n# 线程状态分布：大量 RUNNABLE 却卡在 socketRead，说明在等 IO\njstack <pid> | grep -c 'java.lang.Thread.State: RUNNABLE'\njstack <pid> | grep -A3 'http-nio-8080-exec' | grep -c 'socketRead0'\n```\n\n再看下游：连接池 `active / pending`、数据库 `Threads_running`、RPC 侧排队时间。若线程都停在 `socketRead` 或连接池的 `take()`，结论就明确了。\n\n## 三、解法\n\nmaxThreads 按「下游能扛的并发」定，不按 CPU 核数定：\n\n```\n目标 QPS 2000 × P99 RT 0.05s = 100 并发\n留 2~3 倍余量 → maxThreads 200~300\n```\n\n```xml\n<Connector port=\"8080\" protocol=\"org.apache.coyote.http11.Http11NioProtocol\"\n           maxThreads=\"300\" acceptCount=\"200\" maxConnections=\"8000\" />\n```\n\n`acceptCount` 是内核 accept 队列长度，不是并发能力；调大只会让超时暴露得更晚、雪崩更彻底。真正的扩容方向是扩下游连接池、加缓存、做限流。\n\n## 四、取舍\n\n| 策略 | 优点 | 代价 |\n|---|---|---|\n| 线程多（2000） | 能吸收突发 | 内存高、切换多、故障时雪崩彻底 |\n| 线程少 + 队列长 | 延迟稳定、保护下游 | 堆积到超时，用户看到 504 |\n| 线程少 + 快速失败 | 早早暴露容量问题 | 需限流与降级配合 |\n\nIO 密集型的 Tomcat 一般 200~500 就够，再往上收益基本为零。\n\n**A 错**：`maxThreads` 与 `maxConnections` 是不同层的限制，前者不会被后者截断 —— 正因为它生效了，多出来的线程才把 RT 拖长。\n**D 错**：线程栈走 native 内存，不进堆也不触发 Full GC；2000 线程确实吃约 2G 栈，但表现会是 OOMKilled 或 `unable to create new native thread`。\n**C 错**：线程池没占满时不会触发拒绝策略；题干是 QPS 没涨、RT 变长，属于排队而非拒绝。",
+    "tags": [
+      "优化",
+      "maxThreads",
+      "acceptCount",
+      "线程池",
+      "Tomcat"
+    ]
+  },
+  {
+    "id": 3123,
+    "type": "short",
+    "category": "Tomcat/JVM",
+    "difficulty": "中等",
+    "frequency": "高频",
+    "question": "大促前要给一批 8C16G 容器里的 Tomcat 服务定 JVM 参数基线，你会怎么定？请给出参数模板和验证方法。",
+    "answer": "## 一、三条硬约束\n\n1. **堆上限由容器 limit 决定**，不是宿主机内存\n2. **`-Xms` 与 `-Xmx` 相等**，避免运行期扩缩容\n3. **堆外必须留余量**：Metaspace + 线程栈 + Direct + CodeCache + GC 结构\n\nlimit 16Gi 的 8C 容器，堆给 10G（约 62%），留 6G 给堆外。\n\n## 二、基线模板（JDK 11 / 17）\n\n```\n-Xms10g -Xmx10g\n-XX:MaxMetaspaceSize=512m\n-XX:MaxDirectMemorySize=1g\n-XX:+UseG1GC -XX:MaxGCPauseMillis=200\n-XX:NativeMemoryTracking=summary\n-Xlog:gc*:file=/var/log/app/gc.log:time,uptime:filecount=5,filesize=50m\n-XX:+HeapDumpOnOutOfMemoryError -XX:HeapDumpPath=/var/log/app/\n```\n\nJDK 8 要换成老日志参数：`-XX:+PrintGCDetails -XX:+PrintGCDateStamps -Xloggc:...`。\n\n## 三、每个参数的依据\n\n| 参数 | 依据 | 定错的后果 |\n|---|---|---|\n| 堆 10G | limit 的 60%~70% | 给满 → OOMKilled 137 |\n| MaxMetaspaceSize | 实测峰值 ×1.5 | 不设 → 元空间无限吃 RSS |\n| MaxDirectMemorySize | 框架实测 + 兜底 | 不设 → Netty 堆外无上限 |\n| G1 + 200ms | 停顿目标，非硬保证 | 设 50ms → 回收碎、吞吐降 |\n\n## 四、怎么验证\n\n压到**峰值流量的 1.2 倍**，看三个指标：RSS 峰值 ≤ limit 的 85%；GC 吞吐 ≥ 95%（低于说明堆偏小）；单次 pause 的 P99 可接受且**不能有 Full GC**。\n\n## 五、取舍\n\n- 堆不是越大越好：堆大→单次 Full GC 更长，G1 卡表与 RSet 内存也涨\n- `MaxGCPauseMillis` 压太低会让 Young 区变小、晋升变频繁，反而更容易 Full GC\n- 基线按服务分组，别一套参数打天下；大促前只做预发验证过的变更",
+    "tags": [
+      "优化",
+      "JVM参数",
+      "G1",
+      "大促",
+      "容量规划"
+    ]
+  },
+  {
+    "id": 2127,
+    "type": "single",
+    "category": "Nginx",
+    "difficulty": "中等",
+    "frequency": "高频",
+    "question": "8 核机器、worker_connections 1024，压到 6 万并发时 error.log 报 too many open files，先改哪里？",
+    "options": [
+      {
+        "key": "A",
+        "text": "开 listen 80 reuseport，让连接分散到多个 worker，降低单进程 fd"
+      },
+      {
+        "key": "B",
+        "text": "把 worker_processes 从 8 改成 1，进程少了 fd 总量自然也就降下来"
+      },
+      {
+        "key": "C",
+        "text": "直接把 worker_connections 调到 65535，Nginx 自己会放开进程的 fd 上限"
+      },
+      {
+        "key": "D",
+        "text": "同时抬 worker_rlimit_nofile 与 systemd 的 LimitNOFILE 上限"
+      }
+    ],
+    "answer": [
+      "D"
+    ],
+    "explanation": "## 一、根因：三层上限必须同时满足\n\n反向代理场景每条连接要占 **2 个 fd**（客户端 + 上游）。8 worker × 1024 = 8192 个连接的上限，6 万并发早就撞穿。但更早撞穿的是**进程级 fd 上限**：\n\n| 层次 | 配置项 | 典型值 |\n|---|---|---|\n| 内核总量 | `fs.file-max` | 很大，一般不是瓶颈 |\n| 进程 | `LimitNOFILE` / `worker_rlimit_nofile` | 默认 1024 |\n| 应用 | `worker_connections` | 512 / 1024 |\n\n只改 `worker_connections` 没用 —— 它只是 Nginx 自己的计数器，`accept()` 或 `open()` 时内核按 `RLIMIT_NOFILE` 直接拒绝。\n\n## 二、怎么确认\n\n```bash\nulimit -n\ncat /proc/$(pgrep -o nginx)/limits | grep 'open files'\nnginx -T | grep -E 'worker_connections|worker_rlimit_nofile'\ncat /proc/sys/fs/file-nr      # 已分配 / 未使用 / 上限\n```\n\nerror.log 里同一个报错有两种含义：`accept4() failed (24: Too many open files)` 是 fd 总量不够；`open() \"/data/x.js\" failed (24: ...)` 是打开静态文件时 fd 不够，配合 `open_file_cache` 能显著缓解。\n\n## 三、解法\n\n```nginx\nworker_rlimit_nofile 65535;      # 让 Nginx 自己 setrlimit\nworker_processes auto;\n\nevents {\n    worker_connections 32768;\n    use epoll;\n}\n```\n\nsystemd 管理的服务还要加 `LimitNOFILE=65535`。⚠️ `worker_rlimit_nofile` 只能把软限制抬到**硬限制**，而 limits.conf 的 `*` 对 systemd 服务**不生效**。\n\n## 四、取舍\n\n每条连接占读写缓冲区，65535 × 8 worker 全打满，内存先爆。反向代理实际可承载并发约为 `worker_connections / 2`。更根本的方向是别让单机扛 6 万：前面挂四层负载，或把静态资源交给 CDN。\n\n**C 错**：`worker_connections` 改不动内核给进程的 `RLIMIT_NOFILE`，fd 用尽照样报错，而且报错位置更隐蔽。\n**B 错**：减进程只是把并发挤进更少的事件循环，单 worker 的 fd 上限反而更早被撞穿，CPU 也吃不满多核。\n**A 错**：`reuseport` 只改变新连接在 worker 间的分配，不增加任何 fd 总量或上限。",
+    "tags": [
+      "优化",
+      "worker_connections",
+      "fd",
+      "ulimit",
+      "too many open files"
+    ]
+  },
+  {
+    "id": 2128,
+    "type": "multiple",
+    "category": "Nginx",
+    "difficulty": "中等",
+    "frequency": "高频",
+    "question": "静态站图片占九成流量，开了 gzip 后 worker CPU 从 40% 涨到 85%，TTFB 还变差了。哪些改法合理？（多选）",
+    "options": [
+      {
+        "key": "A",
+        "text": "开 gzip_static，构建期预压缩成 .gz 落盘，线上直接 sendfile 发出去"
+      },
+      {
+        "key": "B",
+        "text": "用 gzip_types 只压文本类资源，图片视频一律不压，省掉完全无效开销"
+      },
+      {
+        "key": "C",
+        "text": "关掉 tcp_nopush，让每个响应包立刻就发出去，用小包的低延迟抵消"
+      },
+      {
+        "key": "D",
+        "text": "把 gzip_comp_level 从 6 提到 9，压缩率更高、传输更少，CPU 反而更省"
+      }
+    ],
+    "answer": [
+      "A",
+      "B"
+    ],
+    "explanation": "## 一、根因：压图片几乎零收益\n\nJPEG/PNG/WebP 本身已是压缩格式，再 gzip 通常只省 1%~3%，但压缩要遍历整个文件，CPU 白烧。默认 `gzip_types` 只含 `text/html`，一旦有人写成 `gzip_types *` 或手工加上 `image/jpeg`，图片就进了压缩通道。\n\nTTFB 变差的第二层原因：gzip 是**流式压缩**，要攒够内部缓冲才吐首字节。\n\n## 二、怎么确认\n\n```bash\ncurl -s -o /dev/null -w 'size=%{size_download} ttfb=%{time_starttransfer}\\n' \\\n     -H 'Accept-Encoding: gzip' http://example.com/a.jpg\n```\n\n再发一次 `Accept-Encoding: identity` 对比。两次 `size_download` 几乎一样，就证明压缩对图片没有价值。`top -H` 看到 worker 在 user 态吃 CPU（而非 `si`），说明开销在压缩计算。\n\n## 三、解法\n\n```nginx\ngzip on;\ngzip_comp_level 5;                 # 4~6 与 9 的压缩率只差 2%~3%\ngzip_min_length 1k;                # 太小的文件压了反而更慢\ngzip_types text/css application/javascript application/json image/svg+xml;\ngzip_static on;                    # 优先用预压缩的 .gz\ngzip_vary on;                      # 让 CDN 按 Accept-Encoding 分开缓存\n```\n\n`gzip_static` 的价值是**零运行时 CPU**：构建期把 `app.js` 压成 `app.js.gz` 落盘，线上直接 `sendfile` 发出去，还能与零拷贝共存。\n\n## 四、取舍\n\n- `gzip_static` 要求构建产物里有 `.gz`，CDN 回源靠 `gzip_vary` 区分版本\n- Brotli 比 gzip 好 15%~20%，但要 `ngx_brotli` 模块，发行版包通常不带\n- 静态资源的最优解是交给 CDN，源站别硬扛\n- `tcp_nopush` 要配合 `sendfile` 才有意义\n\n**D 错**：`comp_level 9` 的 CPU 约为 6 的两倍，压缩率只多 2%~3%，是典型的负收益调优。\n**C 错**：`tcp_nopush` 配合 `sendfile` 是为了减少小包、提升大文件吞吐；关掉它只会让包更多，完全不解决压缩开销。",
+    "tags": [
+      "优化",
+      "gzip",
+      "sendfile",
+      "tcp_nopush",
+      "静态资源"
+    ]
+  },
+  {
+    "id": 2129,
+    "type": "single",
+    "category": "Nginx",
+    "difficulty": "中等",
+    "frequency": "高频",
+    "question": "Nginx 到后端每秒新建 2000 条连接、TIME_WAIT 堆到 3 万，upstream 里已经写了 keepalive 32。还缺什么？",
+    "options": [
+      {
+        "key": "A",
+        "text": "直接打开 net.ipv4.tcp_tw_reuse，让 TIME_WAIT 的端口能被复用，Nginx 不用改"
+      },
+      {
+        "key": "B",
+        "text": "让后端在响应里加 Connection: keep-alive，Nginx 收到后就会自动复用连接"
+      },
+      {
+        "key": "C",
+        "text": "proxy_http_version 1.1 加上清掉 Connection 头，不然长连接建不起来"
+      },
+      {
+        "key": "D",
+        "text": "keepalive 32 是全局池大小，要调大到 1024 才能覆盖每秒 2000 的建连"
+      }
+    ],
+    "answer": [
+      "C"
+    ],
+    "explanation": "## 一、根因：keepalive 只开了一半\n\n`upstream { keepalive 32; }` 只是声明「每个 worker 缓存 32 条空闲长连接」。要真正复用，必须三条同时满足：\n\n1. `proxy_http_version 1.1` —— HTTP/1.0 默认不支持持久连接\n2. `proxy_set_header Connection \"\";` —— 清掉客户端带来的 `Connection: close`\n3. 后端本身支持 keep-alive，且其 `keepalive_timeout` 比 Nginx 的缓存时间更长\n\n缺任何一条，Nginx 每转发一次就新建一条连接，`TIME_WAIT` 自然堆起来（主动关闭方进 TIME_WAIT，Nginx 正是主动方）。\n\n## 二、怎么确认\n\n```bash\nss -s                                        # timewait 总数\nss -tan state time-wait | awk '{print $4}' | sort | uniq -c | head\nss -tan state established '( sport = :8080 )' | wc -l   # 后端侧长连接数\n```\n\n正常时长连接数应接近 `worker 数 × keepalive`。抓包更直接：\n\n```bash\ntcpdump -i any -A 'tcp port 8080' | grep -i '^connection'\n```\n\n看到请求头里带 `Connection: close` 就是它。\n\n## 三、解法\n\n```nginx\nupstream backend {\n    server 10.0.0.11:8080;\n    keepalive 64;              # 每个 worker 的空闲连接缓存数\n    keepalive_requests 1000;   # 单条连接复用多少次后主动关闭\n    keepalive_timeout 60s;\n}\n\nlocation /api/ {\n    proxy_pass http://backend;\n    proxy_http_version 1.1;\n    proxy_set_header Connection \"\";\n}\n```\n\n## 四、取舍\n\n- `keepalive` 越大，后端连接数与内存占用越高；reload 时旧连接迟迟不退，要配 `worker_shutdown_timeout`\n- `keepalive_requests` 太大会让连接长期粘在同一台后端，负载不均；太小则退化成频繁建连\n- 后端若是有状态网关或做了灰度标记，长连接会把流量锁死在旧实例上\n- `tcp_tw_reuse` 只对主动发起连接的一方有效且依赖时间戳，治标不治本\n\n**D 错**：`keepalive` 是**每个 worker** 的空闲连接缓存数，不是全局池；本例根因是连接压根没被复用，池子调多大都没用。\n**A 错**：`tcp_tw_reuse` 只是复用本地端口，不解决「每请求新建连接」这个根因，还会掩盖后端连接数暴涨。\n**B 错**：是否复用上游连接由 Nginx 自己的 `proxy_http_version` 与发出的 `Connection` 请求头决定，后端加响应头改变不了这个行为。",
+    "tags": [
+      "优化",
+      "keepalive",
+      "TIME_WAIT",
+      "upstream",
+      "proxy_http_version"
+    ]
+  },
+  {
+    "id": 2130,
+    "type": "short",
+    "category": "Nginx",
+    "difficulty": "中等",
+    "frequency": "高频",
+    "question": "SSE 接口接在 Nginx 后面，前端每 3 秒才收到一条消息，后端日志却是实时推送。怎么查、怎么改？",
+    "answer": "## 一、根因：缓冲把「流」攒成了「块」\n\n默认 `proxy_buffering on`，Nginx 先把上游响应攒进自己的缓冲区，等缓冲满或上游结束才向下游刷。SSE 每条消息只有几百字节，要攒到 `proxy_buffer_size`（通常 4k/8k）才发一次。\n\n加成因素有三个：`proxy_buffering on`（主因）、`gzip on`（压缩要攒缓冲）、中间的 CDN / SLB 各层。\n\n## 二、怎么确认\n\n```bash\ncurl -N http://10.0.0.11:8080/sse/events | while read -r l; do echo \"$(date +%T.%N) $l\"; done\ncurl -N http://example.com/sse/events     | while read -r l; do echo \"$(date +%T.%N) $l\"; done\n```\n\n直连连续、经 Nginx 变成每 3 秒一批，就锁定了缓冲层。\n\n## 三、解法\n\n```nginx\nlocation /sse/ {\n    proxy_pass http://backend;\n    proxy_buffering off;\n    proxy_cache off;\n    gzip off;\n    proxy_http_version 1.1;\n    proxy_set_header Connection \"\";\n    proxy_read_timeout 3600s;\n    chunked_transfer_encoding on;\n}\n```\n\n更轻量的做法：后端响应头加 `X-Accel-Buffering: no`，Nginx 对该响应关闭缓冲，**不用改配置、不用 reload**。\n\n## 四、取舍\n\n`proxy_buffering off` 的代价很实在：\n\n- Nginx 退化成同步转发，一条连接占住 worker 处理槽位直到流结束，并发能力下降\n- **慢客户端会把背压一路传回后端**，后端线程被拖住\n- 上游卡顿时没有缓冲层削峰\n\n所以流式接口要单独拆一个 location。另外 `proxy_read_timeout` 默认 60s，空闲超时会被断开，必须调大或在应用层每 15 秒发一行 `: ping` 保活；前面还有 CDN 时，CDN 侧也要关缓存并放大读超时。",
+    "tags": [
+      "优化",
+      "proxy_buffering",
+      "SSE",
+      "流式响应",
+      "长连接"
+    ]
+  },
+  {
+    "id": 2131,
+    "type": "single",
+    "category": "Nginx",
+    "difficulty": "困难",
+    "frequency": "高频",
+    "question": "16 核、万兆网卡，Nginx QPS 上不去，mpstat 显示 si 集中在 CPU0 的 85%，其它核很闲。怎么办？",
+    "options": [
+      {
+        "key": "A",
+        "text": "把 worker_processes 从 16 调到 32，让更多进程去分摊网卡软中断"
+      },
+      {
+        "key": "B",
+        "text": "开网卡多队列 RSS 把收包中断分散到多个核，再把每个队列的中断亲和性绑到 CPU 核上"
+      },
+      {
+        "key": "C",
+        "text": "关掉 accept_mutex 让 worker 抢着 accept，减少单核上的唤醒与争抢"
+      },
+      {
+        "key": "D",
+        "text": "开 worker_cpu_affinity auto，把 worker 绑到不同核，软中断跟着分散"
+      }
+    ],
+    "answer": [
+      "B"
+    ],
+    "explanation": "## 一、根因：软中断是内核行为，Nginx 配不到它\n\n`si`（softirq）是网卡收包后内核协议栈处理中断的 CPU 时间。单队列网卡（或 RSS 没开、队列数为 1）时，所有收包中断都打在同一颗核（通常 CPU0）。Nginx 再多 worker 也只能在那颗核上抢数据 —— 数据本来就只进那颗核的队列。\n\n判据很硬：`mpstat -P ALL 1` 里某颗核 `%soft` 长期 80%+，其它核 `%idle` 很高。\n\n## 二、怎么确认\n\n```bash\ncat /proc/interrupts | grep -E 'eth0|ens|bond'   # 中断计数是否只落在 CPU0\ncat /proc/softirqs | grep NET_RX                 # 软中断在各核的分布\nethtool -l eth0                                  # Combined 队列数\ncat /proc/irq/<编号>/smp_affinity_list            # 单队列的中断亲和性\n```\n\n对着 `mpstat -P ALL` 的 `%soft` 列看，一眼能判断是「单核吃满」还是「全核均摊但都高」。\n\n## 三、解法\n\n```bash\n# 1. 硬件多队列：把 RX/TX 队列数开到与核数匹配\nethtool -L eth0 combined 8\n\n# 2. 中断亲和：交给 irqbalance，或手工绑到不同核\necho 1 > /proc/irq/50/smp_affinity_list       # 队列 0 → CPU1\n\n# 3. 队列数受限时用 RPS 软件模拟多队列\necho ffff > /sys/class/net/eth0/queues/rx-0/rps_cpus\necho 32768 > /proc/sys/net/core/rps_sock_flow_entries   # 配合 RFS\n```\n\n配完再看 `mpstat`，`%soft` 应从单核 85% 摊到多核 20%~30%。\n\n## 四、取舍\n\n| 手段 | 适用 | 代价 |\n|---|---|---|\n| 硬件多队列 RSS | 网卡支持、队列够 | 需网卡与驱动支持 |\n| RPS | 队列数不够时兜底 | 变成核间 IPI，跨 NUMA 更差 |\n| RFS | 连接亲和、提升 cache 命中 | 需要额外内存与调参 |\n| irqbalance | 通用 | 与手工绑核冲突，会互相覆盖 |\n\n两点注意：\n\n1. **worker 数与队列数对齐**，通常取核数或 2× 核数（IO 密集型），别盲目开 32\n2. **容器里看不到宿主机网卡**：`/proc/interrupts` 是命名空间隔离的，这类调优必须在宿主机做\n\n**A 错**：worker 只是消费方，收包中断落在哪颗核由网卡队列与中断亲和性决定，进程数再多也改变不了。\n**D 错**：`worker_cpu_affinity` 只迁移 Nginx 进程，软中断仍由内核按队列分发，绑错了还会把 worker 和中断挤到同一颗核。\n**C 错**：`accept_mutex` 影响的是多 worker 抢 accept 的惊群问题，与网卡软中断分布完全无关。",
+    "tags": [
+      "优化",
+      "软中断",
+      "RSS",
+      "worker_processes",
+      "irqbalance"
+    ]
+  },
+  {
+    "id": 2132,
+    "type": "short",
+    "category": "Nginx",
+    "difficulty": "中等",
+    "frequency": "高频",
+    "question": "Nginx 跑到 3 万 QPS 后 worker 的 %sys 很高、日志盘 await 30ms，怎么优化访问日志的写入？",
+    "answer": "## 一、根因：每条请求一次 write()\n\n默认 `access_log` 每处理完一个请求就调用一次 `write()`，文件以 `O_APPEND` 打开。3 万 QPS × 每条 300 字节 ≈ 9MB/s 的同步小写，叠加元数据更新，表现为 `%sys` 高、日志盘 `await` 高。\n\n隐藏成本还有两处：时间格式化（`strftime` 与时区换算）、追踪型变量求值（`$upstream_response_time`、`$request_body`）。\n\n## 二、怎么确认\n\n```bash\npidstat -d 1 -p $(pgrep -d, nginx)      # 每个 worker 的写 IO\nstrace -c -p <worker-pid>               # write 调用次数与耗时占比\niostat -x 1 | grep -E 'Device|sd|nvme'  # 日志盘 await / util\n```\n\n最直接的对照实验：临时 `access_log off;` 压一轮，QPS 与 `%sys` 的变化幅度就是日志的成本。\n\n## 三、解法（成本从低到高）\n\n```nginx\n# 1. 缓冲批写：收益最大，系统调用降 2~3 个数量级\naccess_log /var/log/nginx/access.log main buffer=64k flush=5s;\n\n# 2. 精简字段：去掉 $request_body、$upstream_* 这类追踪变量\n\n# 3. 条件日志：只记异常与慢请求\nmap $status $loggable {\n    ~^[23]  0;\n    default 1;\n}\naccess_log /var/log/nginx/err-access.log main if=$loggable;\n```\n\n还不行就换通道：写 tmpfs 再异步落盘，或 `access_log syslog:server=...` 交给本机 Vector/Filebeat 批量落盘。\n\n## 四、取舍\n\n| 方案 | 收益 | 代价 |\n|---|---|---|\n| buffer=64k flush=5s | 系统调用降 2~3 个数量级 | 崩溃丢最后 5 秒日志 |\n| 精简字段 | 格式化 CPU 下降 | 排障信息变少 |\n| 条件日志 | 写入量降一个量级 | 统计类分析失真 |\n| syslog UDP | 解耦写入 | 会丢包，不适合审计 |\n\n日志是排障依据，**不要在没保留错误与慢请求日志的前提下为性能全关**；用于计费或审计的日志必须走可靠通道。",
+    "tags": [
+      "优化",
+      "access_log",
+      "日志",
+      "sys",
+      "磁盘IO"
+    ]
+  }
+]

@@ -1,0 +1,150 @@
+[
+  {
+    "id": 3125,
+    "type": "single",
+    "category": "Tomcat/JVM",
+    "difficulty": "中等",
+    "frequency": "高频",
+    "question": "生产环境 200 个 Pod 都开了 JVM 的 -Xmx4g，实际每个只用了 800MB 堆。云上内存按 4G 计费，怎么降？",
+    "options": [
+      {
+        "key": "A",
+        "text": "把 200 个 Pod 合并成更少的大 Pod，用单实例大堆替代多个小堆"
+      },
+      {
+        "key": "B",
+        "text": "按实测堆用量重新设置 -Xmx，同时观察 GC 频率确认调整后不劣化"
+      },
+      {
+        "key": "C",
+        "text": "开启 JVM 的内存压缩（CompressedOops）来减少实际占用的物理内"
+      },
+      {
+        "key": "D",
+        "text": "把所有 Pod 的堆统一降到 1g，用最多的实例数来保证总处理能力"
+      }
+    ],
+    "answer": [
+      "B"
+    ],
+    "explanation": "## 一、先算这笔账\n\n```\n200 Pod × 4GB 内存规格\n云上 8C16G 约 800 元/月（4G 堆通常配 8G 容器规格）\n\n实际堆用量 800MB：\n  堆外还有 400–700MB（元空间、线程栈、直接内存、GC 结构）\n  实际需要约 1.5–2GB 容器规格\n\n浪费：4GB 规格 vs 2GB 需要 → 每 Pod 多付 2GB\n200 Pod × 2GB × 单价约 50 元/GB/月 = 20,000 元/月\n```\n\n## 二、为什么不能直接砍到 1g\n\n```\n-Xmx 不是「越小越好」：\n\n① 堆太小 → GC 频繁\n   新生代小，对象快速晋升到老年代\n   → Full GC 频繁 → 停顿增多 → 吞吐下降\n\n② 堆太小 → 更容易 OOM\n   流量高峰时对象创建速率上升\n   堆不够就 OutOfMemoryError\n\n③ 堆和容器规格要匹配\n   容器 2G，堆设 1G，剩下 1G 给堆外\n   这个比例（堆占容器 50–75%）是安全的\n```\n\n## 三、正确的 rightsizing 流程\n\n```\n第 1 步：采集真实用量\n```\n\n```bash\n# GC 日志里能看到堆的实际占用\n-XX:+PrintGCDetails -Xlog:gc*:file=/var/log/gc.log\n\n# 或通过 JMX / Prometheus\njvm_memory_used_bytes{area=\"heap\"}\njvm_memory_max_bytes{area=\"heap\"}\n\n# 关键指标：\n#   - 堆使用峰值（不是平均值！）\n#   - Full GC 次数和耗时\n#   - GC 后存活对象大小（这个决定最小堆）\n```\n\n```\n第 2 步：定目标\n  新 -Xmx ≈ 峰值存活对象 × 2.5–3\n\n  例：Full GC 后存活 300MB → -Xmx 900MB–1g\n\n第 3 步：灰度验证\n  先改 10% 的 Pod，观察 3–7 天\n  重点看：GC 频率、P99 延迟、OOM 次数\n\n第 4 步：全量推广\n```\n\n## 四、其他选项的分析\n\n**D 错（统一降到 1g）**：**一刀切是危险的**。\n200 个 Pod 承载的业务不同，有的确实需要大堆。\n如果某个服务 Full GC 后存活对象就有 1.2GB，设 1g 会直接 OOM 崩溃。\n\n**C 错（CompressedOops）**：这个参数**默认就是开启的**（堆 < 32GB 时自动启用），\n而且它压缩的是**对象指针**（节省堆内空间），不是「减少物理内存占用」。\n把它当成降本手段是概念混淆。\n\n**A 错（合并成大 Pod）**：\n\n```\n① 大堆的 GC 停顿更难控制\n   4G 堆的 Full GC 可能 1–2 秒\n   16G 堆可能 5–10 秒（除非用 ZGC/Shenandoah）\n\n② 单点故障影响面变大\n   原来挂 1 个 Pod 影响 1/200，现在影响 1/50\n\n③ 失去水平扩展能力\n   小 Pod 可以按需增减，大 Pod 调整粒度粗\n\n④ K8s 的调度粒度变差（大 Pod 更难找到合适节点）\n```\n\n## 五、比调堆更有效的两个手段\n\n```\n① 换 GC 算法\n   G1 → ZGC/Shenandoah\n   ZGC 的停顿与堆大小几乎无关（< 10ms）\n   → 可以用更小的堆，因为不怕 GC 停顿\n\n② 用容器感知的参数\n   -XX:MaxRAMPercentage=70\n   → JVM 自动按容器 limit 算堆大小\n   → 避免「容器 2G 但 JVM 以为有 16G」的经典坑\n\n   （JDK 8u191+ / JDK 10+ 默认支持 UseContainerSupport）\n```\n\n## 六、优化后的效果\n\n```\n堆 4g → 1.5g，容器规格 8G → 4G\n200 Pod × 4GB 节省 × 50 元/GB/月\n= 40,000 元/月 = 48 万/年\n\n风险控制：\n  ✓ 灰度 10% 先验证\n  ✓ 保留 20% 的资源余量\n  ✓ 建立 OOM 和 GC 频率告警\n```",
+    "tags": [
+      "成本",
+      "Tomcat/JVM",
+      "JVM调优",
+      "堆内存",
+      "rightsizing"
+    ]
+  },
+  {
+    "id": 6632,
+    "type": "single",
+    "category": "自动化与配置管理",
+    "difficulty": "中等",
+    "frequency": "中频",
+    "question": "团队用 Ansible 管理 500 台机器，每次全量执行要 40 分钟，跑在 8C16G 的控制节点上。怎么提速降本？",
+    "options": [
+      {
+        "key": "A",
+        "text": "把控制节点的规格从 8C16G 升到 32C64G，用更强算力缩短执行时间"
+      },
+      {
+        "key": "B",
+        "text": "给 500 台机器分别部署独立的 Ansible 控制节点，各自管理自己的机器"
+      },
+      {
+        "key": "C",
+        "text": "开启 fact 缓存、提高 forks 并发数，并用 serial 分批减少单次影响面"
+      },
+      {
+        "key": "D",
+        "text": "把 Ansible 的 playbook 改写成 Shell 脚本，用并行执行替代模块调用"
+      }
+    ],
+    "answer": [
+      "C"
+    ],
+    "explanation": "## 一、先看时间花在哪\n\n```\nAnsible 全量 500 台 40 分钟 = 2400 秒\n单台平均 4.8 秒（串行）\n\n但 Ansible 默认 forks=5：\n  500 台 ÷ 5 = 100 批 × 4.8 秒 = 480 秒 = 8 分钟\n\n实际 40 分钟说明：\n  ① 有慢任务（yum install、大文件拷贝）\n  ② gather_facts 每次都跑（每台 2–5 秒）\n  ③ forks 可能还是默认值\n```\n\n## 二、三个最有效的优化\n\n### 1. Fact 缓存（通常省 20–30%）\n\n```ini\n# ansible.cfg\n[defaults]\ngathering = smart\nfact_caching = jsonfile\nfact_caching_connection = /tmp/ansible_facts\nfact_caching_timeout = 86400\n```\n\n```\n效果：\n  gather_facts 从每次 3 秒降到命中缓存 0.1 秒\n  500 台 × 2.9 秒 = 1450 秒 → 实际省 24 分钟（首次之后）\n\n注意：\n  缓存过期时间要按场景定\n  配置变更频繁的环境，86400 秒（1 天）可能太长\n```\n\n### 2. 提高 forks（并行度）\n\n```ini\n[defaults]\nforks = 50\n```\n\n```\n8C16G 控制节点能撑多少并发？\n  每个 fork 是一个 Python 进程，约 30–50MB 内存\n  50 forks × 40MB = 2GB（可接受）\n  500 forks 就不行了（20GB 内存）\n\n经验值：\n  forks ≈ CPU 核数 × 4–8\n  8 核 → 32–64\n\n效果：\n  forks 5 → 50，理论速度提升 10 倍\n  实际受网络和 SSH 连接数限制，通常 4–6 倍\n```\n\n### 3. SSH 优化（容易被忽略）\n\n```ini\n[ssh_connection]\npipelining = True\nssh_args = -o ControlMaster=auto -o ControlPersist=60s \\\n           -o PreferredAuthentications=publickey\n```\n\n```\npipelining：把多个 SSH 操作合并成一次连接\n  → 减少 30–50% 的连接开销\n\nControlPersist：复用 SSH 连接\n  → 同一台机器多次任务不用重新握手\n\n⚠️ pipelining 要求目标机 sudo 配置 requiretty 关闭\n```\n\n## 三、其他选项的分析\n\n**A 错（升配控制节点）**：\n\n```\n控制节点的瓶颈通常不是 CPU 或内存，而是：\n  ① SSH 连接数（受 sshd MaxStartups 限制）\n  ② 网络带宽（传文件时）\n  ③ Python 解释器开销（GIL 限制）\n\n升到 32C64G：\n  成本 +2000 元/月\n  但如果不改 forks，还是串行跑 → 时间不变\n```\n\n**「先改配置，再考虑硬件」是基本原则。**\n\n**D 错（改 Shell）**：\n\n```\n① 失去幂等性（Ansible 模块的最大价值）\n② 失去 fact 收集、模板、handler 等能力\n③ 500 台机器的错误处理、重试、日志要自己写\n④ 维护成本远超收益\n\n而且「Shell 并行」并不能自动解决 SSH 连接开销\n```\n\n**B 错（每台一个控制节点）**：\n\n```\n500 个控制节点的成本：\n  500 × 最低配（2C4G 约 150 元/月）= 7.5 万/月\n\n而且：\n  ① 配置分散，无法统一管理（这恰恰违背了配置管理的目的）\n  ② 每台都要维护 Ansible 环境\n  ③ 无法做跨机器的编排（如滚动发布）\n```\n\n## 四、变量顺序：先便宜后贵\n\n```\n第 1 优先：配置优化（0 成本）\n  ✓ fact 缓存\n  ✓ forks 提高\n  ✓ pipelining + ControlPersist\n  ✓ 去掉不必要的 gather_facts: yes\n\n第 2 优先：任务瘦身（0 成本）\n  ✓ 用 yum 的批量安装替代循环单装\n  ✓ 大文件用 synchronize 而非 copy\n  ✓ 用 check_mode 先验证\n\n第 3 优先：架构调整\n  ✓ 用 serial 分批，减少单次失败影响\n  ✓ 重要变更用 strategy: free（谁快谁先走）\n\n第 4 优先：才考虑硬件\n```\n\n## 五、验证方法\n\n```bash\n# 看每个 task 的耗时\nANSIBLE_CALLBACK_WHITELIST=profile_tasks ansible-playbook site.yml\n\n# 输出会是：\n# TASK [install packages] ********** 45.23s\n# TASK [copy config] ***************  2.10s\n\n# 找出最慢的 5 个 task，优先优化它们\n```\n\n**经验**：一般 20% 的 task 占了 80% 的时间，优化这 20% 就够了。",
+    "tags": [
+      "成本",
+      "自动化与配置管理",
+      "Ansible",
+      "forks",
+      "fact缓存"
+    ]
+  },
+  {
+    "id": 9150,
+    "type": "single",
+    "category": "Shell 脚本",
+    "difficulty": "简单",
+    "frequency": "中频",
+    "question": "一个定时脚本每小时遍历 50 万台服务器的日志文件做统计，跑一次要 50 分钟。主要问题是什",
+    "options": [
+      {
+        "key": "A",
+        "text": "日志文件太大占满磁盘，应该先把历史日志压缩归档再执行统计"
+      },
+      {
+        "key": "B",
+        "text": "统计逻辑写得不够优化，应该用 awk 替代 grep 来加速文本处理"
+      },
+      {
+        "key": "C",
+        "text": "串行遍历导致耗时过长，应改并行处理并只处理增量新增的日志"
+      },
+      {
+        "key": "D",
+        "text": "脚本的解释器性能不足，应该改用编译型语言重写统计逻辑部分"
+      }
+    ],
+    "answer": [
+      "C"
+    ],
+    "explanation": "## 一、先算这笔账\n\n```\n50 万台机器，每小时跑一次，每次 50 分钟：\n\n50 分钟 / 60 分钟 = 83% 的时间都在跑\n→ 下一轮开始时上一轮还没结束\n→ 任务在排队堆积，最终彻底跑不动\n\n串行处理 50 万台：\n  单台 6ms → 50 万 × 6ms = 3000 秒 = 50 分钟\n```\n\n**这是个「结构性」问题，不是「脚本写得不够快」。**\n\n## 二、两个根本问题\n\n### 问题 1：串行\n\n```bash\n# ❌ 串行（50 分钟）\nfor host in $(cat hosts.txt); do\n    ssh $host \"cat /var/log/app.log | grep ERROR\" >> result.txt\ndone\n\n# ✅ 并行（用 xargs，约 3–5 分钟）\ncat hosts.txt | xargs -P 200 -I {} \\\n    ssh {} \"grep ERROR /var/log/app.log\" >> result.txt\n```\n\n```\n-P 200 = 同时处理 200 台\n50 万台 ÷ 200 = 2500 批\n每批 6ms（假设）→ 15 秒？\n\n实际瓶颈在 SSH 握手和网络往返，通常单台 100–300ms\n2500 批 × 200ms = 500 秒 ≈ 8 分钟\n\n比 50 分钟快 6 倍，但仍不够\n```\n\n### 问题 2：全量遍历（更致命）\n\n```\n每小时都从头扫一遍所有日志：\n  → 99% 的日志在上个小时已经处理过了\n  → 重复劳动\n\n正确做法：只处理增量\n```\n\n```bash\n# 记录上次处理到的位置\nOFFSET_FILE=/var/lib/logstat/offset\nLAST=$(cat $OFFSET_FILE 2>/dev/null || echo 0)\n\n# 只读新增部分\ntail -c +$((LAST + 1)) /var/log/app.log | grep ERROR\n\n# 更新位置\nstat -c %s /var/log/app.log > $OFFSET_FILE\n```\n\n**结合两者**：并行 + 增量，通常能从 50 分钟降到 2–5 分钟。\n\n## 三、其他选项的分析\n\n**D 错（改用编译型语言）**：\n\n```\n这假设瓶颈在 CPU 计算，但实际上：\n  ① 瓶颈在网络 I/O（SSH 往返 50 万次）\n  ② 瓶颈在等待（串行阻塞）\n\n即使把 grep 换成 C 写的程序：\n  网络往返时间一点没变\n  → 50 万次 SSH 连接仍然是主要开销\n```\n\n**优化 I/O 永远优先于优化 CPU**（当瓶颈是 I/O 时）。\n\n**A 错（压缩归档）**：\n\n```\n压缩解决的是「磁盘空间」，不是「执行时间」。\n\n而且：\n  ① 压缩后统计要先解压 → 更慢\n  ② 题干没说磁盘满，这是臆测问题\n  ③ 归档历史日志是好事，但不解决当前性能问题\n```\n\n**B 错（awk 替代 grep）**：\n\n```\nawk 和 grep 都是成熟的文本工具，性能差异通常在 2 倍以内。\n\n而 50 分钟 → 目标 5 分钟，需要 10 倍提升。\n用 awk 换 grep 远远不够。\n\n真正的 10 倍来自「并行」和「增量」。\n```\n\n## 四、进一步：架构上根本不该这么干\n\n```\n50 万台机器，每小时拉一次日志：\n  50 万 × 假设日 100MB 日志 = 50TB/小时\n  → 网络根本扛不住\n\n正确架构：日志主动上报\n\n  机器上的 agent（filebeat/fluentd）→ 消息队列 → 存储（ES/ClickHouse）\n  → 统计在存储侧做\n\n收益：\n  ① 不用 SSH 拉（省 50 万次连接）\n  ② 不用遍历（存储侧有索引）\n  ③ 实时，不用等每小时\n  ④ 可回溯历史\n```\n\n## 五、判断标准\n\n```\n什么时候「SSH 拉日志」可以接受：\n  < 100 台，且日志量小，且频率低（每天一次）\n\n什么时候必须改架构：\n  > 1000 台，或每小时一次，或日志量大\n  → 用 agent 上报\n```\n\n**这个题的场景（50 万台、每小时）已经远超脚本优化的能力边界，应该改架构。**\n但选项里只有 A 是方向正确的（并行 + 增量），其余都是治标或反向。",
+    "tags": [
+      "成本",
+      "Shell 脚本",
+      "并行处理",
+      "增量处理",
+      "xargs"
+    ]
+  },
+  {
+    "id": 1219,
+    "type": "single",
+    "category": "DNS",
+    "difficulty": "中等",
+    "frequency": "中频",
+    "question": "公司用云解析服务，每月 20 亿次 DNS 查询，账单里解析请求费占了 60%。怎么降？",
+    "options": [
+      {
+        "key": "A",
+        "text": "减少域名数量，把多个域名合并成一个域名来减少查询量的总数"
+      },
+      {
+        "key": "B",
+        "text": "调低记录 TTL 会加重查询，应提高 TTL 并让内网递归解析器做缓存"
+      },
+      {
+        "key": "C",
+        "text": "关闭 DNSSEC 和相关安全功能，用功能精简来换取更低的查询单价"
+      },
+      {
+        "key": "D",
+        "text": "把域名解析全部从云解析迁移到自建 DNS 服务器上来降低成本"
+      }
+    ],
+    "answer": [
+      "B"
+    ],
+    "explanation": "## 一、先算这笔账\n\n```\n云解析请求费（常见定价）：\n  按查询量阶梯，约 0.5–2 元/百万次\n\n20 亿次/月 = 2000 百万次\n2000 × 1 元 = 2000 元/月 = 2.4 万/年\n\n如果占账单 60% → 总账单约 3333 元/月\n```\n\n**数字不算大，但如果业务量还在增长，趋势值得关注。**\n\n## 二、查询量为什么这么高\n\n```\n20 亿次/月 ÷ 30 天 ÷ 86400 秒 = 771 QPS 平均\n\n这个量级对于一个中等规模业务是偏高的\n→ 说明缓存没做好\n\n主要原因：\n① TTL 设得太短\n   TTL = 60 秒 → 每个客户端每分钟重新查一次\n   如果有 10 万客户端 → 10 万次/分钟 = 1666 QPS\n\n② 没有本地缓存\n   每次连接都查一次 DNS\n\n③ 容器环境频繁重建\n   每次启动都要解析\n\n④ 查询的是外部域名（不是自己的）\n   走了云解析的递归查询，按次计费\n```\n\n## 三、核心解法\n\n### 1. 提高 TTL\n\n```\nTTL 60 → 3600（1 小时）\n  查询量直接降 60 倍（理论）\n\n但要权衡：\n  TTL 长 → DNS 变更生效慢\n  紧急切换（如故障切流）时，客户端仍会访问旧 IP\n\n折中方案：\n  稳定服务用 300–3600 秒\n  需要快速切换的（如灰度）用 60 秒\n  切换前临时调低 TTL，切换后调回\n```\n\n### 2. 内网部署递归解析器\n\n```\n架构：\n  客户端 → 内网 DNS（CoreDNS/BIND）→ 云解析\n\n效果：\n  10 万客户端不再各自查云解析\n  → 内网 DNS 缓存后，只有缓存未命中才回源\n  → 云解析查询量可能降到 1/100\n```\n\n```yaml\n# CoreDNS 配置\n.:53 {\n    cache 3600        # 缓存 1 小时\n    forward . 100.100.2.136 100.100.2.138  # 云解析内网地址\n}\n```\n\n### 3. 分开处理内外部查询\n\n```\n自己的域名（业务域名）：\n  → 用私有 DNS（内网 CoreDNS），不花云解析的钱\n\n外部域名（第三方 API）：\n  → 走内网递归 + 缓存\n\n真正需要云解析的：\n  → 只有公网解析这一块\n```\n\n## 四、其他选项的分析\n\n**D 错（自建 DNS）**：\n\n```\n自建成本：\n  2 台 DNS 服务器（HA）约 600 元/月\n  外加：DDoS 防护、异地多活、监控、人力\n\n风险：\n  ① DNS 是单点，挂了整个业务不可访问\n  ② 公网权威 DNS 需要 Anycast，自建很难做到\n  ③ DDoS 攻击 DNS 时有发生，自建扛不住\n\n结论：省的钱（2000 元/月）远小于风险和运维成本\n```\n\n**A 错（合并域名）**：\n\n```\n域名是业务的一部分，不能为了省钱合并。\n而且：\n  ① 合并域名不减少「解析次数」\n     一个域名被查 20 亿次和两个域名各查 10 亿次，总量一样\n  ② 破坏业务语义（不同业务应有不同域名）\n```\n\n**C 错（关 DNSSEC）**：\n\n```\n① DNSSEC 通常不额外收费（是功能不是计费项）\n② 关闭它会降低安全性（DNS 劫持风险）\n③ 换取的成本收益几乎为零\n\n用安全性换钱，而且换不到多少，是最差的选择\n```\n\n## 五、验证方式\n\n```bash\n# 看查询来源分布\n# 云解析通常提供「解析量统计」，按域名/记录类型/来源 IP 拆解\n\n# 找出查询量最大的域名和记录\n# 通常会发现：某个频繁重建的服务，或某个 TTL 极短的记录\n```\n\n```\n优化目标：\n  云解析查询量降到 10% 以下（主要靠内网递归缓存）\n  月费从 2000 元降到 200 元\n```\n\n**注意**：DNS 降本的收益绝对值不大，但它是**成本治理的好切口**——\n通过它能发现「哪些服务在无谓地重复解析」，进而优化架构。",
+    "tags": [
+      "成本",
+      "DNS",
+      "TTL",
+      "递归解析",
+      "缓存"
+    ]
+  }
+]
