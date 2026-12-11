@@ -60,31 +60,40 @@ const branch =
   arg('branch') ||
   execSync('git rev-parse --abbrev-ref HEAD', { cwd: ROOT, encoding: 'utf8' }).trim()
 
-// ---------- 填充模板 ----------
-const template = readFileSync(TEMPLATE, 'utf8')
-const PLACEHOLDER = '<!-- 这个 PR 做了什么，为什么做 -->'
+// ---------- 生成链接 ----------
+//
+// 这里有个**无法绕过**的取舍，先说清楚：
+//
+//   带 `&body=`  → 能预填改动说明，但模板 400 字编码后必然 2000+ 字符，链接极长
+//   不带 `&body=` → 链接短（标题 100 字左右），正文由 GitHub 自动填模板
+//
+// 两者不可兼得。默认选**短链接**：链接是拿来点的，不是拿来读的；
+// 改动说明单独打印成文本块，复制一下比对着 3000 字符的链接找光标现实得多。
+//
+// 确实需要一条链接带走全部内容时，加 --with-body。
+const withBody = argv.includes('--with-body')
 
-if (!template.includes(PLACEHOLDER)) {
-  console.error('模板里的「改动说明」占位注释不见了，请检查 ' + TEMPLATE)
-  process.exit(1)
+let url = `${REPO}/compare/main...${encodeURIComponent(branch)}?expand=1&title=${encodeURIComponent(title)}`
+
+if (withBody) {
+  const template = readFileSync(TEMPLATE, 'utf8')
+  const PLACEHOLDER = '<!-- 这个 PR 做了什么，为什么做 -->'
+  if (!template.includes(PLACEHOLDER)) {
+    console.error('模板里的「改动说明」占位注释不见了，请检查 ' + TEMPLATE)
+    process.exit(1)
+  }
+  let body = template.replace(PLACEHOLDER, desc.trim())
+  body = body.replace(/<!--[\s\S]*?-->\n?/g, '').replace(/\n{3,}/g, '\n\n').trim()
+  url += `&body=${encodeURIComponent(body)}`
 }
-
-// 只替换占位注释，其余板块（类型 / 影响范围 / 自查清单 / 截图）逐字保留，
-// 勾选项一律留空 —— 由提交者自己勾。
-let body = template.replace(PLACEHOLDER, desc.trim())
-
-// 清掉剩下的 HTML 注释：它们渲染时本来就不可见，但每条约 100 字符，
-// 编码进 URL 后要占 3 倍长度。去掉后可见格式一个字符都不变。
-body = body.replace(/<!--[\s\S]*?-->\n?/g, '').replace(/\n{3,}/g, '\n\n').trim()
-
-const url =
-  `${REPO}/compare/main...${encodeURIComponent(branch)}` +
-  `?expand=1&title=${encodeURIComponent(title)}&body=${encodeURIComponent(body)}`
 
 console.log(url)
 console.error(`\n分支: ${branch}`)
-console.error(`标题: ${title}`)
 console.error(`URL 长度: ${url.length}`)
-if (url.length > 7000) {
-  console.error('⚠ 链接偏长，部分聊天工具可能截断；可改用 --desc 精简说明')
+
+if (!withBody) {
+  console.error('\n--- 改动说明（复制后贴到 PR 正文的「改动说明」节）---')
+  console.error(desc.trim())
+  console.error('--- 结束 ---')
+  console.error('\n正文的其余板块由 GitHub 自动填模板，勾选项自己勾。')
 }

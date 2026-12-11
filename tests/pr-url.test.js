@@ -6,55 +6,58 @@ import { resolve } from 'node:path'
 const ROOT = resolve(__dirname, '..')
 const TEMPLATE = resolve(ROOT, '.github/pull_request_template.md')
 
-/** 跑一次 pr-url.mjs，返回 { url, body, title } */
-function gen(title, desc) {
-  const url = execFileSync(
+/** 跑一次 pr-url.mjs。stdout 是 URL，stderr 是人看的说明 */
+function gen(title, desc, extraArgs = []) {
+  const r = execFileSync(
     process.execPath,
-    [resolve(ROOT, 'scripts/pr-url.mjs'), '--title', title, '--desc', desc, '--branch', 'docs/x'],
-    { cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }
-  ).trim()
-  const u = new URL(url)
-  return {
-    url,
-    title: u.searchParams.get('title'),
-    body: u.searchParams.get('body'),
-  }
+    [
+      resolve(ROOT, 'scripts/pr-url.mjs'),
+      '--title', title,
+      '--desc', desc,
+      '--branch', 'docs/x',
+      ...extraArgs,
+    ],
+    { cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }
+  )
+  return { url: r.trim(), parsed: new URL(r.trim()) }
 }
 
 describe('PR 链接生成（scripts/pr-url.mjs）', () => {
   const title = 'docs: 示例标题'
   const desc = '一句话说明改了什么。'
-  const r = gen(title, desc)
 
-  it('标题与说明按传入值预填', () => {
-    expect(r.title).toBe(title)
-    expect(r.body).toContain(desc)
+  it('默认出短链接：只带标题，不带 body', () => {
+    const { parsed, url } = gen(title, desc)
+    expect(parsed.searchParams.get('title')).toBe(title)
+    // 关键：默认绝不能塞 body —— 那会把链接撑到 2000+ 字符
+    expect(parsed.searchParams.has('body')).toBe(false)
+    expect(url.length).toBeLessThan(500)
   })
 
-  it('保留模板的全部板块，不因 body 覆盖而丢失', () => {
-    const tpl = readFileSync(TEMPLATE, 'utf8')
-    // 模板里的每个二级标题都必须出现在 body 里
-    const heads = tpl.match(/^## .+$/gm) || []
+  it('短链接仍指向 main 基线并展开创建页', () => {
+    const { url } = gen(title, desc)
+    expect(url).toContain('/compare/main...docs%2Fx')
+    expect(url).toContain('expand=1')
+  })
+
+  it('--with-body 时才把模板放进 body，且保留全部板块', () => {
+    const { parsed } = gen(title, desc, ['--with-body'])
+    const body = parsed.searchParams.get('body')
+    expect(body).toContain(desc)
+    const heads = readFileSync(TEMPLATE, 'utf8').match(/^## .+$/gm) || []
     expect(heads.length).toBeGreaterThan(0)
-    for (const h of heads) expect(r.body).toContain(h)
-    expect(r.body).toContain('## 改动说明')
+    for (const h of heads) expect(body).toContain(h)
   })
 
-  it('不预勾任何自查项 —— 由提交者自己勾', () => {
-    expect(r.body).not.toMatch(/- \[x\]/i)
-    expect(r.body).toContain('- [ ] 文档')
-  })
-
-  it('清掉 HTML 注释以缩短链接（渲染时本不可见）', () => {
-    expect(r.body).not.toContain('<!--')
-  })
-
-  it('占位注释被说明替换，不再残留', () => {
-    expect(r.body).not.toContain('这个 PR 做了什么')
-  })
-
-  it('链接指向 main 基线且展开创建页', () => {
-    expect(r.url).toContain('/compare/main...docs%2Fx')
-    expect(r.url).toContain('expand=1')
+  it('无论哪种模式都不预勾自查项 —— 由提交者自己勾', () => {
+    for (const args of [[], ['--with-body']]) {
+      const { parsed } = gen(title, desc, args)
+      const body = parsed.searchParams.get('body')
+      if (body) {
+        expect(body).not.toMatch(/- \[x\]/i)
+        expect(body).toContain('- [ ] 文档')
+        expect(body).not.toContain('<!--')
+      }
+    }
   })
 })
