@@ -42,7 +42,3 @@
     <figcaption>单引号原样、双引号展开变量与命令、反引号与 $() 都是命令替换但 $() 可嵌套；awk 用单引号、含空格变量必须加引号</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

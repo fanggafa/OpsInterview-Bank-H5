@@ -42,7 +42,3 @@
     <figcaption>ES 堆不超物理内存 50% 且不超 31GB；OOM 多因分片过多、聚合深分页、字段爆炸或同机多实例</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

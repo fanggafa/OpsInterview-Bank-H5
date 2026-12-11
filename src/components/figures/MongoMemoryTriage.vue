@@ -38,7 +38,3 @@
     <figcaption>内存高多是 WT 缓存正常占满；真正问题是工作集超出内存导致读盘。容器里要按 limit 配置缓存大小</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

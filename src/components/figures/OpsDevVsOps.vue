@@ -45,7 +45,3 @@
     <figcaption>传统运维交付稳定运行、靠经验处置；运维开发交付工具与平台、把重复问题一次解决；转型难点在懂痛点与承受前期投入</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

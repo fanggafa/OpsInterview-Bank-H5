@@ -48,7 +48,3 @@
     <figcaption>PV 四状态 Available/Bound/Released/Failed；Released 后按回收策略（Retain/Delete/Recycle）决定去向</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

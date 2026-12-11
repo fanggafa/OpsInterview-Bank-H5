@@ -47,7 +47,3 @@
     <figcaption>curl 按 DNS→TCP→TLS→HTTP 分层输出：卡在哪一层就是哪一层的故障；-w 能把耗时量化到各阶段</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

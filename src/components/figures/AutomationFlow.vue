@@ -68,7 +68,3 @@
     <figcaption>自动化能重跑才有意义；「重跑不炸」比「第一次跑通」重要得多</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

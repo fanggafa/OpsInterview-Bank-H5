@@ -101,7 +101,3 @@
     <figcaption>Producer → Exchange（四类型）→ Binding → Queue → Consumer；Exchange 是关键中间层（一条消息可按规则分发到多队列），vhost 做逻辑隔离，集群默认不保证高可用</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

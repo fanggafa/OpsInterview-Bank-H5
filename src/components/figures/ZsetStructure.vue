@@ -46,7 +46,3 @@
     <figcaption>ZSet 用哈希表实现「按成员查分数」O(1)，用跳表实现「按分数范围查询」O(log N)；普通链表查找 O(n) 不可接受</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

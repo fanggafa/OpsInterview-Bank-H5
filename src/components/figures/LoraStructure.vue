@@ -59,7 +59,3 @@
     <figcaption>W 冻结不动，只在旁路上训低秩 A/B 构成 ΔW=B×A（参数量从 d×d 降到 r×d 量级），故省显存、还能一个底座挂多套 LoRA</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

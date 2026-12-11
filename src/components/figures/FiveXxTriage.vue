@@ -37,7 +37,3 @@
     <figcaption>先分 5xx 来源（网关 502/504/503、应用 500），再按链路逐层查，最快三招是 access.log、curl 直连后端、看 Pod 状态</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

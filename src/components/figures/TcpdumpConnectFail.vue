@@ -42,7 +42,3 @@
     <figcaption>只有 SYN 是被丢弃、有 SYN-ACK 但客户端没收到是回程被拦、直接 RST 是明确拒绝、握手成功无响应是应用问题</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

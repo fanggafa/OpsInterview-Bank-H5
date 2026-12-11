@@ -39,7 +39,3 @@
     <figcaption>分区数按「目标吞吐 ÷ 单分区能力」倒推并留 1.5~2 倍余量；不要先设很多分区，且顺序敏感业务慎扩</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

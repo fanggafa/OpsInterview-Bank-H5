@@ -60,7 +60,3 @@
     <figcaption>副本集解决「挂了怎么办」，分片解决「装不下怎么办」——分片键选错是最贵的错误</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

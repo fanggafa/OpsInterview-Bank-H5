@@ -40,7 +40,3 @@
     <figcaption>key 经 CRC16 落 slot、slot 归属主节点；跨 slot 报 CROSSSLOT，用 {hash tag} 让相关 key 落同 slot（代价是热点集中）</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

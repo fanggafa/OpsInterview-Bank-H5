@@ -40,7 +40,3 @@
     <figcaption>四层：控制器补副本、kubelet 重启容器、节点驱逐、GC 清理；假死只有探针能发现，没有探针就不会被自动处理</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

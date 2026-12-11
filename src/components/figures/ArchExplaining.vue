@@ -40,7 +40,3 @@
     <figcaption>按全景→请求路径→依赖与数据→单点约束四步讲；顺数据流讲比罗列组件名好懂，单点最能体现理解深度</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

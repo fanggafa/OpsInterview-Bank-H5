@@ -102,7 +102,3 @@
     <figcaption>core 只提供进程与事件循环，功能全靠模块；并发上限 = worker_processes × worker_connections，再被 fd 上限卡住</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

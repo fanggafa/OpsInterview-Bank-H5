@@ -93,7 +93,3 @@
     <figcaption>四种方案的差别只有「保证点落在哪」：本地消息表靠同库同事务、事务消息靠 MQ 回查、TCC 靠预留、Saga 靠补偿；幂等与对账是共同前提</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

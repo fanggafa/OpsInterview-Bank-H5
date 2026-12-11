@@ -105,7 +105,3 @@
     <figcaption>OSI 7 层与 TCP/IP 4 层：5~7 并成应用层、1~2 并成网络接口层、4 与 3 一对一，合并的原因是会话与表示没有独立协议</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

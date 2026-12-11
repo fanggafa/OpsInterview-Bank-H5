@@ -42,7 +42,3 @@
     <figcaption>APM 能看通不通，看不到答得好不好与 token 花在哪，需补采上下文、用量、质量、链路四类数据</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

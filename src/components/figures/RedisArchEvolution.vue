@@ -40,7 +40,3 @@
     <figcaption>主从解决读扩展、哨兵解决自动切换、Cluster 解决写扩展与容量；哨兵不能水平扩展写入</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

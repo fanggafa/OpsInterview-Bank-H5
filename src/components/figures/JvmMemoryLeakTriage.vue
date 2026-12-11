@@ -42,7 +42,3 @@
     <figcaption>先确认 FGC 后是否回落，再用 jstat 看趋势、jmap 抓 dump（live），最后在 MAT 里顺着引用链找持有者</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

@@ -41,7 +41,3 @@
     <figcaption>启动六环：固件→GRUB→内核→initramfs→systemd→服务；能到 systemd 说明前四环正常，再查服务依赖</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

@@ -47,7 +47,3 @@
     <figcaption>Ansible 推送式、执行完即结束，靠幂等收敛；配置中心拉取式、可实时生效，有版本与灰度。生产两者组合使用</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

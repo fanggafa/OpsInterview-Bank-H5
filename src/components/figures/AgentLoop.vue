@@ -41,7 +41,3 @@
     <figcaption>普通调用一次前向就结束；Agent 用 ReAct 循环「思考→行动→观察→再思考」，工具返回真实结果参与决策，因此要限最大轮数</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

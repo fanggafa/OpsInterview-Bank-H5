@@ -42,7 +42,3 @@
     <figcaption>备份方案四要素：范围（含配置与密钥）、频率（对应 RPO）、保留（覆盖发现延迟）、验证（真恢复过）</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

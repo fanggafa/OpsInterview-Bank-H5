@@ -47,7 +47,3 @@
     <figcaption>准时重启先判「形式」再找「触发者」：进程、Pod、整机三条路，命令完全不同</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

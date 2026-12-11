@@ -54,7 +54,3 @@
     <figcaption>主从延迟：止血靠「读回主库」，定位靠「SQL 线程卡在哪」，治理靠「拆事务+并行复制+加主键」</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

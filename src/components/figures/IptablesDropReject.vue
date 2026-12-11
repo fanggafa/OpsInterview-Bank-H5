@@ -43,7 +43,3 @@
     <figcaption>DROP 静默丢包、客户端等到超时；REJECT 主动回拒、立即报错。内部设备用 DROP，需调试的用 REJECT</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

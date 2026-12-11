@@ -65,7 +65,3 @@
     <figcaption>双活不是「部署两份」，而是「每个依赖都跨 AZ，且容量能承接全量」</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

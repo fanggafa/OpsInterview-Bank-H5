@@ -66,7 +66,3 @@
     <figcaption>Kafka 胜在吞吐与回溯、RabbitMQ 胜在路由与低延迟、RocketMQ 折中且有事务消息</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

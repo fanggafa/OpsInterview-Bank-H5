@@ -41,7 +41,3 @@
     <figcaption>Prometheus 按固定间隔采样、2 小时切成只读 block、XOR 压缩高效；但不适合长期高精度，也不支持补写历史</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

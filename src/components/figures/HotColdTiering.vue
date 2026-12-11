@@ -41,7 +41,3 @@
     <figcaption>热数据 SSD、温数据大容量盘、冷数据对象存储归档；按时序分区 + 生命周期策略落地，先量数据别拍脑袋</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

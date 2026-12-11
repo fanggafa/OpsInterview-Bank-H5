@@ -39,7 +39,3 @@
     <figcaption>logrotate 由定时触发、按条件改名切割，关键在 postrotate 通知进程重开；配错会静默不切割或误删在写日志</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

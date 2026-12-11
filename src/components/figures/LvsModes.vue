@@ -65,7 +65,3 @@
     <figcaption>LVS 只做四层转发；七层需求（按域名/路径分流）交给 Nginx 或 HAProxy</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

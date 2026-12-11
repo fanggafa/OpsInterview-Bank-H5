@@ -48,7 +48,3 @@
     <figcaption>排查 Redis 内存问题先看两项：maxmemory 设了多少、policy 是什么</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

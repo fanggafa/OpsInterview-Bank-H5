@@ -50,7 +50,3 @@
     <figcaption>Prometheus 扩展四条路线：联邦（多集群）、远程写（最常见）、Thanos（全局查询）、分片（超大），按瓶颈选</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

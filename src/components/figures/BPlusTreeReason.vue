@@ -46,7 +46,3 @@
     <figcaption>B+ 树非叶子只存 key（扇出大、树高 3~4 层）+ 叶子链表（范围查询顺序读），同时解决 IO 次数与范围查询</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

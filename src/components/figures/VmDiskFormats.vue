@@ -42,7 +42,3 @@
     <figcaption>raw 性能最好但不支持快照；qcow2 功能最全（快照/压缩/稀疏）；vmdk 是 VMware 生态格式</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

@@ -40,7 +40,3 @@
     <figcaption>线程适 I/O（等 I/O 释放 GIL）、进程适 CPU（绕开 GIL）、协程适高并发 I/O；最常错在多线程做计算与协程里调同步库</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

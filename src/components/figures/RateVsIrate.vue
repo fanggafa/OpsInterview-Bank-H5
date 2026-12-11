@@ -45,7 +45,3 @@
     <figcaption>rate 平滑适合告警、irate 灵敏适合看瞬时；P99 必须 histogram_quantile + sum by (le)，不能平均各实例分位数</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

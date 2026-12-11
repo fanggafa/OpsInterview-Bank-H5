@@ -40,7 +40,3 @@
     <figcaption>DNS 失败按「本机配置 → 递归服务器 → 权威服务器」三层验证，配合状态码（NXDOMAIN/SERVFAIL/REFUSED）直接分流</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

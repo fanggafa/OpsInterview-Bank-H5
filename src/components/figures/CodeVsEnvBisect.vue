@@ -53,7 +53,3 @@
     <figcaption>用最小差异实验二分「代码 vs 环境」，一次只改一个变量，结论落到具体差异项</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

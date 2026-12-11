@@ -41,7 +41,3 @@
     <figcaption>[ ] 最兼容但需加引号、[[ ]] 支持逻辑与正则但不一定可移植、(( )) 专用于算术</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

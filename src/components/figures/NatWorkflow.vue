@@ -98,7 +98,3 @@
     <figcaption>NAT 靠「改包头 + 记映射表」工作：出向 SNAT 改源地址，回包按目的端口查表还原；表满则新连接失败</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

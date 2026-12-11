@@ -42,7 +42,3 @@
     <figcaption>限制分四层：sysctl 天花板、systemd LimitNOFILE、limits.conf 会话、ulimit 进程；服务由 systemd 启动时改 limits.conf 无效</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

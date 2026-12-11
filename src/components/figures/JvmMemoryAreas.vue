@@ -64,7 +64,3 @@
     <figcaption>看 OOM 的报错后缀就能定位区域；容器里最容易忽略的是堆外内存</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

@@ -38,7 +38,3 @@
     <figcaption>list 查找 O(n)、dict/set 哈希查找 O(1)；循环里用 list 做成员判断会退化成 O(n²)，这是改用 set 的根本理由</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

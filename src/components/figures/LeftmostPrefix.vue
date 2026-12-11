@@ -47,7 +47,3 @@
     <figcaption>最左前缀要求从 a 开始连续使用；跳过 a 完全失效，中间出现范围条件会让后面的列失效</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

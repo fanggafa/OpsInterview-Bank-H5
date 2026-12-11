@@ -42,7 +42,3 @@
     <figcaption>四步：无状态化（去本地文件与会话粘性）、配置密钥外置、正确配置健康检查、声明资源并接入观测；先试点再批量</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

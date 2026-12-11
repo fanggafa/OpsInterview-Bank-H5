@@ -42,7 +42,3 @@
     <figcaption>先看 LAG 判断是「能力不足」还是「被卡住」；前者扩分区再扩消费者，后者解除下游阻塞或调参</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

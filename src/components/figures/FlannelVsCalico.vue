@@ -45,7 +45,3 @@
     <figcaption>flannel 封装/路由、不支持策略、运维简单；calico BGP 路由、支持 NetworkPolicy、需规划 IP 池；分水岭是要不要隔离</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

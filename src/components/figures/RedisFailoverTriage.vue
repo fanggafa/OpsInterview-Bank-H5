@@ -41,7 +41,3 @@
     <figcaption>切换后先分两条线：报错多是连错角色（READONLY/MOVED），丢数据是异步复制窗口内的写</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

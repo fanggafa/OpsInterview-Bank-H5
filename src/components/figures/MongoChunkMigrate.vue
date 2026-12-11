@@ -41,7 +41,3 @@
     <figcaption>迁移五步由 balancer 驱动；风险是 IO 网络占用与查询抖动。用迁移窗口与限速控制，平时靠分片键避免倾斜</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

@@ -40,7 +40,3 @@
     <figcaption>复合索引按 ESR 排序：等值字段在最前、排序字段居中、范围字段必须最后，否则范围之后的字段失效</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

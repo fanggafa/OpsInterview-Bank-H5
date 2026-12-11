@@ -39,7 +39,3 @@
     <figcaption>df 看文件系统剩余（df -i 看 inode）、lsblk 看设备层级、du 看目录占用；df 满而 du 不满说明有被进程占用的已删文件</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

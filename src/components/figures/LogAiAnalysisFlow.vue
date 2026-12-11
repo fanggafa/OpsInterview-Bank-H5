@@ -40,7 +40,3 @@
     <figcaption>四步：聚合统计 → 挑样本 → 脱敏 → 交模型解读；直接丢全量日志会超上下文、漏掉关键行、泄露内网信息且代价高</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

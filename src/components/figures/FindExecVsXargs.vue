@@ -40,7 +40,3 @@
     <figcaption>-exec {} + 批量传参（快）、{} \; 逐个（慢但安全）、xargs 走管道必须 -0 才能处理空格与特殊字符</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

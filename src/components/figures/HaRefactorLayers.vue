@@ -43,7 +43,3 @@
     <figcaption>逐层去单点：入口多机、应用多副本去会话粘性、数据主从加自动切换、依赖去单点；先无状态化再动数据层</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

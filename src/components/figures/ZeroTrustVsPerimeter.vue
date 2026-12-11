@@ -44,7 +44,3 @@
     <figcaption>传统模型「进内网即信任」，零信任「每次访问都验证身份/设备/上下文」，单点失守不等于全网失守</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

@@ -45,7 +45,3 @@
     <figcaption>Redis 超时要先分清「服务端慢」还是「连接路径断」，两侧排查手段完全不同</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

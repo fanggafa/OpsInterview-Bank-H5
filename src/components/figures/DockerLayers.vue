@@ -59,7 +59,3 @@
     <figcaption>「先拷依赖清单、再装依赖、最后拷源码」是 Dockerfile 提速的关键</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

@@ -39,7 +39,3 @@
     <figcaption>KVM 用 QEMU + 内核模块复用 Linux 内核能力；Xen 是独立 Hypervisor；VMware 是商业 Type-1</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

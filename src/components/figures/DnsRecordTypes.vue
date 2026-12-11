@@ -60,7 +60,3 @@ const ROWS = [
     <figcaption>记忆点：A/AAAA 是「地址」，CNAME 是「别名」，MX 是「邮件」，NS 是「谁负责」</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

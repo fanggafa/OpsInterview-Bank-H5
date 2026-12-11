@@ -47,7 +47,3 @@
     <figcaption>流水线的核心是「每道门禁都把问题挡在前面」，且反馈要快；制品必须可追溯、可回滚</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

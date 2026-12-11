@@ -80,7 +80,3 @@
     <figcaption>高可用是逐层消除单点：入口 DNS/CDN → LB 主备 VIP → 无状态多实例 → 缓存与 DB 主从 → 多副本存储；每层都先问「这层的单点是什么」</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

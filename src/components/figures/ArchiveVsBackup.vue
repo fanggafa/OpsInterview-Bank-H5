@@ -47,7 +47,3 @@
     <figcaption>备份目的是快速恢复（保留短、可直接恢复），归档目的是长期留存与合规（保留长、可检索），两者不能替代</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

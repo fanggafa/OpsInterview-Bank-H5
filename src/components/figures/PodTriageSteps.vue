@@ -40,7 +40,3 @@
     <figcaption>四步定位：状态定方向、Events 看原因、日志（CrashLoop 加 --previous）、核对资源；先看退出码 137/143 可快速分流</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

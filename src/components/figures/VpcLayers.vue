@@ -43,7 +43,3 @@
     <figcaption>VPC 管隔离、子网管 IP 与可用区、安全组管能否通过、路由表管流量去哪；排查先分清是「进不来」还是「出不去」</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

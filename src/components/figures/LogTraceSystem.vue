@@ -80,7 +80,3 @@
     <figcaption>写入链路是「埋点→透传→收集→存储」，查询路径是「指标→追踪→日志」由面到点收窄；关键在 traceId 全程不断</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

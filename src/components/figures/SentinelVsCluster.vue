@@ -46,7 +46,3 @@
     <figcaption>哨兵：一主多从 + 3 哨兵投票选主，容量受单机限制；集群：slot 分片 + 内置故障转移，可水平扩展但有跨 slot 限制</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

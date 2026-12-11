@@ -61,7 +61,3 @@
     <figcaption>窗口是 system、历史、问题、输出共享的一份预算；上限由费用、显存、注意力衰减、延迟共同决定，塞满不等于读全</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

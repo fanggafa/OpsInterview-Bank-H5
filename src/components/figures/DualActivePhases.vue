@@ -51,7 +51,3 @@
     <figcaption>单主库做双活的正确路径是「读分流 → 写接管 → 双写」，跳步会把数据一致性搞坏</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

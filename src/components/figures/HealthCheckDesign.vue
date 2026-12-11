@@ -87,7 +87,3 @@
     <figcaption>liveness 失败重启容器、readiness 失败摘流量；liveness 一旦查依赖，一次抖动就会把整批实例拖入重启循环</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

@@ -37,7 +37,3 @@
     <figcaption>vLLM 的两大机制：PagedAttention 把 KV Cache 分块按需分配（消碎片、可共享前缀），连续批处理让请求逐步进出 batch；对比朴素推理的预占浪费与静态等待</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

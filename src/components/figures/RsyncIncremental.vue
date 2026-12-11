@@ -39,7 +39,3 @@
     <figcaption>rsync 按大小+mtime 判断增量；--delete 让目标与源完全一致（也最容易误删）；--link-dest 用硬链接省空间</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

@@ -49,7 +49,3 @@
     <figcaption>把 set -euo pipefail 当作脚本的默认开头，能挡掉一大类「静默失败」</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

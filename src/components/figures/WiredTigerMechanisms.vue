@@ -50,7 +50,3 @@
     <figcaption>WiredTiger 用文档级并发、MVCC、WAL、checkpoint 四点取代 MMAPv1 库级锁；dirty bytes 与 cache used 是两个必看指标</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

@@ -51,7 +51,3 @@
     <figcaption>DNS 解析链路：缓存越靠前越快；排查用 dig +trace 逐跳看断在哪一层</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

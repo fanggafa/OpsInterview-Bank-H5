@@ -63,7 +63,3 @@
     <figcaption>零停机的关键：readinessProbe 查业务路径、maxUnavailable 设 0、preStop 里 sleep 等摘流生效</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

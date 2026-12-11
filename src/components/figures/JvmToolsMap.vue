@@ -40,7 +40,3 @@
     <figcaption>按症状选工具：jstack 线程、jmap 堆对象、jstat GC 行为、jcmd 综合入口、arthas 在线诊断；jmap 静态 jstat 动态</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

@@ -51,7 +51,3 @@
     <figcaption>块空间与 inode 是两个独立上限：df -h 有空间却写不进，几乎都是 inode 用满</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

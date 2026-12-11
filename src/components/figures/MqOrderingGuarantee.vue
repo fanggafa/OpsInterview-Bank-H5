@@ -45,7 +45,3 @@
     <figcaption>顺序只在分区/队列内成立：Kafka 靠同 key 同分区加单线程、RocketMQ 靠同队列顺序投递，代价是并发度受限</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

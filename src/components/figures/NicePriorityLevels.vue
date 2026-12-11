@@ -41,7 +41,3 @@
     <figcaption>nice 是用户可调的谦让值，PR = 20 + NI 是内核展示值，RT 实时调度凌驾于两者之上</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

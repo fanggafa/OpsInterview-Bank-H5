@@ -61,7 +61,3 @@
     <figcaption>内存上涨先分「泄漏 vs 缓存」，再按语言抓证据；堆正常但 RSS 涨要查堆外</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

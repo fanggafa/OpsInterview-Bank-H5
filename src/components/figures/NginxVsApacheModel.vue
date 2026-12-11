@@ -45,7 +45,3 @@
     <figcaption>Apache 每连接占进程线程、内存随并发线性增长；Nginx 靠事件循环省内存，但阻塞操作会拖住整个 worker</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

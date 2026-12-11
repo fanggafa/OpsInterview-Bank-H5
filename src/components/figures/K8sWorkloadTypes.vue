@@ -41,7 +41,3 @@
     <figcaption>Deployment 的 Pod 可互换，StatefulSet 的 Pod 有固定身份与独立存储，DaemonSet 每节点各一份</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

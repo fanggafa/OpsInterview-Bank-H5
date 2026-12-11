@@ -59,7 +59,3 @@
     <figcaption>「回表」是二级索引的主要开销；覆盖索引是消除它的唯一手段</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

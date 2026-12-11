@@ -47,7 +47,3 @@
     <figcaption>iSCSI 给裸块设备、性能高但一般不共享；NFS 给共享目录、多机可挂但延迟高。多机同写必须用文件存储</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

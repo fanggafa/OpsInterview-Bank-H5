@@ -44,7 +44,3 @@
     <figcaption>startup 成功前其他探针不生效；readiness 失败只摘流量；liveness 失败会重启容器（最危险）</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

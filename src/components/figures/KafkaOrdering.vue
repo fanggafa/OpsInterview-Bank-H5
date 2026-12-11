@@ -84,7 +84,3 @@
     <figcaption>顺序链条：同 key → 同 partition → 组内单消费者 → 串行消费 → 有序；破坏点是改分区数、消费端多线程、丢线程池异步；订单/余额/CDC/库存必须有序，日志与埋点不需要</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

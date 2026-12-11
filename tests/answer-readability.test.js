@@ -1,7 +1,7 @@
-import { readFileSync } from 'node:fs'
+﻿import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it, vi, afterEach } from 'vitest'
-import { mount } from '@vue/test-utils'
+import { mount, flushPromises } from '@vue/test-utils'
 import { nextTick } from 'vue'
 import AnswerText from '@/components/AnswerText.vue'
 
@@ -29,6 +29,30 @@ const answerCss = () => {
 }
 
 const figureCss = () => read('src/components/figures/figure-base.css')
+
+/**
+ * 等插图渲染出来。
+ *
+ * ## 为什么 `flushPromises()` 不够（这坑真踩过）
+ *
+ * 插图现在是 `defineAsyncComponent`（每张图独立 chunk）。它的 loader 是
+ * **真正的动态 `import()`**，靠的是浏览器/esbuild 的模块加载 —— 这条链路
+ * 落在**宏任务**上，而 `flushPromises()` 只清微任务队列。
+ *
+ * 现象：`await flushPromises()` 之后 `.ans-fig` 已经在了，但它内部是
+ * `<!---->` 空占位，`.fig` 永远不出现；测试报 `expected null not to be null`。
+ * 实测必须让出宏任务队列，第 3 轮左右图才渲染出来。
+ *
+ * 所以这里用 `setTimeout(0)` 轮询而不是固定次数，既不脆弱也不会白等。
+ */
+async function waitForFigure(selector = '.fig', rounds = 20) {
+  for (let i = 0; i < rounds; i++) {
+    if (document.querySelector(selector)) return true
+    await new Promise((r) => setTimeout(r, 0))
+    await nextTick()
+  }
+  return !!document.querySelector(selector)
+}
 
 /** 从 CSS 文本里取某个选择器块中的 font-size 数值 */
 function fontSizeOf(css, selector) {
@@ -91,10 +115,14 @@ describe('图解放大', () => {
 
   it('点击后弹出全屏放大层，图在放大层里重新渲染一份', async () => {
     const wrapper = mount(AnswerText, { props: FIGURE_Q, attachTo: document.body })
+    // 插图是异步组件（每张图独立 chunk），要等它真正加载完
+    expect(await waitForFigure('.ans-fig .fig')).toBe(true)
     expect(document.querySelector('.ans-zoom')).toBeNull()
 
     await wrapper.find('.ans-fig').trigger('click')
     await nextTick()
+    // 放大层里的图也是异步组件，同样要等
+    expect(await waitForFigure('.ans-zoom .fig')).toBe(true)
 
     const zoom = document.querySelector('.ans-zoom')
     expect(zoom).not.toBeNull()
@@ -107,6 +135,7 @@ describe('图解放大', () => {
 
   it('放大时锁住背景滚动，关闭后复原（否则会出现「两层一起滚」）', async () => {
     const wrapper = mount(AnswerText, { props: FIGURE_Q, attachTo: document.body })
+    expect(await waitForFigure('.ans-fig .fig')).toBe(true)
     await wrapper.find('.ans-fig').trigger('click')
     await nextTick()
     expect(document.body.style.overflow).toBe('hidden')
@@ -121,7 +150,7 @@ describe('图解放大', () => {
 
   it('点空白处与按 Esc 都能关闭', async () => {
     const wrapper = mount(AnswerText, { props: FIGURE_Q, attachTo: document.body })
-
+    expect(await waitForFigure('.ans-fig .fig')).toBe(true)
     await wrapper.find('.ans-fig').trigger('click')
     await nextTick()
     document.querySelector('.ans-zoom__canvas').click()
@@ -139,6 +168,7 @@ describe('图解放大', () => {
 
   it('卸载时清掉 body 上的滚动锁与键盘监听（切题不该把页面锁死）', async () => {
     const wrapper = mount(AnswerText, { props: FIGURE_Q, attachTo: document.body })
+    expect(await waitForFigure('.ans-fig .fig')).toBe(true)
     await wrapper.find('.ans-fig').trigger('click')
     await nextTick()
     expect(document.body.style.overflow).toBe('hidden')
@@ -153,6 +183,7 @@ describe('图解放大', () => {
 
   it('放大期间吞掉刷题快捷键（看图时按 → 不该顺手换下一题）', async () => {
     const wrapper = mount(AnswerText, { props: FIGURE_Q, attachTo: document.body })
+    expect(await waitForFigure('.ans-fig .fig')).toBe(true)
     await wrapper.find('.ans-fig').trigger('click')
     await nextTick()
 

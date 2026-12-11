@@ -40,7 +40,3 @@
     <figcaption>透明模式不改目的地址但需后端配合，PROXY protocol 插一行头但后端需支持，NAT 后只能靠 XFF（仅 HTTP 且可伪造）</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

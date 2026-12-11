@@ -40,7 +40,3 @@
     <figcaption>四维：CPU/内存按超分比、存储 IOPS 按总量、网络分存储网与业务网、冗余 N+1；用实际峰值而非分配值规划</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

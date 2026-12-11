@@ -41,7 +41,3 @@
     <figcaption>GitLab 慢要按组件定位：Rails、PostgreSQL、Redis、Sidekiq、Gitaly，各自有典型慢法</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

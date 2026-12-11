@@ -47,7 +47,3 @@
     <figcaption>告警治理不是「少配几条」，而是「按根因收敛 + 分级 + 每条都有可执行动作」</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

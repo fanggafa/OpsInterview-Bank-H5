@@ -50,7 +50,3 @@
     <figcaption>固定时间变慢：把时间轴对齐，找「同一时刻撞车的那件事」，然后错峰或隔离资源</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

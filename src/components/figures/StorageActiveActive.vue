@@ -46,7 +46,3 @@
     <figcaption>主备是一主一待、切换有停顿；双活是两套同时承载、近乎无停顿，代价是写冲突、脑裂与链路要求</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

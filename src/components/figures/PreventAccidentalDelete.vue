@@ -42,7 +42,3 @@
     <figcaption>四层防护：最小权限与职责分离、删除保护开关、回收站与备份、变更流程二次确认；最实用是删除保护 + 回收站</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

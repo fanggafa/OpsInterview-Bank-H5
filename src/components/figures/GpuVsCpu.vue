@@ -43,7 +43,3 @@
     <figcaption>CPU 少核强单核擅长串行，GPU 数千核适合同构并行；大模型需要矩阵乘法（并行）与显存带宽（搬权重），缺了 GPU 会慢几十倍</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

@@ -32,7 +32,3 @@
     <figcaption>单元多而快、集成居中、E2E 少而慢；倒金字塔会让流水线又慢又 flaky，最终没人看结果</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

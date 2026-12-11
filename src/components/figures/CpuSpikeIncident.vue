@@ -42,7 +42,3 @@
     <figcaption>五步：隔离止损、取证（重启即丢）、查持久化与入口、清除并轮换凭据、复盘加固；忌直接 reboot 或 kill</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

@@ -43,7 +43,3 @@
     <figcaption>五层：inventory 多维分组、role 复用、变量分层、分批并发控制、状态与审计；先抽一个服务试点再统一</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

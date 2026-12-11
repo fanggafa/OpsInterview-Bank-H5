@@ -40,7 +40,3 @@
     <figcaption>DaemonSet 每节点一个、副本数由节点数决定、支持节点筛选；典型用途是日志采集、监控 agent、CNI 组件</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

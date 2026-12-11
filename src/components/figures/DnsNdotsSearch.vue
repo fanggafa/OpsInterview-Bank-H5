@@ -42,7 +42,3 @@
     <figcaption>ndots:5 让短域名先拼 search 后缀逐个试，每次失败都等超时；解法是写完整域名、调小 ndots、减少 search 条目</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

@@ -55,7 +55,3 @@
     <figcaption>容器不是「更轻的虚拟机」，而是「共享内核的进程隔离」——安全边界不同</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

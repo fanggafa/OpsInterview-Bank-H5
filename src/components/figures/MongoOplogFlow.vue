@@ -58,7 +58,3 @@
     <figcaption>oplog 记录「操作效果」而非语句，天然幂等；它是固定大小的环形窗口，窗口太短就会逼从节点全量重同步</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

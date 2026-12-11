@@ -92,7 +92,3 @@
     <figcaption>三段链路：Producer 序列化分区后攒批发送、Broker 追加段文件加索引并按大小时间滚动、Consumer Group 分摊分区并处理完再提交 offset；每段旁标该段唯一该调的参数</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

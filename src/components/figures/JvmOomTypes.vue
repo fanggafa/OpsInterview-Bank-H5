@@ -42,7 +42,3 @@
     <figcaption>OOM 后缀直接指向区域：heap 抓 dump、Metaspace 看 ClassLoader、Direct 看 NMT、thread 看 ulimit</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

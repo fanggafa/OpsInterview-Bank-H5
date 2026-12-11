@@ -45,7 +45,3 @@
     <figcaption>ss 用 netlink 直读内核（快）、netstat 遍历 /proc（连接多时慢）；ss -tlnp 是 netstat -tlnp 的等价替代</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

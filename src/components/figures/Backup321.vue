@@ -56,7 +56,3 @@
     <figcaption>3-2-1 解决「硬件丢失」，不可变 + 账号隔离解决「勒索与误删」</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

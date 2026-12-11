@@ -55,7 +55,3 @@
     <figcaption>温度只缩放 logits：低温把概率差放大到几乎必选最高（稳但死板），高温抹平差距（活但易编）；两者都不改变模型能力上限</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

@@ -51,7 +51,3 @@
     <figcaption>磁盘将满按「被占用文件 → 旧日志 → 临时文件 → 旧镜像 → 业务数据」的安全等级处理</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

@@ -39,7 +39,3 @@
     <figcaption>五步定位：确认是否偶发、EXPLAIN 看计划、看实际耗时分布、排查锁与IO等待、验证优化；原因多为索引失效与统计信息过期</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

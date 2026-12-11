@@ -38,7 +38,3 @@
     <figcaption>HPA 按指标算副本并更新 replicas；CPU 百分比相对 requests，没设 requests 就不工作；只解决副本数，需配 Autoscaler</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

@@ -41,7 +41,3 @@
     <figcaption>三段丢失：生产端靠 confirm、Broker 靠 durable+持久化（两者都要）、消费端靠手动 ack；防丢会带来重复，需幂等</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

@@ -40,7 +40,3 @@
     <figcaption>变小靠多阶段构建与 alpine；变快靠缓存顺序（先依赖后代码）；清理必须与安装在同一条 RUN，否则无效</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

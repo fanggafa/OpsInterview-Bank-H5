@@ -40,7 +40,3 @@
     <figcaption>容量看峰值吞吐、堆积容忍、保留期；压测必须覆盖消费者变慢/全挂/单broker故障，只测正常消费等于没测</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

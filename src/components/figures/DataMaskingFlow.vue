@@ -42,7 +42,3 @@
     <figcaption>选对脱敏方式（掩码/替换/哈希/泛化），并把策略放在网关，才能一处配置全链路生效</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

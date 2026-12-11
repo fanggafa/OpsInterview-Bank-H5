@@ -61,7 +61,3 @@
     <figcaption>Embedding 把语义映射成向量，近义者距离近；余弦只看方向算相似度；查询与库必须同一模型，换模型必须重建索引</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

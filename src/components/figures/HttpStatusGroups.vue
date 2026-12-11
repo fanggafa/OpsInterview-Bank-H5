@@ -53,7 +53,3 @@
     <figcaption>5xx 的责任方在服务端，但「网关」和「后端应用」是两个不同的排查起点</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

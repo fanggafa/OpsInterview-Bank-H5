@@ -41,7 +41,3 @@
     <figcaption>静态 Pod 由 kubelet 读本机文件（不可用 kubectl 改，mirror pod 只读）、自主式删了不回来、动态由控制器自动补</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

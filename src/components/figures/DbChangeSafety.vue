@@ -74,7 +74,3 @@
     <figcaption>加列→双写→删列分三次发布，前两步随时可整体回退；只有最后删列不可逆，所以它必须排在最后并先备份</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

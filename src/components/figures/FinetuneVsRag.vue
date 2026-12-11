@@ -57,7 +57,3 @@
     <figcaption>提示词管格式、RAG 管知识、微调管风格；知识常变或只是事实不准时别微调，按「提示词 → RAG → 微调」由便宜到贵判断</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

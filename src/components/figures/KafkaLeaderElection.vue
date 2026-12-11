@@ -43,7 +43,3 @@
     <figcaption>频繁选举多为 controller 不稳、broker 心跳超时、磁盘慢、副本滞后；查 broker 日志的 isr shrink 与 leader election 关键字</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

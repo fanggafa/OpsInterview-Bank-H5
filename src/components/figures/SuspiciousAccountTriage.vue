@@ -40,7 +40,3 @@
     <figcaption>三层排查：账号清单（UID=0/空口令/新增）、登录记录（异常来源与时段）、持久化（公钥/cron/sudoers），全程只读</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

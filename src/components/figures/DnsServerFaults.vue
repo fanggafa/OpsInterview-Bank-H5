@@ -41,7 +41,3 @@
     <figcaption>四类故障：服务未起、配置错、上游不通、缓存/TTL；先看客户端现象（超时/SERVFAIL/NXDOMAIN）再按服务端到客户端查</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

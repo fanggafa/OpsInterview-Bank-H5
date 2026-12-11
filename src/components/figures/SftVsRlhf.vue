@@ -54,7 +54,3 @@
     <figcaption>预训练学语言、SFT 用「问题-理想回答」示范教它听话、RLHF 用多回答的人工排序训奖励再优化；前者抄答案，后者按偏好打分</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

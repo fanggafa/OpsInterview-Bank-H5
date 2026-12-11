@@ -41,7 +41,3 @@
     <figcaption>证书管理三件事：监控到期、自动续期、续期后重载；「续了还报过期」多是没重载或链不完整</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

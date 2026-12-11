@@ -45,7 +45,3 @@
     <figcaption>优先级从低到高：role defaults → inventory → play vars → set_fact → role vars → 命令行 -e；用 debug 确认最终值</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

@@ -107,7 +107,3 @@
     <figcaption>DR 改 MAC、TUN 加一层 IP 头，回包都直达客户端；只有 NAT 改 IP，所以回包也得回 LB —— 它是瓶颈，也是唯一能跨网段的</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

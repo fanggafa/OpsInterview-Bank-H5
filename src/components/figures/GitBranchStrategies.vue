@@ -44,7 +44,3 @@
     <figcaption>Git Flow 适合版本化交付、GitHub Flow 是 Web 服务主流、Trunk Based 需要强 CI 与开关能力；无论哪种，分支越快合越好</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

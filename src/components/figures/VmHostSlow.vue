@@ -42,7 +42,3 @@
     <figcaption>宿主 CPU 低但 VM 卡，常见于 CPU 就绪时间/steal、内存超分与气球、共享存储延迟、硬件降频；加 CPU 往往更糟</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

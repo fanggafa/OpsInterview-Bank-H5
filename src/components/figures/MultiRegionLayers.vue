@@ -48,7 +48,3 @@
     <figcaption>异地多活分四层推进，数据层用「单元化」消除写冲突——这是主流可行方案</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

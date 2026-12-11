@@ -46,7 +46,3 @@
     <figcaption>快照瞬时创建但依赖原卷（不是备份），克隆独立完整但占空间耗时；变更前打快照，备份要克隆/导出到异地</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

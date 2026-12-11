@@ -41,7 +41,3 @@
     <figcaption>Pod 创建六步：控制面生成对象与选点、kubelet 落地四件事；Pending 卡在调度、ContainerCreating 卡在本机落地</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

@@ -39,7 +39,3 @@
     <figcaption>传统 ML 一个任务一个专用模型、输出确定；LLM 用同一套参数预测下一个 token，靠海量文本自监督训练，能通吃任务但输出是概率采样</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

@@ -40,7 +40,3 @@
     <figcaption>四层：一人一账号、统一通道、三层记录（命令/录屏/内核审计）、日志不可篡改；history 可被清除不能作唯一证据</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

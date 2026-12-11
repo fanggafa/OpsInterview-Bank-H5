@@ -46,7 +46,3 @@
     <figcaption>TCP 用握手与重传换可靠性，UDP 用低延迟换容忍丢包；实时业务选 UDP 是为了避免重传卡顿</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

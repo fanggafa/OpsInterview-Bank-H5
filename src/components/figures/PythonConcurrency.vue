@@ -41,7 +41,3 @@
     <figcaption>进程真并行适合 CPU 密集、线程适合同步代码的 I/O 场景、协程适合高并发 I/O；各自的坑：fork/线程上限/阻塞事件循环</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

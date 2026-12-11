@@ -40,7 +40,3 @@
     <figcaption>请求到后端但不回客户端，多为回程绕过 LVS、ARP 未抑制、路由不对称或监听地址错；抓包看响应源地址最快</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

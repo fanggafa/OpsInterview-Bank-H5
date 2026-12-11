@@ -43,7 +43,3 @@
     <figcaption>限速有四类：IOPS/带宽/CPU 份额/云配额；识别靠「指标贴顶」与「加并发但总量不变」，处置是调策略或升规格</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

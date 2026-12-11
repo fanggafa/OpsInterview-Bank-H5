@@ -44,7 +44,3 @@
     <figcaption>stages 定顺序、job 属 stage、rules 决定运行；复用靠 include/extends/隐藏 job；最大坑是 rules 不匹配导致 job 静默不跑</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

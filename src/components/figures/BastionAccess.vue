@@ -72,7 +72,3 @@
     <figcaption>「最小权限 + 全量审计」是安全的两块基石；改端口只是减少扫描噪音，不是安全措施</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

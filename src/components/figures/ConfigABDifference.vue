@@ -42,7 +42,3 @@
     <figcaption>四步：确认实际加载的文件（如 nginx -T）、查加载顺序与优先级、导出后 diff、比对环境变量与节点差异</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

@@ -42,7 +42,3 @@
     <figcaption>HTTPS 用 TLS 解决窃听/篡改/冒充；握手用非对称交换密钥、之后用对称传输，这是性能与安全的分工</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

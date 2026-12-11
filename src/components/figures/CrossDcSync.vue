@@ -39,7 +39,3 @@
     <figcaption>同步复制强一致但延迟高、异步快但可能丢、半同步折中；异步下靠关键读主库、对账与补偿来接近一致</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

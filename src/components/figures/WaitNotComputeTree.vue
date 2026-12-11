@@ -44,7 +44,3 @@
     <figcaption>资源不饱和却超时 = 有人在等；按「线程池 → 锁 → 下游 → 队列 → GC」五步找那个等待点</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

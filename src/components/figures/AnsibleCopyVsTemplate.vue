@@ -46,7 +46,3 @@
     <figcaption>copy 原样传输不改内容，template 先经 Jinja2 渲染；有占位符必须用 template，二进制/静态文件用 copy</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

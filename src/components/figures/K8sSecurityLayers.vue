@@ -40,7 +40,3 @@
     <figcaption>五层：运行时隔离（非 root/去权限/只读）、RBAC 最小权限、镜像供应链、网络与密钥、审计检测</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

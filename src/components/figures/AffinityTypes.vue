@@ -46,7 +46,3 @@
     <figcaption>节点亲和（Pod↔节点）与 Pod 亲和/反亲和（Pod↔Pod）；required 是硬约束（不满足 Pending）、preferred 是软约束</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

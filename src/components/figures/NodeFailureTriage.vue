@@ -39,7 +39,3 @@
     <figcaption>分两类：OS 不可用（硬件/panic/磁盘满/网络）与机器在但 NotReady（kubelet/containerd/压力/证书）；先查磁盘与 kubelet</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

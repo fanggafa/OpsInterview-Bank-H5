@@ -42,7 +42,3 @@
     <figcaption>多 A 记录只提供简单冗余：客户端通常只用一个 IP、坏点不会跳过；真正的均衡与健康检查要交给 LB</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

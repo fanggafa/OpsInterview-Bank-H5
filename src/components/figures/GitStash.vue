@@ -46,7 +46,3 @@
     <figcaption>stash 不进历史、本地易丢，适合几小时内切走又回来；要留较久或多机同步就用临时分支加 commit</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

@@ -48,7 +48,3 @@
     <figcaption>把一个模糊的「一半」拆成五个可观察维度，根因通常一步就浮出来</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

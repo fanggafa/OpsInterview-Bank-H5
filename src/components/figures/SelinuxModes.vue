@@ -42,7 +42,3 @@
     <figcaption>enforcing 拒绝并记日志、permissive 只记不拦（排障用）、disabled 关闭；被拒先查 ausearch 的 AVC 记录再看 audit2why</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

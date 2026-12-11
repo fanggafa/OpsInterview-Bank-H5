@@ -50,7 +50,3 @@ const LEVELS = [
     <figcaption>^~ 的意义：命中前缀后就不再尝试正则（性能优先）；= 用于追求极致精确</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

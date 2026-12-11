@@ -39,7 +39,3 @@
     <figcaption>Evicted 因节点 Disk/Memory/PID 压力被 kubelet 驱逐；先查节点 Conditions 与事件，治本是日志轮转与清理</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

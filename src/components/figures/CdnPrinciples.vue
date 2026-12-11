@@ -44,7 +44,3 @@
     <figcaption>CDN 依赖 DNS 就近调度与边缘缓存；命中率低会打满回源，回源失败会直接 5xx，两端对比最有效</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

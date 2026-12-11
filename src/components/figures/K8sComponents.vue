@@ -40,7 +40,3 @@
     <figcaption>控制面：apiserver（唯一入口、无状态）、etcd（唯一真相源、有状态）、scheduler、controller-manager；节点侧 kubelet/kube-proxy/运行时</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

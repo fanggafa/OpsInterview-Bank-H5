@@ -47,7 +47,3 @@
     <figcaption>分片定并行度且建完不可改、副本保高可用但翻倍空间；按「日增 × 保留 ÷ 节点」倒推分片，单分片 10~50GB</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

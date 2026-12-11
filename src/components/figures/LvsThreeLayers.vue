@@ -49,7 +49,3 @@
     <figcaption>LVS 抗并发的量与单点、Keepalived 做 VIP 漂移、Nginx 做七层路由与 SSL、应用层承载业务</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

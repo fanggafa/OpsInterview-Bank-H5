@@ -39,7 +39,3 @@
     <figcaption>ping 不通按本机→网关→跨网段→DNS→目标禁 ICMP 分层排查，最后必须用业务端口验证才算数</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

@@ -43,7 +43,3 @@
     <figcaption>四种灰度手段按粒度：副本比例、Ingress 权重、Header 切流、服务网格；必须配指标对比与权重归零回滚</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

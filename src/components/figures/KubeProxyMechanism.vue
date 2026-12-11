@@ -41,7 +41,3 @@
     <figcaption>kube-proxy 不接管流量，只把 Service 转发规则写进内核；iptables 链表遍历、IPVS 哈希 O(1)、nftables 较新</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

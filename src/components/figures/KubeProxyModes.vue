@@ -47,7 +47,3 @@
     <figcaption>iptables 线性遍历、Service 多时变慢且只支持随机；IPVS 哈希查找 O(1)、支持多算法，大规模更优</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

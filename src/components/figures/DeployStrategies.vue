@@ -58,7 +58,3 @@
     <figcaption>三种策略的本质区别是「回滚要多快」与「愿意花多少资源」——不是「哪个更先进」</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

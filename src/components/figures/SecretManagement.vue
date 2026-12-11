@@ -42,7 +42,3 @@
     <figcaption>四种做法安全度递增：硬编码最危、环境变量会落 inspect、加密配置轮换弱、密钥平台可轮换可审计且支持短期凭证</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

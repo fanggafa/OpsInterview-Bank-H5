@@ -43,7 +43,3 @@
     <figcaption>间接注入最危险且无法在文本层根除，只能靠最小权限与二次确认限制破坏面</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

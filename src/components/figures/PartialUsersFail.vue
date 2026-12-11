@@ -40,7 +40,3 @@
     <figcaption>「部分」要按地域/运营商/版本切分出共同点；常见是某台 LB 配置不一致、会话粘性落到坏后端、DNS 差异</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

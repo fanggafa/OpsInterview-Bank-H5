@@ -42,7 +42,3 @@
     <figcaption>Counter 只增、Gauge 可增减、Histogram 可算分位、Summary 客户端算；counter 必须 rate 才有意义</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

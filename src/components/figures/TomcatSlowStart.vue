@@ -42,7 +42,3 @@
     <figcaption>启动慢多为熵池阻塞、类扫描、依赖初始化、外部连接等待；靠 catalina.out 时间戳跳变定位最慢阶段</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

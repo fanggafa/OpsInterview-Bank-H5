@@ -46,7 +46,3 @@
     <figcaption>requests 决定调度与保障、limits 决定是否被杀；Guaranteed/Burstable/BestEffort 决定资源紧张时谁先被驱逐</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

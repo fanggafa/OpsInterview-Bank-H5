@@ -41,7 +41,3 @@
     <figcaption>RAG 分离线与在线两条链路：离线把文档切块、向量化、入库；在线先检索相关片段再拼进上下文让模型生成，用外部知识压住幻觉</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

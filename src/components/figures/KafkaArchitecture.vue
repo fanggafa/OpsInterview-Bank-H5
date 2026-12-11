@@ -87,7 +87,3 @@
     <figcaption>Producer → Broker 集群（Topic 拆多个 Partition，各有 Leader+Follower）→ Consumer Group 组内瓜分分区；分区既是并行单位也是有序边界，下方由 ZooKeeper/KRaft 负责元数据</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

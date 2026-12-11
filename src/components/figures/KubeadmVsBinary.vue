@@ -49,7 +49,3 @@
     <figcaption>kubeadm 控制面是静态 Pod（用 crictl 排查）、二进制是 systemd 服务（用 journalctl）；差别在可控性与排查方式</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

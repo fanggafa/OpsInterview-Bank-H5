@@ -49,7 +49,3 @@
     <figcaption>Terraform 声明式管资源生命周期、有 state；Ansible 管机器上的配置任务；生产常组合使用</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>

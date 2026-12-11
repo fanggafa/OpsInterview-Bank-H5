@@ -44,7 +44,3 @@
     <figcaption>top -Hp 找最忙线程 → 转十六进制 → jstack 对 nid → 看栈顶业务方法；栈不变多是死循环，多线程在 GC 里则先治 GC</figcaption>
   </figure>
 </template>
-
-<style scoped>
-@import './figure-base.css';
-</style>
