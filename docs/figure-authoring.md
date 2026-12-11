@@ -104,11 +104,21 @@
 2. 跑 `node scripts/async-figures.mjs --write` 重新生成注册表
    （不要手写 `index.js` —— 它有近 2000 行，脚本幂等且会自动校验「登记项都有对应 .vue」「无重复 id」）
 3. 在题目答案里写 `[[图:你的-id]]`
-4. 在 [figures-registry.md](figures-registry.md) 追加一行（**否则清单与实际不符**）
-5. 跑 `npm run check:figures && npm run check:figure-sfc`
+4. 在 [figures-registry.md](figures-registry.md) 里改 **三处**（漏一处就会被守卫拦住）：
+   - 该分类的表体追加一行
+   - 开头的**汇总表**里该分类 +1、`| **合计** |` +1
+   - 该分类的**标题** `## 分类名（N 张）` 的 N +1
+5. 跑 `npm run check:figures && npm run check:figure-sfc && npm run check:registry-counts`
 
 **id 只允许小写字母、数字和连字符**（正则 `[a-z0-9-]+`）。
 写错或未注册的 id 会原样显示成文本，不会注入任何 HTML。
+
+> **为什么第 4 步要强调「三处」**：2026-12 修过一次真实故障 ——
+> 表体一直是全的（379 行），但汇总表合计只有 **340**、`## 综合场景题（37 张）`
+> 下面排了 53 行，缺口整整 39 张。起因就是每次加图只往表体插一行、
+> 忘了回头改计数，单次只错一点，攒几轮就成了 39。
+> 现在 `npm run check:registry-counts` 会校验
+> 「汇总表 = 分类标题 = 表体行数 = 实际 .vue 文件数」，四处不一致即失败。
 
 ## 看大图：双击打开 + 滚轮/双指缩放
 
