@@ -127,3 +127,73 @@ describe('题库质量 · 题干不能重复', () => {
     expect(dups).toEqual([])
   })
 })
+
+describe('题库质量 · 选项不能泄露答案', () => {
+  /**
+   * 2026-12 审计发现的两个「选项本身就把答案标出来」的问题：
+   *
+   * 1. **选项里的 `**…**` 会原样显示星号**。渲染层 `ChoiceOptions.vue` 用
+   *    `{{ opt.text }}` 纯文本插值，不走 Markdown 解析，所以界面上看到的是字面的
+   *    `**加粗**`；更糟的是手写时**只给正确项加粗**（新增批次里 30/36 道如此），
+   *    等于把答案直接标出来。
+   * 2. **新批次没走 id 种子洗牌**，AIOps 单选 35/35、Go 13/13 全是 B，
+   *    用户只要一直选 B 就有 100% 正确率。
+   *
+   * 全库层面的 A 占比守卫（本文件上半部分）拦不住这类问题：全库 A 仍是 32.8%，
+   * 所以必须**按分类**做分布检查。
+   */
+  it('选项文本里不能含 Markdown 强调标记（界面会显示成星号）', () => {
+    /**
+     * ⚠️ **只查 `**`，不查 `__`**。
+     *
+     * 起初这里同时禁止了 `__`，结果修复脚本按这条规则去剥，把 Python 的魔术方法名
+     * `__init__` / `__new__` / `__enter__` / `__exit__` / `__repr__` / `__eq__`
+     * 和 Prometheus 的 `$__rate_interval` 一起剥成了 `init` / `new` / `enter`……
+     * （4 道题、8 个选项被误伤，已从 HEAD 恢复）。
+     *
+     * 题库里的 `__…__` 是**技术术语的合法写法**，而真正会显示成字面星号的是 `**`。
+     */
+    const bad = []
+    for (const q of choice) {
+      for (const o of q.options || []) {
+        if (/\*\*/.test(o.text || '')) bad.push(`${q.id}:${o.key}`)
+      }
+    }
+    expect(bad).toEqual([])
+  })
+
+  it('每个分类的单选答案都不能集中在某一项（单分类 ≥20 题时才检查）', () => {
+    /**
+     * **已知欠账白名单**（2026-12 审计时发现，尚未修复）：
+     * `网关与服务发现` 的 39 道单选里 38 道答案是 B —— 它和 AIOps/Go 是同一批
+     * 未走洗牌的产物，但该分类**已经提交并合并**，修它要重写已发布内容的答案位，
+     * 所以单列进 roadmap 待办，不混在「补齐新内容」这一轮里做。
+     *
+     * 白名单只允许**已登记的项**：新增分类一旦偏 B 仍会立刻被拦下。
+     * 修复后请把该分类从这里删掉。
+     */
+    const KNOWN_SKEW = new Set(['网关与服务发现'])
+
+    const byCat = new Map()
+    for (const q of singles) {
+      if (!byCat.has(q.category)) byCat.set(q.category, [])
+      byCat.get(q.category).push(q)
+    }
+    const skewed = []
+    for (const [cat, qs] of byCat) {
+      if (qs.length < 20 || KNOWN_SKEW.has(cat)) continue
+      const dist = {}
+      for (const q of qs) {
+        const k = (q.answer || [])[0]
+        dist[k] = (dist[k] || 0) + 1
+      }
+      for (const [k, n] of Object.entries(dist)) {
+        // 单分类内任一选项占比超过 70% 视为「可以靠位置猜」
+        if (n / qs.length > 0.7) {
+          skewed.push(`${cat}: ${k} 占 ${n}/${qs.length}（${Math.round((n / qs.length) * 100)}%）`)
+        }
+      }
+    }
+    expect(skewed).toEqual([])
+  })
+})

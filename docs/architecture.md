@@ -118,7 +118,7 @@ ops-interview-h5/
 │   │   └── figures/            # 379 张内联 SVG 插图组件 + index.js 注册表
 │   ├── assets/styles.css       # CSS 变量与全局样式（含深色主题）
 │   └── utils/                  # 纯函数工具（见下）
-├── tests/                      # vitest（48 个文件 / 791 个用例）
+├── tests/                      # vitest（62 个文件 / 998 个用例）
 ├── deploy/nginx.conf.snippet
 ├── vercel.json / netlify.toml
 └── index.html
