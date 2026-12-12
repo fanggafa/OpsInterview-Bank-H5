@@ -114,22 +114,44 @@ describe('版本标识 · 构建期注入', () => {
   })
 })
 
-describe('版本号 · 必须跟上合并的 PR 数', () => {
+describe('版本号 · 按 commit 类型递增（SemVer 2.0.0）', () => {
   /**
-   * 2026-12-12 发现的漂移：`package.json` 停在 `1.0.0`，
-   * 而它自 2026-11-27 设下之后已经合了 40 个 PR ——
-   * 题库从 2892 涨到 3692 题、新增 6 个功能，用户在「我的」页看到的
+   * ## 三代规则的演进
+   *
+   * **第一代（2026-11 前）**：人工维护，约定「改 bug 不升版本」。
+   * 结果 40 个 PR 里一次都没执行过，`package.json` 停在 `1.0.0`，
+   * 而题库从 2892 涨到 3692 题、新增 6 个功能 —— 用户在「我的」页看到的
    * `v1.0.0` 完全无法帮他判断手机上那份是不是旧版。
    *
-   * 当时的约定写的是「版本号人工维护，改 bug 不升版本」，
-   * 这条约定在 40 个 PR 里一次都没被执行过。所以改成机械规则
-   * （见 docs/deployment.md）：**minor = 当前版本落地之后的第几个 PR**。
+   * **第二代（2026-12-12）**：机械规则「minor = 落地之后的第几个 PR」。
+   * 解决了跟不上的问题，但版本号携带的是**计数器**语义：
+   * 修一个 typo 和加一个大功能都让 minor +1，语义上说不通。
    *
-   * 这条用例守住这个等式。推算逻辑本身放在 `scripts/next-version.mjs`，
-   * 测试只做「重算一遍再比对」—— 这样规则只有一个实现，
-   * 不会出现脚本和测试各写一套、各自漂移。
+   * **第三代（2026-12 起，本测试守的就是它）**：严格 SemVer 按提交类型递增，
+   * 并把版本号从 `1.77.1` **重置到 `1.0.0`** 作为本规则的首次发布。
+   * 旧规则的 `1.77.x` 是「第几个 PR」的计数器，与兼容性无关，清掉重记；
+   * `1.0.0` 表示公开接口（题库 JSON / localStorage / 分享链接）已承诺，
+   * 破坏它们必须标 `BREAKING CHANGE` 抬 MAJOR。
+   *
+   * | 提交 | 版本位 |
+   * |---|---|
+   * | `BREAKING CHANGE` / `type!:` | major |
+   * | `feat` | minor |
+   * | 其余全部 | patch |
+   *
+   * ## 为什么「其余全部 patch」而不是「不升版」
+   *
+   * Conventional Commits 的对照表里 `docs` / `style` / `refactor` / `test` /
+   * `chore` 标的是「不触发」，但那是**逐提交自动发版**工具的行为。
+   * 本项目「一次 PR 合并 = 一次发布」，两条硬约束把它逼成 patch：
+   * ① 同一版本号不得重复发布；② 本项目 patch 的定义本就包含「文案/样式修正」。
+   * 照抄「不触发」会让纯文档 PR 与上次发布撞版本号。
+   *
+   * 推算逻辑只在 `scripts/next-version.mjs` 一处实现，
+   * 测试既验证「仓库当前版本与推算一致」，也验证推算逻辑本身。
    */
-  it('package.json 的 minor 等于 next-version 的推算结果', async () => {
+
+  it('仓库当前版本与 next-version 的推算结果一致', async () => {
     const { computeNextVersion } = await import('../scripts/next-version.mjs')
 
     let result
@@ -144,8 +166,71 @@ describe('版本号 · 必须跟上合并的 PR 数', () => {
     expect(
       pkg.version,
       `package.json 是 v${pkg.version}，按规则应为 v${result.next}`
-        + `（v${result.base} 由 ${result.landing.slice(0, 7)} 合入，其后已合并 ${result.mergedAfter} 个 PR，含当前这个是第 ${result.ordinal} 个）`
+        + `（基数 v${result.base}，判定 ${result.bump}：${result.reason}）`,
     ).toBe(result.next)
+  })
+
+  it('版本号从 1.0.0 起步，且允许被重置（不假设单调递增）', async () => {
+    const { applyBump } = await import('../scripts/next-version.mjs')
+    const pkg = JSON.parse(read('package.json'))
+
+    expect(applyBump('1.0.0', 'patch')).toBe('1.0.1')
+    expect(applyBump('1.0.0', 'minor')).toBe('1.1.0')
+    expect(applyBump('1.0.0', 'major')).toBe('2.0.0')
+
+    /**
+     * `1.0.0` 是从 `1.77.1` **重置**来的 —— 本规则下版本号可以降低。
+     * 这里守住「确实已经重置」：旧规则的计数器（第几个 PR）必须清掉，
+     * 否则规则改了但版本号还挂在 `1.77.x` 上，用户看到的仍是一个
+     * 与「承诺了什么」毫无关系的数字。
+     *
+     * 只断言 minor = 0（重置的痕迹），不锁死具体数字 —— 否则每发一版都要改测试。
+     */
+    expect(pkg.version, '版本号应已重置（minor 归零）').toMatch(/^1\.0\.\d+$/)
+  })
+
+  it('提交类型 → 版本位的映射', async () => {
+    const { bumpOfCommit } = await import('../scripts/next-version.mjs')
+
+    // feat 抬 minor
+    expect(bumpOfCommit('feat: 加功能')).toBe('minor')
+    expect(bumpOfCommit('feat(ui): 加功能')).toBe('minor')
+
+    // 其余一律 patch（含 docs/style/refactor/test/chore/content/perf/revert）
+    for (const type of ['fix', 'docs', 'style', 'refactor', 'test', 'chore', 'content', 'perf', 'revert']) {
+      expect(bumpOfCommit(`${type}: 随便什么改动`), `${type} 应为 patch`).toBe('patch')
+    }
+
+    // BREAKING：感叹号形式与脚注形式
+    expect(bumpOfCommit('feat!: 破坏性')).toBe('major')
+    expect(bumpOfCommit('feat(api)!: 破坏性')).toBe('major')
+    expect(bumpOfCommit('refactor: 改接口', 'BREAKING CHANGE: 数据格式变了')).toBe('major')
+
+    // 无前缀的历史提交按最保守的 patch 处理
+    expect(bumpOfCommit('随便一句话')).toBe('patch')
+  })
+
+  it('一次发布取最高位：feat 盖过 patch，breaking 盖过 feat', async () => {
+    const { pickBump } = await import('../scripts/next-version.mjs')
+
+    expect(pickBump(['patch', 'patch'])).toBe('patch')
+    expect(pickBump(['patch', 'minor', 'patch'])).toBe('minor')
+    expect(pickBump(['patch', 'minor', 'major'])).toBe('major')
+    expect(pickBump([])).toBe('none')
+    /**
+     * 单测里出现过 `pickBump([])` 返回 `undefined` 导致 `applyBump` 静默
+     * 返回原版本的 bug —— 空数组必须明确给 `none`。
+     */
+    expect(pickBump([])).not.toBeUndefined()
+  })
+
+  it('递增时低位归零（1.4.7 升 minor 是 1.5.0，不是 1.5.7）', async () => {
+    const { applyBump } = await import('../scripts/next-version.mjs')
+
+    expect(applyBump('1.4.7', 'minor')).toBe('1.5.0')
+    expect(applyBump('1.4.7', 'patch')).toBe('1.4.8')
+    expect(applyBump('1.4.7', 'major')).toBe('2.0.0')
+    expect(applyBump('1.4.7', 'none')).toBe('1.4.7')
   })
 })
 
