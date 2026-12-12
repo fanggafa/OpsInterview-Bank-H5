@@ -135,6 +135,31 @@ export const APPLY_INSTALL_TIMEOUT = 25000
 
 const UPDATING_KEY = 'oi_pwa_updating'
 
+/**
+ * 「这次更新应该把我带到哪个版本」的凭据。
+ *
+ * ## 2026-12 真实故障（第四次「手动更新没反应」）
+ *
+ * 用户点「更新」→ 加载层转完 → **版本号纹丝不动**（v1.49.0 还是 v1.49.0）。
+ * 而整条 `applyUpdate()` 流程里，**没有任何一处验证过更新是否真的生效**：
+ * 它只管「尽力让新 SW 接管 → reload」，然后就把页面交还给用户，
+ * 至于 reload 之后拿到的是新外壳还是旧外壳，**代码从不检查**。
+ *
+ * 于是所有失败方式（接管没发生、导航被旧 SW 拦回旧 precache、
+ * reload 撞上 HTTP 缓存）都收敛成同一个用户体验：
+ * 转了一圈，什么也没变，且**没有任何交代**。
+ *
+ * 修法是把「意图」落盘：发起更新时记下「我要从哪个 sha 去哪个 sha」，
+ * 重载后第一件事就是拿实际加载到的 `APP_SHA` 对照。
+ *   - 变了 → 更新确实生效，清掉凭据
+ *   - 没变 → 更新**失败**，此时才有资格做补救（而不是假装成功）
+ */
+const UPDATE_GUARD_KEY = 'oi_pwa_guard'
+/** 凭据有效期：超过它就不再归因于「刚才那次更新」 */
+const GUARD_TTL = 5 * 60 * 1000
+/** 自动补救次数上限：换 URL 绕过缓存只值得试一次 */
+const GUARD_MAX_RETRY = 1
+
 // ---------------------------------------------------------------- 单例
 
 /** 全局共享：多个组件同时使用时只注册一次 SW、只起一个定时器 */
@@ -163,21 +188,47 @@ export function useAppUpdate() {
   /**
    * 手动检查的阶段性状态，供设置页直接渲染。
    *
-   * `'idle' | 'checking' | 'downloading' | 'ready' | 'unsupported' | 'failed'`
+   * `'idle' | 'checking' | 'downloading' | 'ready' | 'uptodate' | 'unsupported' | 'failed'`
    *
    * 分出 `downloading` 是关键：从「发现服务器上有新版」到「新版本下载完、
    * 可以点更新」中间有一段几秒到十几秒的真空期。旧实现在这段真空里
    * 什么都不显示，用户以为点坏了。
+   *
+   * **分出 `uptodate` 也是必要的**（2026-12 用户反馈「手动更新只检测没啥
+   * 别的反应，甚至新版本都不显示是否获取到了」）：早先「检查完、已是最新」
+   * 直接回到 `'idle'`，于是副标题又变回「自动检查已开启，也可手动检查」——
+   * 和**点之前一模一样**。用户盯着看了半天，界面上没有任何变化，
+   * 自然认为「点了没反应」。
+   *
+   * 检查完就该有个交代：要么「有新版本」，要么「已是最新」。
+   * 沉默不是中性的，它会被读成「坏了」。
    */
   const checkPhase = ref('idle')
   /** 失败原因（人话），成功时为空 */
   const checkError = ref('')
+
+  /**
+   * 上一次「点更新」**最终没有生效**（重载后 sha 没变）。
+   *
+   * 与 `checkError` 分开：`checkError` 描述「检查/下载」阶段的失败，
+   * 而这个标记来自**重载之后**的校验结果，说明「你以为更新了，其实没更新」。
+   * 这是此前完全不存在的信息 —— 以前更新失败是彻底无声的。
+   */
+  const updateFailed = ref(false)
 
   let updateSW = null
   let regRef = null
   let killWatch = null
   let probeTimer = null
   let started = false
+  /**
+   * 是否正在做「更新失败后的硬重置」。
+   *
+   * 置位期间禁止 `register()` 把 SW 重新装回去 ——
+   * 否则那次「绕过缓存」的导航又会落回旧 SW 的旧 precache。
+   * 详见 `register()` 里的说明与实测记录。
+   */
+  let resetting = false
 
   // ------------------------------------------------------------ 加载层
 
@@ -219,6 +270,153 @@ export function useAppUpdate() {
     const shown = Date.now() - (updatingSince || Date.now())
     const wait = Math.max(0, MIN_SHOW_MS - shown)
     setTimeout(finishUpdating, wait)
+  }
+
+  /**
+   * 记下「这次更新想改到哪个版本」，供重载后校验。
+   *
+   * @param {string} [targetSha] 远端 sha；拿不到就不写目标，只记原版本
+   */
+  function writeUpdateGuard(targetSha) {
+    if (typeof sessionStorage === 'undefined') return
+    try {
+      sessionStorage.setItem(
+        UPDATE_GUARD_KEY,
+        JSON.stringify({
+          from: APP_SHA,
+          to: targetSha || '',
+          at: Date.now(),
+          retried: 0,
+        }),
+      )
+    } catch {
+      /* 存储不可用时忽略：本次会话退化为「不做校验」 */
+    }
+  }
+
+  /** 读回更新凭据；过期或损坏返回 null */
+  function readUpdateGuard() {
+    if (typeof sessionStorage === 'undefined') return null
+    try {
+      const raw = sessionStorage.getItem(UPDATE_GUARD_KEY)
+      if (!raw) return null
+      const g = JSON.parse(raw)
+      if (!g || typeof g.at !== 'number') return null
+      if (Date.now() - g.at > GUARD_TTL) {
+        sessionStorage.removeItem(UPDATE_GUARD_KEY)
+        return null
+      }
+      return g
+    } catch {
+      return null
+    }
+  }
+
+  /** 清掉更新凭据 */
+  function clearUpdateGuard() {
+    if (typeof sessionStorage === 'undefined') return
+    try {
+      sessionStorage.removeItem(UPDATE_GUARD_KEY)
+    } catch {
+      /* 忽略 */
+    }
+  }
+
+  /**
+   * 校验「刚才那次更新到底成没成」——**这是整条流程此前完全缺失的一环**。
+   *
+   * 必须在应用启动、`APP_SHA` 可用之后立刻调用。
+   *
+   * 三种结局：
+   *  1. 没有凭据 → 用户不是从「点更新」过来的，什么都不做
+   *  2. sha 变了 → 成功，清凭据（正常收尾）
+   *  3. sha 没变 → **更新失败**。此时才做一次真正的绕过缓存的补救：
+   *     给 URL 加 `?v=<时间戳>` 重新导航。
+   *
+   * 为什么第 3 步要换 URL 而不是再 `reload()`：实测（无 SW 干扰的纯净
+   * 环境）证明 `location.reload()` 本身会回源，所以问题不在纯 HTTP 缓存；
+   * 真正的坑是**旧 SW 仍控制页面时，导航请求会被它从 precache 里
+   * 直接返回旧 `index.html`（实测回源 0 次）**。换一个 URL 是唯一
+   * 能让导航必然重新走网络、且不依赖 SW 状态的手段。
+   *
+   * 只补一次（`GUARD_MAX_RETRY`）：如果连绕过缓存都还是旧版，
+   * 说明不是客户端能自愈的问题，继续循环只会让用户更困惑。
+   *
+   * @returns {'none'|'landed'|'failed'|'retried'}
+   */
+  function verifyUpdateLanded() {
+    const g = readUpdateGuard()
+    if (!g) return 'none'
+
+    /**
+     * 目标 sha 就是原 sha → 本来就「没有更新可装」，
+     * 这不是失败，不能把它算进补救流程（否则会白白多做一次导航）。
+     */
+    if (g.to && g.from && g.to === g.from) {
+      clearUpdateGuard()
+      return 'none'
+    }
+
+    // 版本没变 → 先排除「凭据本来就是当前版本」的退化情况
+    if (g.from && g.from === APP_SHA) {
+      /**
+       * `from === APP_SHA` 说明**页面根本没换过**。
+       * 这有两种可能：更新失败，或凭据来自一次未完成的重载。
+       * 用 retried 计数区分：还没补救过就补救一次，补救过就认输。
+       */
+      if (g.retried >= GUARD_MAX_RETRY) {
+        clearUpdateGuard()
+        updateFailed.value = true
+        return 'failed'
+      }
+      g.retried += 1
+      if (typeof sessionStorage !== 'undefined') {
+        try {
+          sessionStorage.setItem(UPDATE_GUARD_KEY, JSON.stringify(g))
+        } catch {
+          /* 忽略 */
+        }
+      }
+      /**
+       * 补救期间继续保持加载层：否则用户会看到
+       * 「加载层消失 → 页面又跳一下」的二次困惑。
+       */
+      updatingSince = Date.now()
+      updating.value = true
+      armUpdatingTimeout()
+
+      /**
+       * 置位 `resetting` **必须在 `hardReset()` 之前**：
+       * `register()` 是异步的，它的回调可能就在这几毫秒里落地。
+       */
+      resetting = true
+      /**
+       * 安全阀：万一那个 `replace()` 因为任何原因没走成（被拦截、
+       * 用户手快关掉标签），`resetting` 不能永久为真 ——
+       * 否则本次会话再也不会注册 SW，离线能力白白丢掉。
+       */
+      setTimeout(() => {
+        resetting = false
+      }, 10000)
+
+      hardReset()
+        .catch(() => {})
+        .finally(() => {
+          if (typeof window === 'undefined') return
+          /**
+           * 换 URL 而不是 reload：见本函数注释。
+           * hash 路由下 `?v=` 位于 `#` 之前，仍是同一个路由，不会丢页面。
+           */
+          const u = new URL(window.location.href)
+          u.searchParams.set('v', String(Date.now()))
+          window.location.replace(u.toString())
+        })
+      return 'retried'
+    }
+
+    // sha 变了（或首次记录时没有 from）→ 更新确实生效
+    clearUpdateGuard()
+    return 'landed'
   }
 
   /**
@@ -374,6 +572,17 @@ export function useAppUpdate() {
   async function register() {
     if (typeof window === 'undefined') return
     if (!('serviceWorker' in navigator)) return
+    /**
+     * ⚠️ 正在做「更新失败后的硬重置」时**绝不能再注册**。
+     *
+     * 实测（本地复刻）：`verifyUpdateLanded()` 注销 SW 之后马上下发
+     * `location.replace(?v=...)`，但应用启动时的 `register()` 是异步的
+     * （要 `await import('virtual:pwa-register')`），它的回调恰好在
+     * 注销**之后**落地，把旧 `sw.js` 又注册了回来 —— 于是那次本该
+     * 「绕过缓存」的导航，又被这个刚复活的旧 SW 用旧 precache 拦掉，
+     * 页面第三次加载回来仍是旧外壳。守卫明明发现了失败，却救不回来。
+     */
+    if (resetting) return
 
     try {
       const mod = await import('virtual:pwa-register')
@@ -599,7 +808,7 @@ export function useAppUpdate() {
       }
 
       if (!awaitInstall) {
-        checkPhase.value = 'idle'
+        checkPhase.value = 'uptodate'
         return { phase: 'latest' }
       }
 
@@ -614,7 +823,7 @@ export function useAppUpdate() {
         checkPhase.value = 'downloading'
         return { phase: 'downloading' }
       }
-      checkPhase.value = 'idle'
+      checkPhase.value = 'uptodate'
       return { phase: 'latest' }
     } catch {
       checkPhase.value = 'failed'
@@ -689,6 +898,12 @@ export function useAppUpdate() {
       }
     }
     armUpdatingTimeout()
+
+    /**
+     * **落盘更新凭据**：这是「更新到底成没成」的唯一判据。
+     * 必须在任何一次 reload 之前写好，因为 reload 之后内存全丢。
+     */
+    writeUpdateGuard(remoteInfo.value?.sha)
 
     if (!updateSW) {
       // 连更新器都没有（虚拟模块加载失败）：同样不能裸 reload，
@@ -782,6 +997,8 @@ export function useAppUpdate() {
       }
     }
     armUpdatingTimeout()
+    // 强制刷新也要能事后校验：否则「点了刷新还是旧版」依然无声
+    writeUpdateGuard(remoteInfo.value?.sha)
     await hardReset().catch(() => {})
     window.location.reload()
   }
@@ -896,6 +1113,9 @@ export function useAppUpdate() {
     checkUpdate,
     checkPhase,
     checkError,
+    updateFailed,
+    verifyUpdateLanded,
+    clearUpdateGuard,
     prewarmCache,
     // 加载层
     updating,

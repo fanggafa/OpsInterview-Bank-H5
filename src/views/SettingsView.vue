@@ -138,11 +138,32 @@ const updateDesc = computed(() => {
       return '更新组件卡住了，点这里强制刷新'
     case 'ready':
       return '新版本已就绪，点击更新'
+    case 'uptodate':
+      /**
+       * 检查完必须给个明确交代（2026-12 用户反馈）。
+       *
+       * 早先这里落回 `'idle'`，副标题又变回「自动检查已开启，也可手动检查」——
+       * 和点之前完全一样，用户以为点了没反应。
+       * 把 sha 也带上：既证明「真的连上服务器比对过了」，也方便排查。
+       */
+      return upd.remoteInfo.value?.sha
+        ? `已是最新版本 · ${upd.remoteInfo.value.sha}`
+        : '已是最新版本'
     case 'unsupported':
       return '当前环境不支持自动更新（如非 HTTPS），可强制刷新'
     case 'failed':
       return upd.checkError.value || '检查失败，请稍后重试'
     default:
+      /**
+       * 「点过更新，但重载后版本没变」—— 以前这条信息**完全不存在**：
+       * 流程只管尽力接管 + reload，从不校验结果，于是更新失败和
+       * 更新成功在界面上长得一模一样（都是「有新版本可用」）。
+       *
+       * 必须放在 `hasUpdate` 之前判断：更新失败时 `hasUpdate` 必然仍为真
+       * （远端确实还有新版），若先走它，用户看到的还是「v1.49.0 → v1.50.0」，
+       * 完全不知道刚才那一下失败了。
+       */
+      if (upd.updateFailed.value) return '上次更新未生效，点这里重试'
       return hasUpdate.value
         ? `v${APP_VERSION} → v${remoteVersion.value || '最新'}`
         : '自动检查已开启，也可手动检查'
@@ -154,6 +175,10 @@ const updateAction = computed(() => {
   if (upd.checkPhase.value === 'checking') return '…'
   if (upd.checkPhase.value === 'failed') return '重试'
   if (upd.checkPhase.value === 'stuck') return '刷新'
+  // 上次更新没生效：右侧给「重试」，让用户一眼看出这一行还有事要做
+  if (upd.updateFailed.value && upd.checkPhase.value === 'idle') return '重试'
+  // 已是最新：再点一次就是「重新检查」，给个明确的可点提示
+  if (upd.checkPhase.value === 'uptodate') return '再查'
   // 下载中也显示「更新」：此时点它 = 立刻更新（不再等下载等下去）
   if (hasUpdate.value || upd.checkPhase.value === 'downloading') return '更新'
   return '›'
@@ -199,6 +224,15 @@ function onUpdateRowClick() {
    */
   if (upd.checkPhase.value === 'stuck') {
     upd.forceReload()
+    return
+  }
+  /**
+   * 「上次更新未生效」：用户点这一行就是想再试一次更新，
+   * 而不是想再做一次「检查」。所以先清掉失败标记，再走完整更新流程。
+   */
+  if (upd.updateFailed.value) {
+    upd.updateFailed.value = false
+    onApplyUpdate()
     return
   }
   if (hasUpdate.value) onApplyUpdate()
@@ -501,7 +535,7 @@ const guideOpen = ref(false)
           <span class="row__desc">{{ updateDesc }}</span>
         </div>
         <span
-          v-if="updateAction === '更新' || updateAction === '重试' || updateAction === '刷新'"
+          v-if="updateAction === '更新' || updateAction === '重试' || updateAction === '刷新' || updateAction === '再查'"
           class="row__value row__value--act"
           >{{ updateAction }}</span
         >

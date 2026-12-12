@@ -665,3 +665,114 @@ describe('SW 安装卡死必须可恢复（2026-12 第三次「没反应」回�
     expect(body).not.toContain('stuck')
   })
 })
+
+/**
+ * 2026-12 用户反馈：「手动更新只检测没啥别的反应，
+ * 甚至新版本都不显示是否获取到了」。
+ *
+ * 根因不是没检查成功 —— 是**检查成功且已是最新时，界面没有任何变化**：
+ * `checkPhase` 落回 `'idle'`，副标题又变回「自动检查已开启，也可手动检查」，
+ * 和点之前一模一样。用户盯着看，界面上什么都没有发生。
+ *
+ * 沉默会被读成「坏了」。检查完必须要么说「有新版本」，要么说「已是最新」。
+ */
+describe('检查完必须有明确交代（2026-12「只检测没反应」回归）', () => {
+  it('已是最新不能落回 idle，要有独立终态', () => {
+    const js = read('src/composables/useAppUpdate.js')
+    // checkViaSW 里两处「检查完、没新版本」的终点都必须是 uptodate
+    const hits = js.match(/checkPhase\.value = 'uptodate'/g) || []
+    expect(hits.length).toBeGreaterThanOrEqual(2)
+  })
+
+  it('设置页必须为 uptodate 提供文案', () => {
+    const vue = read('src/views/SettingsView.vue')
+    expect(vue).toMatch(/case 'uptodate':/)
+    // 文案要明确说「已是最新」，否则用户仍然判断不了
+    expect(vue).toContain('已是最新版本')
+  })
+
+  it('已是最新时仍可再点一次（不能变成死行）', () => {
+    const vue = read('src/views/SettingsView.vue')
+    expect(vue).toMatch(/updateAction === '再查'/)
+    // 动作文字要有对应分支，否则右侧只有一个「›」
+    expect(vue).toMatch(/checkPhase\.value === 'uptodate'\)\s*return '再查'/)
+  })
+
+  it('已是最新要顺带把比对到的 sha 显示出来', () => {
+    const vue = read('src/views/SettingsView.vue')
+    const i = vue.indexOf("case 'uptodate':")
+    expect(i).toBeGreaterThan(-1)
+    const body = vue.slice(i, vue.indexOf("case 'unsupported':", i))
+    // sha 是「真的连上服务器比对过」的凭据，也方便用户贴给开发者排查
+    expect(body).toContain('remoteInfo')
+    expect(body).toContain('sha')
+  })
+})
+
+
+/**
+ * 2026-12 第四次「手动更新没反应」：加载完还是旧版，且什么都没说。
+ *
+ * 这一轮的根因不是某个分支写错 —— 是**整条链路从不校验结果**。
+ * `applyUpdate()` 只负责「尽力让新 SW 接管 → reload」，至于 reload 之后
+ * 拿到的到底是新外壳还是旧外壳，代码从不检查。于是所有失败方式
+ * （接管没发生、导航被旧 SW 拦回旧 precache、reload 撞缓存）
+ * 都收敛成同一个体验：转完一圈，版本号纹丝不动，且没有任何交代。
+ *
+ * 修法：把「意图」落盘（from/to sha），重载后拿实际 APP_SHA 对照。
+ */
+describe('更新必须能自证生效（2026-12「加载完还是旧版」回归）', () => {
+  it('必须落盘更新凭据，并在任何 reload 之前写好', () => {
+    const js = read('src/composables/useAppUpdate.js')
+    expect(js).toContain('UPDATE_GUARD_KEY')
+    // applyUpdate 与 forceReload 都是「要 reload」的入口，都得写
+    const writes = js.match(/writeUpdateGuard\(/g) || []
+    // 至少 3 处：1 处定义 + 2 处调用
+    expect(writes.length).toBeGreaterThanOrEqual(3)
+  })
+
+  it('重载后必须校验 sha 是否真的变了', () => {
+    const js = read('src/composables/useAppUpdate.js')
+    expect(js).toContain('verifyUpdateLanded')
+    // 判据必须是 APP_SHA 与凭据里的 from 比对
+    expect(js).toMatch(/g\.from === APP_SHA/)
+  })
+
+  it('校验必须真的被应用启动流程调用', () => {
+    const app = read('src/App.vue')
+    expect(app).toContain('verifyUpdateLanded')
+    // ⚠️ 必须排在 restoreUpdatingFlag 的提前 return 之前，
+    // 否则「更新失败」这条路径永远不会被发现
+    const iVerify = app.indexOf('upd.verifyUpdateLanded()')
+    const iRestore = app.indexOf('upd.restoreUpdatingFlag()')
+    expect(iVerify).toBeGreaterThan(-1)
+    expect(iRestore).toBeGreaterThan(-1)
+    expect(iVerify).toBeLessThan(iRestore)
+  })
+
+  it('失败时要用换 URL 绕过缓存，而不是再 reload 一次', () => {
+    const js = read('src/composables/useAppUpdate.js')
+    expect(js).toMatch(/searchParams\.set\('v'/)
+    // 必须有次数上限，否则会无限导航
+    expect(js).toContain('GUARD_MAX_RETRY')
+  })
+
+  it('更新失败必须有一条用户看得懂的话', () => {
+    const vue = read('src/views/SettingsView.vue')
+    expect(vue).toContain('上次更新未生效')
+    // 且要排在 hasUpdate 之前，否则会被「v1.49.0 → v1.50.0」盖掉
+    const iFail = vue.indexOf('updateFailed.value) return')
+    const iHas = vue.indexOf('return hasUpdate.value')
+    expect(iFail).toBeGreaterThan(-1)
+    expect(iHas).toBeGreaterThan(-1)
+    expect(iFail).toBeLessThan(iHas)
+  })
+
+  it('失败后点这一行要真的重试更新，而不是只做检查', () => {
+    const vue = read('src/views/SettingsView.vue')
+    const i = vue.indexOf('upd.updateFailed.value) {')
+    expect(i).toBeGreaterThan(-1)
+    const body = vue.slice(i, i + 260)
+    expect(body).toContain('onApplyUpdate()')
+  })
+})
