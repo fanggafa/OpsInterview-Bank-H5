@@ -1,7 +1,7 @@
 {
   "name": "ops-interview-h5",
   "private": true,
-  "version": "1.50.0",
+  "version": "1.51.0",
   "type": "module",
   "description": "运维面试题库 H5 应用（OpsInterview Bank）",
   "scripts": {

@@ -32,6 +32,23 @@ const upd = useAppUpdate()
  * 这样用户看到的是「一屏加载动画 → 干净的首页」，而不是「白屏抖动 + 卡顿」。
  */
 onMounted(async () => {
+  /**
+   * **先校验上一次「点更新」到底成没成**（必须排在 `restoreUpdatingFlag()`
+   * 的提前 return 之前，否则「更新失败」这条路径永远不会被发现）。
+   *
+   * 早先整条更新链路只负责「尽力让新 SW 接管 → reload」，
+   * 从不检查 reload 之后拿到的到底是新外壳还是旧外壳 ——
+   * 于是所有失败都表现为「转完一圈，版本号没变，且什么都没说」。
+   *
+   * `verifyUpdateLanded()` 会在 sha 没变时再补一次绕过缓存的导航，
+   * 并把结论落到 `updateFailed`，让设置页能如实告诉用户。
+   */
+  const landed = upd.verifyUpdateLanded()
+  if (landed === 'retried') {
+    // 正在做最后一次绕过缓存的补救导航，加载层保持，不要收尾
+    return
+  }
+
   if (!upd.restoreUpdatingFlag()) return
   // 等 Vue 把首屏 DOM 渲染出来，再认为「已就绪」
   await nextTick()
