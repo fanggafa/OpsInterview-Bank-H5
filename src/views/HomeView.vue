@@ -2,12 +2,14 @@
 import { computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import Ring from '@/components/Ring.vue'
+import EntryCard from '@/components/EntryCard.vue'
 import { useBankStore } from '@/stores/bankStore'
 import { useStudyStore } from '@/stores/studyStore'
 import { useSettingsStore } from '@/stores/settingsStore'
 import { formatPercent, isToday, truncate } from '@/utils/format'
 import { pickDailyQuestion } from '@/utils/daily'
-import { STATUS, TYPE_LABEL } from '@/utils/constants'
+import { describeWeakItem } from '@/utils/recommend'
+import { STATUS, TYPE_LABEL, REVIEW_SIZES, categoryColor } from '@/utils/constants'
 import { getType } from '@/utils/question'
 
 const bank = useBankStore()
@@ -88,18 +90,30 @@ const dueCount = computed(() => study.dueCount)
 /**
  * 间隔复习入口的副标题。
  *
+ * 格式与同区块其它卡一致：`功能规格 · 功能规格 · 功能规格`，
+ * 三段用「·」分隔、每段不带句点。比如兄弟卡是
+ * `错题本抽 15 选择题 · 限时 20 分钟 · 连对 3 次移出`。
+ *
  * 三种状态分开说，因为它们对用户意味着完全不同的事：
- * - **今天有到期**：直接报数量，催他去练
- * - **有日程但今天没到期**：说清「已在按遗忘曲线排期」，让他知道功能在生效
+ * - **今天有到期**：说清有多少题、怎么抽、限不限时
+ * - **有日程但今天没到期**：说清还有几道排着，让他知道功能在生效
  * - **一道都没排**：说明还没在新版本刷过题，而不是「今天恰好没有」
  *
  * 第三种最容易被误解成 bug —— 用户打开看到「0 题」会以为坏了，
- * 所以文案要直说「刷过题后自动排期」。
+ * 所以文案要直说「刷过题自动排期」；但**句子结构仍保持三段式**，
+ * 不能为了说清这句就换成一句话（早先那样写，夹在兄弟卡中间明显不是一类）。
+ *
+ * ## 措辞（2026-12 用户反馈后重写）
+ *
+ * 原文「今天没有到期 · 已排期 1 题」两处都别扭：
+ * - 「今天没有到期」不成句 —— 「到期」说的是题，不是「今天」。
+ * - 「已排期」是排课系统的说法，用户不知道是谁在排、排到哪。
  */
 const dueDesc = computed(() => {
-  if (dueCount.value) return `今天该复习 · 按遗忘曲线排期 · 不限时`
-  if (study.scheduledCount) return `今天没有到期 · 已排期 ${study.scheduledCount} 题`
-  return '刷过题后自动排期 · 答对的题间隔越来越长'
+  if (dueCount.value) return `今天到期 ${dueCount.value} 题 · 按遗忘曲线 · 不限时`
+  // 「今天不到期」仍需成句：主语是「题」，所以写成「今天没有到期的题」
+  if (study.scheduledCount) return `今天不到期 · 另有 ${study.scheduledCount} 题排着 · 到点提醒`
+  return '刷过题自动排期 · 越熟间隔越长 · 答错的来得更勤'
 })
 
 /** 收藏数量（「我的题集」区块显示） */
@@ -108,6 +122,44 @@ const favCount = computed(() => study.favorites.length)
 /** 进入复习赛（一次性题组，与刷题页的连续队列不同） */
 function startReview(kind) {
   router.push({ path: '/practice', query: { review: kind } })
+}
+
+/**
+ * 薄弱项推荐（roadmap #13）。
+ *
+ * 取 `recommendations[0]` 而不是把 3 个推荐全摆到首页：
+ * 首页已经有 7 张复习卡片，再摊开 3 个推荐会变成一列菜单。
+ * 首页只负责「给一个现在就能开始的动作」，完整清单在「我的 → 学习分析」里。
+ */
+const topRecommendation = computed(() => study.topRecommendation || null)
+
+/**
+ * 推荐卡片的副标题。
+ *
+ * 两种状态：
+ * - 已解锁：与兄弟卡同一套「这功能做什么」的写法
+ *   （`从 85 题里抽 15 道 · 错题优先 · 不限时`），题量含在里面，
+ *   不再另挂一个「挑 15 题」—— 早先那样同一行里说了两遍题量。
+ * - 未解锁：说明还差几题 —— 卡片常驻但置灰，用户要知道怎么解锁，
+ *   否则一张灰卡和一张坏卡在他眼里没区别。
+ */
+const weakDesc = computed(() => {
+  const it = topRecommendation.value
+  if (!it) return `再刷 ${study.weakGate.remaining} 题就有推荐 · 现在 ${study.weakGate.reviewed} 题`
+  return describeWeakItem(it, REVIEW_SIZES.weak)
+})
+
+function startWeakDrill() {
+  const it = topRecommendation.value
+  if (!it) return
+  /**
+   * 带上 `category`：刷题页据此用 `weakQuestionsOf` 取题。
+   * 复用已有的分类参数而不是新造一个，理由见 PracticeView 的取题分支注释。
+   */
+  router.push({
+    path: '/practice',
+    query: { review: 'weak', category: it.category },
+  })
 }
 
 /**
@@ -212,14 +264,20 @@ function openDaily() {
       每日一记：给一个「今天具体记什么」的动作。
       只抽简答题 —— 它能直接读答案解析，符合「记」的定位。
 
-      **与其它卡片同构**：图标 + 标题 + 副标题 + 行尾箭头。
+      **与其它卡片同构**：图标 + 标题 + 副标题 + 行尾箭头（见 EntryCard）。
       早先是「左上状态胶囊 + 纯文字标题 + 题干」的独立版式，
       和下面几张卡放在一起明显是两个东西：没图标、标题跟题干挤在一行、
-      卡片间距也不同。现在统一成同一套 `.review` 骨架，只在内部多一行题干。
+      卡片间距也不同。现在统一成同一套骨架，只在内部多一行题干。
     -->
     <div class="reviews">
-      <button v-if="daily" class="review review--daily" @click="openDaily">
-        <span class="review__icon review__icon--daily" aria-hidden="true">
+      <EntryCard
+        v-if="daily"
+        tone="daily"
+        variant="review--daily"
+        :disabled="false"
+        @click="openDaily"
+      >
+        <template #icon>
           <svg viewBox="0 0 24 24" width="19" height="19">
             <path
               d="M5 4.5h11a2.5 2.5 0 0 1 2.5 2.5v13a2.5 2.5 0 0 1-2.5 2.5H5A2.5 2.5 0 0 1 2.5 20V7A2.5 2.5 0 0 1 5 4.5zM6.5 9.5h8M6.5 13h8M6.5 16.5h4.5"
@@ -230,40 +288,22 @@ function openDaily() {
               stroke-linejoin="round"
             />
           </svg>
-        </span>
+        </template>
+        <template #title>每日一记</template>
+        <template #badge>
+          <!-- 已作答时把状态贴在标题后面，不占额外一行 -->
+          <span v-if="dailyState.answered" class="review__state">{{ dailyState.label }}</span>
+        </template>
+        <!--
+          只显示题干，不要副标题。
+          题干才是用户真正关心的（今天记哪道题），
+          副标题那种「每天一道 · 看完答案再自评」是说明文案，纯占地方。
+        -->
+        <template #question>{{ dailySummary }}</template>
+      </EntryCard>
 
-        <span class="review__text">
-          <span class="review__title">
-            每日一记
-            <!-- 已作答时把状态贴在标题后面，不占额外一行 -->
-            <span v-if="dailyState.answered" class="review__state">{{ dailyState.label }}</span>
-          </span>
-          <!--
-            只显示题干，不要副标题。
-            题干才是用户真正关心的（今天记哪道题），
-            副标题那种「每天一道 · 看完答案再自评」是说明文案，纯占地方。
-
-            往下拉开一点距离 + 字号大一些，让它读起来像「题目」而不是「备注」。
-          -->
-          <span class="review__desc review__desc--question">{{ dailySummary }}</span>
-        </span>
-
-        <span class="review__arrow" aria-hidden="true">
-          <svg viewBox="0 0 24 24" width="15" height="15">
-            <path
-              d="M9 6l6 6-6 6"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-            />
-          </svg>
-        </span>
-      </button>
-
-      <router-link to="/favorites" class="review">
-        <span class="review__icon review__icon--fav" aria-hidden="true">
+      <EntryCard tag="router-link" to="/favorites" tone="fav">
+        <template #icon>
           <svg viewBox="0 0 24 24" width="19" height="19">
             <path
               d="M12 3.5l2.7 5.6 6.1.9-4.4 4.3 1 6.1-5.4-2.9-5.4 2.9 1-6.1L3.2 10l6.1-.9z"
@@ -273,24 +313,10 @@ function openDaily() {
               stroke-linejoin="round"
             />
           </svg>
-        </span>
-        <span class="review__text">
-          <span class="review__title">我的收藏</span>
-          <span class="review__desc">已收藏 {{ favCount }} 题 · 简答题点星标即可收藏</span>
-        </span>
-              <span class="review__arrow" aria-hidden="true">
-        <svg viewBox="0 0 24 24" width="15" height="15">
-          <path
-            d="M9 6l6 6-6 6"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-          />
-        </svg>
-      </span>
-      </router-link>
+        </template>
+        <template #title>我的收藏</template>
+        <template #desc>已收藏 {{ favCount }} 题 · 简答题点星标即可收藏</template>
+      </EntryCard>
     </div>
 
     <!--
@@ -301,9 +327,9 @@ function openDaily() {
     <h2 class="section-title">刷一刷题</h2>
 
     <!-- 用 .reviews 包住，与下面几张卡共用同一个 gap —— 卡片间距才一致 -->
-    <div class="reviews">
-      <button class="review" @click="startReview('dailyDrill')">
-        <span class="review__icon review__icon--drill" aria-hidden="true">
+<div class="reviews">
+      <EntryCard tone="drill" @click="startReview('dailyDrill')">
+        <template #icon>
           <svg viewBox="0 0 24 24" width="19" height="19">
             <path
               d="M8 3.5h8l1 3.5H7l1-3.5zM12 7v6m-3-3h6M5 10h14l-1.2 9.2A2 2 0 0 1 15.8 21H8.2a2 2 0 0 1-2-1.8L5 10z"
@@ -314,24 +340,11 @@ function openDaily() {
               stroke-linejoin="round"
             />
           </svg>
-        </span>
-        <span class="review__text">
-          <span class="review__title">每日一刷 30 题</span>
-          <span class="review__desc">随机抽取 30 选择题 · 限时 20 分钟 · 给评测建议</span>
-        </span>
-        <span class="review__arrow" aria-hidden="true">
-          <svg viewBox="0 0 24 24" width="15" height="15">
-            <path
-              d="M9 6l6 6-6 6"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-            />
-          </svg>
-        </span>
-      </button>
+        </template>
+        <template #title>每日一刷 30 题</template>
+        <template #desc>随机抽取 30 选择题 · 限时 20 分钟 · 给评测建议</template>
+      </EntryCard>
+
       <!--
         复习区：按「复习 → 错题 → 薄弱」的顺序排。
         每日复习（原「错题复习」）放最前面 —— 它是「现在就练一批」的动作，
@@ -343,8 +356,8 @@ function openDaily() {
         同一个区块内的卡片，本该共用一个 gap。
       -->
       <!-- 每日复习：从错题本里抽一批来练（原「错题复习」） -->
-      <button class="review" :disabled="!wrongCount" @click="startReview('wrong')">
-        <span class="review__icon review__icon--review" aria-hidden="true">
+      <EntryCard tone="review" :disabled="!wrongCount" @click="startReview('wrong')">
+        <template #icon>
           <svg viewBox="0 0 24 24" width="19" height="19">
             <path
               d="M4 9a8 8 0 1 1 1.6 5.2M4 4v5h5M9 12l2.5 2.5L16 10"
@@ -355,34 +368,20 @@ function openDaily() {
               stroke-linejoin="round"
             />
           </svg>
-        </span>
-        <span class="review__text">
-          <span class="review__title">每日复习 30 题</span>
-          <span class="review__desc">
-            {{ wrongCount ? `错题本抽 ${Math.min(wrongCount, 30)} 选择题 · 限时 20 分钟 · 连对 3 次移出` : '错题本为空' }}
-          </span>
-        </span>
-              <span class="review__arrow" aria-hidden="true">
-        <svg viewBox="0 0 24 24" width="15" height="15">
-          <path
-            d="M9 6l6 6-6 6"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-          />
-        </svg>
-      </span>
-      </button>
+        </template>
+        <template #title>每日复习 30 题</template>
+        <template #desc>
+          {{ wrongCount ? `错题本抽 ${Math.min(wrongCount, 30)} 选择题 · 限时 20 分钟 · 连对 3 次移出` : '错题本为空' }}
+        </template>
+      </EntryCard>
 
       <!--
         间隔复习（roadmap #10）：按遗忘曲线挑「今天该复习」的题。
         放在「每日复习」之后、「错题本」之前 ——
         它和每日复习都是「现在就练一批」的动作，错题本是清单，先练再翻清单。
       -->
-      <button class="review" :disabled="!dueCount" @click="startReview('due')">
-        <span class="review__icon review__icon--due" aria-hidden="true">
+      <EntryCard tone="due" :disabled="!dueCount" @click="startReview('due')">
+        <template #icon>
           <svg viewBox="0 0 24 24" width="19" height="19">
             <path
               d="M12 7.5V12l3 1.8M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17z"
@@ -393,30 +392,57 @@ function openDaily() {
               stroke-linejoin="round"
             />
           </svg>
-        </span>
-        <span class="review__text">
-          <span class="review__title">
-            间隔复习{{ dueCount ? ` ${dueCount} 题` : '' }}
-          </span>
-          <span class="review__desc">{{ dueDesc }}</span>
-        </span>
-        <span class="review__arrow" aria-hidden="true">
-          <svg viewBox="0 0 24 24" width="15" height="15">
+        </template>
+        <template #title>间隔复习{{ dueCount ? ` ${dueCount} 题` : '' }}</template>
+        <template #desc>{{ dueDesc }}</template>
+      </EntryCard>
+
+      <!--
+        薄弱项推荐（roadmap #13）：把「哪块弱」直接变成「现在练这几道」。
+
+        位置：在「间隔复习」之后、「错题本」之前 —— 与前面两张一致的逻辑，
+        动作类卡片（点了就开练）在前，清单类卡片（错题本）在后。
+
+        **卡片常驻，刷题量不够时置灰**（2026-12 用户反馈后改）。
+        早先是「没推荐就整卡不渲染」，理由是「摆一张暂无推荐的空卡更让人困惑」。
+        但实际效果更糟：卡片凭空出现又凭空消失，用户无法区分
+        「功能没做好」「出 bug 了」和「我还没解锁」—— 实测就被问了一次
+        「为什么我看不到薄弱项卡片了」。现在一直显示，没解锁就灰着写明还差几题。
+
+        分类名用**该分类自己的色相**上色（与题库页、分析页一致）——
+        一眼就知道指的是哪块，不用读完文字才认出来。
+      -->
+      <EntryCard
+        tone="weak"
+        :disabled="!topRecommendation"
+        @click="startWeakDrill"
+      >
+        <template #icon>
+          <svg viewBox="0 0 24 24" width="19" height="19">
             <path
-              d="M9 6l6 6-6 6"
+              d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8L3.5 9.7l5.9-.9z"
               fill="none"
               stroke="currentColor"
-              stroke-width="2"
+              stroke-width="1.7"
               stroke-linecap="round"
               stroke-linejoin="round"
             />
           </svg>
-        </span>
-      </button>
+        </template>
+        <template #title>
+          薄弱项推荐
+          <span
+            v-if="topRecommendation"
+            class="review__cat"
+            :style="{ color: categoryColor(topRecommendation.category) }"
+          >{{ topRecommendation.category }}</span>
+        </template>
+        <template #desc>{{ weakDesc }}</template>
+      </EntryCard>
 
       <!-- 错题本：清单（点了去看有哪些题），不是练习 -->
-      <router-link to="/wrong" class="review">
-        <span class="review__icon review__icon--wrong" aria-hidden="true">
+      <EntryCard tag="router-link" to="/wrong" tone="wrong">
+        <template #icon>
           <svg viewBox="0 0 24 24" width="19" height="19">
             <path
               d="M12 7v6M12 16.5v.5M4.5 12a7.5 7.5 0 1 0 15 0 7.5 7.5 0 0 0-15 0z"
@@ -426,26 +452,12 @@ function openDaily() {
               stroke-linecap="round"
             />
           </svg>
-        </span>
-        <span class="review__text">
-          <span class="review__title">错题本</span>
-          <span class="review__desc">
-            {{ wrongCount ? `已收集 ${wrongCount} 题 · 记录答对次数 · 连对 3 次移出` : '0 题 · 选择题答错会进这里' }}
-          </span>
-        </span>
-              <span class="review__arrow" aria-hidden="true">
-        <svg viewBox="0 0 24 24" width="15" height="15">
-          <path
-            d="M9 6l6 6-6 6"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-          />
-        </svg>
-      </span>
-      </router-link>
+        </template>
+        <template #title>错题本</template>
+        <template #desc>
+          {{ wrongCount ? `已收集 ${wrongCount} 题 · 记录答对次数 · 连对 3 次移出` : '0 题 · 选择题答错会进这里' }}
+        </template>
+      </EntryCard>
     </div>
 
     <p class="home-foot">
@@ -581,179 +593,22 @@ function openDaily() {
   flex-direction: column;
   gap: 8px;
 }
-/**
- * 首页入口卡：玻璃材质。
- *
- * 2026-11 Liquid Glass 改造：原先是实色 `--c-card` + 普通投影，
- * 现在改用全局 `.glass` 的同一套变量（半透明底 + backdrop blur + 上沿高光）。
- * 因为 `.review` 是 scoped 样式、拿不到全局 `.glass` 的规则，
- * 这里直接写属性，但**取值全部走 `--glass-*` 变量**，
- * 换主题时与 `.card` 一起变，不会走样。
- */
-.review {
-  display: flex;
-  align-items: center;
-  gap: 11px;
-  width: 100%;
-  padding: 13px 14px;
-  border-radius: var(--radius);
-  border: 1px solid var(--glass-border);
-  background: var(--glass-bg);
-  box-shadow: var(--glass-shadow), inset 0 1px 0 var(--glass-highlight);
-  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
-  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
-  text-align: left;
-  transition: transform 0.14s ease, box-shadow 0.14s ease;
-}
 
-/* 不支持 backdrop-filter 时退回实色底，保证可读 */
-@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-  .review {
-    background: var(--c-card);
-  }
-}
-.review:active:not(:disabled) {
-  transform: scale(0.985);
-  box-shadow: var(--shadow-lift);
-}
 /**
- * 「每日一记」这张卡比其它卡高（多一行题干），不能沿用父级的 `align-items: center` ——
- * 那会把图标垂直居中、沉到 29px，而其它卡的图标在 14px，一眼就能看出没对齐。
+ * 推荐卡标题后面的分类名。
  *
- * 处理：整卡改为顶部对齐（图标与标题同为 14px），
- * 但**箭头单独 `align-self: center`** —— 箭头是「可进入」的指示，
- * 贴在卡片垂直中部比顶在角落自然。
- */
-.review--daily {
-  align-items: flex-start;
-}
-.review--daily .review__arrow {
-  align-self: center;
-}
-/*
- * 首页所有入口卡都是**同一套骨架**：`.review` 的尺寸、内边距、图标大小、标题字号。
+ * **这条样式必须留在 HomeView，不能搬进 EntryCard**：
+ * 那个 `<span>` 写在 HomeView 的插槽里，模板归属是父组件；
+ * 而 `<style scoped>` 只把 data 属性加到**自己模板**的元素上，
+ * 子组件的 scoped 样式管不到插槽内容。放在 EntryCard 里是一条死规则
+ * （实测在 EntryCard 写 `font-size: 12px`，渲染出来仍是 14px）。
  *
- * 早先「每日一记」和「每日一刷」各自有一套版式（渐变底、更大内边距、
- * 38px 图标、15px 标题），理由是「它们属于每日两个动作，不该长得像普通一行」。
- * 但实际效果是：同一屏里出现了三种卡片尺寸，用户反馈「图标、字号、间距都不一样，太乱」。
- * 现在统一了 —— 靠图标配色和标题区分，而不是靠尺寸差异。
+ * 字号比标题小一档（14px → 12px）：一行里两个同样大、同样粗的词，
+ * 眼睛分不出哪个是功能名、哪个是它指向的分类。
  */
-/* 错题本为空时置灰：看起来像禁用，而不是点了才发现没题 */
-.review:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-.review__icon {
-  flex-shrink: 0;
-  width: 34px;
-  height: 34px;
-  border-radius: 10px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: #fff;
-}
-.review__icon--drill {
-  background: var(--grad-indigo);
-}
-.review__icon--wrong {
-  background: linear-gradient(135deg, #f0736f, #d64b52);
-}
-/* 薄弱环节：用琥珀色，与「错题」的红区分开 —— 它代表「趋势/分析」而非「错误」 */
-/* 收藏：绿色，与「错题」的红色区分开 —— 它代表「主动留下」 */
-.review__icon--fav {
-  background: linear-gradient(135deg, #4ec38a, #2f9e6d);
-}
-/*
- * 两个「每天必做」的入口：配色要与复习那几张区分开。
- * - 每日一记 → 蓝紫（对应 hero 主色，是「今天第一件事」）
- * - 每日一刷 → 靛蓝（与每日复习的品红区分）
- * - 每日复习 → 品红（与每日一刷的靛蓝区分）
- *
- * 早先「每日一刷」和「每日复习」都用了同一个循环箭头图标 + 同一种靛蓝，
- * 视觉上完全一样，用户反馈「这两个图标重复了」。
- */
-.review__icon--daily {
-  background: linear-gradient(135deg, #6b8afd, #4f7cff);
-}
-.review__icon--review {
-  background: linear-gradient(135deg, #c084fc, #9333ea);
-}
-/*
- * 间隔复习：青色。
- *
- * 需要与「每日复习」的品红拉开 —— 两者名字都带「复习」，
- * 配色再像就彻底分不清了。青色在这里还承担「时钟/日程」的联想，
- * 与它的图标（表盘）一致。
- */
-.review__icon--due {
-  background: linear-gradient(135deg, #38bdf8, #0284c7);
-}
-.review__text {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
-.review__title {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 14px;
+.review__cat {
+  font-size: 12px;
   font-weight: 600;
-  color: var(--c-text);
-}
-/**
- * 标题后面的状态小胶囊（只有「每日一记」会用到）。
- * 贴在标题右侧而不是另起一行 —— 卡片高度不变，还一眼能看出今天做了没。
- */
-.review__state {
-  flex-shrink: 0;
-  padding: 2px 6px;
-  border-radius: 5px;
-  font-size: 10.5px;
-  font-weight: 500;
-  color: var(--c-primary);
-  background: var(--c-primary-weak);
-}
-.review__desc {
-  font-size: 11px;
-  color: var(--c-text-3);
-}
-/**
- * 题干（每日一记专用）。
- *
- * 这张卡没有副标题，题干是用户唯一要看的内容 ——
- * 字号比普通副标题大（11 → 13px）、颜色用正文色。
- *
- * `margin-top` 取 14px 是**实测量出来的**，不是估的：
- * 标题在 14~32px、图标在 14~48px，题干若按常规 5px 上边距只到 39px，
- * 与图标底（48px）差 9px，看起来像「题干贴着标题、悬在图标中间」。
- * 补上这 9px 后题干顶部正好与图标底部齐平，卡片左侧形成一条整齐的边缘。
- * 最多两行后省略，避免长题干把卡片撑高。
- */
-.review__desc--question {
-  margin-top: 14px;
-  font-size: 13px;
-  line-height: 1.5;
-  color: var(--c-text);
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
-/* 复习入口行尾的箭头：与「每日一记」那个同一套样式（chevron + 淡色圆底） */
-.review__arrow {
-  flex-shrink: 0;
-  width: 24px;
-  height: 24px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: 50%;
-  background: var(--c-primary-weak);
-  color: var(--c-primary);
 }
 
 .home-foot {
