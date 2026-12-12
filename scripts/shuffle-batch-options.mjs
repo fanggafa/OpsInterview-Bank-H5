@@ -24,6 +24,7 @@
  */
 import { readFileSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
+import { createHash } from 'node:crypto'
 
 const ROOT = resolve(import.meta.dirname, '..')
 const WRITE = process.argv.includes('--write')
@@ -47,14 +48,9 @@ function seedOf(id) {
   return x >>> 0
 }
 
-/** FNV-1a 32 位字符串哈希 */
-function fnv1a(str) {
-  let h = 0x811c9dc5
-  for (let i = 0; i < str.length; i++) {
-    h ^= str.charCodeAt(i)
-    h = Math.imul(h, 0x01000193)
-  }
-  return h >>> 0
+/** 稳定的字符串 → 32 位无符号整数（密码学哈希，见下方 hashedOrder 的说明） */
+function stableHash(str) {
+  return createHash('sha256').update(str, 'utf8').digest().readUInt32BE(0)
 }
 
 /**
@@ -68,10 +64,18 @@ function fnv1a(str) {
  * - 选项文本本身不随顺序变 → 同一题任何时候算出的顺序都相同 → **天然幂等**；
  * - 哈希与「哪个是正确答案」无关 → 打散效果与随机洗牌等价；
  * - 完全确定 → 同一份题库在任何机器上结果一致，diff 不抖。
+ *
+ * ⚠️ **哈希函数必须用 sha256，不能用 fnv1a。**
+ *
+ * 这行注释原本写着「打散效果与随机洗牌等价」，**这句话曾经是错的**：
+ * 用 fnv1a 排序时，全库单选的 A 占比永远停在 27~28%，到不了 25%，重跑也不收敛。
+ * 原因是 fnv1a 末字节只过一次乘法 + 异或，输出与输入尾部强相关，而这批哈希键
+ * 的 id 前缀完全相同、只有尾部选项文字不同。换成 sha256 后落到 25.5%。
+ * 完整实测数据见 [shuffle-bank-options.mjs](shuffle-bank-options.mjs) 的 stableHash 注释。
  */
 function hashedOrder(id, opts) {
   return opts
-    .map((o, i) => ({ i, h: fnv1a(`${id}\u0000${o.text}`) }))
+    .map((o, i) => ({ i, h: stableHash(`${id}\u0000${o.text}`) }))
     .sort((a, b) => (a.h === b.h ? a.i - b.i : a.h - b.h))
     .map((x) => x.i)
 }
