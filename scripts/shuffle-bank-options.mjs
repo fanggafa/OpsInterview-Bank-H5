@@ -103,6 +103,37 @@ function hasLineRef(exp) {
   return false
 }
 
+// ---------- 洗牌台账：已洗过的题一律跳过 ----------
+/**
+ * docs/shuffle-ledger.json 记录了历史上被洗过的题（2294 题）。
+ *
+ * ⚠️ **已洗过的题绝不能再洗一次。**
+ *
+ * 原因不是美观问题，是正确性问题：解析里的字母引用（`- C 是 tc；`）
+ * 只在「洗牌 + 引用同步校正」这一对操作完成后才成立。再洗一次而不同步改引用，
+ * 引用立刻全部错位；而 2026-12 之前的洗牌脚本有正则漏匹配缺陷，
+ * 根本无法保证同步 —— 正是那次事故把 200 多行引用改错的由来。
+ *
+ * 台账缺失时**不静默放行**：既然无法判断哪些题洗过，就整库停手并报错。
+ */
+const LEDGER = resolve(ROOT, 'docs/shuffle-ledger.json')
+let ledgerIds = new Set()
+{
+  let raw
+  try {
+    raw = readFileSync(LEDGER, 'utf8')
+  } catch {
+    console.error(
+      `\n✗ 找不到洗牌台账 ${LEDGER}\n` +
+        `  无法判断哪些题已经洗过，为避免把已校正的字母引用再次打乱，本次中止。\n` +
+        `  先用 node scripts/build-shuffle-ledger.mjs --write 生成台账。\n`,
+    )
+    process.exit(1)
+  }
+  const led = JSON.parse(raw.replace(/^\uFEFF/, ''))
+  ledgerIds = new Set((led.questions || []).map((x) => x.id))
+}
+
 // ---------- 主流程 ----------
 const bank = JSON.parse(readFileSync(BANK, 'utf8'))
 const arr = Array.isArray(bank) ? bank : bank.questions
@@ -112,12 +143,14 @@ const posAfter = {}
 const changes = []
 let skippedTail = 0
 let skippedRef = 0
+let skippedLedger = 0
 
 for (const q of arr) {
   if (q.type !== 'single' && q.type !== 'multiple') continue
   const opts = q.options
   if (!Array.isArray(opts) || opts.length < 2) continue
 
+  if (ledgerIds.has(q.id)) { skippedLedger++; continue }
   if (opts.some((o) => TAIL_ONLY.test(optText(o).trim()))) { skippedTail++; continue }
   if (hasLineRef(q.explanation)) { skippedRef++; continue }
 
@@ -152,7 +185,9 @@ const totalAfter = Object.values(posAfter).reduce((a, b) => a + b, 0)
 const pct = (o) => Object.keys(o).sort().map((k) => `${k} ${((o[k] / totalAfter) * 100).toFixed(1)}%`).join('  ')
 
 console.log(`洗牌范围（解析无行首字母引用、无「以上」类选项）：${totalAfter} 道单选可度量`)
-console.log(`跳过：含行首字母引用 ${skippedRef} 题 / 含「以上」类选项 ${skippedTail} 题`)
+console.log(
+  `跳过：台账内已洗过 ${skippedLedger} 题 / 含行首字母引用 ${skippedRef} 题 / 含「以上」类选项 ${skippedTail} 题`,
+)
 console.log(`\n=== 答案位置会改变的选择题：${changes.length} ===`)
 console.log(`  单选位置 洗前: ${pct(posBefore)}`)
 console.log(`  单选位置 洗后: ${pct(posAfter)}`)

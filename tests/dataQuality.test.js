@@ -248,3 +248,51 @@ describe('题库质量 · 解析不能否定正确答案', () => {
     expect(contradictions).toEqual([])
   })
 })
+
+describe('题库质量 · 洗牌台账必须覆盖所有洗过的题', () => {
+  /**
+   * 已洗过的题若被再洗一次，解析里的字母引用会全部错位（见 docs/question-authoring.md
+   * 的「洗牌台账」一节）。台账是唯一的防线，所以它必须存在、可解析、且不漏题。
+   *
+   * 这里断言的是**结构与规模**，不是精确题数 —— 删题、加题都会让它正常浮动。
+   * 但如果台账被误删、被清空，或者算法退化成「只认某几次洗牌」，
+   * 覆盖率会立刻掉下来，这条测试就会拦下。
+   */
+  const LEDGER_PATH = resolve(__dirname, '../docs/shuffle-ledger.json')
+
+  const loadLedger = () => {
+    const raw = readFileSync(LEDGER_PATH, 'utf8')
+    return JSON.parse(raw.replace(/^\uFEFF/, ''))
+  }
+
+  it('台账文件存在且结构完整', () => {
+    const led = loadLedger()
+    expect(led.version).toBeGreaterThanOrEqual(1)
+    expect(Array.isArray(led.questions)).toBe(true)
+    expect(led.questions.length).toBeGreaterThan(2000)
+    for (const e of led.questions.slice(0, 50)) {
+      expect(typeof e.id).toBe('number')
+      expect(typeof e.sig).toBe('string')
+      expect(e.sig.length).toBeGreaterThanOrEqual(8)
+    }
+  })
+
+  it('台账里的题必须真的在题库中，且 id 不重复', () => {
+    const led = loadLedger()
+    const ids = led.questions.map((e) => e.id)
+    expect(new Set(ids).size).toBe(ids.length)
+
+    const bankIds = new Set(list.map((q) => q.id))
+    const missing = ids.filter((id) => !bankIds.has(id))
+    // 题目被删除属正常，但不应大面积消失（那说明题库被整体替换了）
+    expect(missing.length).toBeLessThan(ids.length * 0.1)
+  })
+
+  it('台账覆盖的选择题占比不能明显下降', () => {
+    const led = loadLedger()
+    const covered = new Set(led.questions.map((e) => e.id))
+    const hits = choice.filter((q) => covered.has(q.id)).length
+    // 历史上洗过 2354 题、在库 2294 题，选择题总数约 2600 —— 覆盖率应远高于五成
+    expect(hits / choice.length).toBeGreaterThan(0.5)
+  })
+})
