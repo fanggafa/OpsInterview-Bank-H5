@@ -203,3 +203,48 @@ describe('题库质量 · 选项不能泄露答案', () => {
     expect(skewed).toEqual([])
   })
 })
+
+describe('题库质量 · 解析不能否定正确答案', () => {
+  /**
+   * 2026-12 审计发现：解析里的选项字母会**整体错位**。
+   *
+   * 最典型的 #3066（堆外内存定位）字母全部串位 —— 解析把正确答案 C 说成
+   * 「C错在仅看到引用对象数量」，而那句其实是 A 的问题；把 B 说成「GC 日志不含
+   * 堆外」，那其实是 D 的问题。
+   *
+   * 学生看到的现象是「答案明明选对了，解析却说这个选项是错的」，比没有解析更糟。
+   * 已修 6 题（#2061 / #2077 / #3066 / #3071 / #4049 / #10098），
+   * 这条测试防止以后再写回去。
+   *
+   * ⚠️ **必须排除「问错误的是」这类反向题干** ——
+   * 题干问「下列说法错误的是」时，正确答案本身就该被解析否定
+   * （#12522 Python with、#13048 AI 网关都是这种），不能算矛盾。
+   */
+  const NEG_HEAD =
+    /^(\s*)(?:[-*]\s+)?(\*{0,2})([A-H])(\*{0,2})\s*(?:项|选项)?\s*(?:错|是错|不对|错误|错的|不准确|无关|不成立)/
+
+  /** 题干在问「哪个是错的」——此时正确答案被解析否定是正常的 */
+  const isNegatedPrompt = (q) => /(错误|不对|不正确|不成立|不属于|不包括|除外)/.test(q.question || '')
+
+  it('解析不能把正确答案本身说成错的', () => {
+    const contradictions = []
+    for (const q of singles) {
+      if (isNegatedPrompt(q)) continue
+      const ans = String((q.answer || [])[0] || '')
+      if (!ans) continue
+      let inFence = false
+      for (const line of (q.explanation || '').split('\n')) {
+        if (/^\s*```/.test(line)) {
+          inFence = !inFence
+          continue
+        }
+        if (inFence) continue
+        const m = NEG_HEAD.exec(line)
+        if (m && m[3] === ans) {
+          contradictions.push(`${q.id}（正确答案 ${ans}）：${line.trim().slice(0, 60)}`)
+        }
+      }
+    }
+    expect(contradictions).toEqual([])
+  })
+})
