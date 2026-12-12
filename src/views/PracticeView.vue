@@ -44,6 +44,7 @@ import {
   resultToStatus,
 } from '@/utils/question'
 import { useStageSwipe } from '@/composables/useStageSwipe'
+import { reviewMeta } from '@/utils/reviewMode'
 import { truncate } from '@/utils/format'
 import { APP_SHA } from '@/utils/version'
 import {
@@ -96,8 +97,15 @@ const isReview = computed(() => !!reviewKind.value)
  * 早先只有 dailyDrill 走这套，wrong 是普通练习 —— 现在两者定位一致，共用。
  */
 const isDrill = computed(() => TIMED_REVIEW_MODES.includes(reviewKind.value))
-/** 是否从错题本抽题（用于文案与空态） */
-const isWrongRun = computed(() => reviewKind.value === 'wrong')
+
+/**
+ * 当前复习赛的元数据（标题 / 空态 / 题源 / 是否保序）。
+ *
+ * 早先这些差异是**四条平行的 if 链**，都用 `reviewKind.value === '...'` 判别，
+ * 加一种复习赛要在四处各插一段。现在统一查 `REVIEW_META` 这张表，
+ * 加一种只改表。见 `utils/reviewMode.js` 的说明。
+ */
+const meta = computed(() => reviewMeta(reviewKind.value))
 
 /**
  * 是否允许查看答案 / 解析。
@@ -258,47 +266,23 @@ function build() {
   // 复习赛：直接从指定题池里抽一批，跳过队列与断点逻辑
   if (isReview.value) {
     /**
-     * 题池 = 来源（错题本 / 全库）× 练习模式的题型。
+     * 题池 = 来源（错题本 / 到期的 / 某个分类 / 全库）× 练习模式的题型。
+     *
+     * 来源本身由 `REVIEW_META[kind].collect()` 给出 —— 每种复习赛「从哪抽题」
+     * 是它自己的属性，不是页面的分支。这里只负责把上下文递进去。
      *
      * 复习赛也必须遵守「刷题只考选择题、背题只背简答题」：
      * 否则从刷题页进来复习，抽到简答题还得手点「看答案」+ 自评，
      * 节奏跟选择题完全两回事。
      *
-     * **每日一刷例外**：强制做题模式。它的定位是「自测打分」，
+     * **限时自测例外**：强制做题模式。它的定位是「自测打分」，
      * 简答题靠自评，分母主观、分数没有可比性，所以不接受 memorize。
      */
-    const source =
-      reviewKind.value === 'wrong'
-        ? bank.questions.filter((q) => study.isWrong(q.id))
-        : reviewKind.value === 'due'
-          ? /**
-             * 间隔复习（roadmap #10）：只取「今天该复习」的题。
-             *
-             * 这里**不能打乱**，与另外两个复习赛不同 ——
-             * `study.dueIds` 已按逾期程度排好序（逾期越久越靠前），
-             * 打乱会把「最该先补的」冲掉，复习顺序就变成了随机顺序。
-             */
-            study.dueIds.map((id) => bank.questionMap.get(id)).filter(Boolean)
-          : reviewKind.value === 'weak'
-            ? /**
-               * 薄弱项自测（roadmap #13，2026-12 改版）：只从这个推荐分类里抽题。
-               *
-               * 分类从 URL 的 `category` 来 —— 复用已有的分类参数，
-               * 不再新增一个 `weakCategory` 之类的参数名：
-               * 两者语义完全一样（「这个练习轮次针对哪个分类」），
-               * 多一个参数只会让 URL 和解析逻辑各多一处分支。
-               *
-               * 早先这里走 `study.weakQuestionsOf(category)`，取的是
-               * `pickWeakQuestions` 排好的「错题 → 刷过 → 没碰过」固定清单，
-               * 且整轮不限时、不打分。
-               * 2026-12 用户要求「做成每日一刷那种抽题考试」，于是：
-               * - 题源仍是这个分类的选择题（这是「薄弱项」的定义，不能放全库）
-               * - 但**抽题改成随机**，与每日一刷一致 —— 每次进来都是新的一套，
-               *   才谈得上「考试」；固定清单只适合当推荐列表，不适合当卷子
-               * 抽取统一交给下面的 `pickReviewSet`，这里只负责给对题池。
-               */
-              bank.questions.filter((q) => q.category === category.value && q.type !== 'short')
-            : bank.questions.slice()
+    const source = meta.value.collect({
+      bank,
+      study,
+      category: category.value,
+    })
     /**
      * 只出选择题的复习赛强制用做题模式。
      *
@@ -352,22 +336,20 @@ function build() {
     }
 
     /**
-     * 间隔复习（due）**保序取前 N 题**，不走 `pickReviewSet` 的随机抽取。
+     * 抽题。是否保序由表里的 `ordered` 决定，不再在这里按 kind 分支：
      *
-     * `pool` 来自 `study.dueIds`，已按逾期程度降序 —— 逾期最久的排第一个。
-     * 打乱会把「最该先补的」冲掉，复习顺序就退化成随机顺序。
-     * 另外它与「随机抽 30 题」的语义不同：due 是「日程里到期的都做，
-     * 超 30 道才截断」，不是「从一堆里随便挑 30 个」。
+     * - `due` 保序 —— `pool` 来自 `study.dueIds`，已按逾期程度降序。
+     *   打乱会把「最该先补的」冲掉；而且它与「随机抽 30 题」的语义不同：
+     *   due 是「日程里到期的都做，超 30 道才截断」，不是「从一堆里随便挑 30 个」。
+     * - 其余三种随机 —— 它们的语义就是「抽一套」，顺序没有含义。
      *
-     * **`weak` 已不在这一支**（2026-12）：它改成限时自测后走随机抽取，
-     * 与每日一刷 / 每日复习共用下面的 `pickReviewSet`。
-     * 分类池不足 30 题时 `pickReviewSet` 会全部给出（题库里最少的分类也有 30 道选择题）。
+     * 题量统一从 `REVIEW_SIZES` 取；题池不足时会全部给出
+     * （题库里选择题最少的分类也有 30 道，所以实际不会退化）。
      */
-    if (reviewKind.value === 'due') {
-      queue.value = pool.slice(0, REVIEW_SIZES.due)
-    } else {
-      queue.value = pickReviewSet(pool, { size: REVIEW_SIZES[reviewKind.value] })
-    }
+    const size = REVIEW_SIZES[reviewKind.value]
+    queue.value = meta.value.ordered
+      ? pool.slice(0, size)
+      : pickReviewSet(pool, { size })
     cursor.value = 0
     resumed.value = false
     // 复习赛直接进入题卡（不显示「选择练习方式」）
@@ -1237,56 +1219,31 @@ function doExit() {
 
 const headerTitle = computed(() => (category.value ? category.value : '刷题'))
 
-/** 复习赛的顶栏标题 */
-const reviewTitle = computed(() => {
-  if (reviewKind.value === 'wrong') return '每日复习'
-  if (reviewKind.value === 'due') return '间隔复习'
-  /**
-   * 薄弱推荐带上分类名 —— 这是它和另外几种复习赛最需要区分的点：
-   * 用户点的是「监控告警」这一项，顶栏就该写着「薄弱 · 监控告警」，
-   * 否则做完一轮都不知道自己在补哪一块。
-   */
-  if (reviewKind.value === 'weak') {
-    return category.value ? `薄弱 · ${category.value}` : '薄弱推荐'
-  }
-  return '每日一刷'
-})
+/**
+ * 复习赛的顶栏标题。
+ *
+ * 从 `REVIEW_META` 查（薄弱项要把分类名拼进去，所以传上下文）。
+ * 不是复习赛时 `meta` 为 null，此时模板不会渲染这个标题，
+ * 这里返回空串只是兜底 —— 不硬塞「每日一刷」，否则普通刷题会显示错标题。
+ */
+const reviewTitle = computed(() =>
+  meta.value ? meta.value.title({ category: category.value }) : ''
+)
 
-/** 空态文案：复习赛和普通刷题的原因不一样，提示也要分开 */
+/**
+ * 空态文案：复习赛和普通刷题的原因不一样，提示也要分开。
+ *
+ * 每种复习赛「为什么抽不出题」是它的固有属性，查表即可：
+ * 「错题本是空的」和「题库还没有题」是完全不同的意思，
+ * 说错了用户会以为题库加载失败。
+ */
 const emptyTitle = computed(() => {
-  if (isReview.value) {
-    if (reviewKind.value === 'wrong') return '错题本是空的'
-    /**
-     * 间隔复习的空态**不能说「题库还没有题」** ——
-     * 待复习为零几乎总是因为「今天没有到期的题」，而不是题库空了。
-     * 说错了用户会以为题库加载失败。
-     */
-    if (reviewKind.value === 'due') return '今天没有要复习的题'
-    /**
-     * 薄弱项自测为空几乎只可能是「这个分类一道选择题都没有」。
-     * 2026-12 改成抽题考试后，题池从「推荐清单」换成了「整个分类的选择题」，
-     * 空态原因也随之变了 —— 不再有「已经刷透了所以没有可推荐的题」这回事
-     * （整个分类的选择题永远在池子里）。
-     */
-    if (reviewKind.value === 'weak') return '这个分类没有选择题'
-    return '题库还没有题'
-  }
+  if (meta.value) return meta.value.emptyTitle
   return mode.value === 'wrong' ? '暂无错题' : '该分类下暂无题目'
 })
 
 const emptyDesc = computed(() => {
-  if (isReview.value) {
-    if (reviewKind.value === 'wrong') {
-      return '答错的选择题会进入错题本，连对 3 次才移出。'
-    }
-    if (reviewKind.value === 'due') {
-      return '按遗忘曲线排期：答对的题间隔 1→3→7→16→35→75 天，到期才会出现在这里。'
-    }
-    if (reviewKind.value === 'weak') {
-      return '这个分类下只有简答题，或者题库还没加载完。'
-    }
-    return '换一个分类，或到题库页浏览全部题目。'
-  }
+  if (meta.value) return meta.value.emptyDesc
   if (mode.value === 'wrong') {
     return `答错的选择题会自动进入错题本；之后任意方式连对 ${WRONG_CLEAR_STREAK} 次自动移出。`
   }
