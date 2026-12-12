@@ -136,6 +136,7 @@ ops-interview-h5/
 | `paginate.js` | 分页计算 |
 | `groupByCategory.js` | 按分类分组（错题本 / 收藏共用）。组顺序跟随 `CATEGORIES`；**两页都在页面层再按题数降序重排**，不改本函数 |
 | `practice.js` | 刷题队列（默认随机）、断点续刷（仅顺序）、复习赛抽题 |
+| `reviewMode.js` | `REVIEW_META` 复习赛元数据表（标题 / 空态 / 题源 / 是否保序）+ `reviewMeta(kind)`。**加一种复习赛只改这张表**，不要在页面里按 kind 写 if |
 | `daily.js` | 每日一记（日期种子 → 稳定选题） |
 | `installGuide.js` | 安装引导。**两个入口**：`installGuideAll()` 给设置页列出全部平台（`{ current, installed, groups }`）；`installGuide()` / `installSteps()` 供单平台查询。含 iPadOS 伪装 macOS 的处理 |
 | `pinch.js` | 看图缩放（双指 + 滚轮） |
@@ -527,15 +528,57 @@ studyStore    ──► 记录/收藏/进度 ──► 统计 getters ──► 
 > 对应的 UI 约束：选择题在**题卡 / 详情页 / 刷题页**三处都**不渲染收藏按钮**，
 > 而不是渲染出来再禁用 —— 禁用会让用户以为是自己没权限。
 
+## 复习赛：一张元数据表管四种模式
+
+四种复习赛（`REVIEW_MODES`）的**全部差异**集中在 `src/utils/reviewMode.js` 的
+`REVIEW_META` 一张表里，页面只查表，不按 kind 写分支：
+
+| kind | 标题 | 题源（`collect`） | 保序（`ordered`） | 空态标题 |
+|---|---|---|---|---|
+| `dailyDrill` | 每日一刷 | 全库 | 否 | 题库还没有题 |
+| `wrong` | 每日复习 | 错题本 | 否 | 错题本是空的 |
+| `due` | 间隔复习 | `dueIds`（按逾期排序） | **是** | 今天没有要复习的题 |
+| `weak` | 薄弱 · <分类> | 该分类的选择题 | 否 | 这个分类没有选择题 |
+
+### 为什么要这张表
+
+这些差异原先是散在 `PracticeView.vue` 里的**四条平行 if 链**，用同一个判别式：
+
+```js
+if (reviewKind.value === 'wrong') return '每日复习'
+if (reviewKind.value === 'due') return '间隔复习'
+```
+
+顶栏标题、空态标题、空态说明、题源，各一条。加一种复习赛要在**四个地方**各插一段，
+漏一处不会被任何测试拦住 —— 表现是「顶栏写对了，空态还是上一个模式的文案」。
+2026-12 加 `weak` 时就是这么一路插过来的：插入本身没错，但结构性风险是真的。
+
+现在加一种 = 在 `REVIEW_META` 里加一项。`tests/review-meta.test.js` 守着三条：
+键与 `REVIEW_MODES` 完全一致、每种模式字段齐全、各模式空态文案互不相同。
+
+### 两条容易写错的规则
+
+> **`reviewMeta()` 对非法 kind 返回 `null`，不塞默认项。**
+> 页面用「`meta` 是否存在」判断是不是复习赛。若这里回退到 `dailyDrill`，
+> 普通刷题的顶栏就会写上「每日一刷」—— 用户从题库点进来发现标题是错的。
+
+> **`ordered` 只描述「抽题是否保序」，与题量无关。**
+> 只有 `due` 是 true：`dueIds` 已按逾期程度降序，打乱会把「最该先补的」冲掉。
+> 其余三种的语义是「从一堆里随便挑 N 个」，顺序没有含义。
+> 题量一律从 `REVIEW_SIZES` 取。
+
 ## 限时自测：三种复习赛共用一套流程
 
 `TIMED_REVIEW_MODES`（`constants.js`）里的 kind 才走「倒计时 → 交卷 → 结果页」：
 
-| kind | 入口 | 题源 | 题量 |
-|---|---|---|---|
-| `dailyDrill` | 每日一刷 | 全库随机 | 30 |
-| `wrong` | 每日复习 | 错题本随机 | 30 |
-| `weak` | 薄弱项推荐 | **指定分类内随机** | 30 |
+| kind | 入口 | 题量 |
+|---|---|---|
+| `dailyDrill` | 每日一刷 | 30 |
+| `wrong` | 每日复习 | 30 |
+| `weak` | 薄弱项推荐 | 30 |
+
+（题源见上一节的 `REVIEW_META` 表 —— 这里**只列「限时」这一个维度**，
+不再重复题源，否则同一件事要维护两处。）
 
 页面里判断「是不是自测」只认这一个集合（`isDrill`），**不要逐个 kind 罗列**。
 早先 `isDrill` 等价于 `review === 'dailyDrill'`，加 `wrong` 时漏改了几处判断，
@@ -560,7 +603,8 @@ studyStore    ──► 记录/收藏/进度 ──► 统计 getters ──► 
 
 `pickWeakQuestions` 本身**保留**：决定「推荐哪个分类」的仍是
 `recommendWeakItems`（错题率 / 未覆盖率 / 完成度三档评分），
-那套逻辑一字未动；只是「进去之后抽哪些题」不再用它。
+那套逻辑一字未动；只是「进去之后抽哪些题」改由 `REVIEW_META.weak.collect()`
+给题池、`pickReviewSet` 随机抽取 —— 与每日一刷完全同一条路。
 
 > 一个容易犯的错：`utils/recommend.js` 的副标题文案曾经自己写死一个数字
 > （`QUESTIONS_PER_ITEM: 15`），与 `REVIEW_SIZES.weak` 各存一份，
