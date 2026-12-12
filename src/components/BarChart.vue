@@ -4,8 +4,16 @@ import { categoryColor } from '@/utils/constants'
 
 /**
  * 横向条形图（纯 CSS，不引图表库）。
- * 每行：分类色点 + 分类名 + 已答数/总数 + 进度条 + 百分比。
- * 进度条按分类专属色渲染，避免整页单一蓝色。
+ * 每行：分类名 + 已答数/总数 + 百分比，下面跟一条分类色进度条。
+ *
+ * ## 颜色只出现两次，且都是「分类身份」
+ *
+ * 早先每行有**三处**同一个分类色：行首圆点、进度条、右侧百分比。
+ * 圆点与进度条在左列紧紧上下叠着（只隔 9.5px），手机小屏上就是两块同色
+ * 色块互相打架；而且圆点把标签往右推了 13px，标签左边缘与进度条对不齐。
+ *
+ * 现在去掉行首圆点，**颜色留在进度条 + 百分比上**：这两个是同一行的
+ * 「长度」与「数值」，同色是呼应而不是重复竞争 —— 圆点才是多余的第三个。
  */
 const props = defineProps({
   /** [{ label, count, total, percent }] percent 为 null 时显示「—」 */
@@ -42,7 +50,6 @@ const rows = computed(() =>
       :style="{ '--bar-color': row.color }"
     >
       <div class="bar-row__head">
-        <span class="bar-row__dot" aria-hidden="true" />
         <span class="bar-row__label">{{ row.label }}</span>
         <span class="bar-row__meta">
           <span v-if="row.total !== undefined" class="bar-row__count">{{ row.count }}/{{ row.total }}</span>
@@ -78,19 +85,14 @@ const rows = computed(() =>
 
 .bar-row__head {
   display: flex;
-  align-items: center;
-  gap: 6px;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
   margin-bottom: 5px;
-}
-.bar-row__dot {
-  flex-shrink: 0;
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--bar-color);
 }
 .bar-row__label {
   flex: 1;
+  min-width: 0;
   font-size: 12.5px;
   color: var(--c-text);
   white-space: nowrap;
@@ -108,6 +110,7 @@ const rows = computed(() =>
   color: var(--c-text-3);
   font-variant-numeric: tabular-nums;
 }
+/* 百分比跟随分类色：与同一行的进度条同色是呼应，不是抢通道 */
 .bar-row__pct {
   font-size: 12px;
   font-weight: 700;

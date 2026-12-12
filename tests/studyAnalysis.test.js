@@ -111,6 +111,44 @@ describe('StudyAnalysis · 分类覆盖率', () => {
     expect(labels[0]).toBe('MySQL')
     expect(labels[1]).toBe('Redis')
   })
+
+  /**
+   * 颜色唯一性（2026-12 用户反馈：小屏上「标题的圆点色和进度条太相似」）。
+   *
+   * 根因是**同一行里同一个分类色出现了三次** —— 行首圆点、进度条、右侧百分比。
+   * 圆点和进度条在左列上下只隔 9.5px，390px 手机屏上就是两块同色互相打架。
+   *
+   * 修法是把颜色收敛到进度条一处（面积最大，足以承载分类身份）。
+   * 这组用例守的就是「别再往行首加色块」。
+   */
+  it('每行只有一个色块（进度条），行首不再有分类色圆点', () => {
+    const { wrapper } = setup(
+      [q(1, 'MySQL'), q(2, 'MySQL'), q(3, 'Redis')],
+      { 1: rec(), 2: rec() },
+    )
+    expect(wrapper.findAll('.bar-row').length).toBeGreaterThan(0)
+    expect(wrapper.findAll('.bar-row__dot')).toHaveLength(0)
+  })
+
+  it('百分比用分类色（与同一行进度条呼应，不算重复）', () => {
+    const src = readFileSync(
+      resolve(__dirname, '../src/components/BarChart.vue'),
+      'utf8',
+    )
+    const block = src.slice(src.indexOf('.bar-row__pct {'))
+    const decl = block.slice(0, block.indexOf('}'))
+    expect(decl).toMatch(/color:\s*var\(--bar-color\)/)
+  })
+
+  it('标签与进度条左边缘对齐（圆点会把标签顶偏 13px）', () => {
+    const src = readFileSync(
+      resolve(__dirname, '../src/components/BarChart.vue'),
+      'utf8',
+    )
+    // 头部不能有把标签挤开的行首元素，左右由 space-between 撑开
+    expect(src).toMatch(/\.bar-row__head\s*\{[^}]*justify-content:\s*space-between/)
+    expect(src).not.toMatch(/\.bar-row__dot/)
+  })
 })
 
 describe('StudyAnalysis · 薄弱排行', () => {
@@ -157,7 +195,7 @@ describe('StudyAnalysis · 薄弱排行', () => {
     expect(wrapper.find('.weak-item__fill--danger').exists()).toBe(true)
   })
 
-  it('最多显示 5 个薄弱分类（详情留给未来的完整页）', () => {
+  it('最多显示 3 个薄弱分类（详情留给未来的完整页）', () => {
     const cats = ['A', 'B', 'C', 'D', 'E', 'F', 'G']
     const questions = []
     const records = {}
@@ -170,7 +208,7 @@ describe('StudyAnalysis · 薄弱排行', () => {
       }
     })
     const { wrapper } = setup(questions, records)
-    expect(wrapper.findAll('.weak-item').length).toBe(5)
+    expect(wrapper.findAll('.weak-item').length).toBe(3)
   })
 })
 
@@ -212,16 +250,16 @@ describe('StudyAnalysis · 分类覆盖率折叠', () => {
     return setup(questions, records)
   }
 
-  it('默认只显示前 5 个分类', () => {
+  it('默认只显示前 3 个分类', () => {
     const { wrapper } = manyCategories()
-    expect(wrapper.findAll('.bar-row')).toHaveLength(5)
+    expect(wrapper.findAll('.bar-row')).toHaveLength(3)
   })
 
   it('有被折叠的分类时出现展开按钮，并说明还剩几个', () => {
     const { wrapper } = manyCategories()
     const btn = wrapper.find('.analysis__toggle')
     expect(btn.exists()).toBe(true)
-    expect(btn.text()).toContain('展开其余 3 个分类')
+    expect(btn.text()).toContain('展开其余 5 个分类')
   })
 
   it('点展开后显示全部，按钮变成「收起」', async () => {
@@ -231,12 +269,12 @@ describe('StudyAnalysis · 分类覆盖率折叠', () => {
     expect(wrapper.find('.analysis__toggle').text()).toContain('收起')
   })
 
-  it('再点一次收起，回到 5 个', async () => {
+  it('再点一次收起，回到 3 个', async () => {
     const { wrapper } = manyCategories()
     const btn = () => wrapper.find('.analysis__toggle')
     await btn().trigger('click')
     await btn().trigger('click')
-    expect(wrapper.findAll('.bar-row')).toHaveLength(5)
+    expect(wrapper.findAll('.bar-row')).toHaveLength(3)
     expect(btn().text()).toContain('展开其余')
   })
 
@@ -248,8 +286,17 @@ describe('StudyAnalysis · 分类覆盖率折叠', () => {
     expect(btn().attributes('aria-expanded')).toBe('true')
   })
 
-  it('分类不足 5 个时不给展开按钮', () => {
-    // 刷过 3 个分类却给一个「展开」按钮，点了没反应，比不给更糟
+  it('分类不足 3 个时不给展开按钮', () => {
+    // 刷过的分类不足预览数却给一个「展开」按钮，点了没反应，比不给更糟
+    const { wrapper } = setup(
+      [q(1, 'A'), q(2, 'B')],
+      { 1: rec(), 2: rec() },
+    )
+    expect(wrapper.findAll('.bar-row')).toHaveLength(2)
+    expect(wrapper.find('.analysis__toggle').exists()).toBe(false)
+  })
+
+  it('正好 3 个时也不给展开按钮（没有可展开的内容）', () => {
     const { wrapper } = setup(
       [q(1, 'A'), q(2, 'B'), q(3, 'C')],
       { 1: rec(), 2: rec(), 3: rec() },
@@ -258,23 +305,14 @@ describe('StudyAnalysis · 分类覆盖率折叠', () => {
     expect(wrapper.find('.analysis__toggle').exists()).toBe(false)
   })
 
-  it('正好 5 个时也不给展开按钮（没有可展开的内容）', () => {
-    const { wrapper } = setup(
-      [q(1, 'A'), q(2, 'B'), q(3, 'C'), q(4, 'D'), q(5, 'E')],
-      { 1: rec(), 2: rec(), 3: rec(), 4: rec(), 5: rec() },
-    )
-    expect(wrapper.findAll('.bar-row')).toHaveLength(5)
-    expect(wrapper.find('.analysis__toggle').exists()).toBe(false)
-  })
-
-  it('展开显示的是「其余」分类，不只是把前 5 个再列一遍', async () => {
+  it('展开显示的是「其余」分类，不只是把前 3 个再列一遍', async () => {
     const { wrapper } = manyCategories()
     const before = wrapper.findAll('.bar-row__label').map((n) => n.text())
     await wrapper.find('.analysis__toggle').trigger('click')
     const after = wrapper.findAll('.bar-row__label').map((n) => n.text())
     expect(after.length).toBeGreaterThan(before.length)
-    // 前 5 个必须还是原来的前 5 个（顺序稳定，不是重新排）
-    expect(after.slice(0, 5)).toEqual(before)
+    // 前 3 个必须还是原来的前 3 个（顺序稳定，不是重新排）
+    expect(after.slice(0, 3)).toEqual(before)
   })
 })
 
@@ -303,16 +341,16 @@ describe('StudyAnalysis · 薄弱排行折叠', () => {
   const weakCard = (wrapper) =>
     wrapper.findAll('.analysis__card').find((c) => c.text().includes('薄弱排行'))
 
-  it('默认只显示前 5 个薄弱分类', () => {
+  it('默认只显示前 3 个薄弱分类', () => {
     const { wrapper } = weakCategories(8)
-    expect(weakCard(wrapper).findAll('.weak-item')).toHaveLength(5)
+    expect(weakCard(wrapper).findAll('.weak-item')).toHaveLength(3)
   })
 
   it('有被折叠的薄弱分类时出现展开按钮', () => {
     const { wrapper } = weakCategories(8)
     const btn = weakCard(wrapper).find('.analysis__toggle')
     expect(btn.exists()).toBe(true)
-    expect(btn.text()).toContain('展开其余 3 个分类')
+    expect(btn.text()).toContain('展开其余 5 个分类')
   })
 
   it('点展开后显示全部薄弱分类', async () => {
@@ -331,19 +369,19 @@ describe('StudyAnalysis · 薄弱排行折叠', () => {
     const coverageCard = cards.find((c) => c.text().includes('分类覆盖率'))
     const weak = cards.find((c) => c.text().includes('薄弱排行'))
 
-    expect(coverageCard.findAll('.bar-row')).toHaveLength(5)
-    expect(weak.findAll('.weak-item')).toHaveLength(5)
+    expect(coverageCard.findAll('.bar-row')).toHaveLength(3)
+    expect(weak.findAll('.weak-item')).toHaveLength(3)
 
     await weak.find('.analysis__toggle').trigger('click')
 
     expect(weak.findAll('.weak-item')).toHaveLength(8)
-    // 覆盖率那张必须还是收起的 5 个
-    expect(wrapper.findAll('.analysis__card')[0].findAll('.bar-row')).toHaveLength(5)
+    // 覆盖率那张必须还是收起的 3 个
+    expect(wrapper.findAll('.analysis__card')[0].findAll('.bar-row')).toHaveLength(3)
   })
 
-  it('薄弱分类不足 5 个时不给展开按钮', () => {
-    const { wrapper } = weakCategories(3)
-    expect(weakCard(wrapper).findAll('.weak-item')).toHaveLength(3)
+  it('薄弱分类不足 3 个时不给展开按钮', () => {
+    const { wrapper } = weakCategories(2)
+    expect(weakCard(wrapper).findAll('.weak-item')).toHaveLength(2)
     expect(weakCard(wrapper).find('.analysis__toggle').exists()).toBe(false)
   })
 
