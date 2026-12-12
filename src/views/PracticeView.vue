@@ -1,6 +1,6 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { useRoute, useRouter, onBeforeRouteLeave } from 'vue-router'
 import { useBankStore } from '@/stores/bankStore'
 import { buildRetryHint } from '@/utils/retryHint'
 import { useStudyStore } from '@/stores/studyStore'
@@ -1177,9 +1177,23 @@ function backToPicker() {
   doExit()
 }
 
+/**
+ * 「这次离开是我放行的」标记 —— 给路由守卫看的。
+ *
+ * 没有它会出现死循环：用户点「确定退出」→ doExit() 发起导航 →
+ * 守卫又看到「限时自测进行中」把它拦下 → 弹框重新出现，永远退不出去。
+ * （实测确认过：加守卫后「确定退出」会原地不动，URL 仍停在 /practice。）
+ *
+ * 所以放行必须**显式**声明，而不是靠 confirmExit 这个 UI 状态去猜 ——
+ * 那个 ref 在按钮点完之后已经变回 false，分不出「用户点了确定」
+ * 和「用户还没决定」。
+ */
+let allowLeave = false
+
 /** 用户点「确定退出」：清掉快照再离开，避免下次进来又恢复这一轮 */
 function confirmExitYes() {
   confirmExit.value = false
+  allowLeave = true
   clearPracticeSession()
   doExit()
 }
@@ -1187,6 +1201,70 @@ function confirmExitYes() {
 function confirmExitNo() {
   confirmExit.value = false
 }
+
+/**
+ * 路由离开守卫 —— 拦住**手势返回 / 浏览器后退 / 安卓物理返回键**。
+ *
+ * ## 为什么必须有它
+ *
+ * 用户反馈：每日一刷答题中从屏幕侧边滑动返回，会直接退出，
+ * 完全不弹「退出本轮自测？」。原因是 `backToPicker()` 只绑在页内那个
+ * 返回按钮上，而手势返回走的是**浏览器历史栈** —— 它压根不经过组件里的
+ * 任何函数，直接命中 `popstate`，页面就被切走了。
+ *
+ * 页内按钮和手势返回是同一个语义（「我要离开这一页」），
+ * 所以必须收拢到**同一个拦截点**。路由守卫正好是这个点：
+ * 它同时覆盖编程式导航（router.push/back）、浏览器后退和手势返回。
+ *
+ * ## 为什么不只听 popstate
+ *
+ * 单独监听 `popstate` 只能知道「历史退了」，拦不住它 —— 页面已经切走了。
+ * 守卫能在导航**提交前**拦下，是唯一能「不离开」的位置。
+ *
+ * ## 为什么不用 beforeunload
+ *
+ * `beforeunload` 管的是「关闭标签页/刷新」，且浏览器不允许自定义文案；
+ * 而这里要拦的是**应用内路由**，两者不是一回事。
+ *
+ * ## 普通刷题为什么不拦
+ *
+ * 用户说「其他页面似乎有一样的问题」，但排查后发现：只有**限时自测**
+ * 退出才有损失（整轮作废）。普通刷题随时退出都可以，加一层确认
+ * 反而变成打扰 —— 这与页内返回按钮的既有判断保持一致（见 backToPicker）。
+ */
+onBeforeRouteLeave(() => {
+  /**
+   * 用户已经确认过退出（点了「确定退出」）→ 放行。
+   *
+   * 这个判断必须在最前面：否则 doExit() 发起的那次导航会被重新拦下，
+   * 弹框再次出现，用户永远退不出去（实测踩过）。
+   * 放行后立刻清掉标记，避免影响下一次真正的拦截。
+   */
+  if (allowLeave) {
+    allowLeave = false
+    return true
+  }
+  /**
+   * 只在「限时自测进行中」拦：每日一刷 / 错题重练这类会作废整轮的。
+   *
+   * 与 backToPicker 用同一个条件 —— 页内按钮和手势返回必须表现一致，
+   * 否则用户会觉得「有时候问有时候不问」。
+   */
+  if (!(isDrill.value && started.value && !finished.value)) return true
+  if (confirmExit.value) {
+    // 已经弹着了（用户连点两次返回）：别再叠一层，直接取消这次导航
+    return false
+  }
+  /**
+   * 返回 false 取消这次导航，用户留在答题页，同时把确认框弹出来。
+   *
+   * 这是关键：vue-router 在 popstate 时收到 false 会把历史回滚
+   * （内部用 history.go 补回那一步），所以用户看到的是
+   * 「页面没动 + 弹了个框」，正是要的效果。不需要我们手动 go(1)。
+   */
+  confirmExit.value = true
+  return false
+})
 
 /** 真正的退出动作 */
 function doExit() {
