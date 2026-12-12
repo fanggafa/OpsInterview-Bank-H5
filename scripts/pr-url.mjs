@@ -60,6 +60,51 @@ const branch =
   arg('branch') ||
   execSync('git rev-parse --abbrev-ref HEAD', { cwd: ROOT, encoding: 'utf8' }).trim()
 
+/**
+ * 把改动说明填进模板的「改动说明」板块，并剥掉所有占位注释。
+ *
+ * ## 为什么不再按字面量找占位注释
+ *
+ * 早先这里写着 `PLACEHOLDER = '<!-- 这个 PR 做了什么，为什么做 -->'`，
+ * 然后 `template.includes(PLACEHOLDER)` 判断模板有没有被改坏。
+ * 结果是**模板文案一改，脚本就报「占位注释不见了」并退出** ——
+ * 2026-12 优化模板时立刻踩到：只是把占位注释写详细了一点，脚本就崩了。
+ *
+ * 那其实是在用字面量当结构，而那两处内容本来就不该有耦合关系
+ * （脚本只关心「改动说明这一节到哪结束」，不关心注释里写了什么）。
+ *
+ * 现在改成按**板块标题**定位：找到 `## 改动说明`，正文填到下一个 `##` 之前。
+ * 标题是板块的结构标识，本来就该稳定；注释只是给人看的提示。
+ *
+ * @param {string} template 模板原文
+ * @param {string} description 改动说明
+ * @returns {string}
+ */
+function fillDesc(template, description) {
+  const HEAD = /^##\s*改动说明\s*$/m
+  const m = template.match(HEAD)
+  if (!m) {
+    console.error('模板里找不到 `## 改动说明` 板块，请检查 ' + TEMPLATE)
+    process.exit(1)
+  }
+
+  const startOfBody = m.index + m[0].length
+  const rest = template.slice(startOfBody)
+  const nextHead = rest.search(/^##\s/m)
+  const tail = nextHead < 0 ? '' : rest.slice(nextHead)
+
+  let body =
+    template.slice(0, startOfBody) +
+    '\n\n' +
+    description.trim() +
+    '\n\n' +
+    tail
+
+  // 其余板块里的占位注释仍然剥掉（它们只是提示，进 PR 正文是噪音）
+  body = body.replace(/<!--[\s\S]*?-->\n?/g, '').replace(/\n{3,}/g, '\n\n').trim()
+  return body
+}
+
 // ---------- 生成链接 ----------
 //
 // 这里有个**无法绕过**的取舍，先说清楚：
@@ -77,13 +122,7 @@ let url = `${REPO}/compare/main...${encodeURIComponent(branch)}?expand=1&title=$
 
 if (withBody) {
   const template = readFileSync(TEMPLATE, 'utf8')
-  const PLACEHOLDER = '<!-- 这个 PR 做了什么，为什么做 -->'
-  if (!template.includes(PLACEHOLDER)) {
-    console.error('模板里的「改动说明」占位注释不见了，请检查 ' + TEMPLATE)
-    process.exit(1)
-  }
-  let body = template.replace(PLACEHOLDER, desc.trim())
-  body = body.replace(/<!--[\s\S]*?-->\n?/g, '').replace(/\n{3,}/g, '\n\n').trim()
+  const body = fillDesc(template, desc)
   url += `&body=${encodeURIComponent(body)}`
 }
 

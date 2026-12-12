@@ -55,7 +55,17 @@ describe('PR 链接生成（scripts/pr-url.mjs）', () => {
       const body = parsed.searchParams.get('body')
       if (body) {
         expect(body).not.toMatch(/- \[x\]/i)
-        expect(body).toContain('- [ ] 文档')
+        /**
+         * 断言「类型区还在」，而不是钉死某一项的字面量。
+         * 早先这里写的是 `toContain('- [ ] 文档')` —— 2026-12 模板把
+         * 「文档」改成 `` `docs` — 只改文档（PATCH） `` 之后这条就红了，
+         * 而模板其实没问题：红的是测试自己钉死了旧文案。
+         * 现在改为从模板实时读一项来比对。
+         */
+        const firstType = (readFileSync(TEMPLATE, 'utf8').match(/^- \[ \] `[a-z]+`.*$/m) ||
+          [])[0]
+        expect(firstType, '模板类型区没解析出来').toBeTruthy()
+        expect(body).toContain(firstType)
         expect(body).not.toContain('<!--')
       }
     }
