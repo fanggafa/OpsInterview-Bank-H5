@@ -102,6 +102,41 @@ describe('版本标识 · 构建期注入', () => {
   })
 })
 
+describe('版本号 · 必须跟上合并的 PR 数', () => {
+  /**
+   * 2026-12-12 发现的漂移：`package.json` 停在 `1.0.0`，
+   * 而它自 2026-11-27 设下之后已经合了 40 个 PR ——
+   * 题库从 2892 涨到 3692 题、新增 6 个功能，用户在「我的」页看到的
+   * `v1.0.0` 完全无法帮他判断手机上那份是不是旧版。
+   *
+   * 当时的约定写的是「版本号人工维护，改 bug 不升版本」，
+   * 这条约定在 40 个 PR 里一次都没被执行过。所以改成机械规则
+   * （见 docs/deployment.md）：**minor = 当前版本落地之后的第几个 PR**。
+   *
+   * 这条用例守住这个等式。推算逻辑本身放在 `scripts/next-version.mjs`，
+   * 测试只做「重算一遍再比对」—— 这样规则只有一个实现，
+   * 不会出现脚本和测试各写一套、各自漂移。
+   */
+  it('package.json 的 minor 等于 next-version 的推算结果', async () => {
+    const { computeNextVersion } = await import('../scripts/next-version.mjs')
+
+    let result
+    try {
+      result = computeNextVersion()
+    } catch {
+      // 浅克隆 / 无 git —— 跳过，避免在打包环境里假失败
+      return
+    }
+
+    const pkg = JSON.parse(read('package.json'))
+    expect(
+      pkg.version,
+      `package.json 是 v${pkg.version}，按规则应为 v${result.next}`
+        + `（v${result.base} 由 ${result.landing.slice(0, 7)} 合入，其后已合并 ${result.mergedAfter} 个 PR，含当前这个是第 ${result.ordinal} 个）`
+    ).toBe(result.next)
+  })
+})
+
 describe('PWA · 分片缓存必须随构建失效', () => {
   it('cacheName 带构建时间戳，而不是固定名', () => {
     const cfg = read('vite.config.js')
