@@ -92,29 +92,6 @@ function toggleFavorite(e) {
           <template v-else>{{ seg.text }}</template>
         </template>
       </p>
-      <!--
-        **只有简答题能收藏**：收藏的定位是「留一道值得反复看的题」——
-        简答题自带完整答案可读；选择题的价值在选项里，脱离作答场景意义不大。
-        所以选择题的星标直接不渲染（不是禁用，省得用户以为是权限问题）。
-      -->
-      <button
-        v-if="!isChoice(props.question)"
-        class="qcard__star"
-        :class="{ 'qcard__star--on': favorite }"
-        :aria-label="favorite ? '取消收藏' : '收藏'"
-        :aria-pressed="favorite"
-        @click="toggleFavorite"
-      >
-        <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
-          <path
-            d="M12 3.5l2.7 5.6 6.1.9-4.4 4.3 1 6.1-5.4-2.9-5.4 2.9 1-6.1L3.2 10l6.1-.9z"
-            :fill="favorite ? 'currentColor' : 'none'"
-            stroke="currentColor"
-            stroke-width="1.6"
-            stroke-linejoin="round"
-          />
-        </svg>
-      </button>
     </div>
 
     <div class="qcard__meta">
@@ -124,9 +101,57 @@ function toggleFavorite(e) {
         （早先三处各写一遍，加维度标签时漏了两处。）
       -->
       <QuestionMeta :question="question" />
+      <!--
+        「未刷」用 margin-left: auto 顶到右侧，星标紧跟其后 ——
+        整张卡片仍是**两行**（题干 / 徽标），不是三行。
+
+        ## 为什么星标从题干那行挪到这里
+        原来是「题号 | 题干 | 星标」横排：只有简答题有星标、选择题没有，
+        两类卡片的题干可用宽度差 28px，长题目换行点不同，
+        **整列右边缘一高一低**（用户反馈「简答题有星，选择题没星，看着很奇怪」）。
+
+        星标挪下来之后，题干拿到整行宽度，所有卡片右边缘天然齐平。
+        顺带与详情页、刷题页统一：那两处的星标本来就在 meta 行。
+      -->
       <span v-if="showStatus" class="badge qcard__status" :class="`qcard__status--${status || 'none'}`">
         {{ statusText }}
       </span>
+      <span v-else class="qcard__meta-spacer" />
+      <!--
+        **只有简答题能收藏**：收藏的定位是「留一道值得反复看的题」——
+        简答题自带完整答案可读；选择题的价值在选项里，脱离作答场景意义不大。
+        所以选择题不渲染星标（不是禁用，省得用户以为是权限问题）。
+        但下面会补一个等宽占位，保证「未刷」与简答卡对齐。
+      -->
+      <button
+        v-if="!isChoice(props.question)"
+        class="qcard__star"
+        :class="{ 'qcard__star--on': favorite }"
+        :aria-label="favorite ? '取消收藏' : '收藏'"
+        :aria-pressed="favorite"
+        @click="toggleFavorite"
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path
+            d="M12 3.5l2.7 5.6 6.1.9-4.4 4.3 1 6.1-5.4-2.9-5.4 2.9 1-6.1L3.2 10l6.1-.9z"
+            :fill="favorite ? 'currentColor' : 'none'"
+            stroke="currentColor"
+            stroke-width="1.6"
+            stroke-linejoin="round"
+          />
+        </svg>
+      </button>
+      <!--
+        ## ⚠️ 选择题必须留等宽占位，否则「未刷」不对齐
+        选择题不渲染星标，但星标占 28px。若什么都不留，
+        选择题的「未刷」会往右顶一格，与简答题的「未刷」错开，
+        整列右端参差（用户反馈「虽然选择题没有星星，但是未刷还是可以列对齐的」）。
+
+        这里放一个与星标**完全同尺寸、同外边距**的透明占位，
+        让两类卡片的「未刷」落在同一竖线上。
+        改 `.qcard__star` 的 width/height/margin 时必须同步改这里。
+      -->
+      <span v-else class="qcard__star-slot" aria-hidden="true" />
     </div>
   </article>
 </template>
@@ -233,26 +258,70 @@ function toggleFavorite(e) {
   font-weight: 600;
 }
 
-.qcard__star {
-  flex-shrink: 0;
-  width: 28px;  height: 28px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--c-text-3);
-  border-radius: 50%;
-  margin: -4px -4px 0 0;
-}
-.qcard__star--on {
-  color: var(--c-warning);
-}
-
+/**
+ * 徽标行：分类/维度/题型/难度/频率 + 「未刷」+ 收藏星标。
+ *
+ * 「未刷」靠 `margin-left: auto` 顶到右侧，星标紧跟其后。
+ */
 .qcard__meta {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 4px;
   margin-top: 8px;
+}
+/* showStatus=false 时的占位，把星标继续顶到右侧 */
+.qcard__meta-spacer {
+  flex: 1;
+}
+
+.qcard__star {
+  flex-shrink: 0;
+  width: 30px;
+  height: 30px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--c-text-3);
+  border-radius: 50%;
+  /**
+   * 负外边距让**点击热区**（30px）比图标视觉尺寸（20px）大，
+   * 又不把这一行撑高。
+   *
+   * 这里**不能**再写 `margin-left: auto` —— 「未刷」已经用 auto
+   * 吃掉全部剩余空间，两个 auto 会平分，星标就跑到行中间了。
+   */
+  margin: -7px -7px -7px 0;
+}
+/**
+ * 星标图标固定 20px 见方。
+ *
+ * 尺寸写在 CSS 里而不是 svg 的 width/height 属性：
+ * 属性值会作为 flex 项的初始尺寸参与收缩，实测被压成 18×20，
+ * 看起来就是「星星偏小、还有点扁」。用 CSS + `flex: none`
+ * 才能保证严格的正方形。
+ */
+.qcard__star svg {
+  width: 20px;
+  height: 20px;
+  flex: none;
+  display: block;
+}
+.qcard__star--on {
+  color: var(--c-warning);
+}
+/**
+ * 选择题的星标占位。
+ *
+ * ⚠️ 尺寸与外边距必须与 `.qcard__star` **完全一致** ——
+ * 它用来「假装这里有个星标」，好让简答卡与选择题的「未刷」
+ * 落在同一条竖线上。改星标时记得同步这里。
+ */
+.qcard__star-slot {
+  flex-shrink: 0;
+  width: 30px;
+  height: 30px;
+  margin: -7px -7px -7px 0;
 }
 
 /**
@@ -264,6 +333,12 @@ function toggleFavorite(e) {
  */
 
 .qcard__status {
+  /**
+   * 把「未刷」推到右侧，星标紧跟其后。
+   *
+   * 这样「徽标…（空隙）…未刷 ★」一眼一行，
+   * 星标永远在卡片右下角，不占题干的宽度。
+   */
   margin-left: auto;
   color: var(--c-text-3);
   background: var(--c-bg);

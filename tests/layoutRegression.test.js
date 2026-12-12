@@ -212,3 +212,76 @@ describe('布局回归 · 题干长串会挡住收藏星标', () => {
     expect(longest.length, `最长不可断串太短？实测为 "${longest}"`).toBeGreaterThanOrEqual(30)
   })
 })
+
+describe('布局回归 · 星标不能在题干行（简答/单选右边缘要齐平）', () => {
+  /**
+   * 用户反馈：「简答题有星星、选择题没星星，排版看着很奇怪」，
+   * 并指出「未刷、星星和字一行」才是想要的版式。
+   *
+   * ## 根因：星标占用了题干行的宽度
+   *
+   * 原来是「题号 | 题干 | 星标」横排。只有简答题渲染星标，
+   * 于是两类卡片的题干可用宽度**差 28px**（星标宽度），
+   * 长题目换行点不同，整列右边缘一高一低。
+   *
+   * 修法：星标移到徽标行（与「未刷」同行、靠右），
+   * 题干拿到整行宽度。顺带与详情页、刷题页统一 ——
+   * 那两处的星标本来就在 meta 行。
+   *
+   * 实测（playwright，390px 视口）：修复后 8 张卡片
+   * 题干右边缘全为同一个值，单选卡与简答卡完全齐平。
+   */
+  const cardSrc = () => read('src/components/QuestionCard.vue')
+
+  it('题干行里不能有星标（星标必须在 .qcard__meta 内）', () => {
+    const src = cardSrc()
+    const topBlock = src.match(/<div class="qcard__top">([\s\S]*?)<div class="qcard__meta">/)
+    expect(topBlock, '没找到 .qcard__top 结构').toBeTruthy()
+    expect(topBlock[1], '.qcard__top 里不应再出现星标').not.toContain('qcard__star')
+
+    const metaBlock = src.match(/<div class="qcard__meta">([\s\S]*?)<\/div>\s*<\/article>/)
+    expect(metaBlock, '没找到 .qcard__meta 结构').toBeTruthy()
+    expect(metaBlock[1], '星标应在 .qcard__meta 内').toContain('qcard__star')
+  })
+
+  it('星标与「未刷」同一行：靠 margin-left: auto 顶到右侧', () => {
+    const src = cardSrc()
+    // 「未刷」用 auto 吃掉剩余空间，把星标挤到行尾
+    expect(styleBlock(src, '.qcard__status')).toMatch(/margin-left:\s*auto/)
+    // 星标自己不能再写 auto，否则两个 auto 平分空隙、星标跑到中间
+    const star = styleBlock(src, '.qcard__star')
+    expect(star, '星标不能也用 margin-left: auto').not.toMatch(/margin-left:\s*auto/)
+  })
+
+  it('星标保留足够大的点击热区（图标 20px，热区 30px）', () => {
+    const block = styleBlock(cardSrc(), '.qcard__star')
+    expect(block, '点击热区会退化到图标大小').toMatch(/width:\s*30px/)
+    expect(block, '点击热区会退化到图标大小').toMatch(/height:\s*30px/)
+    expect(block, '热区过大时会撑高徽标行').toMatch(/margin:\s*-7px/)
+
+    // 图标本身 20px 见方，由 CSS 控制（属性值会被 flex 压成 18×20）
+    const icon = styleBlock(cardSrc(), '.qcard__star svg')
+    expect(icon, '缺少星标图标的尺寸样式').toBeTruthy()
+    expect(icon, '星标图标应为 20px').toMatch(/width:\s*20px/)
+    expect(icon, '星标图标应为 20px').toMatch(/height:\s*20px/)
+    expect(icon, '图标要防止被 flex 压窄').toMatch(/flex:\s*none/)
+  })
+
+  it('选择题要有等宽占位，否则「未刷」不对齐', () => {
+    const src = cardSrc()
+    // 模板里必须有占位分支
+    expect(src, '选择题缺少星标占位').toContain('qcard__star-slot')
+
+    // 占位的尺寸/外边距必须与星标一致，否则「未刷」还是错位
+    const slot = styleBlock(src, '.qcard__star-slot')
+    const star = styleBlock(src, '.qcard__star')
+    expect(slot, '缺少 .qcard__star-slot 样式').toBeTruthy()
+
+    const pick = (block, prop) => block.match(new RegExp(`${prop}:\\s*([^;]+);`))?.[1]?.trim()
+    for (const prop of ['width', 'height']) {
+      expect(pick(slot, prop), `占位与星标的 ${prop} 必须一致`).toBe(pick(star, prop))
+    }
+    // margin 整体比对（负外边距也要一样，否则行高会差）
+    expect(pick(slot, 'margin'), '占位与星标的外边距必须一致').toBe(pick(star, 'margin'))
+  })
+})
