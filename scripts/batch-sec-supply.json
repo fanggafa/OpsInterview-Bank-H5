@@ -1,0 +1,446 @@
+[
+  {
+    "id": 11613,
+    "type": "single",
+    "category": "安全与跳板机",
+    "difficulty": "中等",
+    "frequency": "高频",
+    "question": "镜像在 CI 里已经做过签名校验，为什么还必须在集群入口（admission）再验一次签？",
+    "options": [
+      {
+        "key": "A",
+        "text": "CI 只证明构建那一刻产物可信，镜像进仓库后可能被覆盖重推，只有准入时验签才保证实际运行的那一份"
+      },
+      {
+        "key": "B",
+        "text": "CI 的签名算法和集群使用的算法不一致，准入控制器需要把镜像摘要重新算一遍来对齐签名格式"
+      },
+      {
+        "key": "C",
+        "text": "admission 验签主要是为了审计留痕，即使镜像签名对不上也不阻断部署，只是给合规报表提供证据"
+      },
+      {
+        "key": "D",
+        "text": "集群入口验签是为了防止镜像层在传输中被压缩算法损坏，确认拉下来的 tar 校验和与构建时一致"
+      }
+    ],
+    "answer": [
+      "A"
+    ],
+    "explanation": "## 一、CI 验签证明的到底是什么\n\nCI 里跑 cosign verify 或 notation verify，证明的是「这个 tag 在流水线跑完的那一刻，指向的摘要由某个签名者签过」。这个结论只对当时那个 digest 成立，而且完全依赖 CI 的信任边界。构建完成到 Pod 真正启动之间还有很长的路：镜像被推到 registry 后，registry 可能被越权推送覆盖同一个 tag；同一个仓库可能被另一条未受管的流水线重推；镜像也可能通过节点上的 docker load、从别的集群 export/import 进来。这些路径都不经过 CI，CI 的签名校验对它们没有任何约束力。\n\n## 二、准入控制守的是「跑起来的那一份」\n\nadmission 阶段拿到的是 Pod spec 里的镜像引用和解析后的 digest，可以在容器真正创建前阻断。要点有两个：必须校验 digest 而不是 tag，tag 可以被重新指向，digest 才是内容寻址的身份；必须 deny 而不是只告警，否则验签就退化成审计日志。\n\n```yaml\napiVersion: kyverno.io/v1\nkind: ClusterPolicy\nmetadata:\n  name: verify-image-signature\nspec:\n  validationFailureAction: Enforce\n  rules:\n    - name: check-signature\n      match:\n        any:\n          - resources:\n              kinds: [Pod]\n      verifyImages:\n        - imageReferences:\n            - registry.example.com/*\n          attestors:\n            - entries:\n                - keys:\n                    publicKeys: k8s://prod/cosign-pub\n```\n\n`validationFailureAction: Enforce` 和公钥的存放位置是这条策略的全部含金量：公钥必须在集群侧托管，不能由镜像提交者随制品提供；Enforce 才能把未签名镜像挡在 apiserver 之外。\n\n## 三、错误选项\n\n**B 错**：签名算法由签名工具决定，准入控制器调用的是同一套 cosign/notation 库，不存在需要对齐算法的问题；真正需要的是按 digest 重算并比对，这属于验签的常规步骤，不是必须在部署时再验的理由。\n\n**C 错**：只审计不阻断等于没有准入，攻击者照样能把未签名镜像跑起来，事后只多一条日志，安全目标没有达成。\n\n**D 错**：镜像层完整性由 registry 的 digest 和传输层 TLS 保证，与签名验签是两回事；验签防的是内容被替换，不是压缩损坏。"
+    ,
+    "tags": [
+      "设计",
+      "供应链",
+      "镜像",
+      "准入控制"
+    ]
+  },
+  {
+    "id": 11614,
+    "type": "single",
+    "category": "安全与跳板机",
+    "difficulty": "中等",
+    "frequency": "中频",
+    "question": "把基础镜像从 ubuntu 换成 distroless 或 scratch，对容器逃逸风险的实际影响怎么评估？",
+    "options": [
+      {
+        "key": "A",
+        "text": "彻底消除逃逸可能：镜像里没有 shell，攻击者即使拿到代码执行也无法再往前推进任何一步"
+      },
+      {
+        "key": "B",
+        "text": "几乎没有价值：逃逸利用的是内核漏洞，容器内存在哪些用户态程序与逃逸成功与否无关"
+      },
+      {
+        "key": "C",
+        "text": "缩小利用链而非根除：少了 shell 和包管理器，逃逸仍取决于内核补丁与 namespace 配置"
+      },
+      {
+        "key": "D",
+        "text": "只是体积和拉取速度的收益，安全上仅减少 CVE 数量，对逃逸链条没有任何实质影响"
+      }
+    ],
+    "answer": [
+      "C"
+    ],
+    "explanation": "## 一、distroless 削掉的到底是什么\n\ndistroless 和 scratch 削掉的是攻击者在容器内可用的用户态工具面：没有 sh/bash，没有 curl、wget、apt，没有 ss、ps、nmap，也没有包管理器和一堆带 CVE 的库。拿到 RCE 之后，攻击者的第一步通常是落地脚本、探测内网、下载二阶工具，这些动作在既没有 shell 又没有下载器的镜像里都要额外费劲：需要自带静态编译的 payload，或者用应用自身的运行时（Python 解释器、JVM）拼出等价能力。\n\n但这是提高成本，不是消除逃逸。逃逸成败取决于内核有没有未修补的漏洞、Pod 是否 privileged、是否挂了 hostPath、是否 hostNetwork 或 hostPID、capabilities 是否收敛、seccomp 与 AppArmor 是否开启、runtime 版本是否打了补丁。distroless 对这些一个都不改变。\n\n## 二、判断收益的正确姿势\n\n要用组合视角看四个面：镜像面（有没有工具）、内核面（补丁与 CVE）、配置面（privileged、capabilities、挂载）、运行时面（seccomp、行为检测）。\n\n```\nkubectl get pod app -o yaml | grep -A5 securityContext\n```\n\n如果输出里 privileged 为 true，或 capabilities 里还留着 SYS_ADMIN，那镜像再小也拦不住，这些属于配置面的事，必须单独治理。反过来，配置面收紧了，distroless 再把工具面砍掉，攻击者才真正难以完成第二跳。\n\n## 三、错误选项\n\n**A 错**：没有 shell 不等于不能执行代码，攻击者可以用应用运行时或自带静态二进制完成操作；逃逸是内核与配置问题，与镜像里有没有 sh 无关，这是把纵深防御的一层当成了终点。\n\n**B 错**：用户态工具面决定了拿到代码执行之后能多快完成侦察与横向，它在真实入侵里是实打实的一层阻力，说无关等于主动放弃这一层。\n\n**D 错**：CVE 数量减少本身就是安全收益的一部分，工具面收窄影响的是攻击链复杂度，两者都不能被归结为体积和拉取速度的收益。"
+    ,
+    "tags": [
+      "安全",
+      "容器",
+      "镜像",
+      "逃逸"
+    ]
+  },
+  {
+    "id": 11615,
+    "type": "single",
+    "category": "安全与跳板机",
+    "difficulty": "中等",
+    "frequency": "高频",
+    "question": "Pod 默认自动挂载 ServiceAccount token，这个默认行为在生产环境的主要风险是什么？",
+    "options": [
+      {
+        "key": "A",
+        "text": "token 以文件形式挂在每个容器里，应用一旦被 RCE 就等于把集群 API 的入口交了出去"
+      },
+      {
+        "key": "B",
+        "text": "自动挂载会让 kubelet 在节点上缓存一份 token 副本，节点磁盘失守时全部凭证一起泄露"
+      },
+      {
+        "key": "C",
+        "text": "自动挂载会拖慢 Pod 启动，因为 apiserver 要为每一个新建的 Pod 单独签发投影令牌"
+      },
+      {
+        "key": "D",
+        "text": "自动挂载的 token 永不过期也无法吊销，只能靠轮换集群 CA 才能让它统一失效"
+      }
+    ],
+    "answer": [
+      "A"
+    ],
+    "explanation": "## 一、默认挂载给了攻击者什么\n\nPod 创建时如果 ServiceAccount 没有显式关掉 automount，kubelet 会把 token 投影到容器内的固定路径：\n\n```\n/var/run/secrets/kubernetes.io/serviceaccount/\n  token      JWT，默认 audience 是 apiserver\n  ca.crt\n  namespace\n```\n\n任何能读到这个文件的进程都拿到了一个可用的集群身份，包括被 RCE 的应用、被投毒的依赖、被注入的 sidecar。这个 token 往往绑定 default ServiceAccount，而很多集群里 default 仍带有一定的 list/watch 权限，或者曾被 RBAC 意外授权。拿到之后攻击者直接 curl apiserver 就能枚举资源、读 ConfigMap 与 Secret、找下一个跳板。\n\n## 二、正确的收紧方式\n\n绝大多数业务 Pod 根本不需要访问 apiserver，所以原则是：能关就关，需要时用最小权限的专用 SA，并显式声明 automount。\n\n```yaml\napiVersion: v1\nkind: ServiceAccount\nmetadata:\n  name: app-no-api\nautomountServiceAccountToken: false\n---\napiVersion: apps/v1\nkind: Deployment\nspec:\n  template:\n    spec:\n      automountServiceAccountToken: false\n      serviceAccountName: app-no-api\n```\n\nSA 和 Pod 两个层级都能设，Pod 上的设置优先；Namespace 级别没有这个开关，所以要么在 SA 上统一关，要么在准入层强制注入。1.24 之后默认是有 TTL 的投影令牌（约一小时，随 Pod 生命周期续签），比过去永久有效的 Secret token 好一些，但在有效期内仍然完全可用，不能替代关闭。\n\n## 三、错误选项\n\n**B 错**：投影令牌由 kubelet 按需刷新，节点上不存在一份长期可复用的总钥匙；风险点是容器内可读，而不是节点磁盘残留。\n\n**C 错**：token 签发是轻量的本地投影操作，不构成启动瓶颈；这里把一种想象出来的性能开销当成了真实风险。\n\n**D 错**：1.24 起默认就是带 TTL 的投影令牌，Pod 或 SA 删除即失效；说它永不过期是旧版 Secret token 时代的记忆。"
+    ,
+    "tags": [
+      "安全",
+      "k8s",
+      "令牌",
+      "最小权限"
+    ]
+  },
+  {
+    "id": 11616,
+    "type": "single",
+    "category": "安全与跳板机",
+    "difficulty": "中等",
+    "frequency": "中频",
+    "question": "用 OIDC 联邦身份替换云上的静态 AK/SK，最本质的安全收益是什么？",
+    "options": [
+      {
+        "key": "A",
+        "text": "OIDC 令牌由云厂商签名，天然比 AK/SK 权限更细，能够精确到单个 API 的读写动作"
+      },
+      {
+        "key": "B",
+        "text": "长期密钥不再存在，短期令牌按需签发且不可导出，泄露窗口被压到令牌有效期量级"
+      },
+      {
+        "key": "C",
+        "text": "省掉了 RAM 用户和密钥的日常维护，但安全模型与 AK/SK 等价，收益主要在运维成本"
+      },
+      {
+        "key": "D",
+        "text": "OIDC 走内网专线而 AK/SK 走公网，所以前者不会被中间人抓包，安全性来自链路差异"
+      }
+    ],
+    "answer": [
+      "B"
+    ],
+    "explanation": "## 一、静态密钥的结构性问题\n\nAK/SK 一旦生成，就是一个长期有效、可复制、可离线使用的凭据。它的安全完全依赖「持有者不泄露」这一假设：写进配置文件、打进镜像、塞进 CI 变量、被开发者贴到工单里，任何一处泄露都等于永久授权。更糟的是静态密钥没有来源约束，攻击者拿着它从任何 IP、任何机器调 API 都有效，日志里看到的是一串合法调用。\n\nOIDC 联邦把信任建立在一个短时断言上：工作负载拿着平台签发的 JWT（GitHub Actions 的 OIDC、EKS 的 IRSA、K8s 的投影令牌），云侧 STS 校验签发者、受众与主体声明后，换回一份有效期通常几十分钟的临时凭证。\n\n```\naws sts assume-role-with-web-identity\n    --role-arn arn:aws:iam::123456:role/app-prod\n    --role-session-name app-prod\n    --web-identity-token file:///var/run/secrets/token\n```\n\n注意信任策略里的 sub 条件：它把「哪个仓库的哪个分支」写进了信任边界，别的仓库即使能拿到平台的 OIDC 也换不到这个角色。\n\n## 二、收益的本质\n\n一句话概括：把「一个永久可用的秘密」换成「一个只能在特定来源、特定时间内换取短期凭证的断言」。前者泄露即终局，后者泄露还需要配合仍在有效期内的窗口和来源条件。附带收益是不必再做密钥分发和轮换，少掉最大的一类泄露源。\n\n## 三、错误选项\n\n**A 错**：权限粒度由 IAM 策略决定，与用不用 OIDC 无关；OIDC 改变的是凭据形态和信任来源，不是授权模型。\n\n**C 错**：安全模型并不等价，静态密钥可离线无限期使用，OIDC 凭证带来源约束和有效期，这是结构性差别而不是成本差别。\n\n**D 错**：链路加密由 TLS 提供，AK/SK 请求同样走 HTTPS；把安全性归因于内网还是公网是典型的错误归因。"
+    ,
+    "tags": [
+      "设计",
+      "OIDC",
+      "凭据",
+      "联邦身份"
+    ]
+  },
+  {
+    "id": 11617,
+    "type": "single",
+    "category": "安全与跳板机",
+    "difficulty": "中等",
+    "frequency": "中频",
+    "question": "Vault 数据库动态凭据相比把静态密码放进 K8s Secret，关键差别在哪里？",
+    "options": [
+      {
+        "key": "A",
+        "text": "Vault 会给数据库连接加一层加密隧道，而 Secret 方案只能明文连接，差别主要在链路上"
+      },
+      {
+        "key": "B",
+        "text": "动态凭据把密码写进环境变量，Secret 方案挂成文件，前者更容易被进程读到所以更危险"
+      },
+      {
+        "key": "C",
+        "text": "Vault 只是把密码集中托管起来，签发时用的仍是同一个账号，收益集中在轮换自动化上"
+      },
+      {
+        "key": "D",
+        "text": "按需签发带 TTL 的独立账号，到期自动回收，泄露的密码只在有效期的窗口内可用"
+      }
+    ],
+    "answer": [
+      "D"
+    ],
+    "explanation": "## 一、静态密码的根本问题\n\n一个数据库账号配一个长期密码，所有人共用同一份，结果必然是：密码出现在多个配置文件里；谁用过、从哪台机器用过无从追溯；要轮换就得协调所有调用方同时改，于是没人敢轮换。出了事只能靠数据库日志里的来源 IP 去猜是哪套服务。\n\nVault 的 database secrets engine 反过来做：应用先用自身身份（K8s SA、AppRole）向 Vault 认证，Vault 用一组高权限的管理凭据在数据库上创建用户，签发一个带 TTL 的独立账号返回给应用，TTL 到期 Vault 自动删除该用户。\n\n```\nvault write database/roles/app-ro db_name=appdb default_ttl=1h max_ttl=24h\nvault read database/creds/app-ro\n\nKey               Value\nlease_id          database/creds/app-ro/3f9a...\nlease_duration    1h\nusername          v-k8s-app-ro-x7k2p\npassword          A1b2C3d4E5f6...\n```\n\n每个 Pod 拿到的用户名都不同，数据库侧一眼能看出是谁在连；泄露的密码一小时后退场；要收回权限直接 revoke 租约或删角色，不必改任何应用配置。\n\n## 二、为什么这叫治理而不是托管\n\n区别在于「凭据是产物还是资源」。静态方案里密码是被复制来复制去的产物，谁持有都有效；动态方案里凭据是一次授权的输出，带着主体、TTL 和可审计的租约。前者回答不了「这份密码现在还有谁在用」，后者可以。\n\n## 三、错误选项\n\n**A 错**：Vault 不代理数据库流量，连接加密仍由数据库自身的 TLS 负责，这和凭据签发是两件事。\n\n**B 错**：注入方式（环境变量还是文件）是使用侧的细节，Vault 动态凭据同样可以写成文件；拿注入方式来比较这两个方案是错位比较。\n\n**C 错**：动态凭据不是托管同一个账号，而是每次新建独立账号，这正是可追溯和可即时回收的来源，恰恰是核心差别。"
+    ,
+    "tags": [
+      "选型",
+      "Vault",
+      "凭据",
+      "数据库"
+    ]
+  },
+  {
+    "id": 11618,
+    "type": "single",
+    "category": "安全与跳板机",
+    "difficulty": "困难",
+    "frequency": "中频",
+    "question": "跳板机的命令录制要做到不可绕过，架构上最关键的一条是什么？",
+    "options": [
+      {
+        "key": "A",
+        "text": "在每台目标机上装 agent 做本地录制，即使跳板机被绕过也还能拿到完整的操作记录"
+      },
+      {
+        "key": "B",
+        "text": "录制发生在用户无法触及的一侧，会话经代理转发，目标机不接受跳板机之外的直连"
+      },
+      {
+        "key": "C",
+        "text": "开启 shell 的 history 并设置只追加属性，同时把 HISTFILE 指向集中采集的目录"
+      },
+      {
+        "key": "D",
+        "text": "在跳板机上部署录屏软件并定期截屏上传，靠人工抽查来发现异常的操作行为"
+      }
+    ],
+    "answer": [
+      "B"
+    ],
+    "explanation": "## 一、不可绕过的定义\n\n审计不可绕过，指「被审计者没有能力选择不被记录」。这要求三件事同时成立：录制点在用户权限之外；不经过录制点就到不了目标；录制产物用户不可删改。\n\n常见失败模式是在跳板机上跑一个普通 bash，靠 script 或 auditd 录制。用户一旦拿到跳板机的 shell，就可以 unset 相关变量、换一个自己带的 shell、用 exec 直接发 socket、甚至 scp 一个静态二进制上去重新登录。history 更不可信：可以关闭、可以改路径、可以伪造。\n\n## 二、正确的架构\n\n把 SSH 代理放到中间，用户只能连代理，代理认证后再连目标，全程在代理进程里录制：\n\n```\n用户 --SSH--> 跳板代理（录制点） --SSH--> 目标机\n                   |\n                   +--> 会话录像 / 命令流 / 元数据 --> 不可变存储\n```\n\n目标机的 sshd 只允许来自跳板代理的地址，用安全组或防火墙在网络层封死直连；跳板代理上不提供通用 shell，只提供受限的跳转能力，用户拿不到可以杀进程的身份；录像写入对象存储并开启对象锁或 WORM，运维自己也删不掉。目标机侧再加 auditd 的 execve 审计作为第二证据源，两边记录能互相对照——单源记录永远存在被本地篡改的可能。\n\n## 三、错误选项\n\n**A 错**：目标机上的 agent 依赖目标机本身可信，攻击者拿到 root 就能停掉 agent 或删日志；它适合作为补充证据源，不能作为不可绕过的唯一录制点。\n\n**C 错**：history 由 shell 自己维护，用户可以关闭、改路径或伪造，只追加属性在有 root 时也能去掉，这是最典型的假审计。\n\n**D 错**：截屏靠抽样，分辨率低、覆盖不全、不可检索，无法作为操作事实的依据，更不能证明「每一秒都被记录了」。"
+    ,
+    "tags": [
+      "设计",
+      "跳板机",
+      "审计",
+      "会话"
+    ]
+  },
+  {
+    "id": 11619,
+    "type": "single",
+    "category": "安全与跳板机",
+    "difficulty": "中等",
+    "frequency": "中频",
+    "question": "密钥轮换要求做到不停机，这个要求背后的工程含义是什么？",
+    "options": [
+      {
+        "key": "A",
+        "text": "轮换频率越高越安全，所以要把 TTL 压到分钟级，让旧密钥几乎没有被利用的时间窗"
+      },
+      {
+        "key": "B",
+        "text": "轮换只是合规要求，人工在维护窗口统一替换一次即可，停机和自动化都不是重点"
+      },
+      {
+        "key": "C",
+        "text": "新旧密钥要能在一段时间内同时被接受，签发与验签分离，才能边换边验证再摘旧的"
+      },
+      {
+        "key": "D",
+        "text": "轮换的核心是备份，只要旧密钥在保险库里留一份，任何时间点都能回滚到可用状态"
+      }
+    ],
+    "answer": [
+      "C"
+    ],
+    "explanation": "## 一、不停机轮换的难点在哪\n\n轮换不是「换一个字符串」，而是让一个分布式系统里所有持有者在一段时间内对新旧两套材料达成一致。签发方、验签方、缓存、客户端、下游服务各自的更新时刻不同，如果要求所有节点在同一秒切换，就必然需要一个停机窗口来保证一致性。\n\n所以工程上的正解是给轮换加一个重叠期：新密钥先发布，同时接受新旧签名；等所有验签方都加载了新公钥、旧凭据自然过期，再停用旧密钥。\n\n```\n阶段 1  发布  新密钥只用于签发，验签集合仍接受 old + new\n阶段 2  观察  监控 old 的验签命中数，等它趋近 0\n阶段 3  停用  从验签集合摘掉 old，保留归档\n```\n\n这种「先加后减」的顺序是滚动发布思路在密钥上的应用，和证书链交叉签名、TLS 双证书部署是同一类模式。\n\n## 二、重叠期的取舍\n\n重叠期意味着同一时刻有两份材料可用，理论上扩大了攻击面。所以判据是：重叠期要短到可接受，又要长到覆盖最长的一条更新链路（最长 token TTL 加上客户端缓存刷新周期）。压得太短，会在长尾客户端上造成零星 401；压得太长，等于长期留着一把备用钥匙。\n\n## 三、错误选项\n\n**A 错**：TTL 压到分钟级会放大签发与刷新压力，还要求客户端频繁取新凭据，反而更容易出故障；轮换频率应按风险和数据敏感度定，不是越频繁越好。\n\n**B 错**：维护窗口统一替换正是要避免的做法，大规模系统很难有真正的统一停机窗口，而且一次性切换没有回退余地。\n\n**D 错**：备份解决的是丢失和回滚，解决不了切换期间两边不一致的问题；留存旧密钥还会延长泄露后的暴露面。"
+    ,
+    "tags": [
+      "设计",
+      "密钥轮换",
+      "可用性",
+      "证书"
+    ]
+  },
+  {
+    "id": 11620,
+    "type": "single",
+    "category": "安全与跳板机",
+    "difficulty": "中等",
+    "frequency": "高频",
+    "question": "容器里的 secrets 用环境变量、挂载卷、外部密钥管理三种方式，安全上怎么排序？",
+    "options": [
+      {
+        "key": "A",
+        "text": "环境变量最安全，因为进程退出即销毁；挂载卷会留在磁盘上，外部方案则多了网络暴露"
+      },
+      {
+        "key": "B",
+        "text": "三种方式等价，差别只在读取延迟和应用改造量，安全上取决于应用代码写得够不够好"
+      },
+      {
+        "key": "C",
+        "text": "挂载卷最不安全，因为任何有 exec 权限的人都能 cat；环境变量和外部方案同样在内存态"
+      },
+      {
+        "key": "D",
+        "text": "总体是外部密钥管理优于只读卷、只读卷优于环境变量，但外部方案要处理可用性负担"
+      }
+    ],
+    "answer": [
+      "D"
+    ],
+    "explanation": "## 一、三种方式各自暴露在哪\n\n环境变量：通过 /proc/PID/environ 可读，同 PID namespace 或同主机的进程能看；会被子进程继承，一条 ps 或一次崩溃转储就可能把 secret 写进日志；值固化在 Pod spec 里，改一个值要重建 Pod；很多 APM 和错误上报 SDK 会把 env 全量上报。\n\n只读卷（Secret 或 ConfigMap 挂载）：以文件形式在 tmpfs 上，路径固定，容器内进程能读，但至少不会被子进程继承，也能通过 kubelet 的投影机制在更新时热替换。风险是任何能 exec 的人 cat 就能拿到，以及文件权限设置不当时同 Pod 的其它容器可读。\n\n外部密钥管理（Vault、External Secrets、CSI driver）：secret 不写入 etcd，按需取用，可带 TTL 和审计。代价是多了一跳网络依赖，要在启动路径上处理可用性（缓存、重试、失败降级），否则 Vault 抖一下全站起不来。\n\n```yaml\nvolumes:\n  - name: db-cred\n    csi:\n      driver: secrets-store.csi.k8s.io\n      readOnly: true\n      volumeAttributes:\n        secretProviderClass: vault-db\n```\n\n## 二、排序依据与代价\n\n核心看三点：暴露面（谁能读到）、生命周期（值在系统里停留多久）、可撤销性（怀疑泄露后多久能失效）。外部方案在这三点上都占优，所以排第一；只读卷次之；环境变量最差。但排序不等于无脑选最左：一个小服务为此引入 Vault 和 CSI 驱动，运维成本和故障面可能超过收益。\n\n## 三、错误选项\n\n**A 错**：进程退出销毁的是值所在的地址，/proc 可读、被子进程继承、被日志采集这三条风险环境变量都有，它恰恰是最弱的一档。\n\n**B 错**：三种方式的暴露面由内核接口和配置文件布局决定，与应用代码质量无关；代码写得再好也阻止不了别人读 /proc/PID/environ。\n\n**C 错**：结论歪了。只读卷虽然在 exec 后可读，但没有环境变量的继承和日志泄露问题，客观处于中间档，说它最不安全是把结论排反了。"
+    ,
+    "tags": [
+      "选型",
+      "secrets",
+      "容器",
+      "密钥管理"
+    ]
+  },
+  {
+    "id": 11621,
+    "type": "single",
+    "category": "安全与跳板机",
+    "difficulty": "困难",
+    "frequency": "中频",
+    "question": "一个被投毒的开源依赖在构建期执行了恶意代码，它通向生产凭据的典型路径是什么？",
+    "options": [
+      {
+        "key": "A",
+        "text": "读构建机环境变量和缓存里的 CI 凭据，推一个带后门的镜像进仓库，再用拉取权限进集群"
+      },
+      {
+        "key": "B",
+        "text": "恶意代码只能影响本次构建产物的运行行为，拿不到构建机上的东西，除非利用了内核漏洞"
+      },
+      {
+        "key": "C",
+        "text": "它会先篡改 lockfile 把依赖树搞乱，等下次安装时再把恶意包提升为直接依赖获得执行权"
+      },
+      {
+        "key": "D",
+        "text": "路径通常是窃取开发者浏览器 cookie，登录代码托管平台后修改流水线定义来植入后门"
+      }
+    ],
+    "answer": [
+      "A"
+    ],
+    "explanation": "## 一、构建期是凭据最密集的一跳\n\npostinstall 脚本、setup.py、构建插件跑起来时，拿到的是构建机（或 CI runner）的完整用户态环境：环境变量里有镜像仓库 token、云厂商 AK/SK、K8s kubeconfig、私有源凭据；家目录下的 docker config 和云凭据文件常常留在 runner 上；缓存目录里可能有上一轮构建的产物和 token。恶意代码不需要内核漏洞，它和正常代码同权限。\n\n得手之后的典型动作是：登录镜像仓库，把后门推到某个 tag 上，或者重推一个大家都会用的基础镜像；或者用 cluster-admin 的 kubeconfig 直接在集群里起一个 Pod；或者改流水线定义让下一轮构建继续带毒，形成持久化。\n\n## 二、怎么切断这条路径\n\n三个方向：让构建期没有长期凭据可用（OIDC 短时令牌、按 job 下发、用完即弃）；让产物有可验证的出处（provenance、签名，配合准入验签）；让构建环境不可逃逸（一次性 runner、出站白名单，禁掉安装脚本）。\n\n```\nnpm ci --ignore-scripts\npip install --no-build-isolation -r requirements.txt\n```\n\n出站白名单尤其关键：被投毒的依赖一旦能联网就能外传，如果 runner 只能访问内部源和 registry，横向的第一跳就被掐住了。\n\n## 三、错误选项\n\n**B 错**：恶意代码在构建机上就是普通用户态进程，读环境变量、读文件都不需要任何漏洞；说它拿不到构建机上的东西，是低估了安装脚本的权限。\n\n**C 错**：篡改依赖树确实是投毒手法之一，但这描述的是持久化和传播，不是通向生产凭据的路径，答非所问。\n\n**D 错**：窃取开发者会话 cookie 是另一条现实存在的攻击链，但它发生在开发者终端，而不是构建期执行的那段依赖代码里，与题设场景不符。"
+    ,
+    "tags": [
+      "安全",
+      "供应链",
+      "CI",
+      "横向移动"
+    ]
+  },
+  {
+    "id": 11622,
+    "type": "single",
+    "category": "安全与跳板机",
+    "difficulty": "中等",
+    "frequency": "中频",
+    "question": "已经做了镜像扫描和依赖审计，部署 Falco 这类运行时检测还能补上什么盲区？",
+    "options": [
+      {
+        "key": "A",
+        "text": "补上扫描器漏洞库的更新延迟，用行为规则反推哪些新 CVE 已经可以被利用来提权"
+      },
+      {
+        "key": "B",
+        "text": "补上运行时才成立的事实：谁在 exec shell、读哪些敏感路径、连哪些外网地址"
+      },
+      {
+        "key": "C",
+        "text": "主要作用是替代扫描，因为静态扫描误报太高，行为观测更接近真实风险且不用维护规则"
+      },
+      {
+        "key": "D",
+        "text": "主要价值是取证，事中不做阻断，等安全事件发生后靠日志还原攻击者的每一步操作"
+      }
+    ],
+    "answer": [
+      "B"
+    ],
+    "explanation": "## 一、静态扫描看不到什么\n\n镜像扫描回答的是「这个镜像里有哪些已知 CVE 的包」，依赖审计回答的是「锁文件里的组件有没有公开漏洞」。两者都是对产物的快照，它们不知道运行时发生了什么：进程有没有被拉起一个 shell、有没有读 /etc/shadow 或云厂商元数据地址、有没有向没见过的域名发起连接、有没有把文件写进宿主挂载的目录。\n\n而这些恰恰是「漏洞被真正利用」的时刻。一个有 CVE 的库可能因为没被调用而毫无风险；一个没有 CVE 的镜像也可能因为配置失误被攻破后立刻开始横向。静态扫描给的是可能性，运行时给的是事实。\n\n## 二、Falco 检测的本质与代价\n\nFalco 看的是内核侧的系统调用和 K8s 审计事件，用规则表达「不该发生的事」：\n\n```yaml\n- rule: Terminal shell in container\n  desc: 容器内出现交互式 shell\n  condition: >\n    spawned_process and container\n    and proc.name in (bash, sh, zsh)\n  output: Shell spawned pod=%k8s.pod.name cmd=%proc.cmdline\n  priority: Warning\n```\n\n这类规则的价值在于不依赖已知签名：攻击者用一个全新的、扫描器不认识的二进制，也能被「进程行为不像这个应用」抓出来。代价是要维护规则、调阈值，而且只在 Linux 上靠 eBPF 或内核模块生效，误报控制不好就会被业务团队一关了之。\n\n## 三、错误选项\n\n**A 错**：Falco 不做 CVE 匹配，行为规则也不是漏洞情报，两套体系解决不同问题，不存在反推 CVE 的用法。\n\n**C 错**：运行时检测替代不了扫描，它看不到休眠的漏洞和未被触发的组件，而且规则维护本身就是持续成本。\n\n**D 错**：Falco 既支持告警也支持阻断，把它的价值限定为事后取证，等于放弃了事中拦截这一层。"
+    ,
+    "tags": [
+      "选型",
+      "Falco",
+      "运行时",
+      "检测"
+    ]
+  },
+  {
+    "id": 11623,
+    "type": "single",
+    "category": "安全与跳板机",
+    "difficulty": "中等",
+    "frequency": "中频",
+    "question": "私有 registry 的 imagePullSecret 用 namespace 级共享，主要的安全隐患是什么？",
+    "options": [
+      {
+        "key": "A",
+        "text": "namespace 内的 Pod 无法共用 secret，会频繁重新登录，进而被 registry 侧限流拒绝拉取"
+      },
+      {
+        "key": "B",
+        "text": "imagePullSecret 只在 kubelet 侧使用，容器内根本读不到，所以管好节点权限就没有风险"
+      },
+      {
+        "key": "C",
+        "text": "任何能在该 namespace 创建 Pod 的人都能挂载这个 secret，等于拿到私有仓库的拉取凭据"
+      },
+      {
+        "key": "D",
+        "text": "它会和 ServiceAccount 的 token 混在一起投影，导致 apiserver 的令牌被 registry 侧看到"
+      }
+    ],
+    "answer": [
+      "C"
+    ],
+    "explanation": "## 一、为什么它是可挂载的秘密\n\nimagePullSecret 本质是一个 Kubernetes Secret，内容是一段 base64 编码的 dockerconfigjson。只要这个对象在 namespace 里可见，任何有权在该 namespace 创建 Pod 的人都能把它挂进自己的 Pod：\n\n```yaml\nspec:\n  containers:\n    - name: probe\n      image: registry.example.com/tools/busybox\n      command: [cat, /auth/.dockerconfigjson]\n      volumeMounts:\n        - name: auth\n          mountPath: /auth\n  volumes:\n    - name: auth\n      secret:\n        secretName: registry-pull\n```\n\n跑起来就能把凭据打印出来，然后拿它去拉仓库里所有镜像，包括那些它本来无权访问的生产镜像，以及镜像层里可能残留的配置和构建材料。这就是「同 namespace 即可读」带来的横向。\n\n## 二、治理方式\n\n优先用节点级凭据或 workload identity 拉取，而不是把长期密码做成共享 Secret：把凭据配在 kubelet 的凭据提供者上（主流云厂商的托管仓库都支持），或走 registry 的 OIDC 联邦。必须用 imagePullSecret 时，就按仓库和用途拆分，一个 namespace 只能拉它自己的仓库路径；同时开启 etcd 静态加密、审计对 Secret 的读操作，并用 RBAC 限制谁能在该 namespace 建 Pod——因为在 K8s 里「能建 Pod」几乎等价于「能读到该 namespace 的所有可挂载 secret」。\n\n## 三、错误选项\n\n**A 错**：namespace 级 Secret 正是为了让多个 Pod 共用，kubelet 会用缓存的凭据重试，不会因为共享而触发登录风暴。\n\n**B 错**：kubelet 是使用者，但 Pod 作者可以显式把它挂进容器，说容器读不到是把挂载路径想死了，也漏掉了「能建 Pod 即可挂载」这个前提。\n\n**D 错**：imagePullSecret 与 ServiceAccount 的 token 投影是两套独立机制，不会混进同一份文件，也不经过 apiserver 校验。"
+    ,
+    "tags": [
+      "安全",
+      "registry",
+      "凭据",
+      "k8s"
+    ]
+  },
+  {
+    "id": 11624,
+    "type": "single",
+    "category": "安全与跳板机",
+    "difficulty": "中等",
+    "frequency": "低频",
+    "question": "主机层的供应链可信，落在内核与系统包上具体要实现什么？",
+    "options": [
+      {
+        "key": "A",
+        "text": "只从发行版官网下载，用浏览器手动逐个核对文件名和版本号，避免脚本误判导致错装"
+      },
+      {
+        "key": "B",
+        "text": "在构建机上下载 rpm 后统一 rsync 到各主机，用 ssh 的传输加密保证包在途中没被替换"
+      },
+      {
+        "key": "C",
+        "text": "开启 SELinux 并限制包管理器只允许 root 执行，靠权限控制保证装上去的包都可信"
+      },
+      {
+        "key": "D",
+        "text": "仓库与软件包都要签名并校验，装完还能追溯来源；自建仓库同步发行版的完整签名链"
+      }
+    ],
+    "answer": [
+      "D"
+    ],
+    "explanation": "## 一、主机层威胁在哪\n\n容器层再严，主机内核被换了就全盘皆输。主机层的供应链风险主要有三条路径：包从非官方源装上（野源、第三方 rpm 站）、仓库元数据没有校验（图省事把 gpgcheck 关掉）、以及自建镜像站同步时不带签名链，导致中间人替换包而不被发现。\n\n内核和内核模块尤其敏感：一个被替换的 vmlinuz 或第三方 kmod，可以在内核里做任何事，绕过所有用户态安全机制。所以这一层的判据不是「从哪下载的」，而是「装上去之后能不能证明它来自发行版且未被修改」。\n\n## 二、落地要校验的东西\n\n```\ngrep -r gpgcheck /etc/yum.repos.d/\nrpm -K kernel-$(uname -r).rpm\nrpm -qi kernel | grep -E Signature\nmodinfo nf_conntrack | grep -E sig_id\n```\n\n自建仓库（Nexus、Artifactory 或 createrepo 镜像站）要做的是原样同步 repodata 与签名，不要在中间重新签名或跳过 gpg 校验；镜像 ISO 下载后先核验发行版公布的 GPG 指纹和 SHA256 清单，再放进内网。配合 Secure Boot 和内核模块签名强制，才能把「内核是可信发行版提供的」这件事变成可验证的事实，而不是约定俗成的信任。\n\n## 三、错误选项\n\n**A 错**：人工核对无法规模化和持续化，也挡不住镜像站返回被替换的文件；可信性要靠签名和校验和，不能靠肉眼。\n\n**B 错**：rsync 和 ssh 只保证传输通道加密，不保证内容来源可信：构建机上那个 rpm 自身有没有被换过，这条链并没有回答。\n\n**C 错**：SELinux 和 root 限制管的是谁能执行包管理器，不验证包的来源与完整性；一个被替换的包由 root 装上照样通过权限检查。"
+    ,
+    "tags": [
+      "安全",
+      "内核",
+      "供应链",
+      "软件包"
+    ]
+  }
+]
