@@ -18329,7 +18329,7 @@
       "B",
       "C"
     ],
-    "explanation": "C 不阻塞主节点——这正是「备份走从节点」的意义。注意 A：4.2 起 MongoDB 的索引构建改用**混合索引构建**，只在开始和结束短暂持有排他锁，中间让出，影响大幅降低；但超大集合仍会消耗大量 IO 与 cache。\n\nB 的 `compact` 会对集合加写锁，且需要约等量的额外磁盘空间。D 的 `drop` 会短暂阻塞该库的所有操作。",
+    "explanation": "D 不阻塞主节点——这正是「备份走从节点」的意义。注意 B：4.2 起 MongoDB 的索引构建改用**混合索引构建**，只在开始和结束短暂持有排他锁，中间让出，影响大幅降低；但超大集合仍会消耗大量 IO 与 cache。\n\nA 的 `compact` 会对集合加写锁，且需要约等量的额外磁盘空间。C 的 `drop` 会短暂阻塞该库的所有操作。",
     "tags": [
       "运维",
       "阻塞",
@@ -18531,7 +18531,7 @@
       "B",
       "D"
     ],
-    "explanation": "D 会导致：单文档逼近 16MB 上限、更新时整文档重写（大文档更新极慢）、并发写冲突（同一文档只能有一个写者）。设计原则：\n①**访问模式优先**——先列出所有查询，再决定结构；\n②内嵌的判定标准是「一起读 + 数量有界」；\n③数组无界就不内嵌（用引用或分桶）；\n④注意「16MB 限制」与「更新范围」。还有 **bucket pattern（分桶模式）**：时序数据按时间窗聚成一批，是 5.0 时间序列集合出现前的经典手法。",
+    "explanation": "C 会导致：单文档逼近 16MB 上限、更新时整文档重写（大文档更新极慢）、并发写冲突（同一文档只能有一个写者）。设计原则：\n①**访问模式优先**——先列出所有查询，再决定结构；\n②内嵌的判定标准是「一起读 + 数量有界」；\n③数组无界就不内嵌（用引用或分桶）；\n④注意「16MB 限制」与「更新范围」。还有 **bucket pattern（分桶模式）**：时序数据按时间窗聚成一批，是 5.0 时间序列集合出现前的经典手法。",
     "tags": [
       "设计",
       "文档设计",
@@ -18653,7 +18653,7 @@
     "answer": [
       "D"
     ],
-    "explanation": "**`explain` 是 MongoDB 的执行计划入口，`executionStats` 是排查性能最常用的详细级别**（`queryPlanner` 只给计划、`allPlansExecution` 会给所有候选计划的对比）。\n\n看这几个字段：\n- `winningPlan.stage`：`COLLSCAN` 是全表扫描（几乎必查）、`IXSCAN` 是走索引；\n- `winningPlan.inputStage.indexName`：实际用了哪个索引；\n- `executionStats.totalDocsExamined` 与 `nReturned`：**这两个数越接近越好**，扫了 10 万只返回 10 条就是索引没打中；\n- `executionStats.executionTimeMillis`：耗时（便于前后对比）。\n\nB 是集合级统计（大小、索引大小、文档数）；C 是实例计数；D 只是计数，不解释计划。\n\n排查链路：`explain(\"executionStats\")` → 看 `stage` 与 `totalDocsExamined/nReturned` → 若走错索引或不走索引，用 `hint()` 验证「强制走某索引能否变快」→ 决定是补索引、改查询（让条件与索引前缀对齐）、还是重建索引。\n\n案例：一个按 `status + createdAt` 查询的接口扫了 5 万文档，`explain` 显示 `IXSCAN` 但 `totalDocsExamined=50000`——只对 `status` 建了索引，日期条件没进索引，改成复合索引 `{status:1, createdAt:-1}` 后扫描降到 20 条。",
+    "explanation": "**`explain` 是 MongoDB 的执行计划入口，`executionStats` 是排查性能最常用的详细级别**（`queryPlanner` 只给计划、`allPlansExecution` 会给所有候选计划的对比）。\n\n看这几个字段：\n- `winningPlan.stage`：`COLLSCAN` 是全表扫描（几乎必查）、`IXSCAN` 是走索引；\n- `winningPlan.inputStage.indexName`：实际用了哪个索引；\n- `executionStats.totalDocsExamined` 与 `nReturned`：**这两个数越接近越好**，扫了 10 万只返回 10 条就是索引没打中；\n- `executionStats.executionTimeMillis`：耗时（便于前后对比）。\n\nC 是集合级统计（大小、索引大小、文档数）；A 是实例计数；B 只是计数，不解释计划。\n\n排查链路：`explain(\"executionStats\")` → 看 `stage` 与 `totalDocsExamined/nReturned` → 若走错索引或不走索引，用 `hint()` 验证「强制走某索引能否变快」→ 决定是补索引、改查询（让条件与索引前缀对齐）、还是重建索引。\n\n案例：一个按 `status + createdAt` 查询的接口扫了 5 万文档，`explain` 显示 `IXSCAN` 但 `totalDocsExamined=50000`——只对 `status` 建了索引，日期条件没进索引，改成复合索引 `{status:1, createdAt:-1}` 后扫描降到 20 条。",
     "tags": [
       "运维",
       "EXPLAIN",
@@ -19589,7 +19589,7 @@
     "answer": [
       "A"
     ],
-    "explanation": "**两个计数口径要分清：**\n- `countDocuments({})`：按查询条件精确计数；无条件时也会走索引/元数据优化，带条件时是**真的扫描匹配**（慢，尤其无索引）；\n- `estimatedDocumentCount()`：直接读集合元数据（collection 的 `count`），O(1)，**不做条件过滤**；\n- **不精确的根源**：非正常关闭（kill -9、崩溃）后元数据与真实文档数可能不一致，差值通常极小但不为 0。\n\nB错在没有条件时结果相同，但性能与语义不同；C错在精确性反过来；D错在精确计数要消耗资源。\n\n选择建议：\n- 分页总数展示、报表统计 → `estimatedDocumentCount`（快，允许误差）；\n- 对账、限额校验 → `countDocuments`（准确）；\n- 大量按条件计数 → 考虑 `$group` 聚合或维护计数器（原子 `$inc`），别每次都扫。\n\n案例：管理后台「共 N 条」用了 `countDocuments` 带条件，集合 5000 万且条件无索引，每次打开列表页耗时 8s；改用 `estimatedDocumentCount`（无过滤）+ 缓存后降到毫秒级，并在对账脚本里用精确计数。\n\n补充：`db.col.count()`（旧 API）在分片集群上有已知偏差，官方也建议改用上面两个。",
+    "explanation": "**两个计数口径要分清：**\n- `countDocuments({})`：按查询条件精确计数；无条件时也会走索引/元数据优化，带条件时是**真的扫描匹配**（慢，尤其无索引）；\n- `estimatedDocumentCount()`：直接读集合元数据（collection 的 `count`），O(1)，**不做条件过滤**；\n- **不精确的根源**：非正常关闭（kill -9、崩溃）后元数据与真实文档数可能不一致，差值通常极小但不为 0。\n\nB错在精确计数同样要扫描、要消耗资源；C错在精确性反过来；D错在没有条件时结果相同，但性能与语义不同，并非完全等价。\n\n选择建议：\n- 分页总数展示、报表统计 → `estimatedDocumentCount`（快，允许误差）；\n- 对账、限额校验 → `countDocuments`（准确）；\n- 大量按条件计数 → 考虑 `$group` 聚合或维护计数器（原子 `$inc`），别每次都扫。\n\n案例：管理后台「共 N 条」用了 `countDocuments` 带条件，集合 5000 万且条件无索引，每次打开列表页耗时 8s；改用 `estimatedDocumentCount`（无过滤）+ 缓存后降到毫秒级，并在对账脚本里用精确计数。\n\n补充：`db.col.count()`（旧 API）在分片集群上有已知偏差，官方也建议改用上面两个。",
     "tags": [
       "选型",
       "countDocuments",
@@ -19733,7 +19733,7 @@
     "answer": [
       "A"
     ],
-    "explanation": "**`IXSCAN` 只说明「用了索引」，不代表高效；`totalDocsExamined / nReturned` 的比值就是「扫多少才拿到一条」，理想接近 1。**\n看到 `IXSCAN` 但扫描量巨大，通常是：\n1. 索引只覆盖了部分条件（如只对 `status` 建索引，`createdAt` 范围条件在索引外，需回表再过滤）；\n2. **索引前缀用不上范围条件之后的字段**；\n3. 返回值字段不在索引里（必须回表取文档）。\n\n优化手段：\n- **补复合索引**，把常用过滤字段按「等值在前、范围在后」排序；\n- **覆盖查询**（`coverage`）：让查询与返回字段全在索引里，`explain` 会显示 `PROJECTION_COVERED`/无 `FETCH` 阶段；\n- 用 `hint()` 验证「强制某索引是否更好」，避免只凭猜测。\n\nB 是「重建索引」——对碎片化有意义，但这里问题是索引设计；C 只是掩盖（且扫描量大的成本在 CPU/IO 不在内存）；D 把慢查询搬到从库会加重复制延迟，且没解决根因。\n\n案例：`IXSCAN` 扫 20 万文档返回 10 条，`keysExamined=200000`；把索引从 `{status:1}` 改为 `{status:1, createdAt:-1}` 后 `keysExamined=15`，接口从 400ms 降到 12ms。\n\n关键指标记牢：`keysExamined` 与 `docsExamined` 都要看，`nReturned` 是基准。",
+    "explanation": "**`IXSCAN` 只说明「用了索引」，不代表高效；`totalDocsExamined / nReturned` 的比值就是「扫多少才拿到一条」，理想接近 1。**\n看到 `IXSCAN` 但扫描量巨大，通常是：\n1. 索引只覆盖了部分条件（如只对 `status` 建索引，`createdAt` 范围条件在索引外，需回表再过滤）；\n2. **索引前缀用不上范围条件之后的字段**；\n3. 返回值字段不在索引里（必须回表取文档）。\n\n优化手段：\n- **补复合索引**，把常用过滤字段按「等值在前、范围在后」排序；\n- **覆盖查询**（`coverage`）：让查询与返回字段全在索引里，`explain` 会显示 `PROJECTION_COVERED`/无 `FETCH` 阶段；\n- 用 `hint()` 验证「强制某索引是否更好」，避免只凭猜测。\n\nD 是「重建索引」——对碎片化有意义，但这里问题是索引设计；B 只是掩盖（且扫描量大的成本在 CPU/IO 不在内存）；C 把慢查询搬到从库会加重复制延迟，且没解决根因。\n\n案例：`IXSCAN` 扫 20 万文档返回 10 条，`keysExamined=200000`；把索引从 `{status:1}` 改为 `{status:1, createdAt:-1}` 后 `keysExamined=15`，接口从 400ms 降到 12ms。\n\n关键指标记牢：`keysExamined` 与 `docsExamined` 都要看，`nReturned` 是基准。",
     "tags": [
       "优化",
       "IXSCAN",
@@ -19985,7 +19985,7 @@
     "answer": [
       "D"
     ],
-    "explanation": "**WiredTiger 对「删除的文档」只标记为空闲空间，留给后续插入复用，**不会自动归还给文件系统**，所以 `storageSize` 不降是设计使然。方法有三种：\n1. **`db.runCommand({compact: \"col\"})`**：重写数据文件，把空洞压缩掉；代价是**持有库级锁/大量 IO**，官方建议在**从库**执行（主库执行会阻塞该库操作）；\n2. **新建集合 + 导入 + `renameCollection`**：适合「按时间分区」的日志表，可完全回收；\n3. **`drop`**：整张表不需要时最干脆。\n\nB 只是再删一遍，空洞依旧；C 重启不整理文件；D 索引重建只影响索引空间，不动数据文件。\n\n判断必要性：`db.col.stats()` 对比 `storageSize` 与 `dataSize`，比例过高（如 3 倍以上）才值得 compact；`compact` 也可能**让 oplog 暴涨**（副本集上要评估）。\n\n案例：日志表每天删 95% 文档，`storageSize` 涨到 `dataSize` 的 8 倍；改成「按天建集合 + 到期 drop」后磁盘占用直接降到原来的 1/10，且不再需要 compact。\n\n补充：5.0+ 的 `compact` 支持 `force` 与 `dryRun`（估算收益），执行前先 dryRun 更稳。",
+    "explanation": "**WiredTiger 对「删除的文档」只标记为空闲空间，留给后续插入复用，**不会自动归还给文件系统**，所以 `storageSize` 不降是设计使然。方法有三种：\n1. **`db.runCommand({compact: \"col\"})`**：重写数据文件，把空洞压缩掉；代价是**持有库级锁/大量 IO**，官方建议在**从库**执行（主库执行会阻塞该库操作）；\n2. **新建集合 + 导入 + `renameCollection`**：适合「按时间分区」的日志表，可完全回收；\n3. **`drop`**：整张表不需要时最干脆。\n\nA 只是再删一遍，空洞依旧；C 重启不整理文件；B 索引重建只影响索引空间，不动数据文件。\n\n判断必要性：`db.col.stats()` 对比 `storageSize` 与 `dataSize`，比例过高（如 3 倍以上）才值得 compact；`compact` 也可能**让 oplog 暴涨**（副本集上要评估）。\n\n案例：日志表每天删 95% 文档，`storageSize` 涨到 `dataSize` 的 8 倍；改成「按天建集合 + 到期 drop」后磁盘占用直接降到原来的 1/10，且不再需要 compact。\n\n补充：5.0+ 的 `compact` 支持 `force` 与 `dryRun`（估算收益），执行前先 dryRun 更稳。",
     "tags": [
       "运维",
       "compact",
@@ -20498,7 +20498,7 @@
     "answer": [
       "A"
     ],
-    "explanation": "**层级是 数据库 → 集合 → 文档 → 字段**：集合（collection）相当于关系库的表，文档（document）相当于表里的一行，字段相当于列。区别在于集合不强制统一的 schema，同一集合里不同文档的字段可以不一样；文档还支持内嵌文档和数组，所以一行「表数据」在这里可以是一棵嵌套结构。\n\nA 把层级说反了。",
+    "explanation": "**层级是 数据库 → 集合 → 文档 → 字段**：集合（collection）相当于关系库的表，文档（document）相当于表里的一行，字段相当于列。区别在于集合不强制统一的 schema，同一集合里不同文档的字段可以不一样；文档还支持内嵌文档和数组，所以一行「表数据」在这里可以是一棵嵌套结构。\n\nC 把层级说反了。",
     "tags": [
       "运维",
       "MongoDB",
@@ -71502,7 +71502,7 @@
       "C",
       "D"
     ],
-    "explanation": "D 完全相反：privileged 会把容器几乎等同于宿主机 root（全 capability + 可访问所有设备），是最危险的配置，只用于特殊场景如需要 `modprobe`、跑 CNI 组件。容器 root 的风险在于：\n② uid 0 在某些内核漏洞下可直接逃逸；\n② 挂载了 hostPath 时能改宿主机文件；\n③ 默认 capability 仍包含 CAP_CHOWN、CAP_NET_RAW 等，能做 ARP 欺骗。实践做法：`runAsUser: 1000` + `allowPrivilegeEscalation: false` + `capabilities.drop: [ALL]` + 只加需要的（如 NET_BIND_SERVICE 绑定 80 端口）。",
+    "explanation": "A 完全相反：privileged 会把容器几乎等同于宿主机 root（全 capability + 可访问所有设备），是最危险的配置，只用于特殊场景如需要 `modprobe`、跑 CNI 组件。容器 root 的风险在于：\n② uid 0 在某些内核漏洞下可直接逃逸；\n② 挂载了 hostPath 时能改宿主机文件；\n③ 默认 capability 仍包含 CAP_CHOWN、CAP_NET_RAW 等，能做 ARP 欺骗。实践做法：`runAsUser: 1000` + `allowPrivilegeEscalation: false` + `capabilities.drop: [ALL]` + 只加需要的（如 NET_BIND_SERVICE 绑定 80 端口）。",
     "tags": [
       "安全",
       "securityContext",
@@ -73150,7 +73150,7 @@
     "answer": [
       "D"
     ],
-    "explanation": "**JVM 的内存占用 ≠ 堆占用：\n`-Xmx` 只管堆，cgroup 还统计 Metaspace、Code Cache、线程栈（每线程约 1MB）、Direct ByteBuffer（Netty 常用）、mmap 文件、以及文件页缓存（容器内读写文件会算进 memory cgroup）**\n另外 `kubectl top` 的数据来自 metrics-server 的采样（默认约 15 秒一次、且是 working set 口径），存在延迟与口径差异，**瞬时峰值可能被错过**。\n\n排查链路：1) `kubectl describe pod` 看 `Last State: OOMKilled` 与退出码 137\n2) 进容器 `cat /sys/fs/cgroup/memory.max` 与 `memory.current`（cgroup v2）或 `memory/memory.usage_in_bytes`（v1），看 `memory.stat` 里的 `anon`/`file`/`slab`\n3) JVM 侧开 `-XX:NativeMemoryTracking=summary` 用 `jcmd <pid> VM.native_memory` 看堆外分布\n4) 合理配比：`-Xmx` 设为 limit 的 60%~75%，并显式限制 Metaspace 与 Direct 内存。干扰项：B 采样有延迟不等于内核 bug\nC 显然错\nD 调小 limit 只会更快 OOM。案例：某网关 limit 4Gi、`-Xmx3g`，Netty Direct Buffer 与页缓存叠加触发 OOM，降到 `-Xmx2500m` 并限制 Direct 后稳定。",
+    "explanation": "**JVM 的内存占用 ≠ 堆占用：\n`-Xmx` 只管堆，cgroup 还统计 Metaspace、Code Cache、线程栈（每线程约 1MB）、Direct ByteBuffer（Netty 常用）、mmap 文件、以及文件页缓存（容器内读写文件会算进 memory cgroup）**\n另外 `kubectl top` 的数据来自 metrics-server 的采样（默认约 15 秒一次、且是 working set 口径），存在延迟与口径差异，**瞬时峰值可能被错过**。\n\n排查链路：1) `kubectl describe pod` 看 `Last State: OOMKilled` 与退出码 137\n2) 进容器 `cat /sys/fs/cgroup/memory.max` 与 `memory.current`（cgroup v2）或 `memory/memory.usage_in_bytes`（v1），看 `memory.stat` 里的 `anon`/`file`/`slab`\n3) JVM 侧开 `-XX:NativeMemoryTracking=summary` 用 `jcmd <pid> VM.native_memory` 看堆外分布\n4) 合理配比：`-Xmx` 设为 limit 的 60%~75%，并显式限制 Metaspace 与 Direct 内存。干扰项：A 采样有延迟不等于内核 bug\nC 显然错\nB 调小 limit 只会更快 OOM。案例：某网关 limit 4Gi、`-Xmx3g`，Netty Direct Buffer 与页缓存叠加触发 OOM，降到 `-Xmx2500m` 并限制 Direct 后稳定。",
     "tags": [
       "排查",
       "OOMKilled",
@@ -73366,7 +73366,7 @@
     "answer": [
       "C"
     ],
-    "explanation": "**`CreateContainerConfigError` 发生在「容器配置生成阶段」，最常见于引用的 ConfigMap/Secret 不存在、或 `key` 与实际数据不匹配（env `valueFrom.configMapKeyRef.key` 写错）、或挂载卷引用的对象被删**。为什么「部分 Pod 正常、部分失败」：\n不同节点上的 Pod 引用的对象可能因命名空间/配置差异不同，更常见的是**滚动更新时新旧模板引用了不同的 ConfigMap 名**，或者 ConfigMap 被删后新调度的 Pod 起不来（已运行的 Pod 不受影响）。\n\n排查链路：1) `kubectl describe pod` 的 Events 会明确写 configmap not found 或 could not find key\n2) `kubectl get cm/secret <name> -n <ns>` 确认存在与键名\n3) 对比正常 Pod 与异常 Pod 的 `kubectl get pod -o yaml` 差异（尤其是 envFrom/volumes 段）\n4) 若是 `optional: true` 的卷，缺失不会报错，反而更隐蔽。干扰项：B 表现为 Pending\nC 表现为 ImagePullBackOff\nD 影响 Service 转发不影响容器创建。案例：某次发布把 Secret 名从 `db-pass` 改成 `db-password` 但只改了一半模板，新 Pod 全部 ConfigError。",
+    "explanation": "**`CreateContainerConfigError` 发生在「容器配置生成阶段」，最常见于引用的 ConfigMap/Secret 不存在、或 `key` 与实际数据不匹配（env `valueFrom.configMapKeyRef.key` 写错）、或挂载卷引用的对象被删**。为什么「部分 Pod 正常、部分失败」：\n不同节点上的 Pod 引用的对象可能因命名空间/配置差异不同，更常见的是**滚动更新时新旧模板引用了不同的 ConfigMap 名**，或者 ConfigMap 被删后新调度的 Pod 起不来（已运行的 Pod 不受影响）。\n\n排查链路：1) `kubectl describe pod` 的 Events 会明确写 configmap not found 或 could not find key\n2) `kubectl get cm/secret <name> -n <ns>` 确认存在与键名\n3) 对比正常 Pod 与异常 Pod 的 `kubectl get pod -o yaml` 差异（尤其是 envFrom/volumes 段）\n4) 若是 `optional: true` 的卷，缺失不会报错，反而更隐蔽。干扰项：B 表现为 Pending\nA 表现为 ImagePullBackOff\nD 影响 Service 转发不影响容器创建。案例：某次发布把 Secret 名从 `db-pass` 改成 `db-password` 但只改了一半模板，新 Pod 全部 ConfigError。",
     "tags": [
       "运维",
       "CreateContainerConfigError",
@@ -79067,7 +79067,7 @@
     "answer": [
       "C"
     ],
-    "explanation": "**蓝绿发布：两套环境都完整部署，通过 LB/DNS 把流量整体切过去**。**优点**：切换与回滚都极快（秒级）、风险可控。\n\n**缺点**：需要双倍资源、且「切换瞬间」所有用户同时切（问题会同时暴露给所有人）。**适合**：资源充足、需要快速回滚的场景。\n\nB 是滚动发布，A 是灰度/金丝雀。",
+    "explanation": "**蓝绿发布：两套环境都完整部署，通过 LB/DNS 把流量整体切过去**。**优点**：切换与回滚都极快（秒级）、风险可控。\n\n**缺点**：需要双倍资源、且「切换瞬间」所有用户同时切（问题会同时暴露给所有人）。**适合**：资源充足、需要快速回滚的场景。\n\nD 是滚动发布，A 是灰度/金丝雀。",
     "tags": [
       "运维",
       "CI/CD",
@@ -79247,7 +79247,7 @@
     "answer": [
       "D"
     ],
-    "explanation": "**B/D 等于把密钥永久写进了 Git 历史**（即使后来删掉，历史里还在，必须清理历史并轮换）。**A 更糟**。\n\n正确做法：**用 CI 平台的 Secret 变量**（GitLab CI Variables / GitHub Secrets），配 **masked**（日志里不显示）与 **protected**（只在保护分支可用）。**更高要求用外部密钥管理**（Vault/AWS Secrets Manager），CI 运行时动态拉取。",
+    "explanation": "**A/B/C 等于把密钥永久写进了 Git 历史**（即使后来删掉，历史里还在，必须清理历史并轮换）。**A 尤其糟糕**。\n\n正确做法：**用 CI 平台的 Secret 变量**（GitLab CI Variables / GitHub Secrets），配 **masked**（日志里不显示）与 **protected**（只在保护分支可用）。**更高要求用外部密钥管理**（Vault/AWS Secrets Manager），CI 运行时动态拉取。",
     "tags": [
       "安全",
       "CI/CD",
