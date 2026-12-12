@@ -578,3 +578,90 @@ describe('更新兜底必须硬重置（2026-12 线上「更新无效」回归�
     expect(body).toMatch(/hardReset\(\)/)
   })
 })
+
+/**
+ * 2026-12 线上第三次「手动更新还是不行」的真实根因。
+ *
+ * 实测线上（v1.48.0 / b518f1e，真实浏览器 + 全新 profile）：
+ *
+ * | 观测 | 值 |
+ * |---|---|
+ * | `sw.js` 声明的 precache | 425 条 |
+ * | 实际装进缓存的 | 75~136 条（中途卡死） |
+ * | `reg.installing.state` | 一直 `'installing'`，60 秒不动 |
+ * | `reg.update()` | **连测 3 次全部超时，永不 resolve** |
+ * | 手动 unregister + register | **2 秒就 ACTIVE** |
+ *
+ * 而 `checkViaSW()` 里是裸 `await reg.update()` —— 没有超时。
+ * 一挂住，`checkPhase` 永远停在 `'checking'`，`busy` 恒为 true，
+ * 按钮永久 `disabled`：用户点的每一脚都掉进黑洞，重进页面也一样。
+ *
+ * 注意这**不是**缓存问题（CDN 已确认回源、`X-Cache: MISS`、版本号正确），
+ * 也**不是**前两轮修的 `busy`/`downloading` 死锁 —— 那条路的终点是
+ * `'failed'`、按钮仍可点，跟「完全没反应」不是同一个症状。
+ */
+describe('SW 安装卡死必须可恢复（2026-12 第三次「没反应」回归）', () => {
+  it('reg.update() 必须带超时保护，不能裸 await', () => {
+    const src = read('src/composables/useAppUpdate.js')
+    // 存在带超时的包装
+    expect(src).toMatch(/function safeUpdate\(/)
+    expect(src).toMatch(/UPDATE_CALL_TIMEOUT\s*=\s*\d{3,}/)
+
+    // 两处调用点都必须走 safeUpdate —— 裸 await 会把调用方一起拖死
+    // 注意用「行首 await」来匹配真实代码：注释里也会出现 `await reg.update()` 字样
+    const BARE_AWAIT = /^\s*await\s+reg\.update\(\)/m
+    const check = src.slice(src.indexOf('async function checkViaSW('))
+    const checkBody = check.slice(0, check.indexOf('async function hasWaitingWorker'))
+    expect(checkBody).not.toMatch(BARE_AWAIT)
+    expect(checkBody).toMatch(/safeUpdate\(reg\)/)
+
+    const apply = src.slice(src.indexOf('async function applyUpdate('))
+    expect(apply).not.toMatch(BARE_AWAIT)
+    expect(apply).toMatch(/safeUpdate\(reg\)/)
+  })
+
+  it('update() 超时要返回 stuck，而不是当成普通失败', () => {
+    const src = read('src/composables/useAppUpdate.js')
+    const i = src.indexOf('async function checkViaSW(')
+    const body = src.slice(i, src.indexOf('async function hasWaitingWorker'))
+    // 超时必须单独上报，让上层能触发硬重置
+    expect(body).toMatch(/safeUpdate\(reg\)/)
+    expect(body).toMatch(/checkPhase\.value\s*=\s*'stuck'/)
+  })
+
+  it('stuck 是终态，不能被「正在下载」的措辞盖掉', () => {
+    const src = read('src/composables/useAppUpdate.js')
+    const i = src.indexOf("if (probed.outcome === 'stale') {")
+    const body = src.slice(i, src.indexOf('// ③', i))
+    // 必须先把 stuck 分流出去，再落到 failed
+    expect(body).toMatch(/r\.phase\s*===\s*'stuck'/)
+    expect(body.indexOf("r.phase === 'stuck'")).toBeLessThan(
+      body.indexOf('新版本正在下载，稍后再试'),
+    )
+  })
+
+  it('设置页的 stuck 状态必须可点，且点击走强制刷新', () => {
+    const vue = read('src/views/SettingsView.vue')
+    // 描述文案要出现
+    expect(vue).toMatch(/case 'stuck':/)
+    // 动作文字要能渲染出按钮（模板 v-if 名单不能漏）
+    expect(vue).toMatch(/updateAction === '刷新'/)
+    // 点击必须走 forceReload，而不是再排一次等待
+    // 用带前缀的完整串定位，避免命中 updateAction 里那处同名单
+    const i = vue.indexOf("if (upd.checkPhase.value === 'stuck') {\n    upd.forceReload()")
+    expect(i).toBeGreaterThan(-1)
+    const body = vue.slice(i, vue.indexOf('}', i))
+    expect(body).toMatch(/forceReload\(\)/)
+    expect(body).not.toMatch(/applyUpdate\(\)/)
+  })
+
+  it('busy 只认 checking：stuck 必须让用户点得动', () => {
+    const vue = read('src/views/SettingsView.vue')
+    const i = vue.indexOf('const busy =')
+    expect(i).toBeGreaterThan(-1)
+    const body = vue.slice(i, vue.indexOf('\n\n', i))
+    expect(body).toContain('checking')
+    // 若把 stuck 也算 busy，按钮永远禁用，故障无法自愈
+    expect(body).not.toContain('stuck')
+  })
+})

@@ -72,6 +72,30 @@ export const PROBE_TIMEOUT = 8000
  */
 export const SW_INSTALL_TIMEOUT = 20000
 
+/**
+ * `reg.update()` 本身的上限 —— **必须有，否则整个检查会永久挂住**。
+ *
+ * ## 2026-12 线上真实故障（第三次「手动更新没反应」）
+ *
+ * 实测线上：`reg.update()` 返回的 Promise **永远不 resolve**
+ * （连测 3 次，8 秒 / 15 秒都等不到；同一时刻 `reg.installing`
+ * 一直停在 `'installing'`，precache 只装到 75/425 条就卡住）。
+ *
+ * 而 `checkUpdate()` 里是 `await reg.update()` —— 没有超时保护。
+ * 一旦它挂住：
+ * 1. `checkPhase` 永远停在 `'checking'`
+ * 2. `busy` 恒为 true → 按钮永久 `disabled`
+ * 3. 用户看到的就是「点了更新毫无反应」，且**重进页面也一样**
+ *    （卡死的 installer 会一直跟着这个 registration）
+ *
+ * 最关键的对照：`unregister()` 后重新 `register()`，**2 秒就装好了**。
+ * 说明卡死状态是可以靠注销打断的 —— 这正是 `hardReset()` 能救回来的原因。
+ *
+ * 6 秒的取法：正常情况下 `update()` 只发一个 sw.js 请求（线上实测 140ms），
+ * 6 秒还没回来一定是卡住了，没必要再让用户等。
+ */
+export const UPDATE_CALL_TIMEOUT = 6000
+
 /** 加载层最短展示时长：太短会闪一下，反而显得卡 */
 const MIN_SHOW_MS = 900
 /**
@@ -439,6 +463,40 @@ export function useAppUpdate() {
   }
 
   /**
+   * 带超时保护的 `reg.update()`。
+   *
+   * 线上实测它会**永不 resolve**（SW 安装卡死时），而裸 `await` 会把
+   * 调用方一起拖死 —— `checkUpdate()` 就因此永久停在 `'checking'`。
+   *
+   * 注意这里**不能**只 `Promise.race` 了事：`update()` 本身无法取消，
+   * 它挂着的 Promise 仍留在内存里。所以超时后要如实把结论告诉调用方，
+   * 让上层走「硬重置」那条能真正恢复的路。
+   *
+   * @returns {Promise<'ok'|'timeout'|'error'>}
+   */
+  function safeUpdate(reg, { timeout = UPDATE_CALL_TIMEOUT } = {}) {
+    if (!reg || typeof reg.update !== 'function') return Promise.resolve('error')
+    return new Promise((resolve) => {
+      let settled = false
+      const done = (v) => {
+        if (settled) return
+        settled = true
+        clearTimeout(timer)
+        resolve(v)
+      }
+      const timer = setTimeout(() => done('timeout'), timeout)
+      try {
+        reg.update().then(
+          () => done('ok'),
+          () => done('error'),
+        )
+      } catch {
+        done('error')
+      }
+    })
+  }
+
+  /**
    * 检查更新（手动入口）。
    *
    * 顺序：**先探测远端，再问 SW**。
@@ -477,6 +535,17 @@ export function useAppUpdate() {
       if (r.phase === 'ready') return r
 
       /**
+       * `stuck`：`reg.update()` 自身超时 —— SW 安装卡死。
+       * 这不是「下载慢」，再等下去也不会好；只有硬重置能恢复
+       * （实测注销后重新注册 2 秒就装好了）。
+       */
+      if (r.phase === 'stuck') {
+        checkPhase.value = 'stuck'
+        checkError.value = '更新组件卡住了，点这里强制刷新'
+        return { phase: 'stuck', error: checkError.value }
+      }
+
+      /**
        * 远端有新版但 SW 没装好（拿不到 registration、或安装失败）。
        * 这时**不能**说「已是最新」—— 服务器上确实有更新的东西，
        * 只能说「新版本还在下载」。
@@ -509,7 +578,20 @@ export function useAppUpdate() {
       }
       regRef = reg
 
-      await reg.update()
+      /**
+       * ⚠️ 必须走 `safeUpdate`，不能裸 `await reg.update()`。
+       * 线上实测它会永不 resolve，直接拖死整个 `checkUpdate()`。
+       */
+      const updRes = await safeUpdate(reg)
+      if (updRes === 'timeout') {
+        /**
+         * 卡死了。这时候**不能再等 `waitForInstall`** —— 那个 installer
+         * 可能已经卡了几天，再给它 20 秒也不会动。
+         * 如实上报 `stuck`，由上层决定是否硬重置。
+         */
+        checkPhase.value = 'stuck'
+        return { phase: 'stuck' }
+      }
 
       if (needRefresh.value) {
         checkPhase.value = 'ready'
@@ -640,14 +722,22 @@ export function useAppUpdate() {
       const reg = regRef || (await navigator.serviceWorker.getRegistration())
       if (reg) {
         regRef = reg
-        await reg.update()
-        // 点更新后的等待要比「检查更新」更急：用户已经盯着全屏加载层了
-        const installed = await waitForInstall(reg, { timeout: APPLY_INSTALL_TIMEOUT })
-        if (installed === 'ready') {
-          needRefresh.value = true
-          // 新 SW 已就位，让它接管（会触发 reload）
-          await updateSW(true)
-          return
+        /**
+         * ⚠️ 同样必须带超时。`reg.update()` 挂死时若裸 await，
+         * `armUpdatingTimeout()` 的兜底虽然还会到点触发，
+         * 但用户要在加载层上白等满 `MAX_SHOW_MS`（35 秒）——
+         * 而这本来就是「卡死」的情况，没有任何理由再等。
+         */
+        const updRes = await safeUpdate(reg)
+        if (updRes === 'ok') {
+          // 点更新后的等待要比「检查更新」更急：用户已经盯着全屏加载层了
+          const installed = await waitForInstall(reg, { timeout: APPLY_INSTALL_TIMEOUT })
+          if (installed === 'ready') {
+            needRefresh.value = true
+            // 新 SW 已就位，让它接管（会触发 reload）
+            await updateSW(true)
+            return
+          }
         }
       }
     } catch {

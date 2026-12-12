@@ -133,6 +133,9 @@ const updateDesc = computed(() => {
       // 不能只说「正在下载…」：那会让用户以为只能干等，
       // 而这一行此刻是可点的，点下去就会立刻强制更新。
       return '发现新版本，正在下载…点这里立即更新'
+    case 'stuck':
+      // SW 安装卡死（reg.update() 永不返回）。只有硬重置能恢复。
+      return '更新组件卡住了，点这里强制刷新'
     case 'ready':
       return '新版本已就绪，点击更新'
     case 'unsupported':
@@ -150,6 +153,7 @@ const updateDesc = computed(() => {
 const updateAction = computed(() => {
   if (upd.checkPhase.value === 'checking') return '…'
   if (upd.checkPhase.value === 'failed') return '重试'
+  if (upd.checkPhase.value === 'stuck') return '刷新'
   // 下载中也显示「更新」：此时点它 = 立刻更新（不再等下载等下去）
   if (hasUpdate.value || upd.checkPhase.value === 'downloading') return '更新'
   return '›'
@@ -185,6 +189,15 @@ function onUpdateRowClick() {
    * 那等于让用户把刚才等过的又等一遍。
    */
   if (upd.checkPhase.value === 'downloading') {
+    upd.forceReload()
+    return
+  }
+  /**
+   * `stuck`：`reg.update()` 自己挂死了（SW 安装卡死，实测永不返回）。
+   * 这不是「等一等就好」，只有注销重装能恢复（实测重新注册 2 秒就成）。
+   * 所以这里也直接强制刷新 —— 用户点的意思就是「把它弄好」。
+   */
+  if (upd.checkPhase.value === 'stuck') {
     upd.forceReload()
     return
   }
@@ -488,7 +501,7 @@ const guideOpen = ref(false)
           <span class="row__desc">{{ updateDesc }}</span>
         </div>
         <span
-          v-if="updateAction === '更新' || updateAction === '重试'"
+          v-if="updateAction === '更新' || updateAction === '重试' || updateAction === '刷新'"
           class="row__value row__value--act"
           >{{ updateAction }}</span
         >
