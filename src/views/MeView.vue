@@ -1,6 +1,7 @@
 <script setup>
 import { computed } from 'vue'
 import AppHeader from '@/components/AppHeader.vue'
+import StudyAnalysis from '@/components/StudyAnalysis.vue'
 import { useStudyStore } from '@/stores/studyStore'
 import { useBankStore } from '@/stores/bankStore'
 import { formatPercent } from '@/utils/format'
@@ -124,6 +125,12 @@ const summary = computed(() => [
         <span class="tile__value">{{ bank.total }}<em>题</em></span>
       </div>
     </div>
+
+    <!--
+      学习分析：分类覆盖率 + 薄弱排行。
+      紧跟在「掌握情况」四宫格之后 —— 四宫格是全局结论，这里是它的细分。
+    -->
+    <StudyAnalysis />
 
     <!--
       版本标识：用户反馈「手机上的题库停在 2892 题，不知道自己是哪个版本」。
