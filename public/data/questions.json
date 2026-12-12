@@ -792,7 +792,7 @@
       "C",
       "D"
     ],
-    "explanation": "**dig 的优势集中在「可控性与可诊断性」：指定服务器、逐级追踪、看完整应答段、脚本友好（`+short`/`+json`）。**\n\n具体对比：\n| 能力 | dig | nslookup |\n|---|---|---|\n| 指定 DNS 服务器 | `dig @8.8.8.8` | 支持但语法别扭 |\n| 逐跳追踪 | `+trace` | 不支持 |\n| 看 TTL/权威段/flags | 完整 ANSWER/AUTHORITY 段 | 输出简化 |\n| 脚本取值 | `+short`、`+json` | 需自己解析 |\n\nD 是 nslookup 的特点（Windows 自带、无需安装），不是 dig 的优势；dig 通常需要单独安装（`bind-utils`/`dnsutils`）。\n\n**排查链路**：`dig +trace example.com` 看断在哪一级 → `dig @权威NS example.com` 确认权威区是否有记录 → `dig @递归DNS example.com` 判断是缓存还是权威问题。\n\n案例：某次域名解析失败，`nslookup` 只报 `can't find`，用 `dig +trace` 发现是中间某一级 NS 缺少 glue 记录。",
+    "explanation": "**dig 的优势集中在「可控性与可诊断性」：指定服务器、逐级追踪、看完整应答段、脚本友好（`+short`/`+json`）。**\n\n具体对比：\n| 能力 | dig | nslookup |\n|---|---|---|\n| 指定 DNS 服务器 | `dig @8.8.8.8` | 支持但语法别扭 |\n| 逐跳追踪 | `+trace` | 不支持 |\n| 看 TTL/权威段/flags | 完整 ANSWER/AUTHORITY 段 | 输出简化 |\n| 脚本取值 | `+short`、`+json` | 需自己解析 |\n\nA 是 nslookup 的特点（Windows 自带、无需安装），不是 dig 的优势；dig 通常需要单独安装（`bind-utils`/`dnsutils`）。\n\n**排查链路**：`dig +trace example.com` 看断在哪一级 → `dig @权威NS example.com` 确认权威区是否有记录 → `dig @递归DNS example.com` 判断是缓存还是权威问题。\n\n案例：某次域名解析失败，`nslookup` 只报 `can't find`，用 `dig +trace` 发现是中间某一级 NS 缺少 glue 记录。",
     "tags": [
       "排查",
       "dig",
@@ -1001,7 +1001,7 @@
     "answer": [
       "A"
     ],
-    "explanation": "**整个域名（含结尾点）不超过 253 字节，一级标签不超过 63 字节**，这是协议里 label 长度字段只有 6 位（最大 63）决定的。\n- C 的 512 是 UDP 报文默认大小，不是域名长度，很多人把两者混在一起；\n- D错在「没有上限」，超长会被权威直接拒收。\n\n案例：证书申请或邮件域配置报 `domain too long`，多半是主机名拼接过长（如 `very-long-service-name.cluster-01.prod.example.com`），缩短一级标签即可，不用怀疑 DNS 服务器。",
+    "explanation": "**整个域名（含结尾点）不超过 253 字节，一级标签不超过 63 字节**，这是协议里 label 长度字段只有 6 位（最大 63）决定的。\n- B 的 512 是 UDP 报文默认大小，不是域名长度，很多人把两者混在一起；\n- D错在「没有上限」，超长会被权威直接拒收。\n\n案例：证书申请或邮件域配置报 `domain too long`，多半是主机名拼接过长（如 `very-long-service-name.cluster-01.prod.example.com`），缩短一级标签即可，不用怀疑 DNS 服务器。",
     "tags": [
       "原理",
       "域名规范",
@@ -1036,7 +1036,7 @@
     "answer": [
       "D"
     ],
-    "explanation": "**`serial` 是区文件的版本号，从库每次比对：比自己的大就发起 IXFR/AXFR 拉取**。所以每次改记录都必须让 serial 单调递增，忘了加就等于「改了不生效」。\n- A 的过期时间在 SOA 的 `expire` 字段；\n- C 的主服务器在 SOA 的 `MNAME` 字段；\n- D 与 SOA 无关。\n\n常见事故：手工编辑 zone 文件只改 A 记录不改 serial，主库 `named-checkzone` 通过、从库永远不动，排查只需 `dig @主库 SOA` 和 `dig @从库 SOA` 对一下 serial 就露馅。",
+    "explanation": "**`serial` 是区文件的版本号，从库每次比对：比自己的大就发起 IXFR/AXFR 拉取**。所以每次改记录都必须让 serial 单调递增，忘了加就等于「改了不生效」。\n- C 的过期时间在 SOA 的 `expire` 字段；\n- A 的主服务器在 SOA 的 `MNAME` 字段；\n- B 与 SOA 无关。\n\n常见事故：手工编辑 zone 文件只改 A 记录不改 serial，主库 `named-checkzone` 通过、从库永远不动，排查只需 `dig @主库 SOA` 和 `dig @从库 SOA` 对一下 serial 就露馅。",
     "tags": [
       "原理",
       "SOA",
@@ -1071,7 +1071,7 @@
     "answer": [
       "C"
     ],
-    "explanation": "**`SRV` 记录形如 `_service._proto.name IN SRV priority weight port target`，一次给出「目标主机名、端口、优先级、权重」四件事**，因此天然支持「多实例、带权重、可降级」的服务发现，这正是 SIP、XMPP、以及 Kubernetes/Consul 类系统用它做服务寻址的原因。\n- B错：地址由 SRV 的目标主机名再经 A/AAAA 解析得到，它本身不直接给 IP；\n- C 是 MX 记录的职责；\n- D 是 PTR。\n\n易混点：优先级（`priority`）是「数值小的先用」，权重（`weight`）是同优先级内按比例分摊；两者的语义差异最容易被配反。案例：配置多实例服务发现时把 priority 与 weight 写反，本该「主用一组、备用一组」的降级逻辑变成了「两个都主用」，某个机房故障后流量没有按预期切走。",
+    "explanation": "**`SRV` 记录形如 `_service._proto.name IN SRV priority weight port target`，一次给出「目标主机名、端口、优先级、权重」四件事**，因此天然支持「多实例、带权重、可降级」的服务发现，这正是 SIP、XMPP、以及 Kubernetes/Consul 类系统用它做服务寻址的原因。\n- B错：地址由 SRV 的目标主机名再经 A/AAAA 解析得到，它本身不直接给 IP；\n- A 是 MX 记录的职责；\n- D 是 PTR。\n\n易混点：优先级（`priority`）是「数值小的先用」，权重（`weight`）是同优先级内按比例分摊；两者的语义差异最容易被配反。案例：配置多实例服务发现时把 priority 与 weight 写反，本该「主用一组、备用一组」的降级逻辑变成了「两个都主用」，某个机房故障后流量没有按预期切走。",
     "tags": [
       "原理",
       "SRV记录",
@@ -1107,7 +1107,7 @@
     "answer": [
       "C"
     ],
-    "explanation": "**NS 记录声明「这个区由哪几台服务器权威负责」**，是委派关系的核心；解析一个域名时，递归服务器就是顺着 NS 一层层问下来的。\n- B 是 MX 记录；\n- C 是 A/AAAA；\n- D 是 PTR。\n\n易混点：NS 的值必须是**主机名**而不是 IP，所以父区还要额外提供 glue（粘合）记录，否则递归服务器会陷入「要查 ns1.example.com 的 IP，又得先找 example.com 的 NS」的循环。改 NS 迁移服务商时，务必先在新区把记录和 NS 配好再改委派。",
+    "explanation": "**NS 记录声明「这个区由哪几台服务器权威负责」**，是委派关系的核心；解析一个域名时，递归服务器就是顺着 NS 一层层问下来的。\n- A 是 MX 记录；\n- D 是 A/AAAA；\n- B 是 PTR。\n\n易混点：NS 的值必须是**主机名**而不是 IP，所以父区还要额外提供 glue（粘合）记录，否则递归服务器会陷入「要查 ns1.example.com 的 IP，又得先找 example.com 的 NS」的循环。改 NS 迁移服务商时，务必先在新区把记录和 NS 配好再改委派。",
     "tags": [
       "原理",
       "NS记录",
@@ -1142,7 +1142,7 @@
     "answer": [
       "A"
     ],
-    "explanation": "**`ra`（Recursion Available）表示这台服务器支持递归**，客户端把整件事丢给它就行；`rd` 是请求侧的「我要递归」。\n- C错的典型混淆：权威应答的标志是 **`aa`（Authoritative Answer）**；\n- C 是 `tc`；\n- D 由 `ad` 表示（只在 DNSSEC 校验通过时出现）。\n\n案例：`dig @权威 ns.example.com` 看到 `aa` 而无 `ra`，就说明它是权威、不是递归；反过来把权威当递归用去查别人的域名，会得到 REFUSED，这正是「自建 BIND 只开权威却给内网当解析器」时的典型现象。",
+    "explanation": "**`ra`（Recursion Available）表示这台服务器支持递归**，客户端把整件事丢给它就行；`rd` 是请求侧的「我要递归」。\n- C错的典型混淆：权威应答的标志是 **`aa`（Authoritative Answer）**；\n- D 是 `tc`；\n- B 由 `ad` 表示（只在 DNSSEC 校验通过时出现）。\n\n案例：`dig @权威 ns.example.com` 看到 `aa` 而无 `ra`，就说明它是权威、不是递归；反过来把权威当递归用去查别人的域名，会得到 REFUSED，这正是「自建 BIND 只开权威却给内网当解析器」时的典型现象。",
     "tags": [
       "原理",
       "dig",
@@ -1214,7 +1214,7 @@
     "answer": [
       "D"
     ],
-    "explanation": "**反向解析按字节倒序拼接，再补 `.in-addr.arpa`**：1.2.3.4 变成 `4.3.2.1.in-addr.arpa`，因为区是逐级从后往前委派的（`arpa` → `in-addr.arpa` → `3.2.1`）。\n- B 是很多人凭直觉写的顺序，一定查不到；\n- C 结构写反；\n- D 后缀党，与协议无关。\n\nIPv6 用的是 `.ip6.arpa`，且是十六进制**逐字符**倒序，更绕。排查 PTR 时直接 `dig -x 1.2.3.4` 让工具去拼，别手写；邮件被拒（`PTR 缺失或与 HELO 不一致`）就是靠这条记录判定的。",
+    "explanation": "**反向解析按字节倒序拼接，再补 `.in-addr.arpa`**：1.2.3.4 变成 `4.3.2.1.in-addr.arpa`，因为区是逐级从后往前委派的（`arpa` → `in-addr.arpa` → `3.2.1`）。\n- A 是很多人凭直觉写的顺序，一定查不到；\n- B 结构写反；\n- C 后缀党，与协议无关。\n\nIPv6 用的是 `.ip6.arpa`，且是十六进制**逐字符**倒序，更绕。排查 PTR 时直接 `dig -x 1.2.3.4` 让工具去拼，别手写；邮件被拒（`PTR 缺失或与 HELO 不一致`）就是靠这条记录判定的。",
     "tags": [
       "原理",
       "PTR",
@@ -1250,7 +1250,7 @@
     "answer": [
       "A"
     ],
-    "explanation": "**glibc 的 `MAXNS` 默认是 3，只读前 3 条 `nameserver`**，第 4、5 条会被静默忽略——这是「我配了 5 台 DNS 做冗余，为什么挂了两台就解析不了」的根因。\n- A/B 是记得太少，D 是以为全生效。\n\n排查链路：1. `cat /etc/resolv.conf` 看顺序；2. `dig` 逐个 `@` 验证；3. 需要真冗余就别靠 resolv.conf，用本地 dnsmasq/systemd-resolved 做上游池。\n\n案例：某机房把 3 台内网 DNS 写在前面、2 台备用写后面，主 DNS 全挂时备用根本没被用过，等到第 3 台也心跳抖动，全站解析同时超时。",
+    "explanation": "**glibc 的 `MAXNS` 默认是 3，只读前 3 条 `nameserver`**，第 4、5 条会被静默忽略——这是「我配了 5 台 DNS 做冗余，为什么挂了两台就解析不了」的根因。\n- D/C 是记得太少，B 是以为全生效。\n\n排查链路：1. `cat /etc/resolv.conf` 看顺序；2. `dig` 逐个 `@` 验证；3. 需要真冗余就别靠 resolv.conf，用本地 dnsmasq/systemd-resolved 做上游池。\n\n案例：某机房把 3 台内网 DNS 写在前面、2 台备用写后面，主 DNS 全挂时备用根本没被用过，等到第 3 台也心跳抖动，全站解析同时超时。",
     "tags": [
       "原理",
       "resolv.conf",
@@ -1322,7 +1322,7 @@
     "answer": [
       "D"
     ],
-    "explanation": "**TXT 只是一段自由文本，靠使用方约定含义**：最典型是 SPF（`v=spf1 ...`）、DKIM 公钥、DMARC 策略，以及 Google/AWS/腾讯云等第三方验证域名归属时下发的随机串。\n- B 是 DNS 轮询/四层负载做的事；\n- C 是 PTR；\n- D 与 TXT 无关。\n\n案例：邮件进垃圾箱时先 `dig TXT example.com` 看 SPF 是否只有一条——**同一域名存在多条 SPF 会直接失效**，这是最常见的配置错误；删掉旧服务商遗留的那条即可。",
+    "explanation": "**TXT 只是一段自由文本，靠使用方约定含义**：最典型是 SPF（`v=spf1 ...`）、DKIM 公钥、DMARC 策略，以及 Google/AWS/腾讯云等第三方验证域名归属时下发的随机串。\n- C 是 DNS 轮询/四层负载做的事；\n- A 是 PTR；\n- B 与 TXT 无关。\n\n案例：邮件进垃圾箱时先 `dig TXT example.com` 看 SPF 是否只有一条——**同一域名存在多条 SPF 会直接失效**，这是最常见的配置错误；删掉旧服务商遗留的那条即可。",
     "tags": [
       "原理",
       "TXT",
@@ -1358,7 +1358,7 @@
     "answer": [
       "A"
     ],
-    "explanation": "**`-p` 是 dig 的端口参数，可与 `@服务器` 同时使用**，顺序不敏感：`dig -p 5353 @1.1.1.1 example.com`。\n- B 是很多人以为的 `IP:端口` 写法，dig 会把它当非法服务器名；\n- C/D 都不是 dig 的参数。\n\n场景：测试阶段把 dnsmasq 起在 5353，或容器里做端口映射（53 已被 systemd-resolved 占用），验证时必须带 `-p`；很多人「容器里 dig 不通」其实是查了宿主 53 上的 resolved，而不是容器里那台。排查顺序：`ss -lunp | grep 53` 先确认谁在监听、再决定 `dig @ -p` 的目标。",
+    "explanation": "**`-p` 是 dig 的端口参数，可与 `@服务器` 同时使用**，顺序不敏感：`dig -p 5353 @1.1.1.1 example.com`。\n- D 是很多人以为的 `IP:端口` 写法，dig 会把它当非法服务器名；\n- B/C 都不是 dig 的参数。\n\n场景：测试阶段把 dnsmasq 起在 5353，或容器里做端口映射（53 已被 systemd-resolved 占用），验证时必须带 `-p`；很多人「容器里 dig 不通」其实是查了宿主 53 上的 resolved，而不是容器里那台。排查顺序：`ss -lunp | grep 53` 先确认谁在监听、再决定 `dig @ -p` 的目标。",
     "tags": [
       "排查",
       "dig",
@@ -1393,7 +1393,7 @@
     "answer": [
       "C"
     ],
-    "explanation": "**`resolvectl query` 会显示命中的 IP、以及这个答案是从哪个链路/上游 DNS 来的**，是 resolved 环境最省事的验证入口；`resolvectl status` 看上游与链路配置。\n- B 只看进程是否活着，不证明能解析；\n- C/D 分别看地址和路由，与解析无关。\n\n易混点：resolved 监听的是 `127.0.0.53:53`，而 `dig example.com` 走的正是它，所以 `dig` 看到的可能是 resolved 的缓存结果；想绕过缓存直查上游，要用 `dig @8.8.8.8` 或 `resolvectl query --no-cache`（部分版本）。案例：改 hosts 或切网络后行为不一致，先怀疑缓存层。",
+    "explanation": "**`resolvectl query` 会显示命中的 IP、以及这个答案是从哪个链路/上游 DNS 来的**，是 resolved 环境最省事的验证入口；`resolvectl status` 看上游与链路配置。\n- A 只看进程是否活着，不证明能解析；\n- D/B 分别看地址和路由，与解析无关。\n\n易混点：resolved 监听的是 `127.0.0.53:53`，而 `dig example.com` 走的正是它，所以 `dig` 看到的可能是 resolved 的缓存结果；想绕过缓存直查上游，要用 `dig @8.8.8.8` 或 `resolvectl query --no-cache`（部分版本）。案例：改 hosts 或切网络后行为不一致，先怀疑缓存层。",
     "tags": [
       "原理",
       "systemd-resolved",
@@ -1500,7 +1500,7 @@
     "answer": [
       "B"
     ],
-    "explanation": "**DNSSEC 只做「签名校验」：用 DS/DNSKEY/RRSIG 证明这条应答确实来自该区的权威、且没被改过**，它不加密，报文仍是明文。\n- A、D 是 DoT/DoH 的职责，这是最常见的混淆；\n- A错：启用后报文更大、还要多算验签，通常更慢。\n\n案例：开了 DNSSEC 却忘了在父区同步更新 DS，全网立刻 SERVFAIL，而且 dig 普通查询看起来「什么也没返回」——要加 `+dnssec` 才看得到 `ad` 标志与校验失败线索。",
+    "explanation": "**DNSSEC 只做「签名校验」：用 DS/DNSKEY/RRSIG 证明这条应答确实来自该区的权威、且没被改过**，它不加密，报文仍是明文。\n- C、D 是 DoT/DoH 的职责，这是最常见的混淆；\n- A错：启用后报文更大、还要多算验签，通常更慢。\n\n案例：开了 DNSSEC 却忘了在父区同步更新 DS，全网立刻 SERVFAIL，而且 dig 普通查询看起来「什么也没返回」——要加 `+dnssec` 才看得到 `ad` 标志与校验失败线索。",
     "tags": [
       "原理",
       "DNSSEC",
@@ -1536,7 +1536,7 @@
     "answer": [
       "D"
     ],
-    "explanation": "**`+noall` 先把所有输出段关掉，`+answer` 再打开答案段，两者配合才只留答案**，这是 dig 的「开关式」输出控制。\n- B 是误以为 `+noall` 单独就够（只写 `+noall` 确实什么都不打印）；\n- C/D 是打开别的段。\n\n顺带记住几个等价写法：`+short` 更精简（去掉了记录名和 TTL），`+noall +authority` 看 SOA/NS，`+noall +question` 只看问了什么。排查时想确认「到底有没有被 CNAME 带走」，看 ANSWER 段的完整链比 `+short` 更直观。",
+    "explanation": "**`+noall` 先把所有输出段关掉，`+answer` 再打开答案段，两者配合才只留答案**，这是 dig 的「开关式」输出控制。\n- C 是误以为 `+noall` 单独就够（只写 `+noall` 确实什么都不打印）；\n- A/B 是打开别的段。\n\n顺带记住几个等价写法：`+short` 更精简（去掉了记录名和 TTL），`+noall +authority` 看 SOA/NS，`+noall +question` 只看问了什么。排查时想确认「到底有没有被 CNAME 带走」，看 ANSWER 段的完整链比 `+short` 更直观。",
     "tags": [
       "原理",
       "dig",
@@ -1607,7 +1607,7 @@
     "answer": [
       "A"
     ],
-    "explanation": "**hosts 在 nsswitch 顺序里排在 dns 前面，命中即终止，不再查询 DNS**，所以应用永远拿到旧 IP。\n- C说反了：**dig 不读 hosts，应用读**，这正是「dig 是新的、应用连旧 IP」的经典割裂；\n- B、D 与 hosts 的作用范围不符（hosts 也可写 IPv6，且不用于反向）。\n\n排查链路：\n1. `getent hosts 域名` 复现应用的取值\n2. `grep 域名 /etc/hosts`\n3. `dig 域名` 对比\n4. 清理后 `getent` 立即变化。\n\n案例：迁移后只有某一批机器访问异常，最后发现是 CMDB 下发模板里带了历史 hosts 条目。",
+    "explanation": "**hosts 在 nsswitch 顺序里排在 dns 前面，命中即终止，不再查询 DNS**，所以应用永远拿到旧 IP。\n- C说反了：**dig 不读 hosts，应用读**，这正是「dig 是新的、应用连旧 IP」的经典割裂；\n- D、B 与 hosts 的作用范围不符（hosts 也可写 IPv6，且不用于反向）。\n\n排查链路：\n1. `getent hosts 域名` 复现应用的取值\n2. `grep 域名 /etc/hosts`\n3. `dig 域名` 对比\n4. 清理后 `getent` 立即变化。\n\n案例：迁移后只有某一批机器访问异常，最后发现是 CMDB 下发模板里带了历史 hosts 条目。",
     "tags": [
       "原理",
       "hosts",
@@ -1679,7 +1679,7 @@
     "answer": [
       "A"
     ],
-    "explanation": "**NXDOMAIN / NODATA 也会被递归缓存，时长取该区 SOA 的 TTL 与 minimum 中较小值**（RFC 2308）。\n- B错：客户端无权决定权威声明的负缓存；\n- C 是委派缓存的时长，与「名字不存在」不同层；\n- D 是查询超时，不是缓存。\n\n案例：上线前先用一个域名做灰度，记录没配，递归服务器把这个 NXDOMAIN 缓存了几十分钟；等记录配好了，部分用户仍然解析失败。排查手段：`dig` 时看 AUTHORITY 段 SOA 的 TTL 是否在倒数，倒数结束才恢复。要快，就让权威把 SOA TTL/minimum 临时调小。",
+    "explanation": "**NXDOMAIN / NODATA 也会被递归缓存，时长取该区 SOA 的 TTL 与 minimum 中较小值**（RFC 2308）。\n- B错：客户端无权决定权威声明的负缓存；\n- D 是委派缓存的时长，与「名字不存在」不同层；\n- C 是查询超时，不是缓存。\n\n案例：上线前先用一个域名做灰度，记录没配，递归服务器把这个 NXDOMAIN 缓存了几十分钟；等记录配好了，部分用户仍然解析失败。排查手段：`dig` 时看 AUTHORITY 段 SOA 的 TTL 是否在倒数，倒数结束才恢复。要快，就让权威把 SOA TTL/minimum 临时调小。",
     "tags": [
       "原理",
       "负缓存",
@@ -1715,7 +1715,7 @@
     "answer": [
       "C"
     ],
-    "explanation": "**从库周期性（或收到 notify 后）向主库查 SOA，serial 更大就发起 IXFR（增量）或 AXFR（全量）同步**。\n- B 变化也未必改 serial，从库不会因此动作；\n- C TTL 是客户端缓存语义；\n- D 传的是 notify 通知，最终判断仍看 serial。\n\n排查链路：`dig @主库 SOA` 与 `dig @从库 SOA` 对比 serial；相同但记录不同 → 主库 serial 忘了加（改了没生效）；不同且从库停留不动 → 看 `named` 日志里的 `transfer failed`、主库是否允许 AXFR（`allow-transfer`）、TCP 53 是否通。案例：从库磁盘满导致 transfer 失败，表现就是解析结果长期落后。",
+    "explanation": "**从库周期性（或收到 notify 后）向主库查 SOA，serial 更大就发起 IXFR（增量）或 AXFR（全量）同步**。\n- B 变化也未必改 serial，从库不会因此动作；\n- A TTL 是客户端缓存语义；\n- D 传的是 notify 通知，最终判断仍看 serial。\n\n排查链路：`dig @主库 SOA` 与 `dig @从库 SOA` 对比 serial；相同但记录不同 → 主库 serial 忘了加（改了没生效）；不同且从库停留不动 → 看 `named` 日志里的 `transfer failed`、主库是否允许 AXFR（`allow-transfer`）、TCP 53 是否通。案例：从库磁盘满导致 transfer 失败，表现就是解析结果长期落后。",
     "tags": [
       "原理",
       "主从同步",
@@ -1786,7 +1786,7 @@
     "answer": [
       "B"
     ],
-    "explanation": "**`timeout` 是单次等待应答的秒数（默认 5），`attempts` 是每台服务器上的尝试轮数（默认 2）**，失败总耗时约等于 `timeout × attempts × nameserver 台数`。\n- B 讲的是缓存，不是这组参数；\n- C 把两者搞成全局值；\n- D 是编造。\n\n案例：某内网 DNS 偶发丢包但没死，默认 5×2 会让一次解析卡 10 秒以上，应用层表现为「偶发超时」。把 `timeout:1 attempts:2` 加上后，同样的故障能快速切换到下一台，感知从 10 秒降到 2 秒——这是低成本高收益的调整，但要注意网络 RTT 高的跨境场景别调太激进。",
+    "explanation": "**`timeout` 是单次等待应答的秒数（默认 5），`attempts` 是每台服务器上的尝试轮数（默认 2）**，失败总耗时约等于 `timeout × attempts × nameserver 台数`。\n- C 讲的是缓存，不是这组参数；\n- D 把两者搞成全局值；\n- A 是编造。\n\n案例：某内网 DNS 偶发丢包但没死，默认 5×2 会让一次解析卡 10 秒以上，应用层表现为「偶发超时」。把 `timeout:1 attempts:2` 加上后，同样的故障能快速切换到下一台，感知从 10 秒降到 2 秒——这是低成本高收益的调整，但要注意网络 RTT 高的跨境场景别调太激进。",
     "tags": [
       "原理",
       "resolv.conf",
@@ -1858,7 +1858,7 @@
     "answer": [
       "C"
     ],
-    "explanation": "**`ANY` 一次请求能把该名字的多种记录打包返回，几十字节请求换来几百上千字节响应，是放大比最高的查询类型**（RFC 8482 已建议最小化应答），所以权威侧的正确姿势是拒绝/最小化 ANY + 按来源限速。\n- B错：TCP 53 是查询通道，关掉会连带影响大记录与 AXFR；\n- C 与放大无关；\n- D 直接让服务不可用。\n\n排查链路：先看 `dig 域名 ANY` 的应答大小，再查权威日志里 ANY 的 QPS 与来源分布；网络层配合云清洗或运营商黑洞，主机层用 `iptables hashlimit`/`dnsdist` 限速。案例：某次被刷 ANY，权威带宽打满，实际业务解析全被拖慢，不是「被打挂了」而是被挤死。",
+    "explanation": "**`ANY` 一次请求能把该名字的多种记录打包返回，几十字节请求换来几百上千字节响应，是放大比最高的查询类型**（RFC 8482 已建议最小化应答），所以权威侧的正确姿势是拒绝/最小化 ANY + 按来源限速。\n- B错：TCP 53 是查询通道，关掉会连带影响大记录与 AXFR；\n- A 与放大无关；\n- D 直接让服务不可用。\n\n排查链路：先看 `dig 域名 ANY` 的应答大小，再查权威日志里 ANY 的 QPS 与来源分布；网络层配合云清洗或运营商黑洞，主机层用 `iptables hashlimit`/`dnsdist` 限速。案例：某次被刷 ANY，权威带宽打满，实际业务解析全被拖慢，不是「被打挂了」而是被挤死。",
     "tags": [
       "安全",
       "ANY",
@@ -1894,7 +1894,7 @@
     "answer": [
       "C"
     ],
-    "explanation": "**分离视图=同一域名在不同来源看到不同 zone 数据**，BIND 里用 `view` + `match-clients` 实现，内网查回 10.x、公网查回 1.x，既省出口带宽又避免内网地址外泄。\n- B 是主从/传输机制；\n- C 是报文压缩，与视图无关；\n- D 靠 DNSSEC 和源端口随机化。\n\n易混点与坑：视图的匹配范围写宽了会互相覆盖；内网用户如果走了公网递归（比如手机热点 VPN 分流），就会拿到公网 IP 而访问失败。案例：内网应用把域名写死成公网域名，员工在家走公网解析到公网 IP，办公网内又解析到内网 IP，同一套配置两种路径，联调时最容易互相怀疑。",
+    "explanation": "**分离视图=同一域名在不同来源看到不同 zone 数据**，BIND 里用 `view` + `match-clients` 实现，内网查回 10.x、公网查回 1.x，既省出口带宽又避免内网地址外泄。\n- B 是主从/传输机制；\n- A 是报文压缩，与视图无关；\n- D 靠 DNSSEC 和源端口随机化。\n\n易混点与坑：视图的匹配范围写宽了会互相覆盖；内网用户如果走了公网递归（比如手机热点 VPN 分流），就会拿到公网 IP 而访问失败。案例：内网应用把域名写死成公网域名，员工在家走公网解析到公网 IP，办公网内又解析到内网 IP，同一套配置两种路径，联调时最容易互相怀疑。",
     "tags": [
       "原理",
       "分离视图",
@@ -1930,7 +1930,7 @@
     "answer": [
       "D"
     ],
-    "explanation": "**递归服务器会逐跳跟随 CNAME，每一跳都可能是一次新的查询（还可能跨区）**，链越长延迟越高、失败面越大；权威通常还有跳数上限。\n- A错：多跳往往意味着多份不同 TTL 的缓存，命中更碎；\n- B错：报文更大；\n- D 与 CNAME 无关。\n\n案例：CDN 加速域名 → 厂商调度域名 → 客户自有域名 → 源站，四跳串联，任何一跳的权威抖动都会让用户看到解析超时。排查手段：`dig +noall +answer` 看 ANSWER 段里完整 CNAME 链，逐跳 `dig` 各段确认。规范做法是链路控制在 1–2 跳，别为了「好记」堆别名。",
+    "explanation": "**递归服务器会逐跳跟随 CNAME，每一跳都可能是一次新的查询（还可能跨区）**，链越长延迟越高、失败面越大；权威通常还有跳数上限。\n- A错：多跳往往意味着多份不同 TTL 的缓存，命中更碎；\n- B错：报文更大；\n- C 与 CNAME 无关。\n\n案例：CDN 加速域名 → 厂商调度域名 → 客户自有域名 → 源站，四跳串联，任何一跳的权威抖动都会让用户看到解析超时。排查手段：`dig +noall +answer` 看 ANSWER 段里完整 CNAME 链，逐跳 `dig` 各段确认。规范做法是链路控制在 1–2 跳，别为了「好记」堆别名。",
     "tags": [
       "原理",
       "CNAME",
@@ -2002,7 +2002,7 @@
     "answer": [
       "A"
     ],
-    "explanation": "**glibc 会按 `timeout × attempts × 服务器数` 的顺序耗完才返回失败，默认参数下很容易达到 10 秒以上**，所以「DNS 挂了」通常表现为接口整体变慢、而不是立刻报错。\n- A 只在小 timeout 且单台时接近成立；\n- C 是编造，glibc 不会自己换公网 DNS；\n- D 更不可能。\n\n排查链路：\n1. `time dig 域名` 看实际耗时是否卡在超时值\n2. `cat /etc/resolv.conf` 核对地址\n3. `dig @每台` 逐台验证\n4. 网络侧确认 53 端口没被安全组拦。\n\n案例：DNS 服务器重启 30 秒，由于没配短 timeout，应用大量请求堆积把线程池打满，故障被放大成雪崩。",
+    "explanation": "**glibc 会按 `timeout × attempts × 服务器数` 的顺序耗完才返回失败，默认参数下很容易达到 10 秒以上**，所以「DNS 挂了」通常表现为接口整体变慢、而不是立刻报错。\n- B 只在小 timeout 且单台时接近成立；\n- D 是编造，glibc 不会自己换公网 DNS；\n- C 更不可能。\n\n排查链路：\n1. `time dig 域名` 看实际耗时是否卡在超时值\n2. `cat /etc/resolv.conf` 核对地址\n3. `dig @每台` 逐台验证\n4. 网络侧确认 53 端口没被安全组拦。\n\n案例：DNS 服务器重启 30 秒，由于没配短 timeout，应用大量请求堆积把线程池打满，故障被放大成雪崩。",
     "tags": [
       "原理",
       "resolv.conf",
@@ -2038,7 +2038,7 @@
     "answer": [
       "A"
     ],
-    "explanation": "**按 RFC 1034，CNAME 所在名字上不允许存在其他任何记录（除 DNSSEC 相关），因为它声明「这个名字就是那个名字」**，再挂 A 会自相矛盾；`named-checkzone` 会直接报冲突。\n- D错：不是优先级问题，是协议禁止；\n- C 只是顺带影响；\n- C错：A 与 AAAA 完全可以共存。\n\n易混点：很多人以为「CNAME 加 A 相当于两个地址」，实际正确的是——要么建两个 A，要么给 CNAME 的目标去配 A。案例：把 `www` 做成 CNAME 指向 `example.com` 之后又给 `www` 加了一条 A 做过渡，结果部分解析器返回 A、部分返回 CNAME，行为不一致，很难复现。",
+    "explanation": "**按 RFC 1034，CNAME 所在名字上不允许存在其他任何记录（除 DNSSEC 相关），因为它声明「这个名字就是那个名字」**，再挂 A 会自相矛盾；`named-checkzone` 会直接报冲突。\n- D错：不是优先级问题，是协议禁止；\n- B 只是顺带影响；\n- C错：A 与 AAAA 完全可以共存。\n\n易混点：很多人以为「CNAME 加 A 相当于两个地址」，实际正确的是——要么建两个 A，要么给 CNAME 的目标去配 A。案例：把 `www` 做成 CNAME 指向 `example.com` 之后又给 `www` 加了一条 A 做过渡，结果部分解析器返回 A、部分返回 CNAME，行为不一致，很难复现。",
     "tags": [
       "排查",
       "CNAME",
@@ -2074,7 +2074,7 @@
     "answer": [
       "D"
     ],
-    "explanation": "**Happy Eyeballs（RFC 8305）让客户端对 IPv6/IPv4 近乎并行地尝试，或给 IPv6 一个很短的先手窗口，超时就回退**，避免「等 IPv6 超时才走 IPv4」的长延迟。\n- B 是粗暴止血手段，副作用是 IPv6 流量全丢；\n- C 会放大查询量；\n- D 是查询通道，不解决连通性。\n\n排查链路：`dig AAAA` 有记录但 `ping6/curl -6` 不通 → 说明 AAAA 不该发布；`curl -v` 看它先试哪个地址、各耗时多少。案例：机房 IPv6 出口正在割接，AAAA 还留着，用户侧每请求先卡几秒才回退 IPv4，表现为「首页慢」而不是报错。",
+    "explanation": "**Happy Eyeballs（RFC 8305）让客户端对 IPv6/IPv4 近乎并行地尝试，或给 IPv6 一个很短的先手窗口，超时就回退**，避免「等 IPv6 超时才走 IPv4」的长延迟。\n- A 是粗暴止血手段，副作用是 IPv6 流量全丢；\n- B 会放大查询量；\n- C 是查询通道，不解决连通性。\n\n排查链路：`dig AAAA` 有记录但 `ping6/curl -6` 不通 → 说明 AAAA 不该发布；`curl -v` 看它先试哪个地址、各耗时多少。案例：机房 IPv6 出口正在割接，AAAA 还留着，用户侧每请求先卡几秒才回退 IPv4，表现为「首页慢」而不是报错。",
     "tags": [
       "排查",
       "AAAA",
@@ -2110,7 +2110,7 @@
     "answer": [
       "C"
     ],
-    "explanation": "**返回 SOA 说明有权威认真回答了「我这里没有这个名字」，这是标准的 NXDOMAIN 形态**，而不是网络层面的失败——区别在于「区在、名不在」。\n- B 通常表现为超时或 SERVFAIL；\n- C 是 `tc`；\n- D 是 SERVFAIL 或 `ad` 缺失。\n\n排查链路：\n1. `dig @权威 完整名字` 复现，确认是否拼写/CNAME 链断裂\n2. 检查该名字是否被通配符覆盖（没有通配符就会 NXDOMAIN）\n3. 若刚新增记录，注意负缓存时长（SOA minimum），必要时让权威把 TTL 调小。\n\n案例：多级子域 `a.b.example.com` 只配了 `*.b.example.com`，看似覆盖，实际因委派方式不匹配仍 NXDOMAIN。",
+    "explanation": "**返回 SOA 说明有权威认真回答了「我这里没有这个名字」，这是标准的 NXDOMAIN 形态**，而不是网络层面的失败——区别在于「区在、名不在」。\n- A 通常表现为超时或 SERVFAIL；\n- D 是 `tc`；\n- B 是 SERVFAIL 或 `ad` 缺失。\n\n排查链路：\n1. `dig @权威 完整名字` 复现，确认是否拼写/CNAME 链断裂\n2. 检查该名字是否被通配符覆盖（没有通配符就会 NXDOMAIN）\n3. 若刚新增记录，注意负缓存时长（SOA minimum），必要时让权威把 TTL 调小。\n\n案例：多级子域 `a.b.example.com` 只配了 `*.b.example.com`，看似覆盖，实际因委派方式不匹配仍 NXDOMAIN。",
     "tags": [
       "原理",
       "NXDOMAIN",
@@ -2253,7 +2253,7 @@
     "answer": [
       "A"
     ],
-    "explanation": "**委派只是「告诉世界去问谁」，真解析必须由公网可达的权威亲自回答**；权威只在内网，公网递归连不上就超时（SERVFAIL），没有自动回退机制。\n- D错：父区不会代答子区记录；\n- C/D 都是想当然。\n\n排查链路：\n1. 从公网侧 `dig +trace 域名`，看是否卡在最后一级、报 `communications error`；\n2. 用外部探测（云厂商拨测/异地机器）`dig @权威公网IP` 验证 53 可达；\n3. 检查权威 `listen-on`/安全组/云防火墙是否只放行内网；\n4. 确认 glue 里的 IP 是不是内网地址（这是最隐蔽的一种：NS 指向 10.x，公网必然不通）。\n\n正确做法：对外权威必须公网可达（至少 53 端口），内网视图另用分离解析；只服务内网的权威就别在公网做委派。",
+    "explanation": "**委派只是「告诉世界去问谁」，真解析必须由公网可达的权威亲自回答**；权威只在内网，公网递归连不上就超时（SERVFAIL），没有自动回退机制。\n- D错：父区不会代答子区记录；\n- B/C 都是想当然。\n\n排查链路：\n1. 从公网侧 `dig +trace 域名`，看是否卡在最后一级、报 `communications error`；\n2. 用外部探测（云厂商拨测/异地机器）`dig @权威公网IP` 验证 53 可达；\n3. 检查权威 `listen-on`/安全组/云防火墙是否只放行内网；\n4. 确认 glue 里的 IP 是不是内网地址（这是最隐蔽的一种：NS 指向 10.x，公网必然不通）。\n\n正确做法：对外权威必须公网可达（至少 53 端口），内网视图另用分离解析；只服务内网的权威就别在公网做委派。",
     "tags": [
       "原理",
       "权威服务器",
@@ -2396,7 +2396,7 @@
     "answer": [
       "D"
     ],
-    "explanation": "**泛解析让所有子域都「存在」，攻击者可以借 `random.example.com` 申请证书（HTTP-01 验证会失败，但 DNS-01 场景与部分 CA 策略仍有风险）、发钓鱼邮件、做反查污染**，同时大量随机子域会把权威日志与搜索引擎索引刷满。\n- B 与泛解析无关；\n- C 反了：裸域需单独配，泛解析不影响主域；\n- D 完全无关。\n\n排查/加固链路：\n1. `dig random.example.com` 验证是否真被泛解析兜底；\n2. 能不用就不用；必须用时限制到具体前缀（如只对 `img.*`）；\n3. 用 CAA 记录限制可签发证书的 CA；\n4. 权威日志按子域名做聚合告警，发现异常前缀；\n5. 邮件域加 SPF/DMARC 防冒用。\n\n案例：为了「省事」给主域加 `*`，结果证书透明度日志里出现大量陌生子域证书，品牌被仿冒。",
+    "explanation": "**泛解析让所有子域都「存在」，攻击者可以借 `random.example.com` 申请证书（HTTP-01 验证会失败，但 DNS-01 场景与部分 CA 策略仍有风险）、发钓鱼邮件、做反查污染**，同时大量随机子域会把权威日志与搜索引擎索引刷满。\n- C 与泛解析无关；\n- A 反了：裸域需单独配，泛解析不影响主域；\n- B 完全无关。\n\n排查/加固链路：\n1. `dig random.example.com` 验证是否真被泛解析兜底；\n2. 能不用就不用；必须用时限制到具体前缀（如只对 `img.*`）；\n3. 用 CAA 记录限制可签发证书的 CA；\n4. 权威日志按子域名做聚合告警，发现异常前缀；\n5. 邮件域加 SPF/DMARC 防冒用。\n\n案例：为了「省事」给主域加 `*`，结果证书透明度日志里出现大量陌生子域证书，品牌被仿冒。",
     "tags": [
       "安全",
       "泛解析",
@@ -2468,7 +2468,7 @@
     "answer": [
       "B"
     ],
-    "explanation": "**迁移的核心矛盾是「NS 变更会被各级递归缓存（按旧 NS TTL）」，所以要提前降 TTL、先把数据搬过去、再切委派、最后回提 TTL**。\n- B 风险最大：切换期间部分递归仍问旧商，若旧商记录已停服就整段失败；\n- C 更糟：先删记录等于自己制造空窗；\n- D 一次性全改无法分段验证。\n\n推荐链路：\n1. 提前 24–48h 把 NS/相关记录 TTL 降到 300；\n2. 新商完整配好记录（含 MX/TXT/子域/AAAA），用 `dig @新商NS` 逐条验证；\n3. 改 NS 委派，保持旧商记录不动作为回滚位；\n4. `dig +trace` 与多地递归验证；\n5. 稳定 1–2 天后恢复 TTL，最后再停旧商。\n\n案例：没降 TTL 就切，旧 NS 的 48h 缓存让四分之一用户两天内仍解析到旧 IP，回滚也没用（缓存里还是旧 NS）。",
+    "explanation": "**迁移的核心矛盾是「NS 变更会被各级递归缓存（按旧 NS TTL）」，所以要提前降 TTL、先把数据搬过去、再切委派、最后回提 TTL**。\n- A 风险最大：切换期间部分递归仍问旧商，若旧商记录已停服就整段失败；\n- D 更糟：先删记录等于自己制造空窗；\n- C 一次性全改无法分段验证。\n\n推荐链路：\n1. 提前 24–48h 把 NS/相关记录 TTL 降到 300；\n2. 新商完整配好记录（含 MX/TXT/子域/AAAA），用 `dig @新商NS` 逐条验证；\n3. 改 NS 委派，保持旧商记录不动作为回滚位；\n4. `dig +trace` 与多地递归验证；\n5. 稳定 1–2 天后恢复 TTL，最后再停旧商。\n\n案例：没降 TTL 就切，旧 NS 的 48h 缓存让四分之一用户两天内仍解析到旧 IP，回滚也没用（缓存里还是旧 NS）。",
     "tags": [
       "原理",
       "域名迁移",
@@ -2504,7 +2504,7 @@
     "answer": [
       "C"
     ],
-    "explanation": "**分流结果取决于「递归服务器带过来的来源信息」——要么是递归自己的出口 IP，要么是 ECS 里的客户端子网**，同一台机器 dig 永远只能看到一个视角。\n- B错：出口固定，验证不出分流；\n- C 是破坏性验证；\n- D 只看 QPS 判断不了线路正确性。\n\n验证链路：\n1. 多地拨测（云厂商探测点/异地机器）`dig @当地递归 域名`；\n2. 支持 ECS 的递归用 `dig +subnet=1.2.3.0/24 @递归 域名`，观察权威是否切换到该线路；\n3. 权威日志里确认「来源判定」用了哪段地址（真实客户端 IP 还是递归出口）；\n4. 检查递归是否屏蔽了 ECS（很多公共 DNS 不转发 `+subnet`）；\n5. 对比 TTL：分线路记录若 TTL 太长，切换后旧线路缓存会长期残留。\n\n易混点：智能解析失效往往不是权威配错，而是「递归不带 ECS」或「权威按递归出口判定」——两者表现完全一样。",
+    "explanation": "**分流结果取决于「递归服务器带过来的来源信息」——要么是递归自己的出口 IP，要么是 ECS 里的客户端子网**，同一台机器 dig 永远只能看到一个视角。\n- B错：出口固定，验证不出分流；\n- A 是破坏性验证；\n- D 只看 QPS 判断不了线路正确性。\n\n验证链路：\n1. 多地拨测（云厂商探测点/异地机器）`dig @当地递归 域名`；\n2. 支持 ECS 的递归用 `dig +subnet=1.2.3.0/24 @递归 域名`，观察权威是否切换到该线路；\n3. 权威日志里确认「来源判定」用了哪段地址（真实客户端 IP 还是递归出口）；\n4. 检查递归是否屏蔽了 ECS（很多公共 DNS 不转发 `+subnet`）；\n5. 对比 TTL：分线路记录若 TTL 太长，切换后旧线路缓存会长期残留。\n\n易混点：智能解析失效往往不是权威配错，而是「递归不带 ECS」或「权威按递归出口判定」——两者表现完全一样。",
     "tags": [
       "原理",
       "智能解析",
