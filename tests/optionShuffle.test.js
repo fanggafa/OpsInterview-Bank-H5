@@ -143,3 +143,86 @@ describe('选项洗牌 · 安全边界（脚本必须守住）', () => {
     expect(withRef).toBeGreaterThan(1000)
   })
 })
+
+/**
+ * 洗牌冻结（2026-12-13）：存量题永久锁定，脚本只作用于新增题。
+ *
+ * 这组测试守的是「再也不要有全库洗牌」这条决定，以及它背后的原因：
+ * 人工校正解析字母引用要求选项顺序稳定，而全库洗牌每隔一阵就推翻它。
+ */
+describe('选项洗牌 · 存量题冻结', () => {
+  const freeze = JSON.parse(readFileSync(resolve(ROOT, 'docs/shuffle-freeze.json'), 'utf8'))
+  const frozen = new Set(freeze.ids)
+
+  it('冻结清单必须存在且覆盖全库选择题', () => {
+    // 清单是快照：此后新增的题不在里面（这是设计意图），所以只要求
+    // 「清单里的题都还在库里」而不是「库里每道题都在清单里」。
+    const bankIds = new Set(arr.map((q) => q.id))
+    const missing = freeze.ids.filter((id) => !bankIds.has(id))
+    expect(missing).toEqual([])
+    expect(freeze.count).toBe(freeze.ids.length)
+    expect(freeze.count).toBeGreaterThan(2500)
+  })
+
+  it('冻结清单里的题必须是选择题（不含无选项的简答题）', () => {
+    const byId = new Map(arr.map((q) => [q.id, q]))
+    const bad = freeze.ids.filter((id) => {
+      const q = byId.get(id)
+      return !q || !Array.isArray(q.options) || q.options.length < 2
+    })
+    expect(bad).toEqual([])
+  })
+
+  it('冻结清单覆盖台账里仍是选择题的全部成员（冻结是更严的上位集合）', () => {
+    const ledgerSrc = readFileSync(resolve(ROOT, 'docs/shuffle-ledger.json'), 'utf8')
+    const ledger = JSON.parse(ledgerSrc.replace(/^\uFEFF/, ''))
+    const byId = new Map(arr.map((q) => [q.id, q]))
+    // ⚠️ 台账里有 128 个 id 现在是**简答题**（type=short，无选项）——
+    // 它们历史上是选择题、进过台账，后来整题改写成了简答题。
+    // 冻结清单只收录「有 ≥2 个选项」的题，所以这些 id 不在其中是**正确的**，
+    // 不算漏。这里只校验仍在选择题形态下的台账成员。
+    const leaked = (ledger.questions || [])
+      .map((x) => x.id)
+      .filter((id) => {
+        const q = byId.get(id)
+        const stillChoice = q && Array.isArray(q.options) && q.options.length >= 2
+        return stillChoice && !frozen.has(id)
+      })
+    expect(leaked).toEqual([])
+  })
+
+  it('洗牌脚本必须以冻结清单为第一道闸门，且缺失时中止', () => {
+    const src = readFileSync(resolve(ROOT, 'scripts/shuffle-bank-options.mjs'), 'utf8')
+    // 加载了冻结清单
+    expect(src).toContain('shuffle-freeze.json')
+    // 用了它跳过
+    expect(src).toMatch(/frozenIds\.has\(/)
+    // 缺失时 process.exit(1)，不静默放行
+    expect(src).toMatch(/process\.exit\(1\)/)
+    // 冻结判断必须排在台账判断之前（更严的闸门先过）
+    const frozenAt = src.indexOf('frozenIds.has')
+    const ledgerAt = src.indexOf('ledgerIds.has')
+    expect(frozenAt).toBeGreaterThan(-1)
+    expect(ledgerAt).toBeGreaterThan(-1)
+    expect(frozenAt).toBeLessThan(ledgerAt)
+  })
+
+  it('答案分布允许有偏差，但不该退回到「答案集中在 A」', () => {
+    // 明确记录这个取舍：目标是「位置不可猜」，不是「精确 25%」。
+    // 冻结时实测 A 27.1% / B 23.6% / C 24.6% / D 24.7%。
+    const singles = arr.filter((q) => q.type === 'single' && q.options?.length >= 2)
+    const cnt = {}
+    for (const q of singles) {
+      const k = String((q.answer || [])[0])
+      cnt[k] = (cnt[k] || 0) + 1
+    }
+    const total = singles.length
+    for (const k of ['A', 'B', 'C', 'D']) {
+      const share = (cnt[k] || 0) / total
+      // 上下界都比「均匀 25%」宽到 5 个百分点：
+      // 这是有意放宽的，不再为凑分布去洗存量题。
+      expect(share).toBeGreaterThan(0.20)
+      expect(share).toBeLessThan(0.30)
+    }
+  })
+})
