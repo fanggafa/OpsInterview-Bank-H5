@@ -1,12 +1,12 @@
-/**
+﻿/**
  * 生成「轻量索引 + 按分类拆分的答案分片」。
  *
- * 为什么：questions.json 4.20 MB / gzip 1455 KB，而列表页只需要
+ * 为什么：questions.json 7.29 MB / gzip 2580 KB，而列表页只需要
  * id / type / category / difficulty / frequency / question 这几个字段。
  *
  * 产出：
- *   public/data/questions-index.json     列表页索引（实测 gzip 89 KB）
- *   public/data/answers/<slug>.json     按分类拆的答案分片（最大 gzip 79 KB）
+ *   public/data/questions-index.json     列表页索引（实测 gzip 151 KB）
+ *   public/data/answers/<slug>.json     按分类拆的答案分片（57 个，最大 gzip 60 KB）
  *
  * 注意：本脚本只生成新文件，不改动 questions.json —— 切换使用是下一步。
  */
@@ -109,6 +109,9 @@ mkdirSync(ANS_DIR, { recursive: true })
 const manifest = {}
 let maxGz = 0
 let maxSlug = ''
+// 报告用：分片文件总数 / 只出一片的分类数
+let shardCount = 0
+let singlePartCount = 0
 
 /**
  * 单个分片的 gzip 体积预算。
@@ -187,7 +190,9 @@ for (const [cat, list] of byCat) {
     }
   }
 
-  // 记录最大分片（用于报告）
+  // 记录最大分片 + 统计分片数（用于报告）
+  shardCount += slugs.length
+  if (slugs.length === 1) singlePartCount++
   for (const s of slugs) {
     const raw = readFileSync(join(ANS_DIR, `${s}.json`))
     const gz = gzipSync(raw, { level: 9 }).length
@@ -213,7 +218,7 @@ console.log('')
 console.log('产物体积对比：')
 console.log(`  原 questions.json   ${(srcRaw.length / 1024.0).toFixed(0).padStart(6)} KB  gzip ${(srcGz / 1024.0).toFixed(0).padStart(5)} KB`)
 console.log(`  新 questions-index  ${(idxRaw.length / 1024.0).toFixed(0).padStart(6)} KB  gzip ${(idxGz / 1024.0).toFixed(0).padStart(5)} KB  (${((idxGz / srcGz) * 100).toFixed(1)}%)`)
-console.log(`  答案分片 ${byCat.size} 个，最大 ${maxSlug} gzip ${(maxGz / 1024.0).toFixed(0)} KB`)
+console.log(`  答案分片 ${shardCount} 个（${byCat.size} 个分类，其中 ${byCat.size - singlePartCount} 个被拆成多片），最大 ${maxSlug} gzip ${(maxGz / 1024.0).toFixed(0)} KB`)
 console.log(`  首屏最坏（索引 + 最大分片）gzip 约 ${((idxGz + maxGz) / 1024.0).toFixed(0)} KB`)
 
 /** 4) 正确性自检：索引与分片能还原出原题目 */

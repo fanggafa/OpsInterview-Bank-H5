@@ -130,12 +130,12 @@ export default defineConfig({
      */
     versionFile(APP_VERSION_INFO),
     /**
-     * PWA：把整个应用（含题库数据）缓存到本地，断网也能刷题。
+     * PWA：外壳与索引预缓存，答案分片走运行时缓存，断网也能刷题。
      *
-     * 缓存策略：**全量预缓存 + 手动更新**。
-     * - 全部数据（索引 460 KB + 分片 3.2 MB）都进 precache：
-     *   这是个人题库工具，核心场景就是通勤/地铁没网时刷题，
-     *   只缓存首屏会导致「能打开列表但点进去没答案」。
+     * 缓存策略：**外壳+索引预缓存 + 分片运行时缓存 + 手动更新**。
+     * - 预缓存只放 JS/CSS/HTML/图标 + `questions-index.json`（在下方单独登记）。
+     * - 答案分片（57 个，gzip 约 2.4 MB）**不进**预缓存，由 `prewarmCache()`
+     *   在页面空闲时分批预热 —— 原因见下方 `globPatterns` 的注释（2026-11 卡顿事故）。
      * - registerType: 'prompt' —— 新版本不自动激活，而是通过 usePwaUpdate
      *   弹出「有新版本」提示，避免正在刷题时被 Service Worker 强刷打断。
      *
@@ -180,12 +180,12 @@ export default defineConfig({
          *
          * ## 2026-11 重要变更：答案分片不再进 precache
          *
-         * 早先 `globPatterns` 里有 `json`，把 34 个答案分片（4.37 MB）也塞进预缓存。
+         * 早先 `globPatterns` 里有 `json`，把全部答案分片也塞进预缓存（当时 4.37 MB，现在 57 个分片原始 6.0 MB / gzip 2.4 MB）。
          * 后果是**每次发版后的首次使用都会明显卡顿**（用户反馈「更新完立马用非常卡，
          * 页面切换、按钮点击都卡顿甚至无反应，过一阵子才正常」）：
          *
-         * - SW 安装时一次性要下载 4.37 MB 并写入 Cache Storage，主线程与磁盘争用；
-         * - 同一时间 `bank.loadIndex()` 还要解析 460 KB 索引；
+         * - SW 安装时一次性要下载全部分片并写入 Cache Storage，主线程与磁盘争用；
+         * - 同一时间 `bank.loadIndex()` 还要解析 609 KB 索引；
          * - `fetchJSON` 用 `cache: 'no-cache'`，每个请求都要跟正在写入的 cache 抢。
          *
          * 现在分片改走 `runtimeCaching`（见下），由 `prewarmCache()` 在页面空闲时
@@ -196,14 +196,14 @@ export default defineConfig({
         /**
          * 索引单独放回预缓存。
          *
-         * `globPatterns` 去掉了 json，但 `questions-index.json`（约 200 KB）是**首屏必需**的：
+         * `globPatterns` 去掉了 json，但 `questions-index.json`（原始 609 KB / gzip 151 KB）是**首屏必需**的：
          * 列表、统计、筛选都靠它，离线时必须可用。它只有 1 个文件，
          * 放进预缓存不会造成卡顿；真正重的是答案分片（4 MB+），那些走运行时缓存。
          *
          * ## ⚠️ 2026-11 事故：`revision: null` 导致题库永久停在旧版本
          *
          * 早先这里写的是 `revision: null`，注释里的理由是
-         * 「文件名不带 hash，靠 SW 版本号整体失效；避免每次重算 460 KB 摘要」。
+         * 「文件名不带 hash，靠 SW 版本号整体失效；避免每次重算 609 KB 摘要」。
          *
          * **这个假设是错的。** Workbox 判断「预缓存条目是否要重新下载」时，
          * 依据的是 `(url, revision)` 这一对键：
@@ -212,7 +212,7 @@ export default defineConfig({
          * - 只有 `revision` 变化才会触发重新拉取
          *
          * 所以即使 `sw.js` 换了新版本、`index-xxx.js` 也换了，
-         * 浏览器仍然从旧的 precache 里读那份 2892 题的索引 ——
+         * 浏览器仍然从旧的 precache 里读那份旧索引 ——
          * 用户看到的就是「版本号是最新的，但题库还是旧的」。
          *
          * ## 现在怎么修
@@ -299,7 +299,7 @@ export default defineConfig({
           },
         ],
 
-        // 单个文件上限 6 MB：留给将来可能变大的索引，分片都在 85 KB 量级
+        // 单个文件上限 6 MB：留给将来可能变大的索引，分片最大 gzip 60 KB
         maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
         // 不要在 activate 时立刻接管所有页面 —— 配合 registerType:'prompt'，
         // 由我们自己弹提示让用户决定何时更新

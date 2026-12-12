@@ -1,9 +1,9 @@
 /**
- * 题库数据服务：运行时只加载「分片数据」，不再请求 4.3 MB 的 questions.json。
+ * 题库数据服务：运行时只加载「分片数据」，不再请求 7.3 MB 的 questions.json。
  *
  * 两套接口：
- *   - fetchIndex()           列表页索引（gzip 约 121 KB，是全量 1455 KB 的 8%）
- *   - fetchAnswerShard(slug) 按分类拉答案分片（最大 gzip 85 KB）
+ *   - fetchIndex()           列表页索引（gzip 151 KB，是全量 2580 KB 的 5.7%）
+ *   - fetchAnswerShard(slug) 按分类拉答案分片（57 个，最大 gzip 60 KB）
  *   - hydrateAnswers()       把答案合并进索引行，得到完整题目对象
  *   - fetchAllSharded()      索引 + 全部分片（等价于旧的「一次拉全量」）
  *
@@ -25,8 +25,8 @@ const ANSWERS_DIR = `${BASE}data/answers`
 /**
  * 单次请求的超时预算。
  *
- * 选 15 秒的依据：索引在 gzip 后只有 121 KB，4G 弱网（约 100 KB/s）约 1.2 秒，
- * 2G/极弱网（约 20 KB/s）约 6 秒 —— 留一倍余量取 15 秒。
+ * 选 15 秒的依据：索引在 gzip 后 151 KB，4G 弱网（约 100 KB/s）约 1.5 秒，
+ * 2G/极弱网（约 20 KB/s）约 7.6 秒 —— 留约一倍余量取 15 秒。
  * 超过这个时间基本可以判定「网络卡死」而不是「慢」，继续等没有意义，
  * 不如快速失败让用户看到重试入口。
  */
