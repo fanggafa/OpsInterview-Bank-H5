@@ -119,4 +119,37 @@ const items = computed(() => TAB_ITEMS)
 .tabbar__label {
   line-height: 1;
 }
+
+/**
+ * 横屏（矮视口）退化为**贴底通栏**。
+ *
+ * ## 为什么非改不可（2026-12 实测）
+ *
+ * 浮动胶囊在竖屏下很好看，但手机横屏只有 375px 高，
+ * 胶囊占掉 44px 高度 + 上下留白，且 `position: fixed` 不占文档流 ——
+ * 实测 667×375 下「每日一记」卡片直接被截断，后面的入口全看不见。
+ *
+ * 横屏时用户已经在横向空间上宽裕了，不需要再用「浮起来」表达轻盈；
+ * 这时候**每一像素纵向空间都比装饰重要**。
+ *
+ * 改成 `left/right/bottom: 0` 通栏 + 去投影去圆角：
+ * - 不再需要底部 10px 留白，省 10px
+ * - 通栏后视觉边界清晰，不会有「内容从胶囊底下穿过去」的错觉
+ *
+ * 注意 `max-width` 也要放开：竖屏时它跟着 `--maxw` 收窄以对齐卡片，
+ * 通栏时若还留着，右侧会缺一角。
+ */
+@media (max-height: 540px) {
+  .tabbar {
+    left: 0;
+    right: 0;
+    bottom: 0;
+    transform: none;
+    width: 100%;
+    max-width: none;
+    height: var(--tabbar-h);
+    border-radius: 0;
+    box-shadow: 0 -1px 0 var(--c-border);
+  }
+}
 </style>
