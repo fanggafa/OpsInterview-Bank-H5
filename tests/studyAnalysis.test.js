@@ -1,4 +1,4 @@
-﻿import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { mount } from '@vue/test-utils'
@@ -197,5 +197,189 @@ describe('StudyAnalysis · 数据来源纪律', () => {
       'utf8',
     )
     expect(src).toContain('CATEGORIES.length')
+  })
+})
+
+describe('StudyAnalysis · 分类覆盖率折叠', () => {
+  /** 造 8 个各刷 1 题的分类，够触发折叠 */
+  const manyCategories = () => {
+    const names = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H']
+    const questions = names.map((n, i) => q(i + 1, n))
+    const records = {}
+    names.forEach((_, i) => {
+      records[i + 1] = rec()
+    })
+    return setup(questions, records)
+  }
+
+  it('默认只显示前 5 个分类', () => {
+    const { wrapper } = manyCategories()
+    expect(wrapper.findAll('.bar-row')).toHaveLength(5)
+  })
+
+  it('有被折叠的分类时出现展开按钮，并说明还剩几个', () => {
+    const { wrapper } = manyCategories()
+    const btn = wrapper.find('.analysis__toggle')
+    expect(btn.exists()).toBe(true)
+    expect(btn.text()).toContain('展开其余 3 个分类')
+  })
+
+  it('点展开后显示全部，按钮变成「收起」', async () => {
+    const { wrapper } = manyCategories()
+    await wrapper.find('.analysis__toggle').trigger('click')
+    expect(wrapper.findAll('.bar-row')).toHaveLength(8)
+    expect(wrapper.find('.analysis__toggle').text()).toContain('收起')
+  })
+
+  it('再点一次收起，回到 5 个', async () => {
+    const { wrapper } = manyCategories()
+    const btn = () => wrapper.find('.analysis__toggle')
+    await btn().trigger('click')
+    await btn().trigger('click')
+    expect(wrapper.findAll('.bar-row')).toHaveLength(5)
+    expect(btn().text()).toContain('展开其余')
+  })
+
+  it('展开态带 aria-expanded 状态（可访问性）', async () => {
+    const { wrapper } = manyCategories()
+    const btn = () => wrapper.find('.analysis__toggle')
+    expect(btn().attributes('aria-expanded')).toBe('false')
+    await btn().trigger('click')
+    expect(btn().attributes('aria-expanded')).toBe('true')
+  })
+
+  it('分类不足 5 个时不给展开按钮', () => {
+    // 刷过 3 个分类却给一个「展开」按钮，点了没反应，比不给更糟
+    const { wrapper } = setup(
+      [q(1, 'A'), q(2, 'B'), q(3, 'C')],
+      { 1: rec(), 2: rec(), 3: rec() },
+    )
+    expect(wrapper.findAll('.bar-row')).toHaveLength(3)
+    expect(wrapper.find('.analysis__toggle').exists()).toBe(false)
+  })
+
+  it('正好 5 个时也不给展开按钮（没有可展开的内容）', () => {
+    const { wrapper } = setup(
+      [q(1, 'A'), q(2, 'B'), q(3, 'C'), q(4, 'D'), q(5, 'E')],
+      { 1: rec(), 2: rec(), 3: rec(), 4: rec(), 5: rec() },
+    )
+    expect(wrapper.findAll('.bar-row')).toHaveLength(5)
+    expect(wrapper.find('.analysis__toggle').exists()).toBe(false)
+  })
+
+  it('展开显示的是「其余」分类，不只是把前 5 个再列一遍', async () => {
+    const { wrapper } = manyCategories()
+    const before = wrapper.findAll('.bar-row__label').map((n) => n.text())
+    await wrapper.find('.analysis__toggle').trigger('click')
+    const after = wrapper.findAll('.bar-row__label').map((n) => n.text())
+    expect(after.length).toBeGreaterThan(before.length)
+    // 前 5 个必须还是原来的前 5 个（顺序稳定，不是重新排）
+    expect(after.slice(0, 5)).toEqual(before)
+  })
+})
+
+describe('StudyAnalysis · 薄弱排行折叠', () => {
+  /**
+   * 造 N 个各自「刷够且错得多」的分类，让它们都进薄弱榜。
+   *
+   * 门槛是 `max(3 题, 33% 覆盖率)`，所以每个分类至少 3 题、错 3 题，
+   * 才能稳定过门槛 —— 少于这个数会被 store 过滤掉，测试就测不到折叠了。
+   */
+  const weakCategories = (n) => {
+    const names = Array.from({ length: n }, (_, i) => `W${i}`)
+    const questions = []
+    const records = {}
+    let id = 1
+    names.forEach((name) => {
+      for (let k = 0; k < 3; k++) {
+        questions.push(q(id, name))
+        records[id] = rec({ status: 'unknown', inWrong: true, times: 1 })
+        id++
+      }
+    })
+    return setup(questions, records)
+  }
+
+  const weakCard = (wrapper) =>
+    wrapper.findAll('.analysis__card').find((c) => c.text().includes('薄弱排行'))
+
+  it('默认只显示前 5 个薄弱分类', () => {
+    const { wrapper } = weakCategories(8)
+    expect(weakCard(wrapper).findAll('.weak-item')).toHaveLength(5)
+  })
+
+  it('有被折叠的薄弱分类时出现展开按钮', () => {
+    const { wrapper } = weakCategories(8)
+    const btn = weakCard(wrapper).find('.analysis__toggle')
+    expect(btn.exists()).toBe(true)
+    expect(btn.text()).toContain('展开其余 3 个分类')
+  })
+
+  it('点展开后显示全部薄弱分类', async () => {
+    const { wrapper } = weakCategories(8)
+    const card = () => weakCard(wrapper)
+    await card().find('.analysis__toggle').trigger('click')
+    expect(card().findAll('.weak-item')).toHaveLength(8)
+    expect(card().find('.analysis__toggle').text()).toContain('收起')
+  })
+
+  it('两张卡片各自独立折叠，互不影响', async () => {
+    // 这是最容易写错的地方：共用一个 expanded 标志的话，
+    // 点「薄弱排行」的展开会把「分类覆盖率」也一起展开
+    const { wrapper } = weakCategories(8)
+    const cards = wrapper.findAll('.analysis__card')
+    const coverageCard = cards.find((c) => c.text().includes('分类覆盖率'))
+    const weak = cards.find((c) => c.text().includes('薄弱排行'))
+
+    expect(coverageCard.findAll('.bar-row')).toHaveLength(5)
+    expect(weak.findAll('.weak-item')).toHaveLength(5)
+
+    await weak.find('.analysis__toggle').trigger('click')
+
+    expect(weak.findAll('.weak-item')).toHaveLength(8)
+    // 覆盖率那张必须还是收起的 5 个
+    expect(wrapper.findAll('.analysis__card')[0].findAll('.bar-row')).toHaveLength(5)
+  })
+
+  it('薄弱分类不足 5 个时不给展开按钮', () => {
+    const { wrapper } = weakCategories(3)
+    expect(weakCard(wrapper).findAll('.weak-item')).toHaveLength(3)
+    expect(weakCard(wrapper).find('.analysis__toggle').exists()).toBe(false)
+  })
+
+  it('空态时不渲染展开按钮（没有可展开的东西）', () => {
+    const { wrapper } = setup([q(1, 'MySQL'), q(2, 'MySQL')], { 1: rec() })
+    expect(weakCard(wrapper).find('.analysis__toggle').exists()).toBe(false)
+  })
+})
+
+describe('StudyAnalysis · 标题层级', () => {
+  /**
+   * 小标题（分类覆盖率 / 薄弱排行）在**卡片里面**。
+   *
+   * 这条需求来回改过两次，都是看截图定下来的：
+   * 先写卡片内 → 用户说「薄弱排行应该像学习分析一样在卡片外」
+   * → 改成卡片外 → 用户又说「h3 还是放卡片内吧，看上去协调一点」。
+   *
+   * 最终结论：**卡片外的写法会把小标题和卡片之间拉出一段空白，
+   * 两块内容显得松散；放卡片里、下面跟一条淡分隔线更紧凑**。
+   * 之所以留着这条断言，是因为「标题该在哪」很容易被下一个人
+   * 按自己的审美再改一遍 —— 钉住当前决定，想改就得先改这里。
+   */
+  it('分类覆盖率 / 薄弱排行的小标题在 .card 里', () => {
+    const { wrapper } = setup([q(1, 'MySQL'), q(2, 'MySQL')], { 1: rec() })
+    const labels = wrapper.findAll('.analysis__label')
+    expect(labels.length).toBe(2)
+    labels.forEach((label) => {
+      expect(label.element.closest('.card')).not.toBe(null)
+    })
+  })
+
+  it('「学习分析」仍是卡片外的 h2，小标题是 h3', () => {
+    const { wrapper } = setup([q(1, 'MySQL'), q(2, 'MySQL')], { 1: rec() })
+    const h2 = wrapper.find('h2')
+    expect(h2.text()).toBe('学习分析')
+    expect(h2.element.closest('.card')).toBe(null)
+    expect(wrapper.findAll('h3.analysis__label').length).toBe(2)
   })
 })

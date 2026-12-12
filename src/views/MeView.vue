@@ -326,22 +326,35 @@ const summary = computed(() => [
 
 /* ---------- 岗位方向入口 ---------- */
 /*
- * 独立一张卡，不是 `.group` 里的一行。
- * 理由：它和下面的「学习分析」是同一层级的功能入口，
- * 塞进「我的题目」那组列表会显得像某个题型的子项。
+ * 用 `.card` 同一套**液态玻璃材质**，而不是自己写实色底 + 实色边。
+ *
+ * 最初写成 `background: var(--c-card); border: 1px solid var(--c-border)`，
+ * 结果这张卡在深色主题下是一块**死板的深灰砖**，和上下那些半透明、
+ * 带高光的卡片完全不是一种东西 —— 截图里一眼就能看出它「不是这套 UI 的」。
+ * 材质在 `styles.css` 里只维护一份（`.card` / `.glass`），这里必须复用。
+ *
+ * 另外当时用了 `--r-lg` / `--r-md` / `--c-card-hover` 三个**根本不存在**的变量
+ * （本项目的圆角只有 `--radius` 和 `--radius-sm`），
+ * 导致圆角退化成 0、按下态完全没有反馈。
  */
 .career-entry {
   display: flex;
   align-items: center;
   gap: 12px;
+  /* 与上方四宫格、下方「学习分析」拉开距离 —— 原先没有 margin，
+     卡片直接贴在上面的格子底下，看起来像第四格的附属物 */
+  margin: 12px 0 4px;
   padding: 14px;
-  background: var(--c-card);
-  border: 1px solid var(--c-border);
-  border-radius: var(--r-lg);
+  background: var(--glass-bg);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius);
+  box-shadow: var(--glass-shadow), inset 0 1px 0 var(--glass-highlight);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
   text-decoration: none;
 }
 .career-entry:active {
-  background: var(--c-card-hover);
+  opacity: 0.75;
 }
 .career-entry__text {
   display: flex;

@@ -229,14 +229,17 @@ function practiceCategory(category) {
   width: 100%;
   padding: 14px;
   text-align: left;
-  background: var(--c-card);
-  border: 1px solid var(--c-border);
-  border-radius: var(--r-lg);
+  background: var(--glass-bg);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius);
+  box-shadow: var(--glass-shadow), inset 0 1px 0 var(--glass-highlight);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
   cursor: pointer;
 }
 
 .path:active {
-  background: var(--c-card-hover);
+  opacity: 0.75;
 }
 
 .path__head {
@@ -268,7 +271,7 @@ function practiceCategory(category) {
 .cat__bar {
   height: 5px;
   border-radius: 3px;
-  background: var(--c-fill);
+  background: var(--glass-bg-strong);
   overflow: hidden;
 }
 
@@ -300,9 +303,12 @@ function practiceCategory(category) {
 
 .hero {
   padding: 16px;
-  background: var(--c-card);
-  border: 1px solid var(--c-border);
-  border-radius: var(--r-lg);
+  background: var(--glass-bg);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius);
+  box-shadow: var(--glass-shadow), inset 0 1px 0 var(--glass-highlight);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
 }
 
 .hero__name {
@@ -393,7 +399,7 @@ function practiceCategory(category) {
 
 .tier--plus {
   color: var(--c-text-2);
-  background: var(--c-fill);
+  background: var(--glass-bg-strong);
 }
 
 .group__hint {
@@ -412,9 +418,9 @@ function practiceCategory(category) {
 
 .cat {
   padding: 10px 12px;
-  background: var(--c-card);
-  border: 1px solid var(--c-border);
-  border-radius: var(--r-md);
+  background: var(--glass-bg);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-sm);
 }
 
 .cat__main {
