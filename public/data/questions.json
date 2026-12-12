@@ -40714,7 +40714,7 @@
     "answer": [
       "B"
     ],
-    "explanation": "**默认在 `--check`（dry run）下所有 task 只模拟不执行\n`check_mode: false` 明确声明「即使 check 模式也真跑」**，用于「必须先拿到真实数据才能判断后续」的场景：\n`setup` 采集 facts、`shell` 取当前版本号、`stat`/`slurp` 读文件状态。风险很直接：**误给写操作加这个参数，`--check` 就变成了真 apply**。反向参数 `check_mode: true` 表示「永远只模拟」，常用于危险的删除类任务。**B 是 `when: false`**\n**C 是 `changed_when: true`**\n**D 与 handler 无关**。纪律：只读操作可以放心加，写操作绝不要加。",
+    "explanation": "**默认在 `--check`（dry run）下所有 task 只模拟不执行\n`check_mode: false` 明确声明「即使 check 模式也真跑」**，用于「必须先拿到真实数据才能判断后续」的场景：\n`setup` 采集 facts、`shell` 取当前版本号、`stat`/`slurp` 读文件状态。风险很直接：**误给写操作加这个参数，`--check` 就变成了真 apply**。反向参数 `check_mode: true` 表示「永远只模拟」，常用于危险的删除类任务。**D 是永远报 `changed`**\n**C 是永远不执行（`when: false` 的效果）**\n**A 才是与 handler 相关的那项**。纪律：只读操作可以放心加，写操作绝不要加。",
     "tags": [
       "安全",
       "check_mode",
@@ -54549,7 +54549,7 @@
     "answer": [
       "D"
     ],
-    "explanation": "**`INFO` 返回服务端各项指标**，分 server、clients、memory、persistence、stats、replication、keyspace 等段落，常用关注项：\n\n```bash\nredis-cli INFO memory        # used_memory / mem_fragmentation_ratio\nredis-cli INFO stats         # keyspace_hits / keyspace_misses（算命中率）\nredis-cli INFO clients       # connected_clients / blocked_clients\nredis-cli INFO replication   # 主从角色、offset 差距\n```\n\n- B 项 `MONITOR` 实时打印所有命令，**开销大，线上禁止长时间开**；\n- A 项 `KEYS *` 会**阻塞主线程**，线上要用 `SCAN` 渐进遍历；\n- D 项 `FLUSHDB` 是清库，属于危险操作。",
+    "explanation": "**`INFO` 返回服务端各项指标**，分 server、clients、memory、persistence、stats、replication、keyspace 等段落，常用关注项：\n\n```bash\nredis-cli INFO memory        # used_memory / mem_fragmentation_ratio\nredis-cli INFO stats         # keyspace_hits / keyspace_misses（算命中率）\nredis-cli INFO clients       # connected_clients / blocked_clients\nredis-cli INFO replication   # 主从角色、offset 差距\n```\n\n- A 项 `MONITOR` 实时打印所有命令，**开销大，线上禁止长时间开**；\n- B 项 `KEYS *` 会**阻塞主线程**，线上要用 `SCAN` 渐进遍历；\n- C 项 `FLUSHDB` 是清库，属于危险操作。",
     "tags": [
       "运维",
       "INFO",
@@ -66221,7 +66221,7 @@
       "C",
       "D"
     ],
-    "explanation": "D 是无依据的结论。三项正确的本质都是「**响应发出去了但客户端没等到**」：\nA 是处理慢（最符合描述「服务端有日志但客户端超时」）\nB 是大响应体在慢链路上传输超时，**或 MTU 问题导致大包被丢弃**（经典症状：小请求正常、大响应超时）\nC 是中间设备有阈值（如 Nginx `proxy_read_timeout`、LB 的空闲超时、WAF 的响应大小限制）。**判断关键**：服务端日志里的**耗时**字段——如果耗时很短，问题在传输/中间设备\n如果耗时很长，是处理慢。",
+    "explanation": "B 是无依据的结论（客户端不一定有 bug）。三项正确的本质都是「**响应发出去了但客户端没等到**」：\nD 是处理慢（最符合描述「服务端有日志但客户端超时」）\nC 是大响应体在慢链路上传输超时，**或 MTU 问题导致大包被丢弃**（经典症状：小请求正常、大响应超时）\nA 是中间设备有阈值（如 Nginx `proxy_read_timeout`、LB 的空闲超时、WAF 的响应大小限制）。**判断关键**：服务端日志里的**耗时**字段——如果耗时很短，问题在传输/中间设备\n如果耗时很长，是处理慢。",
     "tags": [
       "排查",
       "响应超时",
@@ -66508,7 +66508,7 @@
     "answer": [
       "D"
     ],
-    "explanation": "**TCP 连接用四元组（源 IP、源端口、目的 IP、目的端口）唯一标识，服务端每接受一个连接就多一条四元组记录**。这解释了两类经典现象：\n1) 同一客户端对同一目标最多约 65535 条连接（源端口有限），耗尽后报 `Cannot assign requested address`\n2) 客户端复用到同一四元组（`SO_REUSEADDR`/`SO_REUSEPORT`）才可能冲突。干扰项：B 是链路层寻址，跨网段每跳都会变\nC 中协议号与 TTL 不是标识\nD 是 TCP 头字段，用来保证可靠性而不是标识连接。\n\n排查链路：`ss -tn` 看四元组、`ss -s` 看总量、`netstat -an | awk '{print $5}' | cut -d: -f1 | sort | uniq -c | sort -rn` 看哪个对端连接最多。案例：压测时客户端报端口耗尽，根因是没有开启连接复用，每条请求新建连接。",
+    "explanation": "**TCP 连接用四元组（源 IP、源端口、目的 IP、目的端口）唯一标识，服务端每接受一个连接就多一条四元组记录**。这解释了两类经典现象：\n1) 同一客户端对同一目标最多约 65535 条连接（源端口有限），耗尽后报 `Cannot assign requested address`\n2) 客户端复用到同一四元组（`SO_REUSEADDR`/`SO_REUSEPORT`）才可能冲突。干扰项：B 是链路层寻址，跨网段每跳都会变\nA 中协议号与 TTL 不是标识\nB 是 TCP 头字段，用来保证可靠性而不是标识连接。\n\n排查链路：`ss -tn` 看四元组、`ss -s` 看总量、`netstat -an | awk '{print $5}' | cut -d: -f1 | sort | uniq -c | sort -rn` 看哪个对端连接最多。案例：压测时客户端报端口耗尽，根因是没有开启连接复用，每条请求新建连接。",
     "tags": [
       "原理",
       "TCP连接",
@@ -73114,7 +73114,7 @@
     "answer": [
       "B"
     ],
-    "explanation": "**Terminating 卡住的常见原因有：\n1) 节点失联（NotReady），kubelet 无法确认容器已停\n2) 卷卸载失败（NFS/CSI 后端异常）\n3) finalizer 未完成（如 PV 保护、外部控制器）\n4) 进程 D 状态无法被杀\n5) 大规模 Pod 同时终止导致 kubelet 处理慢**。处置顺序：`kubectl describe pod` 看 `Reason` 与 Events → 看节点状态 `kubectl get node` → 查卷与 finalizer（`kubectl patch` 移除 finalizer 需谨慎）→ 确认业务确实已下线后，才用 `--force --grace-period=0` 强删（注意：**强删只是从 API 里移除对象，节点上的容器可能仍在运行并占用资源/端口**，需要到节点上手工清理 crictl）。干扰项：B 跳过诊断会掩盖根因并可能留下孤儿容器\nC 重启 kubelet 影响整节点\nD 删 RS 会连带删除其余正常 Pod。案例：NFS 服务端宕机导致一批 Pod 卸载卷卡住，重启 NFS 后才恢复，强删反而留下了占着挂载点的进程。",
+    "explanation": "**Terminating 卡住的常见原因有：\n1) 节点失联（NotReady），kubelet 无法确认容器已停\n2) 卷卸载失败（NFS/CSI 后端异常）\n3) finalizer 未完成（如 PV 保护、外部控制器）\n4) 进程 D 状态无法被杀\n5) 大规模 Pod 同时终止导致 kubelet 处理慢**。处置顺序：`kubectl describe pod` 看 `Reason` 与 Events → 看节点状态 `kubectl get node` → 查卷与 finalizer（`kubectl patch` 移除 finalizer 需谨慎）→ 确认业务确实已下线后，才用 `--force --grace-period=0` 强删（注意：**强删只是从 API 里移除对象，节点上的容器可能仍在运行并占用资源/端口**，需要到节点上手工清理 crictl）。干扰项：A 跳过诊断会掩盖根因并可能留下孤儿容器\nD 重启 kubelet 影响整节点\nC 删 RS 会连带删除其余正常 Pod。案例：NFS 服务端宕机导致一批 Pod 卸载卷卡住，重启 NFS 后才恢复，强删反而留下了占着挂载点的进程。",
     "tags": [
       "运维",
       "Terminating",
