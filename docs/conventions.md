@@ -266,6 +266,19 @@ node scripts/pr-url.mjs --title "docs: 修 xxx" --desc "一句话说明"
 
 如果是 UI 改动，还应在浏览器里把宽度切到 **375px** 看一眼（含深色模式）。
 
+### 改了选择题，额外跑一条
+
+`npm run verify` **不检查选项长度**（存量 85% 的偏差进 vitest 会一片红），
+所以改动或新增选择题时要单独跑：
+
+```bash
+node scripts/audit-option-length.mjs --strict   # 极端档必须为 0
+```
+
+判据与写法见 [出题规范 · 选项长度不能泄露答案](question-authoring.md)。
+一句话：**错误项要写得和正确项一样具体，别写「重启就好」；正确项该长就让它长，不许砍。**
+
+
 ### 「文档里的计数」也要有守卫
 
 **2026-12 的真实教训**：`docs/figures-registry.md` 里表体 379 行一直是全的，
