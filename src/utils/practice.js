@@ -140,6 +140,44 @@ export function pickReviewSet(questions, { size = 15, random } = {}) {
 }
 
 /**
+ * 断点快照是否属于**当前这次构建**（而不是上一次部署的残留）。
+ *
+ * ## 为什么需要它（2026-12 真实风险）
+ *
+ * 快照里的 `roundAnswers[id].selected` 存的是**选项字母**（`['A']`），
+ * 而答案位会被 `scripts/shuffle-bank-options.mjs` 按哈希重排 ——
+ * 同一个 id 的 `A` 选项，换一版题库后指向的是另一条文本。
+ *
+ * 于是跨版本恢复快照会显示一个**假的批改结果**：
+ *
+ * ```
+ * 旧版：15012 的 A = 固定窗口  → 用户选了 A
+ * 新版：15012 的 A = 滑动窗口  → 恢复后显示「你选了滑动窗口 ✗ 正确答案是固定窗口」
+ * ```
+ *
+ * 这不是数据损坏（学习记录存的是 status，与字母无关），
+ * 但用户会看到一次莫名其妙的「我明明选对了却判错」。
+ *
+ * ## 为什么旧快照一律作废
+ *
+ * 引入 `build` 字段之前写的快照**没有该字段**，`undefined !== buildTag` 自然判否。
+ * 这是**故意**的：本字段首次上线时，任何已存在的快照都必然来自重排前的题库，
+ * 恢复它正好会触发上面那个假批改。宁可让用户重抽一轮（本来跨版本也要重抽），
+ * 也不要显示错误答案。
+ *
+ * @param {Object|null} snap 会话快照
+ * @param {string} buildTag 当前构建标识（`APP_SHA`）
+ * @returns {boolean} 是否为当前构建写入的快照
+ */
+export function sessionMatchesBuild(snap, buildTag) {
+  if (!snap || typeof snap !== 'object') return false
+  // 没有构建标识 = 旧版快照 = 题库可能已重排，不能恢复
+  if (typeof snap.build !== 'string' || !snap.build) return false
+  if (typeof buildTag !== 'string' || !buildTag) return false
+  return snap.build === buildTag
+}
+
+/**
  * 解析断点续刷的位置。
  *
  * 规则（PRD §二.2）：
