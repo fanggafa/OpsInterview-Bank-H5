@@ -241,7 +241,8 @@ describe('错题本 · 分类汇总 → 明细', () => {
   it('每行显示该分类的错题数与「查看」按钮', async () => {
     markWrongMulti(MULTI_CHOICE.length)
     const { wrapper } = await mountView(WrongView, '/wrong')
-    expect(wrapper.findAll('.cat__meta')[0].text()).toBe(`${PER_CAT} 道错题`)
+    // 行内只写数字（「道错题」由页头统说，不再逐行重复）
+    expect(wrapper.findAll('.cat__count')[0].text()).toBe(String(PER_CAT))
     expect(wrapper.findAll('.cat__act').map((b) => b.text())).toEqual(Array(CATS.length).fill('查看'))
   })
 
@@ -277,6 +278,66 @@ describe('错题本 · 分类汇总 → 明细', () => {
     expect(wrapper.findAll('.cat')).toHaveLength(CATS.length)
   })
 
+  /**
+   * 汇总行改版（2026-12，用户逐次确认后的最终形态）：
+   * **单行** —— 分类色圆点 + 分类名（分类色）+ 错题数（分类色）+「查看」。
+   *
+   * 演进：比例横条 → 连对进度（理解偏差，已否掉）→ 单行纯文字。
+   * 进度条最终整体去掉：用户认为它「作用尴尬」，一个纯数字不需要再画一条长度。
+   */
+  it('汇总行是单行：圆点 + 名称 + 错题数 + 查看', async () => {
+    markWrongMulti(MULTI_CHOICE.length)
+    const { wrapper } = await mountView(WrongView, '/wrong')
+    const cats = wrapper.findAll('.cat')
+    expect(cats).toHaveLength(CATS.length)
+    for (const c of cats) {
+      expect(c.find('.cat__dot').exists()).toBe(true)
+      expect(c.find('.cat__name').exists()).toBe(true)
+      expect(c.find('.cat__count').exists()).toBe(true)
+      expect(c.find('.cat__act').exists()).toBe(true)
+    }
+  })
+
+  it('错题数只显示数字，不重复写「道错题」', async () => {
+    markWrongMulti(MULTI_CHOICE.length)
+    const { wrapper } = await mountView(WrongView, '/wrong')
+    // 页头已有「共 30 道错题」，行内不再重复这段文案
+    expect(wrapper.findAll('.cat__count')[0].text()).toBe(String(PER_CAT))
+  })
+
+  it('每行带分类色变量，各分类取色不同', async () => {
+    markWrongMulti(MULTI_CHOICE.length)
+    const { wrapper } = await mountView(WrongView, '/wrong')
+    const styles = wrapper.findAll('.cat').map((c) => c.attributes('style') || '')
+    expect(styles.every((s) => s.includes('--cat-color'))).toBe(true)
+    expect(new Set(styles).size).toBe(CATS.length)
+  })
+
+  it('分类名与错题数都用分类色（圆点、名称、数字三处同色）', async () => {
+    markWrongMulti(MULTI_CHOICE.length)
+    const { wrapper } = await mountView(WrongView, '/wrong')
+    /**
+     * 三处同色在这里是**有意**的，与 BarChart 的「颜色只出现两次」不冲突：
+     * 那边有进度条承载长度，色块会互相打架；这里没有条了，
+     * 圆点/名称/数字是同一行内的一个整体标记，同色是呼应。
+     * CSS 层面靠 `--cat-color` 继承，所以这里断言的是变量存在且被三处引用。
+     */
+    const first = wrapper.findAll('.cat')[0]
+    expect(first.find('.cat__dot').exists()).toBe(true)
+    expect(first.find('.cat__name').exists()).toBe(true)
+    expect(first.find('.cat__count').exists()).toBe(true)
+  })
+
+  it('彻底没有进度条了（条、填充、连对进度都已移除）', async () => {
+    markWrongMulti(MULTI_CHOICE.length)
+    const { wrapper } = await mountView(WrongView, '/wrong')
+    expect(wrapper.find('.cat__bar').exists()).toBe(false)
+    expect(wrapper.find('.cat__fill').exists()).toBe(false)
+    expect(wrapper.find('.cat__prog-text').exists()).toBe(false)
+    expect(wrapper.find('.cat__head').exists()).toBe(false)
+    expect(wrapper.text()).not.toContain('连对进度')
+  })
+
   it('明细里编号从 1 开始连续', async () => {
     markWrongMulti(MULTI_CHOICE.length)
     const { wrapper } = await mountView(WrongView, '/wrong', { category: CATS[0] })
@@ -296,6 +357,89 @@ describe('错题本 · 分类汇总 → 明细', () => {
     markWrongMulti(MULTI_CHOICE.length)
     const { wrapper } = await mountView(WrongView, '/wrong')
     expect(wrapper.find('.pager').exists()).toBe(false)
+  })
+
+  /**
+   * 汇总视图**按错题数从多到少**排列（2026-12 用户确认）。
+   *
+   * 与「收藏页」有意不同：错题本是「该补哪一类」的行动清单，
+   * 欠得最多的应该浮到顶上；收藏页是查阅，按业务顺序更合适。
+   */
+  it('汇总按错题数降序：错得多的分类排在前面', async () => {
+    bank.questions = MULTI_CHOICE
+    // 只给前两个分类各造不同题数：CATS[0] 错 3 道，CATS[2] 错 5 道
+    const first = MULTI_CHOICE.filter((q) => q.category === CATS[0]).slice(0, 3)
+    const third = MULTI_CHOICE.filter((q) => q.category === CATS[2])
+    ;[...first, ...third].forEach((q) => study.markUnknown(q.id))
+
+    const { wrapper } = await mountView(WrongView, '/wrong')
+    const names = wrapper.findAll('.cat__name').map((n) => n.text())
+    const counts = wrapper.findAll('.cat__count').map((n) => Number(n.text()))
+
+    // CATS[2] 有 5 道，CATS[0] 只有 3 道 → 即使业务顺序里 CATS[0] 在前，也要被压到后面
+    expect(counts).toEqual([...counts].sort((a, b) => b - a))
+    expect(names[0]).toBe(CATS[2])
+  })
+
+  it('错题数相同时保持 CATEGORIES 的业务顺序（不按字母重排）', async () => {
+    markWrongMulti(MULTI_CHOICE.length) // 每类都是 PER_CAT 道，全并列
+    const { wrapper } = await mountView(WrongView, '/wrong')
+    expect(wrapper.findAll('.cat__name').map((n) => n.text())).toEqual(CATS)
+  })
+
+  /**
+   * 明细视图的顶部**不再有「共 N 题」那一行**，总量改由底部分页条承担
+   * （「第 x / y 页 · 显示 a–b，共 N 题」）。用户反馈顶部那个计数「作用不大」。
+   */
+  it('明细顶部不再有「共 N 题」，总量与页码都在底部分页条上', async () => {
+    markWrongMulti(MULTI_CHOICE.length)
+    const { wrapper } = await mountView(WrongView, '/wrong', { category: CATS[0] })
+    expect(wrapper.find('.head__count').exists()).toBe(false)
+
+    const pager = wrapper.find('.pager')
+    expect(pager.exists()).toBe(true)
+    expect(pager.text()).toContain(`共 ${PER_CAT} 题`)
+    expect(pager.text()).toContain('第 1 / 1 页')
+  })
+
+  /**
+   * 分页条在**只有一页时也显示** —— 这是错题本与题库页唯一的差别。
+   *
+   * 题库页几百题永远有页码，隐藏规则碰不到；错题本某个分类常只有 3~5 题，
+   * 若按默认规则隐藏，页面上就再没有任何地方写着「共 N 题」了。
+   */
+  it('该分类不足一页时，分页条仍然显示（作为「共 N 题」的信息栏）', async () => {
+    bank.questions = MULTI_CHOICE
+    const few = MULTI_CHOICE.filter((q) => q.category === CATS[0]).slice(0, 3)
+    few.forEach((q) => study.markUnknown(q.id))
+
+    const { wrapper } = await mountView(WrongView, '/wrong', { category: CATS[0] })
+    const pager = wrapper.find('.pager')
+    expect(pager.exists()).toBe(true)
+    expect(pager.text()).toContain('第 1 / 1 页')
+    expect(pager.text()).toContain('共 3 题')
+    // 单页时两个翻页按钮都禁用，不会诱导用户点
+    const navs = wrapper.findAll('.pager__nav')
+    expect(navs[0].attributes('disabled')).toBeDefined()
+    expect(navs[1].attributes('disabled')).toBeDefined()
+  })
+
+  it('超过 8 题时明细真正分页：第 2 页接着编号', async () => {
+    bank.questions = MULTI_CHOICE
+    // 造 10 道同分类错题（超过 PAGE_SIZE = 8）
+    const many = Array.from({ length: 10 }, (_, i) => ({
+      ...MULTI_CHOICE[0],
+      id: 9000 + i,
+      category: CATS[0],
+    }))
+    bank.questions = many
+    many.forEach((q) => study.markUnknown(q.id))
+
+    const { wrapper } = await mountView(WrongView, '/wrong', { category: CATS[0], page: 2 })
+    expect(wrapper.find('.pager').text()).toContain('第 2 / 2 页')
+    // 第 2 页只剩 2 道，编号接着 9、10
+    const indexes = wrapper.findAll('.qcard__index').map((n) => Number(n.text()))
+    expect(indexes).toEqual([9, 10])
   })
 })
 

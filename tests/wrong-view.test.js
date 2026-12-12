@@ -94,6 +94,59 @@ describe('错题本 · 连对移出规则', () => {
     expect(hints[0].text()).toContain('连对 0 / 3')
   })
 
+  /**
+   * 连对进度要在**卡片内部的右下角**，不是卡片下面另起一行。
+   *
+   * 用户反馈：「这串字体上面的间距和下面一样」——它作为独立一行挂在卡片外，
+   * 上距卡片 4px、下距下一张卡 10px，既不属于上面那张卡也不属于下面那张，
+   * 每张卡Look被撑成两段。改成卡片自带的 corner 插槽后，
+   * 卡片是完整一块，行距只由卡片自身的 margin 决定。
+   */
+  it('连对进度在卡片内部（corner 插槽），不在卡片外单独成行', async () => {
+    study.markUnknown(1)
+    const { wrapper } = await mountWrong({ category: 'Linux 基础' })
+    const card = wrapper.find('.qcard')
+    expect(card.exists()).toBe(true)
+    // 进度提示是卡片的子孙节点
+    expect(card.find('.progress-hint').exists()).toBe(true)
+    // 而且套在 corner 容器里（该容器在 meta 行末尾 = 右下角）
+    expect(card.find('.qcard__corner').exists()).toBe(true)
+    expect(card.find('.qcard__corner').find('.progress-hint').exists()).toBe(true)
+    // 没有落在卡片外面的游离进度提示
+    const outside = wrapper
+      .findAll('.progress-hint')
+      .filter((h) => !h.element.closest('.qcard'))
+    expect(outside).toHaveLength(0)
+  })
+
+  /**
+   * 错题本明细里**不显示「答错」状态徽标**。
+   *
+   * 理由：进了错题本的题必然是错的 —— 连对满 3 次就移出了，留在列表里的
+   * 一定还在「没攒够」的状态。所以那个「答错」徽标是恒真信息，
+   * 每张卡都写一遍等于重复页面标题本身，白占一行宽度（用户原话「似乎没用」）。
+   *
+   * 需要知道连对进度看右下角那个「连对 N / 3」，那是真正会变的信息。
+   */
+  it('明细里不显示状态徽标（「答错」在错题本是恒真的，属于冗余信息）', async () => {
+    study.markUnknown(1)
+    study.markUnknown(2)
+    const { wrapper } = await mountWrong({ category: 'Linux 基础' })
+    expect(wrapper.findAll('.qcard')).toHaveLength(2)
+    expect(wrapper.find('.qcard__status').exists()).toBe(false)
+    expect(wrapper.text()).not.toContain('答错')
+  })
+
+  it('答对过一两次的题，也不再显示「答对」徽标', async () => {
+    study.markUnknown(1)
+    study.markKnow(1)
+    const { wrapper } = await mountWrong({ category: 'Linux 基础' })
+    // 题还在（没攒满 3 次），但徽标同样不显示 —— 进度看右下角
+    expect(wrapper.findAll('.qcard')).toHaveLength(1)
+    expect(wrapper.find('.qcard__status').exists()).toBe(false)
+    expect(wrapper.find('.progress-hint').text()).toContain('连对 1 / 3')
+  })
+
   it('答对一次后进度点亮一个，题仍在列表里', async () => {
     study.markUnknown(1)
     study.markKnow(1)

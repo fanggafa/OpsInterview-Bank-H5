@@ -435,6 +435,26 @@ for (const f of ['QuestionCard.vue', 'QuestionView.vue', 'PracticeView.vue']) {
 | `QuestionMeta` | 分类/维度/题型/难度/频率标签（题库卡、详情、刷题三处）|
 | `DifficultyBadge` / `FrequencyBadge` | 单项徽标 |
 | `AppHeader` | 各页页头 |
+| `QuestionCard` 的 `corner` 插槽 | 卡片右下角小标记（目前只有错题本的连对进度）|
+
+**④ 页内独有规则用插槽，不要做成公共组件的 prop**
+
+`QuestionCard` 被题库页 / 收藏页 / 复习页 / 错题本共用。若把「连对进度」
+做成 prop，等于把一个只在错题本成立的业务概念塞进公共组件 ——
+别的页面用不上它，却要一直维护它的默认值和文档。
+
+正确做法：组件提供**位置**（`<slot name="corner" />`），需要的人自己带内容。
+
+```vue
+<QuestionCard :question="q">
+  <template #corner>
+    <span class="progress-hint">连对 {{ streakOf(q.id) }} / 3</span>
+  </template>
+</QuestionCard>
+```
+
+判断标准：**这个差异是「页面独有的业务概念」还是「同一种东西的两种样式」**。
+前者用插槽，后者用 prop。
 
 ## 文档同步要求
 
@@ -450,6 +470,26 @@ for (const f of ['QuestionCard.vue', 'QuestionView.vue', 'PracticeView.vue']) {
 
 **不要把内容全塞进 README**：README 只放门面与导航，
 实现细节进 `architecture`，需求进 PRD，规范进本文档。
+
+## CSS 注释里不要写 `var(--x)` 形式的变量
+
+`tests/cssVars.test.js` **全量扫描 `var()` 引用**，要求每个变量要么有定义、
+要么有兜底、要么是运行时注入。它不区分「代码里的引用」和「注释里的举例」——
+
+```css
+/* ❌ 会让全量测试挂掉：`--hue-` 是个不存在的变量名 */
+/* 分类色本身是 var(--hue-*)，不能直接加透明度 */
+```
+
+扫描器从中抓到 `var(--hue-`，报「引用了但未定义」。
+
+```css
+/* ✅ 用文字描述，或写成不会匹配 var() 的形式 */
+/* 分类色本身是一个 12 色相变量（--hue-0 … --hue-11） */
+```
+
+**这条不是吹毛求疵**：真正危险的场景是有人把一段废弃样式整块注释掉，
+其中引用的变量早已删除 —— 测试挂了却看不出是哪来的。让注释也守同一条规则最省事。
 
 ## 布局约定（2026-12 补）
 
