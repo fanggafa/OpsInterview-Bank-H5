@@ -55,7 +55,8 @@ describe('useAppUpdate · 无 Service Worker 环境', () => {
 
     const { useAppUpdate } = await import('@/composables/useAppUpdate')
     const pwa = useAppUpdate()
-    pwa.applyUpdate()
+    // 兜底路径现在会先 hardReset()（异步）再 reload，所以要等它跑完
+    await pwa.applyUpdate()
     expect(reload).toHaveBeenCalled()
 
     vi.unstubAllGlobals()
@@ -364,14 +365,17 @@ describe('点更新必须真的下载（2026-12「假转圈」回归）', () => 
     const body = src.slice(i, src.indexOf('\n  }\n', i))
     // 末尾必须有兜底 reload
     expect(body).toMatch(/window\.location\.reload\(\)/)
+    // 兜底必须先硬重置，否则旧 SW 会把旧外壳再发一遍
+    expect(body).toMatch(/hardReset\(\)/)
   })
 
-  it('加载层兜底超时改为强制刷新，不是悄悄消失', () => {
+  it('加载层兜底超时改为硬重置，不是裸 reload', () => {
     const src = read('src/composables/useAppUpdate.js')
     const i = src.indexOf('function armUpdatingTimeout(')
     expect(i).toBeGreaterThan(-1)
     const body = src.slice(i, src.indexOf('\n  }\n', i))
     expect(body).toMatch(/location\.reload\(\)/)
+    expect(body).toMatch(/hardReset\(\)/)
   })
 
   it('点更新后的安装等待比「检查更新」更短', () => {
@@ -406,5 +410,59 @@ describe('点更新必须真的下载（2026-12「假转圈」回归）', () => 
     expect(readAt).toBeGreaterThan(-1)
     expect(clearAt).toBeGreaterThan(-1)
     expect(readAt).toBeLessThan(clearAt)
+  })
+})
+
+/**
+ * 2026-12 线上真实故障：**「设置的检查更新，手动更新还是不行」**。
+ *
+ * 用户描述：点「更新」后出现全屏「正在更新」加载层，转一段时间，
+ * 回到原页面，**版本号没变**（仍显示 v1.45.0，而线上已是 v1.46.0）。
+ *
+ * ## 根因：裸 reload 被旧 SW 拦截
+ *
+ * 页面被旧 SW 控制时，导航请求走 SW 的 `NavigationRoute` →
+ * `createHandlerBoundToURL('index.html')` → 从 **precache** 返回
+ * 那份旧的 `index.html`，于是页面又加载回旧的 `index-xxxx.js`。
+ * 重载多少次都一样。
+ *
+ * 用 playwright 在「子路径 + hash 路由」下模拟线上 Pages，以
+ * bundle 文件名作为版本判据，实测：
+ *
+ * | 做法 | 结果 |
+ * |---|---|
+ * | `location.reload()` | 仍是旧 bundle `index-Bsu3Cglq.js` ❌ |
+ * | 注销 SW + 清 cache + reload | 新 bundle `index-CCYqgFJv.js` ✅ |
+ *
+ * 所以「新 SW 装不上」时的兜底必须**先解除旧 SW 的拦截**。
+ */
+describe('更新兜底必须硬重置（2026-12 线上「更新无效」回归）', () => {
+  it('hardReset 同时注销 SW 与清空所有 cache', () => {
+    const src = read('src/composables/useAppUpdate.js')
+    const i = src.indexOf('async function hardReset(')
+    expect(i).toBeGreaterThan(-1)
+    const body = src.slice(i, src.indexOf('\n  }\n', i))
+
+    // 必须注销注册：只清 cache 不够，SW 仍在拦截导航
+    expect(body).toContain('getRegistrations()')
+    expect(body).toContain('unregister()')
+    // 必须清 cache：否则 precache 里的旧 index.html 仍会被读回
+    expect(body).toContain('caches.keys()')
+    expect(body).toContain('caches.delete(')
+  })
+
+  it('hardReset 对缺失的 SW / caches API 要静默降级，不能抛', async () => {
+    const { useAppUpdate } = await import('@/composables/useAppUpdate')
+    const pwa = useAppUpdate()
+    // jsdom 默认没有 navigator.serviceWorker，也没有 caches
+    await expect(pwa.hardReset()).resolves.toBe(false)
+  })
+
+  it('applyUpdate 在没有更新器时也走硬重置', () => {
+    const src = read('src/composables/useAppUpdate.js')
+    const i = src.indexOf('if (!updateSW) {')
+    expect(i).toBeGreaterThan(-1)
+    const body = src.slice(i, src.indexOf('}', i))
+    expect(body).toMatch(/hardReset\(\)/)
   })
 })
