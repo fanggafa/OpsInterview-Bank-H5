@@ -30,6 +30,14 @@
  */
 
 import { ratio } from '@/utils/format'
+/**
+ * 题量从常量来，不在这里再写一个数。
+ *
+ * 与 `REVIEW_SIZES.weak` 同源：副标题说「抽 30 题」，实际就得真抽 30 题 ——
+ * 早先两处各写一份（15 / 15），只是碰巧相等；改题量时漏掉一边就会出现
+ * 「卡上说 15，进卷子 30」。`constants.js` 不 import 本模块，无循环依赖。
+ */
+import { REVIEW_SIZES } from '@/utils/constants'
 
 /**
  * 推荐的三个「理由类型」。
@@ -121,8 +129,14 @@ export const RECOMMEND_CONFIG = {
   /** 一次最多推荐几个分类 —— 超过 3 个用户会直接无视 */
   MAX_ITEMS: 3,
 
-  /** 每个分类推荐几道题 */
-  QUESTIONS_PER_ITEM: 15,
+  /**
+   * 每个分类推荐几道题。
+   *
+   * 直接引用 `REVIEW_SIZES.weak`，不再自己写一个数 —— 曾经这里写 15、
+   * `REVIEW_SIZES.weak` 也写 15，只是碰巧相等；改一处漏一处就会
+   * 「卡上说 15，进卷子 30」。现在只有一个来源。
+   */
+  QUESTIONS_PER_ITEM: REVIEW_SIZES.weak,
 
   /**
    * 整体至少刷过这么多题，「还没练」这一档才开始出现。
@@ -420,40 +434,41 @@ export function pickWeakQuestions(questions, category, records, options = {}) {
  * 同区块的卡片逐段都是**功能自身的规格**，没有一句是在评价用户：
  *
  * - `随机抽取 30 选择题 · 限时 20 分钟 · 给评测建议`
- * - `错题本抽 15 选择题 · 限时 20 分钟 · 连对 3 次移出`
- * - `已收集 15 题 · 记录答对次数 · 连对 3 次移出`
+ * - `错题本抽 30 选择题 · 限时 20 分钟 · 连对 3 次移出`
+ * - `从 监控告警 抽 30 题 · 限时 20 分钟 · 连对 3 次移出`
  *
  * 推荐卡前两版都写反了：`共 85 题 · 一道没刷`、`练过 30 题 · 错了 15 题`——
  * 主语是「你」，内容是「你没做到什么」。单看还行，放在上面几张卡中间
  * 立刻显出不是一类东西：别人在介绍功能，只有它在念用户的进度。
  *
- * 现在改成同一套「抽多少 / 怎么抽 / 有没有限时」，
- * 「哪个分类」由标题里那个带色的分类名回答，副标题不重复。
+ * ## 三段（2026-12 改版后）
  *
- * ## 三段
- *
- * 1. `从 85 题里抽 15 道` —— 题源与题量（对应「错题本抽 15 选择题」）。
- *    分类题量比一次抽的还少时退化成 `共 N 题`，避免出现「从 8 题里抽 15 道」。
- * 2. `错题优先` / `按顺序刷` —— 抽题顺序。真有过错题才说「错题优先」，
- *    否则是空话。
- * 3. `不限时` —— 这套题不计时、也不出分数（按错误优先级挑的题，
- *    打分只会误导），如实告诉用户，和兄弟卡的「限时 20 分钟」对位。
+ * 1. `从 监控告警 抽 30 题` —— **题源 = 分类名**（对应「错题本抽 30 选择题」）。
+ *    用户原话是「从『薄弱 xx 分类』抽 30 选择题」，即副标题要把具体分类写出来，
+ *    哪怕标题里已经带了一个带色的分类名 —— 副标题单独读也要能说清这轮考什么。
+ * 2. `限时 20 分钟` —— 它已是限时自测，与每日一刷 / 每日复习同一类。
+ *    早先这里写的是 `不限时`（当时它是练习、不打分），改版后不再成立。
+ * 3. `连对 3 次移出` —— 只对**本来就在错题本里**的题有意义，但那正是
+ *    「薄弱项」的主要来源（错题优先挑出来的），所以如实写出来。
  *
  * @param {Object} item recommendWeakItems 的一项
  * @param {number} [size] 一次抽多少题，由调用方从 REVIEW_SIZES 传入
  * @returns {string} 完整副标题
  */
-export function describeWeakItem(item, size = RECOMMEND_CONFIG.QUESTIONS_PER_ITEM) {
+export function describeWeakItem(item, size = REVIEW_SIZES.weak) {
   if (!item) return ''
-  const { total, wrong } = item
-  // 缺题量时直接给空串：宁可这张卡没有副标题，也不能显示 「从 undefined 题里抽 NaN 道」
-  if (!Number.isFinite(total) || total <= 0) return ''
-  const want = Number.isFinite(size) && size > 0 ? size : RECOMMEND_CONFIG.QUESTIONS_PER_ITEM
+  const { category, total } = item
+  // 缺题量或分类名时直接给空串：宁可这张卡没有副标题，也不能显示「从 undefined 抽 NaN 题」
+  if (!category || !Number.isFinite(total) || total <= 0) return ''
+  const want = Number.isFinite(size) && size > 0 ? size : REVIEW_SIZES.weak
 
+  /*
+    题量比一次抽的还少时退化成「共 N 题」，避免出现「从 8 题里抽 30 道」。
+    这种情况现在只剩「分类选择题不足 30 道」，题库实测不会发生
+    （最少的平台工程也有 30 道），但题库是内容不是代码，随时可能变。
+  */
   const take = Math.min(want, total)
-  const draw = take >= total ? `共 ${total} 题` : `从 ${total} 题里抽 ${take} 道`
-  // 没有错题时说「错题优先」是空话，这时就是按错题→做过→没做过的自然顺序
-  const order = wrong > 0 ? '错题优先' : '按顺序刷'
+  const source = take >= total ? `从 ${category} 抽全部 ${total} 题` : `从 ${category} 抽 ${take} 题`
 
-  return `${draw} · ${order} · 不限时`
+  return `${source} · 限时 20 分钟 · 连对 3 次移出`
 }

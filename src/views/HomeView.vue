@@ -16,7 +16,7 @@ import { useSettingsStore } from '@/stores/settingsStore'
 import { formatPercent, isToday, truncate } from '@/utils/format'
 import { pickDailyQuestion } from '@/utils/daily'
 import { describeWeakItem } from '@/utils/recommend'
-import { STATUS, TYPE_LABEL, REVIEW_SIZES, categoryColor } from '@/utils/constants'
+import { STATUS, TYPE_LABEL, categoryColor } from '@/utils/constants'
 import { getType } from '@/utils/question'
 
 const bank = useBankStore()
@@ -145,15 +145,17 @@ const topRecommendation = computed(() => study.topRecommendation || null)
  *
  * 两种状态：
  * - 已解锁：与兄弟卡同一套「这功能做什么」的写法
- *   （`从 85 题里抽 15 道 · 错题优先 · 不限时`），题量含在里面，
- *   不再另挂一个「挑 15 题」—— 早先那样同一行里说了两遍题量。
+ *   （`从 Nginx 抽 30 题 · 限时 20 分钟 · 连对 3 次移出`），
+ *   题量与分类名都在里面，不再另挂一个「挑 30 题」。
+ *   2026-12 改成限时自测后，措辞从「不限时」换成了「限时 20 分钟」——
+ *   它现在和每日一刷是同一类考试。
  * - 未解锁：说明还差几题 —— 卡片常驻但置灰，用户要知道怎么解锁，
  *   否则一张灰卡和一张坏卡在他眼里没区别。
  */
 const weakDesc = computed(() => {
   const it = topRecommendation.value
   if (!it) return `再刷 ${study.weakGate.remaining} 题就有推荐 · 现在 ${study.weakGate.reviewed} 题`
-  return describeWeakItem(it, REVIEW_SIZES.weak)
+  return describeWeakItem(it)
 })
 
 function startWeakDrill() {

@@ -281,18 +281,23 @@ function build() {
             study.dueIds.map((id) => bank.questionMap.get(id)).filter(Boolean)
           : reviewKind.value === 'weak'
             ? /**
-               * 薄弱项推荐（roadmap #13）：只做推荐给这个分类挑出的那几道。
+               * 薄弱项自测（roadmap #13，2026-12 改版）：只从这个推荐分类里抽题。
                *
                * 分类从 URL 的 `category` 来 —— 复用已有的分类参数，
                * 不再新增一个 `weakCategory` 之类的参数名：
                * 两者语义完全一样（「这个练习轮次针对哪个分类」），
                * 多一个参数只会让 URL 和解析逻辑各多一处分支。
                *
-               * 取题顺序由 `pickWeakQuestions` 决定（错题 → 刷过的 → 没碰过的），
-               * 这里**不再打乱** —— 推荐清单的承诺是「就这几道」，
-               * 每次打开顺序都该一样，否则用户无法对照「上次推的做完了没」。
+               * 早先这里走 `study.weakQuestionsOf(category)`，取的是
+               * `pickWeakQuestions` 排好的「错题 → 刷过 → 没碰过」固定清单，
+               * 且整轮不限时、不打分。
+               * 2026-12 用户要求「做成每日一刷那种抽题考试」，于是：
+               * - 题源仍是这个分类的选择题（这是「薄弱项」的定义，不能放全库）
+               * - 但**抽题改成随机**，与每日一刷一致 —— 每次进来都是新的一套，
+               *   才谈得上「考试」；固定清单只适合当推荐列表，不适合当卷子
+               * 抽取统一交给下面的 `pickReviewSet`，这里只负责给对题池。
                */
-              study.weakQuestionsOf(category.value, REVIEW_SIZES.weak)
+              bank.questions.filter((q) => q.category === category.value && q.type !== 'short')
             : bank.questions.slice()
     /**
      * 只出选择题的复习赛强制用做题模式。
@@ -354,12 +359,12 @@ function build() {
      * 另外它与「随机抽 30 题」的语义不同：due 是「日程里到期的都做，
      * 超 30 道才截断」，不是「从一堆里随便挑 30 个」。
      *
-     * **`weak` 同样保序**，而且它连截断都不需要 —— `weakQuestionsOf`
-     * 已经按 `REVIEW_SIZES.weak` 取好了，这里直接用。
-     * 打乱会破坏「错题优先」的挑选结果，那正是推荐的核心价值。
+     * **`weak` 已不在这一支**（2026-12）：它改成限时自测后走随机抽取，
+     * 与每日一刷 / 每日复习共用下面的 `pickReviewSet`。
+     * 分类池不足 30 题时 `pickReviewSet` 会全部给出（题库里最少的分类也有 30 道选择题）。
      */
-    if (reviewKind.value === 'due' || reviewKind.value === 'weak') {
-      queue.value = pool.slice(0, reviewKind.value === 'weak' ? pool.length : REVIEW_SIZES.due)
+    if (reviewKind.value === 'due') {
+      queue.value = pool.slice(0, REVIEW_SIZES.due)
     } else {
       queue.value = pickReviewSet(pool, { size: REVIEW_SIZES[reviewKind.value] })
     }
@@ -1258,10 +1263,12 @@ const emptyTitle = computed(() => {
      */
     if (reviewKind.value === 'due') return '今天没有要复习的题'
     /**
-     * 薄弱推荐为空几乎总是「这个分类已经刷完了且没有错题」，
-     * 是好事，不该说成「没有题」。
+     * 薄弱项自测为空几乎只可能是「这个分类一道选择题都没有」。
+     * 2026-12 改成抽题考试后，题池从「推荐清单」换成了「整个分类的选择题」，
+     * 空态原因也随之变了 —— 不再有「已经刷透了所以没有可推荐的题」这回事
+     * （整个分类的选择题永远在池子里）。
      */
-    if (reviewKind.value === 'weak') return '这个分类已经没什么可补了'
+    if (reviewKind.value === 'weak') return '这个分类没有选择题'
     return '题库还没有题'
   }
   return mode.value === 'wrong' ? '暂无错题' : '该分类下暂无题目'
@@ -1276,7 +1283,7 @@ const emptyDesc = computed(() => {
       return '按遗忘曲线排期：答对的题间隔 1→3→7→16→35→75 天，到期才会出现在这里。'
     }
     if (reviewKind.value === 'weak') {
-      return '推荐会优先挑错题和没碰过的题；这个分类没有可推荐的题，说明已经练得比较透。'
+      return '这个分类下只有简答题，或者题库还没加载完。'
     }
     return '换一个分类，或到题库页浏览全部题目。'
   }

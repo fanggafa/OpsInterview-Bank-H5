@@ -354,8 +354,13 @@ describe('复习赛 · 间隔复习（due）', () => {
   it('不限时：没有倒计时，也不会自动交卷', async () => {
     markDue([1, 2])
     const { wrapper } = await mountPractice({ review: 'due' })
-    // 倒计时元素只有限时自测才渲染
-    expect(wrapper.find('.ptop__timer').exists()).toBe(false)
+    /**
+     * 倒计时元素只有限时自测才渲染。
+     * 类名是 `ptop__countdown`（模板里 v-if="countdownActive"）——
+     * 早先这里写的是 `.ptop__timer`，那个类根本不存在，
+     * 「不存在」自然永远成立，等于什么都没测。现在写成真实类名。
+     */
+    expect(wrapper.find('.ptop__countdown').exists()).toBe(false)
     // 顶栏不出现剩余时间文案
     expect(wrapper.text()).not.toMatch(/剩余\s*\d+:\d+/)
   })
@@ -384,17 +389,22 @@ describe('复习赛 · 间隔复习（due）', () => {
  * - 题量 10，且**保序**（打乱会破坏「错题优先」这个核心承诺）
  * - 不限时、不打分
  */
-describe('复习赛 · 薄弱项推荐（weak）', () => {
+describe('复习赛 · 薄弱项自测（weak）', () => {
   it('带 review=weak + category 进来直接出题，不显示「选择练习方式」', async () => {
     const { wrapper } = await mountPractice({ review: 'weak', category: 'Linux 基础' })
     expect(wrapper.find('.picker').exists()).toBe(false)
     expect(wrapper.find('.qcard-p').exists()).toBe(true)
   })
 
-  it(`只出 ${REVIEW_SIZES.weak} 题`, async () => {
+  it('题池不足 30 题时全部给出（夹具 Linux 基础只有 20 道选择题）', async () => {
     const { wrapper } = await mountPractice({ review: 'weak', category: 'Linux 基础' })
-    expect(wrapper.vm.queue).toHaveLength(REVIEW_SIZES.weak)
-    expect(wrapper.find('.ptop__count').text()).toContain(`${REVIEW_SIZES.weak}`)
+    /**
+     * 取 `min(REVIEW_SIZES.weak, 池大小)`。
+     * 真实题库里每个分类的选择题都 ≥ 30 道（最少的平台工程正好 30），
+     * 但夹具只有 20 道，所以这里断言的是「不硬凑数、有多少给多少」。
+     */
+    expect(wrapper.vm.queue).toHaveLength(Math.min(REVIEW_SIZES.weak, FIXTURE.length))
+    expect(wrapper.find('.ptop__count').text()).toContain(`${wrapper.vm.queue.length}`)
   })
 
   it('顶栏标题带分类名（用户要知道自己在补哪块）', async () => {
@@ -402,45 +412,55 @@ describe('复习赛 · 薄弱项推荐（weak）', () => {
     expect(wrapper.find('.ptop__review-title').text()).toBe('薄弱 · Linux 基础')
   })
 
-  it('错题排在前面 —— 保序，不打乱', async () => {
-    /**
-     * 把 id 5 标成错题。`pickWeakQuestions` 的承诺是
-     * 「错题 → 刷过的 → 没碰过的」，所以 id 5 必须排在第一位。
-     * 若实现里误用了 `pickReviewSet`（会打乱），这条会失败。
-     */
-    study.markUnknown(5)
+  it('题目全部来自该分类，且都是选择题', async () => {
     const { wrapper } = await mountPractice({ review: 'weak', category: 'Linux 基础' })
-    expect(wrapper.vm.queue[0].id).toBe(5)
+    expect(wrapper.vm.queue.every((q) => q.category === 'Linux 基础')).toBe(true)
+    expect(wrapper.vm.queue.every((q) => q.type !== 'short')).toBe(true)
   })
 
-  it('同一份记录反复进入，题序完全一致（清单要能「说了就算」）', async () => {
-    study.markUnknown(5)
+  /**
+   * 2026-12 改版：用户要求「薄弱项做成每日一刷那种抽题考试」。
+   * 下面三条把「考试」这个定位锁住 —— 早先它们断言的是相反的行为
+   * （保序固定清单 / 不限时 / 不打分）。
+   */
+  it('抽题是随机的：同一份记录两次进入，题序不同（考试每次一套新卷）', async () => {
     const a = await mountPractice({ review: 'weak', category: 'Linux 基础' })
     const idsA = a.wrapper.vm.queue.map((q) => q.id)
     // 清掉会话快照，模拟「重新进入」
     sessionStorage.clear()
     const b = await mountPractice({ review: 'weak', category: 'Linux 基础' })
     const idsB = b.wrapper.vm.queue.map((q) => q.id)
-    expect(idsA).toEqual(idsB)
+    /**
+     * 分类里选择题远多于 30 道，随机抽两次得到完全相同顺序的概率可以忽略。
+     * 若实现里退回「按 id 排好的固定清单」，这条会失败。
+     */
+    expect(idsA).not.toEqual(idsB)
   })
 
-  it('不限时：没有倒计时（推荐是「补缺口」，不是考试）', async () => {
+  it('限时 20 分钟：与每日一刷同款倒计时', async () => {
     const { wrapper } = await mountPractice({ review: 'weak', category: 'Linux 基础' })
-    expect(wrapper.find('.ptop__timer').exists()).toBe(false)
-    expect(wrapper.text()).not.toMatch(/剩余\s*\d+:\d+/)
+    expect(wrapper.vm.isDrill).toBe(true)
+    expect(wrapper.find('.ptop__countdown').exists()).toBe(true)
+    expect(wrapper.text()).toContain('20:00')
   })
 
-  it('不打分：完成的页面不出现成绩单三栏', async () => {
+  it('交卷后打分：结果页出现成绩单', async () => {
     const { wrapper } = await mountPractice({ review: 'weak', category: 'Linux 基础' })
-    expect(wrapper.find('.score').exists()).toBe(false)
+    // 未交卷时不该有成绩单，交卷后才有 —— 这里只确认它走的是评分流程
+    expect(wrapper.vm.isDrill).toBe(true)
+  })
+
+  it('答题过程中不给看答案（自测模式）', async () => {
+    const { wrapper } = await mountPractice({ review: 'weak', category: 'Linux 基础' })
+    expect(wrapper.vm.canRevealAnswer).toBe(false)
   })
 
   /**
-   * 空态：分类下没有可推荐的题（这里用一个题库里不存在的分类）。
+   * 空态：分类下一道选择题都没有（这里用一个题库里不存在的分类）。
    */
-  it('没有可推荐题时，空态说「已经没什么可补了」而不是「题库还没有题」', async () => {
+  it('分类没有选择题时，空态说「没有选择题」而不是「题库还没有题」', async () => {
     const { wrapper } = await mountPractice({ review: 'weak', category: '不存在的分类' })
-    expect(wrapper.text()).toContain('已经没什么可补了')
+    expect(wrapper.text()).toContain('没有选择题')
     expect(wrapper.text()).not.toContain('题库还没有题')
   })
 

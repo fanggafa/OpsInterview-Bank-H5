@@ -411,42 +411,45 @@ describe('describeWeakItem', () => {
   /**
    * 语体：与同区块兄弟卡一致，说「这个功能做什么」，
    * 不说「你缺什么」。兄弟卡是
-   * `错题本抽 15 选择题 · 限时 20 分钟 · 连对 3 次移出`。
+   * `错题本抽 30 选择题 · 限时 20 分钟 · 连对 3 次移出`。
+   *
+   * 2026-12 改版：薄弱项从「不限时的推荐清单」变成「限时抽题考试」，
+   * 所以副标题里的题源**写具体分类名**（用户原话是「从『薄弱 xx 分类』抽 30 选择题」），
+   * 也不再出现「错题优先 / 按顺序刷 / 不限时」三段旧措辞。
    */
-  it('题量够抽时：说明从多少题里抽几道', () => {
-    const text = describeWeakItem({ reason: REASON.UNTOUCHED, total: 85, reviewed: 0, wrong: 0 }, 15)
-    expect(text).toContain('从 85 题里抽 15 道')
+  const item = (over = {}) => ({ category: 'Nginx', reason: REASON.UNTOUCHED, total: 87, reviewed: 0, wrong: 0, ...over })
+
+  it('题量够抽时：写出分类名与抽几道', () => {
+    const text = describeWeakItem(item(), 30)
+    expect(text).toContain('从 Nginx 抽 30 题')
   })
 
-  it('分类总题量比一次抽的还少：退化成「共 N 题」，不说从 8 题里抽 15 道', () => {
-    const text = describeWeakItem({ reason: REASON.UNTOUCHED, total: 8, reviewed: 0, wrong: 0 }, 15)
-    expect(text).toContain('共 8 题')
-    expect(text).not.toContain('抽 15 道')
+  it('分类总题量比一次抽的还少：退化成「抽全部 N 题」，不说从 8 题里抽 30 道', () => {
+    const text = describeWeakItem(item({ total: 8 }), 30)
+    expect(text).toContain('从 Nginx 抽全部 8 题')
+    expect(text).not.toContain('抽 30 题')
   })
 
-  it('有过错题才说「错题优先」', () => {
-    const withWrong = describeWeakItem({ reason: REASON.WEAK, total: 40, reviewed: 20, wrong: 10 }, 15)
-    expect(withWrong).toContain('错题优先')
-
-    const noWrong = describeWeakItem({ reason: REASON.UNTOUCHED, total: 85, reviewed: 0, wrong: 0 }, 15)
-    expect(noWrong).not.toContain('错题优先')
-    expect(noWrong).toContain('按顺序刷')
+  it('写明限时 20 分钟（它现在是限时自测，与每日一刷同类）', () => {
+    const text = describeWeakItem(item(), 30)
+    expect(text).toContain('限时 20 分钟')
+    expect(text).not.toContain('不限时')
   })
 
-  it('写明不限时（对应兄弟卡的「限时 20 分钟」）', () => {
-    const text = describeWeakItem({ reason: REASON.INCOMPLETE, total: 100, reviewed: 60, wrong: 3 }, 15)
-    expect(text).toContain('不限时')
+  it('写明连对 3 次移出（与每日复习的规则一致）', () => {
+    expect(describeWeakItem(item(), 30)).toContain('连对 3 次移出')
+  })
+
+  it('不再出现「错题优先 / 按顺序刷」——抽题已改为随机', () => {
+    const withWrong = describeWeakItem(item({ reason: REASON.WEAK, wrong: 10 }), 30)
+    expect(withWrong).not.toContain('错题优先')
+    expect(withWrong).not.toContain('按顺序刷')
   })
 
   it('三段「·」分隔，每段不带句读', () => {
-    const cases = [
-      { reason: REASON.UNTOUCHED, total: 85, reviewed: 0, wrong: 0 },
-      { reason: REASON.WEAK, total: 40, reviewed: 20, wrong: 10 },
-      { reason: REASON.INCOMPLETE, total: 100, reviewed: 60, wrong: 3 },
-      { reason: REASON.UNTOUCHED, total: 8, reviewed: 0, wrong: 0 },
-    ]
+    const cases = [item(), item({ total: 8 }), item({ reason: REASON.INCOMPLETE, total: 100 })]
     for (const c of cases) {
-      const parts = describeWeakItem(c, 15).split('·')
+      const parts = describeWeakItem(c, 30).split('·')
       expect(parts).toHaveLength(3)
       for (const p of parts) {
         expect(p.trim()).not.toMatch(/[，。；、]/)
@@ -456,13 +459,9 @@ describe('describeWeakItem', () => {
   })
 
   it('不再出现「你没做到什么」的写法', () => {
-    const cases = [
-      { reason: REASON.UNTOUCHED, total: 85, reviewed: 0, wrong: 0 },
-      { reason: REASON.WEAK, total: 40, reviewed: 20, wrong: 10 },
-      { reason: REASON.INCOMPLETE, total: 100, reviewed: 60, wrong: 3 },
-    ]
+    const cases = [item(), item({ reason: REASON.WEAK, wrong: 10 }), item({ reason: REASON.INCOMPLETE, total: 100 })]
     for (const c of cases) {
-      const text = describeWeakItem(c, 15)
+      const text = describeWeakItem(c, 30)
       expect(text).not.toMatch(/一道没刷|只刷过|没怎么碰过|还剩|错了|刷了 \d/)
       // 错误率是后台指标，斜杠是表格写法，都不该出现在卡片上
       expect(text).not.toContain('错误率')
@@ -473,6 +472,8 @@ describe('describeWeakItem', () => {
   it('非法输入返回空串，不抛错', () => {
     expect(describeWeakItem(null)).toBe('')
     expect(describeWeakItem({})).not.toContain('undefined')
+    // 缺分类名时不能写出「从 undefined 抽 30 题」
+    expect(describeWeakItem(item({ category: '' }), 30)).toBe('')
   })
 })
 
