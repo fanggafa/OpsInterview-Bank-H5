@@ -109,6 +109,52 @@ describe('PR 模板 · 板块齐全', () => {
      */
     expect(TEMPLATE).toContain('<!-- 这个 PR 做了什么，为什么做')
   })
+
+  /**
+   * 剥掉 HTML 注释（模拟 `pr-url.mjs --with-body` 的清洗步骤）
+   * @param {string} md
+   * @returns {string}
+   */
+  const stripComments = (md) => md.replace(/<!--[\s\S]*?-->\n?/g, '')
+
+  it('剥掉注释后，没有任何板块是空的', () => {
+    /**
+     * ## 这条守的是什么（2026-12 真踩过）
+     *
+     * 第一版优化里，「影响范围」整节只有一行 HTML 注释：
+     *
+     *     ## 影响范围
+     *     <!-- 涉及哪些页面 / 模块 -->
+     *
+     * 我以为写清了提示就没问题 —— 但注释**在成品里是不可见的**。
+     * 用户截图里的「影响范围」就是一整片空白：标题下面什么都没有。
+     * 而 `--with-body` 会剥掉注释，渲染结果里那一节同样只剩个标题。
+     *
+     * 占位内容必须**肉眼可见**（引用块 / 提示行），
+     * 否则「没填」和「没有这一节」在成品里长得一模一样，
+     * 没人会发现自己漏了。
+     */
+    const cleaned = stripComments(TEMPLATE)
+
+    /**
+     * 「改动说明」是唯一合法的空节：它的内容由**提交者当下填写**
+     * （`pr-url.mjs --desc` 或网页上直接敲），模板里本就该只放锚点。
+     * 其余板块的提示都常驻可见，只有这一节靠占位注释。
+     */
+    const MAY_BE_EMPTY = new Set(['改动说明'])
+
+    // 按 `## ` 切开，逐节看正文有没有非空内容
+    const parts = cleaned.split(/^##\s*/m).slice(1)
+    expect(parts.length).toBe(5)
+
+    for (const part of parts) {
+      const nl = part.indexOf('\n')
+      const title = (nl < 0 ? part : part.slice(0, nl)).trim()
+      const body = (nl < 0 ? '' : part.slice(nl)).trim()
+      if (MAY_BE_EMPTY.has(title)) continue
+      expect(body.length, `「${title}」剥掉注释后是空的`).toBeGreaterThan(0)
+    }
+  })
 })
 
 describe('PR 模板 · 自查清单', () => {
