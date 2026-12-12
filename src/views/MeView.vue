@@ -127,6 +127,30 @@ const summary = computed(() => [
     </div>
 
     <!--
+      岗位方向专题入口（roadmap #11）。
+      放在「掌握情况」之后、「学习分析」之前 ——
+      四宫格是「我练了多少」，学习分析是「我哪块弱」（诊断），
+      岗位方向是「针对某个岗位我该补哪块」（带目标的诊断），
+      正好是「从现状 → 结论 → 目标」的递进。
+    -->
+    <router-link to="/career" class="career-entry">
+      <div class="career-entry__text">
+        <span class="career-entry__title">岗位方向专题</span>
+        <span class="career-entry__desc">按 5 个目标岗位看该练哪些分类、还差多少</span>
+      </div>
+      <svg class="career-entry__arrow" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+        <path
+          d="M9 6l6 6-6 6"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        />
+      </svg>
+    </router-link>
+
+    <!--
       学习分析：分类覆盖率 + 薄弱排行。
       紧跟在「掌握情况」四宫格之后 —— 四宫格是全局结论，这里是它的细分。
     -->
@@ -297,6 +321,60 @@ const summary = computed(() => [
   font-size: 11px;
   font-style: normal;
   font-weight: 400;
+  color: var(--c-text-3);
+}
+
+/* ---------- 岗位方向入口 ---------- */
+/*
+ * 用 `.card` 同一套**液态玻璃材质**，而不是自己写实色底 + 实色边。
+ *
+ * 最初写成 `background: var(--c-card); border: 1px solid var(--c-border)`，
+ * 结果这张卡在深色主题下是一块**死板的深灰砖**，和上下那些半透明、
+ * 带高光的卡片完全不是一种东西 —— 截图里一眼就能看出它「不是这套 UI 的」。
+ * 材质在 `styles.css` 里只维护一份（`.card` / `.glass`），这里必须复用。
+ *
+ * 另外当时用了 `--r-lg` / `--r-md` / `--c-card-hover` 三个**根本不存在**的变量
+ * （本项目的圆角只有 `--radius` 和 `--radius-sm`），
+ * 导致圆角退化成 0、按下态完全没有反馈。
+ */
+.career-entry {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  /* 与上方四宫格、下方「学习分析」拉开距离 —— 原先没有 margin，
+     卡片直接贴在上面的格子底下，看起来像第四格的附属物 */
+  margin: 12px 0 4px;
+  padding: 14px;
+  background: var(--glass-bg);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius);
+  box-shadow: var(--glass-shadow), inset 0 1px 0 var(--glass-highlight);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+  text-decoration: none;
+}
+.career-entry:active {
+  opacity: 0.75;
+}
+.career-entry__text {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+.career-entry__title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--c-text);
+}
+.career-entry__desc {
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--c-text-2);
+}
+.career-entry__arrow {
+  flex: none;
+  margin-left: auto;
   color: var(--c-text-3);
 }
 

@@ -1,5 +1,7 @@
-import { describe, it, expect, beforeEach, vi } from 'vitest'
+import { describe, it, expect, beforeEach } from 'vitest'
 import { setActivePinia, createPinia } from 'pinia'
+import { useBankStore } from '@/stores/bankStore'
+import { useStudyStore } from '@/stores/studyStore'
 import {
   INTERVALS,
   MAX_LEVEL,
@@ -154,11 +156,20 @@ describe('间隔重复 · studyStore 接线', () => {
    * `total` / `questionMap` 都是 bankStore 里的 **computed**，
    * 由 `questions` 派生 —— 只能赋 `questions`，写其它两个会打
    * 「Set operation on key failed: target is readonly」警告。
+   *
+   * **不要在这里用 `vi.resetModules()` + 动态 import 来「拿新 store」**：
+   * Pinia 是按 store id 缓存在 pinia 实例里的（`pinia._s.get('study')`），
+   * 哪怕模块注册表被重置，只要 `activePinia` 还是同一个，`defineStore('study')`
+   * 就会把**上一个测试留下的 store 实例**原样还回来 ——
+   * 于是本测试里 `localStorage.setItem('oi_records', …)` 设的「老记录」
+   * 根本没被读，`recordOf(1)` 拿到的是别的测试 markUnknown 过的记录。
+   * 症状很迷惑：**单独跑这个文件通过，跑全量就红**（前面用例的污染顺序变了）。
+   *
+   * 真正管用的是每次给一个**全新 pinia**（`beforeEach` 里的
+   * `setActivePinia(createPinia())`）—— store 实例跟着 pinia 走，
+   * 新 pinia 意味着新 store，setup 会重新执行 `readRecords()` 读当前 localStorage。
    */
-  async function freshStore(questions) {
-    vi.resetModules()
-    const { useBankStore } = await import('@/stores/bankStore')
-    const { useStudyStore } = await import('@/stores/studyStore')
+  function freshStore(questions) {
     const bank = useBankStore()
     bank.questions = questions
     return useStudyStore()
@@ -193,7 +204,7 @@ describe('间隔重复 · studyStore 接线', () => {
   })
 
   it('选择题答错后立刻进待复习', async () => {
-    const study = await freshStore([single(1)])
+    const study = freshStore([single(1)])
     // 答错时 dueAt 在未来 1 天，所以「今天」还不到期
     study.markUnknown(1)
     expect(study.dueCount).toBe(0)
@@ -201,14 +212,14 @@ describe('间隔重复 · studyStore 接线', () => {
   })
 
   it('简答题不进间隔重复日程', async () => {
-    const study = await freshStore([short(2)])
+    const study = freshStore([short(2)])
     study.markUnknown(2)
     expect(study.scheduledCount).toBe(0)
     expect(study.recordOf(2).dueAt).toBe(null)
   })
 
   it('到期的选择题会被 dueIds 挑出来，且按逾期降序', async () => {
-    const study = await freshStore([single(1), single(2)])
+    const study = freshStore([single(1), single(2)])
     study.markUnknown(1)
     study.markUnknown(2)
     // 手动把 1 号题改成逾期 5 天、2 号题逾期 1 天
@@ -220,7 +231,7 @@ describe('间隔重复 · studyStore 接线', () => {
   })
 
   it('答对后 dueAt 被推远，不再算今天到期', async () => {
-    const study = await freshStore([single(1)])
+    const study = freshStore([single(1)])
     study.markUnknown(1)
     const bad = study.dueAtOf(1)
     study.markKnow(1)
@@ -238,7 +249,7 @@ describe('间隔重复 · studyStore 接线', () => {
         1: { status: 'unknown', times: 3, lastReviewed: 1, streak: 0, inWrong: true },
       }),
     )
-    const study = await freshStore([single(1)])
+    const study = freshStore([single(1)])
     expect(study.recordOf(1).dueAt).toBe(null)
     expect(study.scheduledCount).toBe(0)
     expect(study.dueCount).toBe(0)
