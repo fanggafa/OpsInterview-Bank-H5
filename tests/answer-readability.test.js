@@ -1,4 +1,4 @@
-﻿import { readFileSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it, vi, afterEach } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
@@ -43,15 +43,28 @@ const figureCss = () => read('src/components/figures/figure-base.css')
  * `<!---->` 空占位，`.fig` 永远不出现；测试报 `expected null not to be null`。
  * 实测必须让出宏任务队列，第 3 轮左右图才渲染出来。
  *
- * 所以这里用 `setTimeout(0)` 轮询而不是固定次数，既不脆弱也不会白等。
+ * ## 为什么按「时间预算」而不是「固定轮数」（CI 真踩过）
+ *
+ * 原来是 20 轮 `setTimeout(0)`。`setTimeout(0)` 的实际延迟由宿主决定 ——
+ * 空载机器上不到 1 ms，二十轮几十毫秒就烧完了；CI 上 Node 22 首次动态
+ * import 要现编译 chunk，冷启动可能超过这个预算，于是 `.fig` 永远等不到。
+ * 2026-12 的表现就是：同一个 commit，20.x 全绿、22.x 这一条挂，
+ * 本地（Node 24）也绿 —— 纯时序噪声，跟题库内容无关。
+ *
+ * 改成「至少 20 轮，且总等待不超过 5 秒」：正常情况第 3 轮就返回，
+ * 慢机器自动多用几轮，不会再有「谁跑得快谁失败」的翻转。
  */
-async function waitForFigure(selector = '.fig', rounds = 20) {
-  for (let i = 0; i < rounds; i++) {
+async function waitForFigure(selector = '.fig', minRounds = 20, budgetMs = 5000) {
+  const deadline = Date.now() + budgetMs
+  let rounds = 0
+  for (;;) {
     if (document.querySelector(selector)) return true
+    // 至少给足 minRounds 轮，且总等待不超 budgetMs —— 两者都满足才认输
+    if (rounds >= minRounds && Date.now() >= deadline) return false
     await new Promise((r) => setTimeout(r, 0))
     await nextTick()
+    rounds++
   }
-  return !!document.querySelector(selector)
 }
 
 /** 从 CSS 文本里取某个选择器块中的 font-size 数值 */

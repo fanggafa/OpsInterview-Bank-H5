@@ -3202,6 +3202,294 @@
     ]
   },
   {
+    "id": 1100,
+    "type": "single",
+    "category": "DNS",
+    "difficulty": "中等",
+    "frequency": "中频",
+    "question": "dig 某个域名只看到一条来自 10.0.0.2 的应答；加 +trace 后一路出现根、com、example.com 的 NS。这个差别说明什么？",
+    "options": [
+      {
+        "key": "A",
+        "text": "本地 resolver 没有缓存，两次查询分别走了不同的权威服务器，结果只是巧合"
+      },
+      {
+        "key": "B",
+        "text": "+trace 由本机从根开始逐级迭代查询，绕开本地 resolver 的递归与缓存，直接看授权链"
+      },
+      {
+        "key": "C",
+        "text": "+trace 把查询强制发给根服务器，由根一次性返回最终结果，中途只做转发不做查询"
+      },
+      {
+        "key": "D",
+        "text": "+trace 只是关掉 TTL 并打印详细日志，查询路径与普通 dig 完全一致没有区别"
+      }
+    ],
+    "answer": [
+      "B"
+    ],
+    "explanation": "## 一、两种查询路径完全不同\n\n```\ndig example.com         只问 /etc/resolv.conf 里的本地 resolver，由它递归，返回的是最终罐头答案\ndig +trace example.com  本机自己扮演迭代解析器：根 -> com -> example.com 权威，逐级问 NS 与 glue，最后要 A\n```\n\n+trace 全程不经过本地 resolver 的递归与缓存，所以它能展示授权链本身是否完整，而普通 dig 只是让你看到某一台 resolver 认为的答案。\n\n## 二、+trace 的三类用途\n\n```\n确认权威是否真的改过   本地 resolver 有缓存时，普通 dig 可能还是旧值，+trace 直接问权威\n定位授权断裂           某一级缺 NS、缺 glue、glue 指向已下线地址，+trace 会在那一级断掉\n核对注册信息           注册商登记的 NS 与父区 glue 不一致，只有逐级看才暴露\n```\n\n反过来也要清楚它的局限：+trace 不打本地 resolver，所以拿到的 TTL 与实际用户链路不同；线上判断「用户为什么拿到旧 IP」仍需配合 dig @公共解析器 这类直连查询。\n\n## 三、错误选项\n\n**A 错**：发起查询的主体变了，+trace 是 dig 自己在做迭代，结果不同源于路径不同，不是巧合。\n**C 错**：根服务器不递归也不转发，只返回 com 的 NS 与 glue，逐级下探由 dig 自己完成。\n**D 错**：+trace 改变的正是查询路径，它会直连各级权威，这与普通 dig 只问本地 resolver 有本质区别。",
+    "tags": [
+      "排查",
+      "dig",
+      "trace",
+      "resolver"
+    ]
+  },
+  {
+    "id": 1101,
+    "type": "single",
+    "category": "DNS",
+    "difficulty": "简单",
+    "frequency": "高频",
+    "question": "dig @某递归服务器查询，flags 显示 qr rd ra；换成直接问权威服务器，flags 只剩 qr aa。ra 到底表示什么？",
+    "options": [
+      {
+        "key": "A",
+        "text": "ra 表示这台服务器愿意为客户端做递归查询，权威服务器通常不具备这项能力"
+      },
+      {
+        "key": "B",
+        "text": "ra 表示本次应答是递归得来的结果，该标志由发起查询的客户端自己填写上报"
+      },
+      {
+        "key": "C",
+        "text": "ra 表示服务器支持 DNSSEC 验证，只有带验证能力的递归解析器才会置位它"
+      },
+      {
+        "key": "D",
+        "text": "ra 表示这条应答来自缓存而不是权威，只说明数据可能是旧的而非查询能力"
+      }
+    ],
+    "answer": [
+      "A"
+    ],
+    "explanation": "## 一、递归与迭代不是一回事\n\n```\n递归查询  客户端把 rd=1 发给递归服务器，服务器负责跑完全程，只回一个最终结果\n          dig @223.5.5.5 example.com      客户端只发一次请求\ndig +norecurse @a.root-servers.net example.com   客户端自己扮演迭代者，逐级问下一跳\n```\n\n递归是「你替我把事办完」，迭代是「告诉我下一步问谁」。stub resolver 只会递归，权威服务器只做迭代式应答。\n\n## 二、flags 要一个一个读\n\n```\nqr   这是应答而不是查询\naa   权威应答，数据来自负责该区的权威服务器\nrd   客户端请求递归（Recursion Desired）\nra   服务器声明自己具备递归能力（Recursion Available）\ntc   应答被截断，需要走 TCP 或调大 EDNS 缓冲\nad   数据已通过 DNSSEC 验证\n```\n\n所以 ra=1 说明这台机器是递归解析器，愿意替你跑全程；权威服务器置 aa 而不置 ra，因为它只对自己负责的区作答。\n\n## 三、现场里的三个用法\n\n```\n确认配错 resolver   把权威写进 /etc/resolv.conf，只发 rd 也没人代查，内网以外域名全查不到\n判断缓存位置        ra 置位的递归服务器是缓存持有者，旧答案就停在它身上\n权威侧自检          dig @权威 期望看到 aa，看不到说明问错机器或区文件没加载\n```\n\n## 四、错误选项\n\n**B 错**：ra 是服务器在应答里声明的能力，不是客户端填写，也不是「本次结果来自递归」这种一次性标记。\n**C 错**：DNSSEC 验证结果对应 ad 标志，与 ra 无关，支持递归也不等于会做验证。\n**D 错**：ra 描述的是能力而非数据来源，够不够新要看 TTL 是否递减、aa 是否缺失。",
+    "tags": [
+      "原理",
+      "递归",
+      "迭代",
+      "ra"
+    ]
+  },
+  {
+    "id": 1102,
+    "type": "single",
+    "category": "DNS",
+    "difficulty": "中等",
+    "frequency": "高频",
+    "question": "A 记录已改成新 IP，权威侧 dig 确认生效，但办公网用户仍访问旧 IP，原 TTL 是 3600。最该先查什么？",
+    "options": [
+      {
+        "key": "A",
+        "text": "权威服务器上仍留着旧记录，说明 zone 文件没重新加载，改的可能是别的视图"
+      },
+      {
+        "key": "B",
+        "text": "客户端 hosts 文件写了旧 IP，优先级高于 DNS，必须逐台机器清理一遍 hosts"
+      },
+      {
+        "key": "C",
+        "text": "本地与递归 resolver 的缓存仍在 TTL 有效期内，分层绕过缓存验证才看得清"
+      },
+      {
+        "key": "D",
+        "text": "TTL 的计数单位是分钟不是秒，3600 实际等于 60 小时，等待期间只能回滚"
+      }
+    ],
+    "answer": [
+      "C"
+    ],
+    "explanation": "## 一、旧答案可能停在三层\n\n```\n应用层   浏览器自己的 DNS 缓存、JVM 的 networkaddress.cache.ttl、各类 HTTP 客户端\n系统层   nscd、systemd-resolved、Windows DNS Client 缓存\n递归层   运营商或自建 resolver，持有整条应答并按 TTL 计时\n权威层   才是你改的那一层，它几乎立刻生效\n```\n\nTTL 是给缓存者的建议寿命，改记录不会让别人手里的缓存提前失效：剩余秒数没走完，缓存就继续用旧答案。所以「权威已生效」和「用户已生效」中间隔着好几层。\n\n## 二、分层验证的顺序\n\n```\ndig @<权威NS> example.com A              看权威是否已生效，应看到新 IP\ndig @<本地或公共 resolver> example.com   看递归是否还在给旧值，注意 TTL 是否在递减\ndig +trace example.com                   绕开全部缓存，只看授权链是否正常\nresolvectl flush-caches                  清本机缓存后再看是否恢复\n```\n\n判定技巧：同一个答案连查两次，TTL 只减不增说明在缓存里；换个公共 resolver 就是新值，说明旧值卡在原来那一层。\n\n## 三、下次改记录该怎么做\n\n```\n改前先把 TTL 降到 60 秒，等旧 TTL 全部走完再改值，改完再升回去\n别只改一处：权威、CDN 回源、内网视图、AAAA 记录要一起对齐\n灰度可用新旧双 A 并存一段时间，让流量分批切换\n```\n\n## 四、错误选项\n\n**A 错**：权威侧 dig 已经是新 IP，说明权威已生效，问题在下游缓存，不在 zone 加载。\n**B 错**：hosts 只影响个别机器，办公网大面积复现更像递归层或系统层缓存，应先用 dig 分层定位而不是逐台清 hosts。\n**D 错**：TTL 单位就是秒，3600 等于 1 小时，题目里没有分钟口径这一点。",
+    "tags": [
+      "排查",
+      "TTL",
+      "缓存",
+      "解析"
+    ]
+  },
+  {
+    "id": 1103,
+    "type": "single",
+    "category": "DNS",
+    "difficulty": "中等",
+    "frequency": "中频",
+    "question": "想让 www.example.com 用 CNAME 接入 CDN，同时在同名加 TXT 做域名校验、加 A 记录兜底。按标准可行吗？",
+    "options": [
+      {
+        "key": "A",
+        "text": "CNAME 节点不能与其它类型记录共存，同名 TXT 与 A 都必须挪到另一个名字上"
+      },
+      {
+        "key": "B",
+        "text": "CNAME 可以与 TXT 共存，但不能与 A 记录共存，否则递归解析器会丢弃 CNAME"
+      },
+      {
+        "key": "C",
+        "text": "三者可以共存，解析器按 A 优先、CNAME 次之、TXT 最后的固定顺序返回结果"
+      },
+      {
+        "key": "D",
+        "text": "CNAME 本身没有这类限制，问题只出在部分厂商的实现，换一家 CDN 就能共存"
+      }
+    ],
+    "answer": [
+      "A"
+    ],
+    "explanation": "## 一、CNAME 的独占性来自语义\n\n```\nRFC 1034：一个名字要么是 CNAME，要么有其它记录，两者不能同时存在\n原因：CNAME 表示「这个名字就是另一个名字」，它本身不是数据而是跳转\n      若同名还有 A，查询方无法判断该用别名还是用本节点自己的数据\n```\n\n所以同名的 A、AAAA、TXT、MX、CAA 都不能与之共存。查询 A 时解析器拿到 CNAME 就沿着目标继续走，不会回来再找原节点其它记录；有的实现会直接丢弃整条应答。\n\n## 二、apex 上更麻烦\n\n```\nexample.com 的 apex 天生带 SOA 与 NS，与 CNAME 直接冲突\n所以 CDN 一般不允许你把 apex 直接 CNAME 到调度域名\n变通一：用 A/AAAA 指向厂商给出的任播地址，由厂商侧做调度\n变通二：www 做 CNAME，apex 做 301 跳到 www\n变通三：用支持 CNAME flattening 的权威，应答时在服务端展开成 A\n```\n\nflattening 只发生在支持它的权威上，本质是权威替你多做一次解析，下游看到的仍是 A 或 AAAA。\n\n## 三、CDN 为什么坚持 CNAME\n\n```\n调度灵活   目标 IP 与线路随时可调，你的 CNAME 不用动\n归属清晰   证书校验、日志、防护策略都按加速域名下发\n避免锁死   A 记录写死后换 IP 要你改配置，CNAME 由厂商侧调整\n```\n\n## 四、错误选项\n\n**B 错**：冲突对象是同名任何其它记录，不只 A；TXT 与 MX 同样不能与 CNAME 并存于同一节点。\n**C 错**：不存在这种优先级返回策略，CNAME 与其它记录同名本身就是非法配置，权威加载时就该报错。\n**D 错**：这是协议标准层面的约束，不是实现差异，换 CDN 厂商不会让非法配置变合法。",
+    "tags": [
+      "原理",
+      "CNAME",
+      "CDN",
+      "apex"
+    ]
+  },
+  {
+    "id": 1104,
+    "type": "single",
+    "category": "DNS",
+    "difficulty": "困难",
+    "frequency": "中频",
+    "question": "监控把非 NOERROR 都算故障：某名字查 A 返回 NOERROR 但 ANSWER 为 0，查 AAAA 返回 NXDOMAIN。说明什么？",
+    "options": [
+      {
+        "key": "A",
+        "text": "两者都表示这个名字不存在，区别只在返回码的写法，可按同一种故障处理"
+      },
+      {
+        "key": "B",
+        "text": "NOERROR 空答案说明名字存在但缺该类型记录，NXDOMAIN 才是整个名字都不存在"
+      },
+      {
+        "key": "C",
+        "text": "NOERROR 空答案是权威服务器超时后返回的空结果，要检查权威服务器的可用性"
+      },
+      {
+        "key": "D",
+        "text": "NXDOMAIN 代表解析超时，NOERROR 空答案代表记录已被删除，都该改 TTL 重试"
+      }
+    ],
+    "answer": [
+      "B"
+    ],
+    "explanation": "## 一、两个返回码的语义不同\n\n```\nNXDOMAIN  该名字在权威区里根本不存在（RFC 2308 称为 Name Error）\n          应答的 AUTHORITY 段会带 SOA，其 minimum 决定负缓存时长\nNODATA    应答码是 NOERROR，但 ANSWER 段为 0 条，名字存在、缺这个类型\n          例如只有 A 的节点查 AAAA，或只有 TXT 的节点查 A\n```\n\ndig 对 NODATA 不会打出专门标记，必须自己看 status 是 NOERROR 且 ANSWER 为 0，这一步很多人直接跳过。\n\n## 二、为什么必须分清\n\n```\nNXDOMAIN  常见起因：拼错、记录被整体删除、子域未委派、被搜索域拼接\n          影响该名字的所有类型，节点头整个不存在\nNODATA    常见起因：只配了 A 没配 AAAA、只配了 TXT 没配 A、类型被上游删掉\n          只影响特定类型，补上该类型即可\n```\n\n把 NODATA 当成 NXDOMAIN，会去改一条本来存在且正确的记录；把 NXDOMAIN 当成 NODATA，会一直找「缺哪个类型」，而真正的问题是整条记录不存在或根本没委派出去。\n\n## 三、命令上怎么区分\n\n```\ndig example.com A       看 status、ANSWER 条数、AUTHORITY 段有无 SOA\ndig example.com AAAA    同名字换类型，确认是不是 NODATA\ndig example.com CNAME   许多 CDN 场景要再确认一次 CNAME 是否存在\n```\n\n负缓存时长取 SOA minimum 与 SOA TTL 的较小值，补上记录后仍可能在旧负缓存期内继续返回 NXDOMAIN，这也是「明明加上了还不生效」的常见来源。\n\n## 四、错误选项\n\n**A 错**：两者语义与处置完全不同，一个是整名字不存在，一个是类型缺失，合并处理会误导排查方向。\n**C 错**：权威超时通常表现为 SERVFAIL 或干脆没有应答，NOERROR 空答案是有明确确认的正常语义。\n**D 错**：NXDOMAIN 不是超时，改 TTL 也改不掉这两种语义差别，重试只会看到同样的返回码。",
+    "tags": [
+      "排查",
+      "NXDOMAIN",
+      "NODATA",
+      "rcode"
+    ]
+  },
+  {
+    "id": 1105,
+    "type": "single",
+    "category": "DNS",
+    "difficulty": "困难",
+    "frequency": "低频",
+    "question": "主从两台 BIND，主库改完记录后从库一直不更新，SOA 的 serial 没动过，refresh=3600。为什么？",
+    "options": [
+      {
+        "key": "A",
+        "text": "从库按 refresh 轮询已经是过时做法，只要重启一次从库进程就能拉到新版本"
+      },
+      {
+        "key": "B",
+        "text": "serial 只在 TTL 到期之后才会递增，等 3600 秒走完，从库自然会发起区域传送"
+      },
+      {
+        "key": "C",
+        "text": "refresh 决定序列号递增的间隔，把它改小到 60 秒，从库就会立刻同步一次"
+      },
+      {
+        "key": "D",
+        "text": "从库靠比较 SOA 的 serial 判断有无新版本，serial 没变就认为无需传送区域数据"
+      }
+    ],
+    "answer": [
+      "D"
+    ],
+    "explanation": "## 一、SOA 的五个字段各管什么\n\n```\nserial    区域版本号，从库靠它比较新旧；主库每次改动都必须递增\nrefresh   从库主动向主库询问 serial 的间隔，单位秒\nretry     主库不可达时从库重试的间隔，单位秒\nexpire    从库在此期间始终联系不上主库，就丢弃区域数据并停止应答\nminimum   负缓存 TTL 的默认值（RFC 2308），不再是正向记录的默认 TTL\n```\n\n改完记录没动 serial，从库每轮 refresh 拿到的都是同一个版本号，于是判断「我没落后」，区域传送根本不会发生。\n\n## 二、serial 的写法与坑\n\n```\n日期加序号 2026121201  直观，但跨零点依赖人记得改\n纯自增     简单，但回滚时容易把 serial 改小\n```\n\nserial 是按 RFC 1982 做序列号比较的无符号 32 位整数，接近 2 的 31 次方会回绕。直接改小会让从库认为主库版本更旧，部分实现干脆拒绝传送——这就是「重启从库反而好了」的错觉：重启强制加载一次，下一次轮询又会判定落后。\n\n## 三、怎么确认与修复\n\n```\ndig @主库 example.com SOA +short       看 serial 是否真的变了\ndig @从库 example.com SOA +short       对比两边 serial 是否一致\nrndc notify example.com                通知从库立即来传，不必等 refresh\ntail -f 传输日志                       确认 AXFR 或 IXFR 是否真的发生\n```\n\n工程上把「改记录」与「递增 serial」绑成同一个原子步骤，再用 notify 缩短生效延迟，比调小 refresh 更有效。\n\n## 四、错误选项\n\n**A 错**：refresh 轮询是标准机制而非过时做法，重启只会在启动时强制加载一次，不能替代版本号管理。\n**B 错**：serial 递增是主库维护者的责任，与 TTL 到期毫无关系，等多久都不会自动加一。\n**C 错**：refresh 只控制从库询问频率，不会让版本号变化，改小它只会更频繁地确认「没有更新」。",
+    "tags": [
+      "原理",
+      "SOA",
+      "serial",
+      "主从"
+    ]
+  },
+  {
+    "id": 1106,
+    "type": "single",
+    "category": "DNS",
+    "difficulty": "中等",
+    "frequency": "高频",
+    "question": "api.example.com 配了 4 条 A 记录做轮询，一台后端挂掉后仍有大量请求打到它。轮询为什么顶不住？",
+    "options": [
+      {
+        "key": "A",
+        "text": "权威服务器会按实测延迟排序返回，后端挂掉后会被排到列表末尾从而自然绕过"
+      },
+      {
+        "key": "B",
+        "text": "轮询依赖 TTL 实时刷新，把 TTL 调成 0 就能让客户端每次拿到健康的记录列表"
+      },
+      {
+        "key": "C",
+        "text": "客户端会做健康检查并自动剔除故障 IP，问题只出在客户端 http 库版本太老"
+      },
+      {
+        "key": "D",
+        "text": "轮询只轮换返回顺序，没有健康检查，答案还会被客户端与递归缓存复用一段时间"
+      }
+    ],
+    "answer": [
+      "D"
+    ],
+    "explanation": "## 一、轮询只是名单，不是调度\n\n```\n权威侧轮询   每次应答把同一组 A 记录顺序轮转一下，仅此而已\n             它不知道后端是否活着，也不理解权重、连接数与地域\n客户端行为   多数实现优先用第一条；部分实现自己重排或偏好同网段地址\n缓存介入     答案在客户端与递归层被缓存到 TTL 结束，故障 IP 仍被继续分发\n```\n\n三者叠加的结果很直接：后端挂了，DNS 照样返回它，TTL 内没人能把它从用户手里收回来。\n\n## 二、缺的是健康信息\n\n```\n无探活     DNS 协议里没有后端健康检查，权威感知不到 5xx 与端口不通\n无反馈     客户端不会把「这条 IP 连不上」回写给 DNS\n难摘除     即使能改记录也要等 TTL 走完，故障期间流量照样打过去\n```\n\nTTL 调小能缩短收敛时间，代价是解析 QPS 上升、递归缓存收益下降，而且这仍是事后收敛，不是实时摘除。\n\n## 三、该用什么\n\n```\n本地负载均衡   LVS、Nginx upstream、云 SLB，健康检查秒级摘除故障节点\n全局流量调度   Anycast 或 GSLB，按地域与健康状态返回不同地址\nDNS 的正确位置 选机房与集群入口做粗粒度容灾，别拿来做实例级调度\n```\n\n## 四、错误选项\n\n**A 错**：权威轮询不做延迟测量也不探测后端，不存在把故障节点排到末尾这回事。\n**B 错**：TTL 归零只缩短缓存时间，依然没有健康检查，故障 IP 会被更频繁地重复分发。\n**C 错**：普通客户端不做后端健康检查，问题也不在 HTTP 库，DNS 层面根本没有探活信息可用。",
+    "tags": [
+      "设计",
+      "轮询",
+      "负载均衡",
+      "A 记录"
+    ]
+  },
+  {
+    "id": 1107,
+    "type": "single",
+    "category": "DNS",
+    "difficulty": "中等",
+    "frequency": "中频",
+    "question": "有用户经 CDN 被调度到跨省节点，延迟很高；开启 EDNS Client Subnet 后明显改善。为什么？",
+    "options": [
+      {
+        "key": "A",
+        "text": "ECS 让递归服务器代替客户端完成 TCP 握手，从而在链路层选出一条更快的路径"
+      },
+      {
+        "key": "B",
+        "text": "ECS 把用户 IP 加密后交给权威，只用于计费与统计，调度仍按递归出口地址判断"
+      },
+      {
+        "key": "C",
+        "text": "ECS 把用户网段前缀带给权威，权威按归属地返回就近节点，不再只看递归出口"
+      },
+      {
+        "key": "D",
+        "text": "ECS 扩大了 UDP 应答缓冲，减少截断与重传，所以跨省访问的延迟看起来变低了"
+      }
+    ],
+    "answer": [
+      "C"
+    ],
+    "explanation": "## 一、问题从哪来\n\n```\n没有 ECS   递归服务器用自己的出口 IP 去问权威\n           权威只看到「某运营商某机房的一台递归」，所有用户共享同一条调度结论\n           于是同城用户与跨省用户拿到同一批节点，就近调度失效\n```\n\n早期 CDN 靠一张「递归出口地址到最优节点」的映射表，公共 DNS 把出口集中之后这张表就彻底失真了。\n\n## 二、ECS 怎么工作\n\n```\n发送方是递归服务器，不是客户端（RFC 7871）\nOPT 记录里携带 client subnet：前缀长度加截断后的网络地址\n常见只带 /24（IPv4）或 /56（IPv6），绝不会带完整地址\n权威据此判断归属地，返回该网段最优节点，并把前缀写进应答供缓存分层\n```\n\n用户本身不感知 ECS，是否携带取决于递归服务器的策略；很多公共 DNS 只对白名单内的权威携带前缀，这也解释了为什么同一家 CDN 对不同解析器的调度精度差别很大。\n\n## 三、收益与代价\n\n```\n收益  跨网跨省调度更准、缓存命中更贴合、首字节时间下降\n隐私  即便只带 /24，仍暴露用户所在网段，监管上可能视为个人信息\n成本  应答按前缀分片，缓存命中率下降，权威 QPS 上升\n```\n\n合规上通常要求最小化前缀长度、明确告知并提供退出机制；欧洲等地对 IP 是否属于个人数据长期有争议，这也是不少递归默认不带 ECS 的原因。\n\n## 四、错误选项\n\n**A 错**：ECS 不改动传输层，TCP 握手与链路选择由网络和 CDN 边缘节点完成，与 DNS 选项无关。\n**B 错**：ECS 的作用恰恰是让权威看到用户网段而不再只看递归出口，它不用于计费，也不加密传输。\n**D 错**：ECS 与 UDP 缓冲无关，报文放大靠 EDNS 的 payload size 选项，两者是不同的 OPT 选项。",
+    "tags": [
+      "选型",
+      "ECS",
+      "CDN",
+      "隐私"
+    ]
+  },
+  {
     "id": 1500,
     "type": "single",
     "category": "iptables/firewalld",
@@ -6471,6 +6759,361 @@
       "WAF",
       "自建vs云",
       "TCO"
+    ]
+  },
+  {
+    "id": 1604,
+    "type": "single",
+    "category": "iptables/firewalld",
+    "difficulty": "中等",
+    "frequency": "高频",
+    "question": "iptables -L 显示 INPUT/FORWARD 里没有任何 DROP，转发到后端却不通，iptables-save 里能看到多条 DNAT。最先该做什么？",
+    "options": [
+      {
+        "key": "A",
+        "text": "filter 表的默认策略是 ACCEPT，只要没有显式 DROP 规则，就不会影响任何转发与入站流量"
+      },
+      {
+        "key": "B",
+        "text": "iptables -L 只列 filter 表，DNAT/SNAT 规则要用 iptables -t nat -L -n -v 才能看到"
+      },
+      {
+        "key": "C",
+        "text": "nat 表规则只在内存里生效，内核模块没加载，需要 modprobe iptable_nat 后重建全部规则"
+      },
+      {
+        "key": "D",
+        "text": "conntrack 模块未加载导致 nat 表规则被静默跳过，应先 modprobe nf_conntrack 再重试"
+      }
+    ],
+    "answer": [
+      "B"
+    ],
+    "explanation": "## 一、-L 默认只列 filter 表\n\n```\niptables -L -n -v\n等价于 iptables -t filter -L，只看 INPUT、FORWARD、OUTPUT\niptables -t nat -L -n -v\nDNAT、SNAT、端口映射全在 nat 表，默认视图里一条都看不到\niptables-save | grep -i dnat\n```\n\n现象对得上：filter 表干净、转发却断，说明问题在 nat 或路由，而不是「没有规则」。四张表分工固定，filter 过滤、nat 改地址、mangle 改包、raw 跳过 conntrack，排查时先确认排查对象落在哪张表。\n\n## 二、nat 规则只在连接首包命中\n\nnat 表只有 PREROUTING、POSTROUTING、OUTPUT 三条链，且规则只对每个连接的第一个包求值，之后走 conntrack 快路径。因此 -t nat -L -v 的计数器不涨，并不代表规则没匹配过：抓包看 DNAT 之后的目的地址、conntrack -L 里看到对应映射，才是规则生效的证据。\n\n## 三、错误选项\n\n**A 错**：默认策略 ACCEPT 只影响未被规则匹配的包；若 nat 没做 DNAT，包按原目的地址走出去，照样不通。\n**C 错**：加载规则时 iptables 会自动拉起 iptable_nat 等模块，手工 modprobe 不是常规步骤。\n**D 错**：nf_conntrack 由 nat 规则自动拉起；真没加载时 nat 表加不进规则，不会出现有规则却被静默跳过。",
+    "tags": [
+      "排查",
+      "iptables",
+      "nat",
+      "conntrack"
+    ]
+  },
+  {
+    "id": 1605,
+    "type": "single",
+    "category": "iptables/firewalld",
+    "difficulty": "中等",
+    "frequency": "高频",
+    "question": "NAT 网关 dmesg 反复出现 nf_conntrack: table full, dropping packet，老会话正常而新连接超时。先看什么？",
+    "options": [
+      {
+        "key": "A",
+        "text": "把 nf_conntrack_max 调大即可，buckets 由内核按内存自动扩，不需要单独设置"
+      },
+      {
+        "key": "B",
+        "text": "这是 socket 全连接队列溢出，应调大 net.core.somaxconn 与 tcp_max_syn_backlog"
+      },
+      {
+        "key": "C",
+        "text": "conntrack 表满：先看 count 与 max 比值和新建速率找泄漏源，再调大 max、buckets 并收敛超时"
+      },
+      {
+        "key": "D",
+        "text": "调大 net.netfilter.nf_conntrack_expect_max 即可，前面报错只是 expect 表满的误报"
+      }
+    ],
+    "answer": [
+      "C"
+    ],
+    "explanation": "## 一、报错在说什么\n\n```\ndmesg | tail\nnf_conntrack: table full, dropping packet\ncat /proc/sys/net/netfilter/nf_conntrack_count\ncat /proc/sys/net/netfilter/nf_conntrack_max\ncat /proc/sys/net/netfilter/nf_conntrack_buckets\nconntrack -S\n```\n\nconntrack 是 NAT 与状态防火墙的基础表。表满时受影响的不是全部流量，而是需要新建条目的连接；已有会话因为命中快路径照常转发，现场表现就是「老连接正常、新连接超时」，这也解释了为什么很多业务是延迟几分钟后才集体报错。\n\n## 二、定位与治理\n\n```\nconntrack -L | wc -l\nconntrack -L -p tcp --state ESTABLISHED | head\nsysctl -w net.netfilter.nf_conntrack_max=1048576\nsysctl -w net.netfilter.nf_conntrack_buckets=262144\nsysctl -w net.netfilter.nf_conntrack_tcp_timeout_established=86400\n```\n\nbuckets 决定哈希桶数量，长期按 max 的四分之一给（4.9 之后不指定时内核会按内存自动估算）；只加 max 不动 buckets，哈希链变长，CPU 会先顶不住。超时也要收敛：tcp_timeout_established 默认 432000 秒，五天的保守值在 NAT 网关上会让挂死连接一路堆积。找泄漏源就按源 IP、目的端口聚合 conntrack -L，UDP 与短连接业务单独看。\n\n## 三、错误选项\n\n**A 错**：max 与 buckets 要一起调，只加 max 会让每条哈希链更长，查找变慢甚至先撞 CPU 瓶颈。\n**B 错**：somaxconn 管的是 socket 已完成连接队列，症状是 accept 排队或连接被拒，与 conntrack 报错无关。\n**D 错**：expect 表服务于 FTP 这类需要预期连接的场景，报错原文明确是主表 full，改 expect_max 无效。",
+    "tags": [
+      "排查",
+      "conntrack",
+      "NAT",
+      "内核参数"
+    ]
+  },
+  {
+    "id": 1606,
+    "type": "single",
+    "category": "iptables/firewalld",
+    "difficulty": "困难",
+    "frequency": "中频",
+    "question": "内网客户端访问公网 VIP，被 DNAT 到同网段后端；后端抓包已收到请求并发出响应，客户端仍超时。原因是什么？",
+    "options": [
+      {
+        "key": "A",
+        "text": "后端回包源地址是自身真实 IP，绕过网关直回客户端，客户端不认这个源而丢弃"
+      },
+      {
+        "key": "B",
+        "text": "DNAT 只改了目的地址没改目的端口，后端监听端口与 VIP 端口不一致导致不回包"
+      },
+      {
+        "key": "C",
+        "text": "net.ipv4.ip_forward 未开启，请求根本没从外网网卡转发到内网后端网卡"
+      },
+      {
+        "key": "D",
+        "text": "conntrack 只记录单向五元组，回程包没有匹配项，被当作 NEW 丢在 PREROUTING"
+      }
+    ],
+    "answer": [
+      "A"
+    ],
+    "explanation": "## 一、回程为什么断\n\n```\n客户端 10.0.0.10 -> VIP 203.0.113.5:80\n网关 DNAT 成 10.0.0.20:80，后端收到请求，源地址仍是 10.0.0.10\n后端回包：源 10.0.0.20，目的 10.0.0.10，同网段直接二层回，不经网关\n客户端期待源是 203.0.113.5，收到 10.0.0.20，直接丢弃\n```\n\nDNAT 只改了去程的目的地址，回程由后端按自己的路由表决定。当客户端、后端、网关同处一个网段（hairpin），或后端默认网关不指向做 NAT 的设备时，回包绕开 conntrack，五元组对不上，连接永远建不起来。抓包看到请求到达、后端确实发出响应、客户端侧没有回包，就是典型的非对称路由。\n\n## 二、为什么还要补 SNAT\n\n```\niptables -t nat -A POSTROUTING -s 10.0.0.0/8 -d 10.0.0.0/8 -j MASQUERADE\niptables -t nat -A POSTROUTING -o eth0 -j SNAT --to-source 203.0.113.5\n```\n\n补了 SNAT，回包目的地址被改成 NAT 设备自身，才被迫回到同一台设备做反向转换，路径对称性恢复。这也是 LVS FullNAT、云负载均衡都要求回程经过同一跳的原因。内部服务访问自身公网地址时还需 net.ipv4.conf.all.route_localnet=1，否则目的为 127.0.0.1 的 DNAT 在 PREROUTING 就被丢。\n\n## 三、错误选项\n\n**B 错**：题中后端已抓到请求并发出响应，说明地址与端口转换本身成功，断点在回程路径。\n**C 错**：ip_forward 关掉时包在 PREROUTING 之后就被丢弃，后端根本收不到请求，与已收到并回包矛盾。\n**D 错**：conntrack 记录的是双向元组，回程包会命中同一条连接，不会被当成 NEW 丢弃；真正的问题是回程没经过这台设备。",
+    "tags": [
+      "原理",
+      "DNAT",
+      "NAT",
+      "路由"
+    ]
+  },
+  {
+    "id": 1607,
+    "type": "single",
+    "category": "iptables/firewalld",
+    "difficulty": "中等",
+    "frequency": "高频",
+    "question": "同一台机器上 iptables -L 只看到 3 条规则，nft list ruleset 却是另一套；按脚本放的规则像没生效。先怀疑什么？",
+    "options": [
+      {
+        "key": "A",
+        "text": "nft 只是 iptables 的新前端，两份输出是同一份规则的两种视图，差异来自缓存没刷新"
+      },
+      {
+        "key": "B",
+        "text": "nft list ruleset 默认只显示 inet 表，iptables 规则都在 ip 表里，属于正常现象"
+      },
+      {
+        "key": "C",
+        "text": "两个工具抢同一个 hook，后加载的会覆盖先加载的，重启 nftables 服务即可恢复"
+      },
+      {
+        "key": "D",
+        "text": "iptables 可能仍是 legacy 后端二进制，规则写进 xtables 而非 nf_tables，两套互相不可见"
+      }
+    ],
+    "answer": [
+      "D"
+    ],
+    "explanation": "## 一、两套后端并存\n\n```\niptables --version\niptables v1.8.7 (nf_tables)\n规则被翻译后落到 nf_tables\niptables v1.8.4 (legacy)\n规则落到 ip_tables 内核模块\nalternatives --display iptables\nnft list ruleset\n直接看内核里真正生效的 nft 规则\n```\n\n较新发行版里 iptables 命令通常已是 iptables-nft，只把规则翻译成 nf_tables 语法；但同一台机器完全可能残留 legacy 版本的二进制与脚本。两者各自注册 netfilter hook，两套规则叠加生效而不是互相覆盖。于是 iptables -L 看不到 nft 里的链，nft list ruleset 也看不到 xtables 的规则，谁都觉得自己是对的。\n\n## 二、排查动作\n\n```\nls -l /usr/sbin/iptables*\nupdate-alternatives --set iptables /usr/sbin/iptables-nft\niptables-save | head\nnft list tables\n```\n\nRHEL 8 之后用 alternatives --config iptables 切换。统一到一个后端后再重放规则，并核对 nft list ruleset 与 iptables -S 两边是否一致。混用期间最大的坑是删规则：在 legacy 里删掉的那条，nft 侧依然在拦。\n\n## 三、错误选项\n\n**A 错**：legacy 与 nft 是两套独立的内核接口与数据结构，输出差异不是同一份规则的两种视图，也不能用缓存解释。\n**B 错**：nft list ruleset 默认列出所有 family 的表，包括 ip 与 inet，不会漏掉 iptables 翻译过去的 ip 表。\n**C 错**：hook 是叠加调用而非覆盖，重启 nftables 服务既清不掉 legacy 规则，也解决不了两套并存。",
+    "tags": [
+      "原理",
+      "nftables",
+      "iptables",
+      "内核"
+    ]
+  },
+  {
+    "id": 1608,
+    "type": "single",
+    "category": "iptables/firewalld",
+    "difficulty": "中等",
+    "frequency": "中频",
+    "question": "INPUT 链里先 -A INPUT -j DROP，随后又 -A INPUT -p tcp --dport 22 -j ACCEPT，ssh 仍然不通。为什么？",
+    "options": [
+      {
+        "key": "A",
+        "text": "DROP 只是标记，实际由链的默认策略决定，默认 ACCEPT 时 DROP 不会生效"
+      },
+      {
+        "key": "B",
+        "text": "iptables 对同一条链内规则按优先级排序，ACCEPT 优先级高于 DROP 会自动前置"
+      },
+      {
+        "key": "C",
+        "text": "链内自上而下首次匹配即终止，DROP 在前先命中，后面的 ACCEPT 永远轮不到"
+      },
+      {
+        "key": "D",
+        "text": "ssh 属于已建立连接走 conntrack 快路径，INPUT 链上的规则对它一律不生效"
+      }
+    ],
+    "answer": [
+      "C"
+    ],
+    "explanation": "## 一、首次匹配即终止\n\n```\niptables -A INPUT -j DROP\n先追加的 DROP 落在第 1 条\niptables -A INPUT -p tcp --dport 22 -j ACCEPT\n后追加的 ACCEPT 排在第 2 条\niptables -L INPUT -n -v --line-numbers\n看顺序与每条命中计数\n```\n\n同一条链内规则按顺序逐条比对，命中 target 就结束，不会继续往下找更合适的规则。DROP 在前意味着后面那条 ACCEPT 的计数永远是 0，ssh 自然不通。要插到前面必须用 -I：\n\n```\niptables -I INPUT 1 -p tcp --dport 22 -j ACCEPT\niptables -C INPUT -p tcp --dport 22 -j ACCEPT\n```\n\n内置链走到末尾才落到默认策略 policy，自定义链走到末尾则返回上一层。排查顺序问题最快的办法是加 --line-numbers 看计数，计数为 0 的规则说明根本没轮到它。\n\n## 二、错误选项\n\n**A 错**：DROP 是终结性 target，命中即丢弃，与链默认策略无关，默认 ACCEPT 也不会让它失效。\n**B 错**：iptables 不按 target 优先级重排规则，顺序完全由 -A 与 -I 的写入位置决定。\n**D 错**：conntrack 只影响状态匹配，新连接同样要经过 INPUT 链，规则照样生效。",
+    "tags": [
+      "原理",
+      "iptables",
+      "规则顺序"
+    ]
+  },
+  {
+    "id": 1609,
+    "type": "single",
+    "category": "iptables/firewalld",
+    "difficulty": "中等",
+    "frequency": "中频",
+    "question": "firewall-cmd --add-port=8080/tcp 立刻能用，过一会儿 firewall-cmd --reload，端口就消失了。原因是什么？",
+    "options": [
+      {
+        "key": "A",
+        "text": "没加 --permanent 只改了 runtime 配置，reload 会按永久配置重建 runtime，改动随之丢失"
+      },
+      {
+        "key": "B",
+        "text": "端口要手工写进 zone 的 xml 才生效，firewall-cmd 命令只做语法检查不真正下发"
+      },
+      {
+        "key": "C",
+        "text": "默认 zone 每次 reload 会重选网卡，8080 落在旧 zone 上，需要重新绑定接口"
+      },
+      {
+        "key": "D",
+        "text": "firewalld 只允许开放 1024 以下的特权端口，8080 被静默丢弃且不回显报错"
+      }
+    ],
+    "answer": [
+      "A"
+    ],
+    "explanation": "## 一、两套配置\n\n```\nfirewall-cmd --add-port=8080/tcp\n只改 runtime，立即生效，reload 后丢失\nfirewall-cmd --permanent --add-port=8080/tcp\n写入 /etc/firewalld/zones/public.xml，需 reload 或 restart 才生效\nfirewall-cmd --runtime-to-permanent\n把当前 runtime 整体固化成永久配置\nfirewall-cmd --reload\n重新加载 /usr/lib/firewalld 与 /etc/firewalld，runtime 被丢弃\n```\n\nfirewalld 的设计是 runtime 与 permanent 分离：命令默认只改内存里的运行态，reload 用磁盘上的永久配置重建运行态。所以「加了端口能用、reload 就没了」几乎一定是漏了 --permanent，而不是命令写错。\n\n## 二、先确认落在哪个 zone\n\n```\nfirewall-cmd --get-active-zones\nfirewall-cmd --get-default-zone\nfirewall-cmd --zone=public --list-all\n```\n\n--add-port 作用于默认 zone；若网卡实际绑在别的 zone，端口规则与真实流量不在同一个 zone 里，即使永久生效也可能放不开。firewalld 0.9 之后底层走 nftables，可以用 nft list ruleset 对照，但不要手工改 nft 规则，下一次 reload 会被冲掉。\n\n## 三、错误选项\n\n**B 错**：firewall-cmd 会真实下发到 netfilter 并立即生效，不是只做语法检查；写 xml 只是落盘固化的一种方式。\n**C 错**：reload 不会重选 zone 绑定，接口与 zone 的关系来自配置和 NetworkManager，端口丢失的根因是 runtime 未固化。\n**D 错**：firewalld 对 1024 以下端口没有特权限制，8080 这类高位端口可以正常开放。",
+    "tags": [
+      "排查",
+      "firewalld",
+      "配置"
+    ]
+  },
+  {
+    "id": 1610,
+    "type": "single",
+    "category": "iptables/firewalld",
+    "difficulty": "中等",
+    "frequency": "高频",
+    "question": "宿主机 firewalld 只放了 22 和 443，docker run -p 0.0.0.0:3306:3306 之后外网仍能直连 3306。为什么？",
+    "options": [
+      {
+        "key": "A",
+        "text": "firewalld 的 public zone 默认信任 docker0 网桥，所有容器端口自动获得放行"
+      },
+      {
+        "key": "B",
+        "text": "dockerd 自己往 nat/filter 表写 DOCKER 链并做 DNAT，绕过 firewalld 的 INPUT 与 zone 策略"
+      },
+      {
+        "key": "C",
+        "text": "docker 的 iptables 规则只是注释，实际放行来自 net.ipv4.ip_forward 被容器置 1"
+      },
+      {
+        "key": "D",
+        "text": "firewalld 在 docker 启动时退出并切到 nftables 兼容模式，zone 规则被整体丢弃"
+      }
+    ],
+    "answer": [
+      "B"
+    ],
+    "explanation": "## 一、docker 自己管防火墙\n\n```\ndocker run -d -p 0.0.0.0:3306:3306 mysql\n外网可直连\ndocker run -d -p 127.0.0.1:3306:3306 mysql\n只监听本机\niptables -t nat -L DOCKER -n -v\niptables -L DOCKER-USER -n -v\n```\n\ndockerd 启动或 run 容器时直接调用 iptables：在 nat 表 DOCKER 链写 DNAT，在 filter 表建 DOCKER、DOCKER-USER、DOCKER-ISOLATION-STAGE-1/2 等链，并在 FORWARD 里挂跳转。firewalld 只维护自己那套 zone 链，两者互不知情：firewalld 里没放 3306，docker 照样把端口 DNAT 到容器，包从 FORWARD 走，根本不经过 firewalld 的 INPUT 判定。\n\n## 二、正确的收敛方式\n\n```\niptables -I DOCKER-USER -p tcp --dport 3306 -j DROP\n容器只监听本机：-p 127.0.0.1:3306:3306\ndaemon.json 里 iptables 置 false 需自管规则，仅限有 CNI 的平台\n```\n\n不要指望 firewall-cmd 去堵：DNAT 在 nat 表 PREROUTING 已完成，zone 规则管不到。另一个坑是 firewalld reload 可能清掉 docker 链，此后容器网络异常，需要重启 dockerd 恢复，因此跑容器的节点不要随意 reload firewalld。\n\n## 三、错误选项\n\n**A 错**：firewalld 的 zone 不信任 docker0，docker 的放行来自它自己写的 iptables 规则，与 zone 信任设置无关。\n**C 错**：ip_forward 是转发的前提条件而非放行策略，打开它不会让某个端口变成对外可见。\n**D 错**：docker 启动不会让 firewalld 退出，两者可以同时运行，问题恰恰是它们各管一套表。",
+    "tags": [
+      "安全",
+      "docker",
+      "firewalld",
+      "iptables"
+    ]
+  },
+  {
+    "id": 1611,
+    "type": "single",
+    "category": "iptables/firewalld",
+    "difficulty": "困难",
+    "frequency": "低频",
+    "question": "同一组 8 条源地址限制在 INPUT、FORWARD、OUTPUT 各抄了一遍，改一次漏一处。生产上更该怎么做？",
+    "options": [
+      {
+        "key": "A",
+        "text": "把规则写成 iptables-restore 脚本，每次变更全量重载，靠脚本保证三处一致即可"
+      },
+      {
+        "key": "B",
+        "text": "用 iptables -N 建链再插到三条内置链，跳转与返回值要额外处理，反而更容易出错"
+      },
+      {
+        "key": "C",
+        "text": "改用 firewalld rich rule 分别写进三个 zone，zone 各自绑定链，仍需三处维护"
+      },
+      {
+        "key": "D",
+        "text": "自建一条过滤链只维护一份规则，三条内置链各留一条 -j 跳转，计数器也聚合在一处"
+      }
+    ],
+    "answer": [
+      "D"
+    ],
+    "explanation": "## 一、自定义链解决什么\n\n```\niptables -N MYFILTER\niptables -A MYFILTER -s 10.0.0.0/8 -j ACCEPT\niptables -A MYFILTER -m comment --comment deny-other -j DROP\niptables -A INPUT -j MYFILTER\niptables -A FORWARD -j MYFILTER\niptables -L MYFILTER -n -v\n```\n\n自定义链是一组规则的命名容器，本身不能被内核直接挂 hook，必须由内置链用 -j 跳进去。规则只维护一份，三处引用各留一条跳转，改一处即全网生效，这是生产防火墙可维护性的核心。附带好处是计数器聚合：iptables -L MYFILTER -v 一眼看到整组规则命中了多少包，不必在内置链里翻几十条。\n\n## 二、必须记住的两个细节\n\n```\n自定义链没有默认策略\n末尾没写显式 DROP 或 RETURN 时，控制权回到调用它的那条链继续往下走\n要早于其它规则生效，跳转必须用 -I 插在内置链前面\n```\n\n返回值语义是 RETURN：匹配到 RETURN 或走到链尾，就回到上一层继续按顺序执行。排查时先看跳转那一条的计数，计数为 0 说明流量压根没进这条链，问题在内置链的前序规则或 hook 方向。\n\n## 三、错误选项\n\n**A 错**：全量重载会清空计数器、中断瞬时连接，三处引用仍然重复，只是把同步责任交给脚本和人。\n**B 错**：建链加跳转正是为了避免重复，RETURN 与链尾语义清晰，谈不上更容易出错。\n**C 错**：rich rule 仍要按 zone 分别写，三处维护的问题原样保留，还多绑了一层 zone 概念。",
+    "tags": [
+      "设计",
+      "iptables",
+      "自定义链"
+    ]
+  },
+  {
+    "id": 1612,
+    "type": "single",
+    "category": "iptables/firewalld",
+    "difficulty": "中等",
+    "frequency": "低频",
+    "question": "老配置写 -m state --state ESTABLISHED,RELATED，新内核提示 state 匹配已过时。正确的迁移写法是？",
+    "options": [
+      {
+        "key": "A",
+        "text": "只要把模块名换成 conntrack 就行，参数名仍然是 --state，两者的语义与状态集合完全一致"
+      },
+      {
+        "key": "B",
+        "text": "state 与 conntrack 两个匹配器完全等价，只是模块换了名字，语法可以混用且无需改动旧配置"
+      },
+      {
+        "key": "C",
+        "text": "改用 -m conntrack --ctstate ESTABLISHED,RELATED，模型相同但多了 ctstatus 等匹配维度"
+      },
+      {
+        "key": "D",
+        "text": "改用 -m conntrack --state 参数，conntrack 模块向下兼容旧参数名，无需改动原有规则写法"
+      }
+    ],
+    "answer": [
+      "C"
+    ],
+    "explanation": "## 一、state 是历史遗留\n\n```\niptables -A INPUT -m state --state ESTABLISHED,RELATED -j ACCEPT\n旧写法，xt_state 模块，是 conntrack 的兼容包装\niptables -A INPUT -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT\n新写法，参数名是 --ctstate\niptables -A INPUT -m conntrack --ctproto tcp --ctorigsrc 10.0.0.0/8 -j ACCEPT\n还能按协议、原始源地址等维度匹配\n```\n\nstate 匹配器在新内核与新版 iptables 上仍可用但逐步被标记过时，nftables 侧只保留 ct state。两者状态集合不完全一样：conntrack 还能表达 SNAT、DNAT 这类地址被转换过的状态，state 只有 NEW、ESTABLISHED、RELATED、INVALID。\n\n## 二、迁移注意\n\n```\nsed -i 把 -m state --state 整体替换为 -m conntrack --ctstate\niptables-save 检查是否还有 -m state 残留\nnft 版写法：ct state established,related accept\n```\n\n迁移时参数名必须一起改，写成 -m conntrack --state 会直接报错。另外 RELATED 依赖 FTP、SIP 等 helper 模块，容器或精简内核里 helper 缺失时 RELATED 不会命中，这是老配置看起来「换了模块就不灵」的常见原因。\n\n## 三、错误选项\n\n**A 错**：模块换了参数名也变了，conntrack 用的是 --ctstate，它不接受 --state。\n**B 错**：两者状态集合并不完全等价，conntrack 多出 SNAT、DNAT 等状态与更多匹配维度。\n**D 错**：conntrack 模块不兼容 --state 参数，照抄旧参数会被 iptables 直接拒绝。",
+    "tags": [
+      "原理",
+      "conntrack",
+      "iptables"
+    ]
+  },
+  {
+    "id": 1613,
+    "type": "single",
+    "category": "iptables/firewalld",
+    "difficulty": "简单",
+    "frequency": "中频",
+    "question": "要给所有容器统一加一条入站限制，且 dockerd 重启、容器重建后规则仍在，应写在哪条链？",
+    "options": [
+      {
+        "key": "A",
+        "text": "DOCKER-USER 链：docker 保证它存在且不自己清理，FORWARD 里排在 DOCKER 之前被引用"
+      },
+      {
+        "key": "B",
+        "text": "INPUT 链：容器流量最终都会回到 INPUT，写在这里对所有容器一视同仁"
+      },
+      {
+        "key": "C",
+        "text": "DOCKER 链：docker 自动生成的转发规则都在这里，加在最前面即可优先生效"
+      },
+      {
+        "key": "D",
+        "text": "FORWARD 链末尾：默认策略是 DROP，追加到末尾即可拦截未显式放行的容器流量"
+      }
+    ],
+    "answer": [
+      "A"
+    ],
+    "explanation": "## 一、链的位置与生命周期\n\n```\niptables -L FORWARD -n -v --line-numbers\ndocker 自插的跳转：先 -j DOCKER-USER，再 -j DOCKER-ISOLATION-STAGE-1，然后 -j DOCKER\niptables -I DOCKER-USER -p tcp --dport 6379 -j DROP\niptables -L DOCKER-USER -n -v\n```\n\nDOCKER-USER 由 dockerd 创建并保证存在，容器流量在 FORWARD 里先经过它，再到 docker 自己生成的 DOCKER 链。docker 清理与重建规则时不动这条链，所以写在这里的规则在 dockerd 重启、容器重建后依然有效，这是官方留给用户的正式位置。\n\n## 二、为什么必须用 -I\n\n```\n链尾默认有一条 -j RETURN\niptables -A DOCKER-USER 加在 RETURN 之后，永远轮不到\niptables -I DOCKER-USER 插到最前才真正生效\n```\n\n这条 RETURN 让未被匹配的流量回到 FORWARD 继续走 docker 的转发规则。排查时先看 DOCKER-USER 各条计数，计数为 0 说明位置加错了；再结合 conntrack 与 nat 表 DOCKER 链确认 DNAT 是否发生。\n\n## 三、错误选项\n\n**B 错**：容器入站流量走的是 FORWARD 而非 INPUT，写 INPUT 拦不到，这是最常见的误区。\n**C 错**：DOCKER 链每次容器启停都会被 docker 重写，手写规则会被清掉，且它排在 DOCKER-USER 之后。\n**D 错**：FORWARD 默认策略常被 docker 设为 DROP，但通用规则追加到末尾同样容易被前面的 RETURN 跳过，不具确定性。",
+    "tags": [
+      "运维",
+      "docker",
+      "iptables"
     ]
   },
   {
@@ -58750,6 +59393,1014 @@
     ]
   },
   {
+    "id": 8668,
+    "type": "single",
+    "category": "Linux 基础",
+    "difficulty": "中等",
+    "frequency": "中频",
+    "question": "同一批机器的 /sys/fs/cgroup 下，A 机是 cpu.max、memory.max 这些文件，B 机是 cpu、memory、blkio 等目录。这最可能说明什么？",
+    "options": [
+      {
+        "key": "A",
+        "text": "A 机跑的是 cgroup v2 单一层级树，控制器文件集中在统一目录；B 机是 v1 每控制器一棵树"
+      },
+      {
+        "key": "B",
+        "text": "A 机是 cgroup v1 的分解挂载，B 机是 v2 的统一挂载，只是两边目录命名习惯不同"
+      },
+      {
+        "key": "C",
+        "text": "两台都是 v2，差别只在 systemd 有没有打开 memory 控制器的委派开关"
+      },
+      {
+        "key": "D",
+        "text": "A 机内核没编 memory cgroup，B 机编了全套控制器，跟 cgroup 版本没有关系"
+      }
+    ],
+    "answer": [
+      "A"
+    ],
+    "explanation": "## 一、两种结构的区别\n\n```\ncgroup v1  每个控制器一棵独立的树：/sys/fs/cgroup/cpu、/sys/fs/cgroup/memory ...\n           同一进程可以同时属于多棵树，各子系统分别决定它挂在哪个 cgroup\ncgroup v2  只有一棵统一树：/sys/fs/cgroup，控制器以 cpu.max、memory.max 这类文件出现\n           进程在树里只有一个位置，控制器由 cgroup.subtree_control 逐级向下委派\n```\n\nv2 的动机是消除 v1 的「一个进程多处归属」：v1 里同一进程可以在 cpu 树属于 A、在 memory 树属于 B，两个控制器的策略互相看不见，写规则的人只能来回对账。v2 把归属收敛成单一层级，任何控制器看到的都是同一批成员。\n\n## 二、现场怎么判断\n\n```\nstat -fc %T /sys/fs/cgroup   # cgroup2fs 即 v2；tmpfs 通常意味着 v1\nmount | grep cgroup          # v2 只有一行 cgroup2 on /sys/fs/cgroup\nls /sys/fs/cgroup            # 看到 cpu.max / memory.max 是 v2，看到 cpu/ memory/ 目录是 v1\n```\n\n混合模式（hybrid）最常见：systemd 把 v2 挂在 /sys/fs/cgroup/unified，其余控制器仍是 v1，这时两边都得看。Kubernetes 1.25 之后默认 cgroup v2，排查 limit 类问题先确认版本——v1 的 memory.limit_in_bytes 在 v2 上根本不存在，照着老文档 cat 会直接报文件不存在。\n\n## 三、错误选项\n\n**B 错**：目录形态恰好相反，v1 才是按控制器分树，v2 是统一挂载。\n**C 错**：这不是 systemd 开关的差别，v1 与 v2 是两套不同的内核接口，不能靠委派开关互相转换。\n**D 错**：控制器是否编进内核与层级结构是两件事，判断版本要看挂载类型而不是控制器清单。",
+    "tags": [
+      "原理",
+      "cgroup",
+      "namespace",
+      "容器"
+    ]
+  },
+  {
+    "id": 8669,
+    "type": "single",
+    "category": "Linux 基础",
+    "difficulty": "中等",
+    "frequency": "高频",
+    "question": "节点 free 还剩 20G，容器 limit 512Mi，dmesg 出现 Memory cgroup out of memory 后 java 进程被杀。怎么判断？",
+    "options": [
+      {
+        "key": "A",
+        "text": "属于节点级 OOM：宿主机物理内存已被其它容器吃满，需要先扩容节点内存"
+      },
+      {
+        "key": "B",
+        "text": "是 memory.high 软限触发的回收节流，只会丢 page cache 不会杀掉进程"
+      },
+      {
+        "key": "C",
+        "text": "memcg 层 OOM：用量触到 memory.max 就在这个 cgroup 内选进程杀，与节点空闲无关"
+      },
+      {
+        "key": "D",
+        "text": "是 swap 分区用尽导致的全局回收失败，先扩 swap 再重启容器即可恢复"
+      }
+    ],
+    "answer": [
+      "C"
+    ],
+    "explanation": "## 一、两种 OOM 不是一回事\n\n```\n整机 OOM   节点物理内存加 swap 耗尽，内核在全局选进程杀\n           dmesg: Out of memory: Killed process 12345 (java)\nmemcg OOM  某个 cgroup 触到 memory.max（或 max 加 swap.max）\n           只在这个 cgroup 的成员里选进程杀，节点可能还剩几十 G\n           dmesg: Memory cgroup out of memory: Killed process 12345 (java)\n```\n\n关键点：limit 是**这个容器自己的天花板**，与节点余量无关。反过来也一样，节点内存再紧张，只要没超出各自 cgroup 的 max，容器也不会因此被杀（除非整机 OOM 真的发生）。\n\n## 二、内核在 cgroup 内怎么挑受害者\n\n```\n同 cgroup 内按 oom_score 排序：RSS 越大分越高，越容易被选中\nmemory.oom.group=1 时整组一起杀，K8s 部分版本对容器默认开启\n1 号进程若就是业务进程（没加 --init），被杀即整个容器退出\n/proc/<pid>/oom_score_adj 可调，但容器内通常看不到也改不动\n```\n\n## 三、排查顺序\n\n```\ncat /sys/fs/cgroup/<path>/memory.max       # v2 硬顶\ncat /sys/fs/cgroup/<path>/memory.current   # 当前计入量\ncat /sys/fs/cgroup/<path>/memory.events    # oom 与 oom_kill 计数\ncat /sys/fs/cgroup/<path>/memory.stat      # anon 是否真的超了\n```\n\n如果 anon 远小于 max 却仍然 oom_kill，多半是 page cache 与内核内存一起把计入量顶上去，或者进程存在采样抓不到的瞬时峰值。\n\n## 四、错误选项\n\n**A 错**：节点还有 20G 空闲，整机 OOM 的前提不成立；日志措辞里带 cgroup 就说明是层级内触发。\n**B 错**：memory.high 的行为是节流加强制回收，把进程按在分配上限上变慢，不会直接杀进程。\n**D 错**：日志没提 swap 用尽，全局回收失败对应的是整机 OOM 措辞，不是 cgroup 这一层。",
+    "tags": [
+      "排查",
+      "cgroup",
+      "内存",
+      "OOM"
+    ]
+  },
+  {
+    "id": 8670,
+    "type": "single",
+    "category": "Linux 基础",
+    "difficulty": "困难",
+    "frequency": "高频",
+    "question": "容器 limit 1 核，平均 CPU 只有 0.6 核，但 P99 延迟每 100ms 抖一次，cpu.stat 里 nr_throttled 持续增长。为什么？",
+    "options": [
+      {
+        "key": "A",
+        "text": "limit 写成 1 核会把进程绑在某个固定物理核上，该核排队造成抖动"
+      },
+      {
+        "key": "B",
+        "text": "cpu.max 的 CFS 配额按周期充值，一个周期内配额用完就被 throttle 到下次充值"
+      },
+      {
+        "key": "C",
+        "text": "平均使用率低于 limit 说明配额没生效，抖动其实来自内存回收而非 CPU"
+      },
+      {
+        "key": "D",
+        "text": "CFS 在超出配额时会降低 CPU 运行频率，进程实际跑在更低的频率上"
+      }
+    ],
+    "answer": [
+      "B"
+    ],
+    "explanation": "## 一、cpu.max 的真实语义\n\n```\ncpu.max = 100000 100000   每 100ms 周期内最多跑 100ms CPU 时间，即 1 核\ncpu.max = 150000 100000   1.5 核！第二个数是周期 cfs_period_us，第一个是配额\n```\n\nCFS 用**带宽控制**实现限额：每个周期（默认 100ms）给这个 cgroup 发一张配额票，票用完，组内所有任务被 throttle，直到下个周期重新充值。\n\n```\nruntime          已消耗的 CPU 时间\nnr_periods       经历过的周期数\nnr_throttled     其中发生节流的周期数\nthrottled_time   被压住的总时长\n```\n\n## 二、为什么会出现周期性毛刺\n\n平均 0.6 核不代表每个 100ms 都是 0.6 核。突发时它可能在周期前 60ms 就用光 100ms 配额，剩下 40ms 全部被压住：\n\n```\n周期开始  6 个线程同时干活  60ms 用光 100ms 配额\n          剩余 40ms 全部 throttle（nr_throttled 加一）\n          下个周期重新充值，继续突发\n```\n\n表现就是 P99 每 100ms 抖一下、延迟分布出现固定间隔的台阶。判定看 nr_throttled 是否持续增长、throttled_time 占周期的比例，而不是看平均利用率。\n\n## 三、怎么缓解\n\n```\n调大周期  cpu.cfs_period_us 从 100ms 提到 1s，突发窗口更长，超卖风险也更大\n提高 limit 或使用 cpu.max.burst，允许额度内累积突发\n收敛并发    线程池、GOMAXPROCS、JVM 线程数，减少一个周期内吃满配额的概率\n```\n\n治本还是让 limit 与真实并发匹配：单线程延迟敏感型负载被 1 核 quota 卡住，体感比 CPU 不够更差。\n\n## 四、错误选项\n\n**A 错**：cgroup 不绑核，CPU 亲和性归 cpuset 控制器管，与 cpu.max 无关。\n**C 错**：nr_throttled 持续增长就是配额正在生效，抖动恰恰是生效带来的副作用。\n**D 错**：CFS 不做降频，频率由 cpufreq 与硬件决定，节流只是不给它 CPU 时间。",
+    "tags": [
+      "原理",
+      "cgroup",
+      "CPU",
+      "CFS"
+    ]
+  },
+  {
+    "id": 8671,
+    "type": "single",
+    "category": "Linux 基础",
+    "difficulty": "中等",
+    "frequency": "中频",
+    "question": "两个容器都设了 CPU 限制，A 用 cpu.weight=200，B 用 cpu.max 限 1 核。两者行为上最本质的区别是什么？",
+    "options": [
+      {
+        "key": "A",
+        "text": "cpu.weight 是硬上限，权重越大能拿到的绝对 CPU 时间就越多"
+      },
+      {
+        "key": "B",
+        "text": "cpu.max 是软限，只在其它 cgroup 空闲时才允许超过配额运行"
+      },
+      {
+        "key": "C",
+        "text": "cpu.weight 只作用于 nice 值，与 cgroup 的调度权重没有关系"
+      },
+      {
+        "key": "D",
+        "text": "cpu.weight 只在争抢时按比例分，空闲不受限；cpu.max 是任何时刻的硬顶"
+      }
+    ],
+    "answer": [
+      "D"
+    ],
+    "explanation": "## 一、两类控制的本质\n\n```\ncpu.weight（v1 的 cpu.shares）  相对权重，只在**有竞争**时起作用\n  默认 100，范围 1 到 10000；两个 cgroup 权重 200:100 且都跑满，按 2:1 分\n  只有一个 cgroup 忙时，它可以吃掉整机 CPU，不受权重限制\n\ncpu.max（v1 的 cfs_quota_us 加 cfs_period_us）  绝对上限，任何时刻都生效\n  到点就 throttle，哪怕整机一半 CPU 空着也不给\n```\n\n一句话：weight 解决「不够分的时候怎么分」，max 解决「最多只能用多少」。\n\n## 二、K8s 里谁对应谁\n\n```\nrequests.cpu  → cpu.weight（v2）/ cpu.shares（v1），调度依据，竞争时的分配比例\nlimits.cpu    → cpu.max（v2）/ cfs_quota（v1），硬限，触发 throttling\n```\n\n所以只设 requests 不设 limits 的容器永远不会被限流；只设 limits 不设 requests 的容器，权重取默认值 2（K8s 对 v2 的换算），节点超卖时会最先被饿。\n\n## 三、实践建议\n\n```\n延迟敏感服务  设 requests 保住权重，limits 留 1.5 到 2 倍余量而不是卡着峰值\n批处理任务    只设 requests 或较低 limits，允许借用空闲算力，提高装箱率\n两者都设      注意 limits 与 requests 差距过大时，超卖会集中体现在 throttle 上\n```\n\n## 四、错误选项\n\n**A 错**：weight 不是上限，权重高只影响竞争时的分配比例，不会给到超过整机的资源。\n**B 错**：正好相反，cpu.max 是硬顶，其它 cgroup 空闲也不会突破配额。\n**C 错**：weight 在 CFS 里就是调度权重本身，和 nice 是同一套调度器视角的两个入口，不能割裂。",
+    "tags": [
+      "原理",
+      "cgroup",
+      "CPU",
+      "调度"
+    ]
+  },
+  {
+    "id": 8672,
+    "type": "single",
+    "category": "Linux 基础",
+    "difficulty": "困难",
+    "frequency": "高频",
+    "question": "想给容器加一层缓冲：超阈值先节流回收而不是直接 OOM。memory.high、memory.max、memory.swap.max 怎么分工？",
+    "options": [
+      {
+        "key": "A",
+        "text": "memory.high 是硬顶超了就 OOM，memory.max 只是接近时的告警阈值"
+      },
+      {
+        "key": "B",
+        "text": "三者都是硬限，区别只在统计范围是匿名页、文件页还是交换分区"
+      },
+      {
+        "key": "C",
+        "text": "high 触发节流回收让进程变慢，max 是硬顶回收不动才 OOM，swap.max 管交换用量"
+      },
+      {
+        "key": "D",
+        "text": "memory.high 限制内核态内存，memory.max 限制用户态匿名内存占用"
+      }
+    ],
+    "answer": [
+      "C"
+    ],
+    "explanation": "## 一、三个阈值对应三种行为\n\n```\nmemory.high     软限。越过内核就主动节流并强制回收，进程被按慢；回收不掉也继续压\n                正常情况不触发 OOM，但会把应用拖成慢查询\nmemory.max      硬限。回收不动就触发 memcg OOM killer，杀进程\nmemory.swap.max 该 cgroup 能用的 swap 额度（v1 用 memory.memsw 组合口径）\n```\n\nv2 的设计意图就是把「惩罚」和「杀」拆开：high 是缓冲带，max 是最后一道门。\n\n## 二、典型配法\n\n```\nhigh = 1.2G  max = 1.5G   给突发留缓冲，先变慢再被杀\nhigh = max               等于关掉缓冲，行为退回「一超就杀」\n只设 max 不设 high       突发直接撞硬顶，OOM 来得毫无预兆\n```\n\nK8s 默认不设 memory.high，所以容器 OOM 常常是「瞬间从健康到被杀」，中间没有过渡态，这也是很多团队第一次接触 high 的动机。\n\n## 三、看什么指标\n\n```\nmemory.events 里的 high 计数        越过软限的次数，说明应用长期顶着上限跑\nmemory.events 里的 max 计数         撞硬顶次数，不必然伴随 oom_kill\nmemory.events 里的 oom_kill         真正被杀的次数\nmemory.stat 的 pgscan / pgsteal     回收压力，high 生效时明显上涨\n```\n\n如果 high 事件频繁而 oom_kill 为 0，说明缓冲带在起作用，该做的是降内存或调 limit，而不是等它被杀。\n\n## 四、错误选项\n\n**A 错**：正好相反，high 是软限做节流，max 才是硬顶触发 OOM。\n**B 错**：三者行为差别极大，一个是节流、一个是杀死、一个是 swap 额度，不是统计范围之分。\n**D 错**：high 与 max 都作用于整个 cgroup 的计入内存（含内核部分），不按用户态内核态切分。",
+    "tags": [
+      "原理",
+      "cgroup",
+      "内存",
+      "回收"
+    ]
+  },
+  {
+    "id": 8673,
+    "type": "single",
+    "category": "Linux 基础",
+    "difficulty": "简单",
+    "frequency": "中频",
+    "question": "面试官让你讲清容器隔离的底座。下面关于 Linux namespace 类型与职责的对应，正确的是？",
+    "options": [
+      {
+        "key": "A",
+        "text": "pid 隔离进程号，net 隔离网卡路由端口，mnt 隔离挂载点，user 隔离 uid 映射"
+      },
+      {
+        "key": "B",
+        "text": "ipc 隔离网络套接字，uts 隔离挂载表，cgroup 隔离块设备的 IO 权重"
+      },
+      {
+        "key": "C",
+        "text": "pid 隔离父进程可见性，mnt 隔离文件系统类型，net 隔离的是主机名"
+      },
+      {
+        "key": "D",
+        "text": "user 隔离用户口令，uts 隔离进程树，time 隔离系统的时钟源与频率"
+      }
+    ],
+    "answer": [
+      "A"
+    ],
+    "explanation": "## 一、八种命名空间各管一段\n\n```\npid     进程号与进程树视图，容器内 1 号进程、看不到宿主进程\nnet     网卡、IP、路由表、端口、iptables 规则、socket 本身\nmnt     挂载点视图，容器的根文件系统靠它（pivot_root 切换）\nuts     主机名与域名，hostname 与 domainname\nipc     System V IPC 与 POSIX 消息队列、共享内存\nuser    uid 与 gid 映射，容器内 root 映射为宿主非特权 uid\ncgroup  可见的 cgroup 树视图，v2 里也用于安全委派\ntime    CLOCK_MONOTONIC 与 BOOTTIME 的偏移（较新内核，容器快照常用）\n```\n\n## 二、容器默认建了哪几个\n\n```\ndocker run 默认建 pid / net / mnt / uts / ipc 五个，user 需显式开启\ncgroup namespace 在 cgroup v2 加 systemd 驱动下默认开启\ntime namespace 需内核 5.6 以上且运行时支持，多数发行版还没默认打开\n--pid=host、--net=host 就是主动放弃对应那一层隔离\n```\n\n## 三、现场怎么确认\n\n```\nls -l /proc/1/ns/            每个命名空间一个符号链接，带 inode 号\nreadlink /proc/self/ns/pid   两个进程 inode 相同即在同一个命名空间\nnsenter -t <pid> -n ss -lntp 切入目标进程的网络命名空间看监听\n```\n\n## 四、错误选项\n\n**B 错**：ipc 管的是进程间通信对象而不是网络套接字，uts 管主机名不挂载表，cgroup 管树视图不是 IO 权重。\n**C 错**：pid 隔离的是进程号可见性，mnt 隔离挂载点而非文件系统类型，主机名归 uts 不归 net。\n**D 错**：user 映射的是 uid 与 gid 而不是口令库，uts 管主机名不是进程树，time 偏移的是时钟读数不是时钟源。",
+    "tags": [
+      "原理",
+      "namespace",
+      "容器",
+      "隔离"
+    ]
+  },
+  {
+    "id": 8674,
+    "type": "single",
+    "category": "Linux 基础",
+    "difficulty": "简单",
+    "frequency": "高频",
+    "question": "在容器里执行 ps aux 只看到 3 个进程（含 ps 自己），而节点上这个容器明明跑着几十个进程。为什么？",
+    "options": [
+      {
+        "key": "A",
+        "text": "镜像里的 ps 被裁剪过，只读 /proc 的部分目录，装上完整 procps 就能看全"
+      },
+      {
+        "key": "B",
+        "text": "cgroup 的 pids 限制超过上限后，多出来的进程被隐藏不再显示"
+      },
+      {
+        "key": "C",
+        "text": "docker 默认用 hidepid 挂载 /proc，非 root 用户看不到其它进程"
+      },
+      {
+        "key": "D",
+        "text": "容器在独立 pid namespace 里，只能看到本命名空间的进程，1 号是入口进程"
+      }
+    ],
+    "answer": [
+      "D"
+    ],
+    "explanation": "## 一、ps 读的是 /proc，而 /proc 受 pid namespace 约束\n\n```\nps 遍历 /proc/<pid> 目录\n容器内的 /proc 是重新挂载的 procfs，只呈现本 pid namespace 的进程\n所以看不到宿主进程，也看不到兄弟容器的进程\n```\n\n「ps 只看到几个进程」不是 ps 被裁剪，而是它看到的世界本来就那么大：入口进程、它的子进程，加上 ps 自己。\n\n## 二、容器内 1 号进程的特殊性\n\n```\n信号  内核只对带 handler 的信号放行给 1 号进程，SIGKILL 等少数除外\n回收  pid namespace 的 init 负责收僵尸；1 号是业务进程时通常不 wait 子进程\n     于是容器内堆出大量 defunct，PDEATHSIG 之类机制也不生效\n退出  1 号退出即整个 pid namespace 结束，容器随之终止\n```\n\n这就是 --init 或 tini 存在的理由：真正的 init 负责转发信号、回收僵尸。\n\n## 三、想从宿主看全\n\n```\n宿主上 ps aux 能看到所有容器进程，因为用的是宿主 pid namespace\n按容器过滤：docker top <cid>，或 crictl ps 后按 cgroup 匹配\n反查归属：cat /proc/<pid>/cgroup 看它属于哪个容器\n```\n\n## 四、错误选项\n\n**A 错**：procps 版本不影响可见进程集合，装完整版也只能看到本命名空间的进程。\n**B 错**：pids 控制器到上限时让 fork 失败返回 EAGAIN，不会隐藏已有进程。\n**C 错**：hidepid 是宿主上挂载 /proc 的选项，用来隐藏其他用户的进程，与容器内看不到宿主进程无关。",
+    "tags": [
+      "排查",
+      "namespace",
+      "PID",
+      "容器"
+    ]
+  },
+  {
+    "id": 8675,
+    "type": "single",
+    "category": "Linux 基础",
+    "difficulty": "困难",
+    "frequency": "高频",
+    "question": "容器内存监控常年在 60%，却反复 OOMKilled，memory.events 里 oom_kill 计数在涨。最可能的原因是什么？",
+    "options": [
+      {
+        "key": "A",
+        "text": "监控采样间隔太长统计不准，只要把 limit 直接调大 20% 就能解决"
+      },
+      {
+        "key": "B",
+        "text": "page cache 与内核内存同样计入 cgroup，短时峰值或刷盘抖动会瞬间顶到 max"
+      },
+      {
+        "key": "C",
+        "text": "是 kubelet 因节点 DiskPressure 主动驱逐，与内核 OOM 机制没有关系"
+      },
+      {
+        "key": "D",
+        "text": "容器内 free 显示的可用内存偏低，说明 limit 设置小于进程真实 RSS"
+      }
+    ],
+    "answer": [
+      "B"
+    ],
+    "explanation": "## 一、容器的「内存使用率」经常是错觉\n\n```\n计入 cgroup 的包括：anon（堆栈）、file（page cache）、slab、sock、kernel_stack、页表\n监控口径常只取 anon 或 working_set，于是显示 60%\nmemory.current 是全部计入项之和，可能早已贴着 memory.max\n```\n\npage cache 在容器里不会主动回收：只要没有内存压力，读过的文件页就一直留着。再叠加脏页回写、日志刷盘，瞬时占用能突然抬高一截。\n\n## 二、三类常见真凶\n\n```\n短时峰值   批量任务、JVM 预热、GC 前的堆膨胀，15s 采样根本抓不到\n内核内存   slab 里的 dentry 与 inode、sock 缓冲区、conntrack 暴涨，面板上看不见\n同组干扰   同一 Pod 内 sidecar 与业务共享一个 cgroup，谁的账都算在一起\n```\n\n## 三、怎么定位\n\n```\ncat /sys/fs/cgroup/<path>/memory.events    # oom 与 oom_kill 次数\ncat /sys/fs/cgroup/<path>/memory.stat      # anon / file / slab / sock 拆分\ncat /sys/fs/cgroup/<path>/memory.peak      # v2 的历史峰值，抓瞬时最有用\ncat /sys/fs/cgroup/<path>/memory.current\n```\n\nmemory.peak 能直接回答「到底有没有摸到过 max」，比采样曲线可靠得多——这是 cgroup v2 相对 v1 最实用的一处增量。\n\n## 四、错误选项\n\n**A 错**：采样间隔只是让你看不见峰值，调大 limit 治不了根因，反而纵容内存继续增长。\n**C 错**：DiskPressure 驱逐与 OOMKilled 是两种 reason，日志里有 cgroup OOM 记录就说明是层级内被杀。\n**D 错**：容器内 free 读的是宿主 meminfo，与 cgroup 限额无关，用它判断是否超限是典型误用。",
+    "tags": [
+      "排查",
+      "cgroup",
+      "OOM",
+      "内存"
+    ]
+  },
+  {
+    "id": 8676,
+    "type": "single",
+    "category": "Linux 基础",
+    "difficulty": "中等",
+    "frequency": "高频",
+    "question": "容器里没有任何 shell，进程还卡在 D 状态，docker exec 直接失败。要从宿主机进它的命名空间排查，用什么？",
+    "options": [
+      {
+        "key": "A",
+        "text": "只能用 docker exec，nsenter 需要容器内装好 shell 与调试工具才能运行"
+      },
+      {
+        "key": "B",
+        "text": "两者完全等价，nsenter 只是少一层 docker 客户端，性能开销更小一些"
+      },
+      {
+        "key": "C",
+        "text": "nsenter 用宿主上的 setns 直接切入容器命名空间，不依赖容器内有 shell"
+      },
+      {
+        "key": "D",
+        "text": "docker exec 进入的是命名空间副本，看不到容器真实的网络与挂载状态"
+      }
+    ],
+    "answer": [
+      "C"
+    ],
+    "explanation": "## 一、两者走的根本不是一条路\n\n```\ndocker exec  向 dockerd 发请求，在容器内 fork 一个新进程，需要容器内有对应二进制\nnsenter      在宿主上调用 setns(2)，把当前进程切入目标命名空间\n             只要宿主有 nsenter，容器内有没有 shell 都无所谓\n```\n\ndocker exec 依赖运行时健康、容器状态正常、镜像里有 shell；容器进程卡在 D 状态、运行时挂死、镜像是 scratch 时，它都会失败。\n\n## 二、nsenter 的正确用法\n\n```\nPID=$(docker inspect -f '{{.State.Pid}}' <cid>)\nnsenter -t $PID -m -u -i -n -p -- ps aux    进多个命名空间后执行 ps\nnsenter -t $PID -n -- ss -lntp              只看网络\nnsenter -t $PID -m -- ls /app               只看挂载\n```\n\n注意 -t 指向的必须是容器命名空间内的成员进程，且 nsenter 需要 CAP_SYS_ADMIN，普通用户得借助带该能力的调试容器（kubectl debug node）。\n\n## 三、什么时候用哪个\n\n```\n日常看日志、跑一次性命令   docker exec 或 kubectl exec，简单且有审计链路\n容器起不来、进程僵死         nsenter，用 kubectl debug node 挂钩宿主命名空间\n只想看网络栈                 nsenter -n，比往容器里装工具更轻\n多租户合规场景               exec 有审计，nsenter 操作要单独留痕\n```\n\n## 四、错误选项\n\n**A 错**：正好相反，nsenter 运行在宿主上，不要求容器内有 shell 或调试工具。\n**B 错**：语义完全不同，exec 会新起进程并受容器生命周期约束，nsenter 只是切换视图。\n**D 错**：exec 进入的就是容器真实的命名空间而不是副本，它失败通常是运行时或容器状态问题。",
+    "tags": [
+      "排查",
+      "namespace",
+      "nsenter",
+      "容器"
+    ]
+  },
+  {
+    "id": 8677,
+    "type": "single",
+    "category": "Linux 基础",
+    "difficulty": "中等",
+    "frequency": "低频",
+    "question": "把容器改成 rootless 运行，面试官追问 user namespace 到底带来了什么安全价值。它真正改变了什么？",
+    "options": [
+      {
+        "key": "A",
+        "text": "容器内 uid 映射到宿主非特权 uid，容器内 root 在宿主上没有特权"
+      },
+      {
+        "key": "B",
+        "text": "让容器内 uid 与宿主 uid 一一相同，方便直接挂载宿主目录并共享权限"
+      },
+      {
+        "key": "C",
+        "text": "rootless 主要靠 seccomp 屏蔽 setuid 系统调用，与 uid 映射没有关系"
+      },
+      {
+        "key": "D",
+        "text": "只隔离用户口令数据库，对容器逃逸之后的提权路径没有任何影响"
+      }
+    ],
+    "answer": [
+      "A"
+    ],
+    "explanation": "## 一、user namespace 干了什么\n\n```\n没有 user ns  容器内 root 就是宿主 root（uid 0），逃逸即拿到宿主 root\n有 user ns    容器内 uid 0 映射到宿主某个非特权 uid，例如 100000\n              容器内的 capability 只在自身 user ns 内有效，到宿主上直接失效\n```\n\n映射关系写在 /proc/<pid>/uid_map 与 gid_map 里。这是 rootless 容器的地基：dockerd 或 podman 以普通用户身份运行，靠 newuidmap、newgidmap 建立映射。\n\n## 二、安全价值在哪\n\n```\n纵深防御   逃逸漏洞利用成功后拿到的仍是宿主非特权用户，还得再提权一次\n减少攻击面 rootless 守护进程不监听 root 的 unix socket，不共享宿主 cgroup 委派\n多租户合规 要求容器内 root 不得等同宿主 root 的场景，这一层是硬指标\n```\n\n代价也要知道：低端口绑定、设备访问、overlay 存储驱动、cgroup 委派都更受限，性能与兼容性有折损。\n\n## 三、验证是否真的开启\n\n```\ncat /proc/self/uid_map       容器内看到 0 100000 65536 说明做了映射\npodman info | grep rootless\nid -u                         rootless 模式下守护进程本身就是普通用户\n```\n\n## 四、错误选项\n\n**B 错**：user ns 的核心是映射而非等价，一一相同等于没有隔离，也没有任何安全收益。\n**C 错**：seccomp 过滤系统调用是另一层机制，rootless 的权限收敛来自 uid 映射加 capability 收敛。\n**D 错**：user ns 隔离的是 uid、gid 与 capability 的作用域，这正是限制逃逸后提权的关键一层。",
+    "tags": [
+      "安全",
+      "user namespace",
+      "rootless",
+      "容器"
+    ]
+  },
+  {
+    "id": 8678,
+    "type": "single",
+    "category": "Linux 基础",
+    "difficulty": "中等",
+    "frequency": "中频",
+    "question": "kubectl top 显示容器 800Mi，业务方坚持说没吃这么多。要判断真实占用，该看 cgroup 的哪些值？",
+    "options": [
+      {
+        "key": "A",
+        "text": "memory.current 只统计匿名页，memory.stat 里的 file 是磁盘占用不计入 limit"
+      },
+      {
+        "key": "B",
+        "text": "memory.stat 的 anon 是可回收缓存，memory.current 才是进程真实驻留内存"
+      },
+      {
+        "key": "C",
+        "text": "memory.current 等于容器内 RSS 之和，与 memory.stat 的差值是 slab 泄漏"
+      },
+      {
+        "key": "D",
+        "text": "current 是计入总量含 page cache，真实占用要看 stat 的 anon 与 file 拆分"
+      }
+    ],
+    "answer": [
+      "D"
+    ],
+    "explanation": "## 一、memory.current 不是一个干净的数字\n\n```\nmemory.current = anon + file（page cache）+ slab + sock + kernel_stack + 页表\n所以它天然大于进程 RSS 之和：读过大文件、写过日志就会显得高\n```\n\nkubectl top 与 docker stats 取的接近 working_set 口径（current 减去可回收部分），与 current 常有出入，这正是「面板和 cgroup 对不上」的常见原因。\n\n## 二、拆分看 memory.stat\n\n```\nanon          匿名页：堆、栈、匿名 mmap。不可直接回收，是真实压力来源\nfile          page cache：可回收，读写的文件页与可执行文件页都算这里\nfile_dirty    待回写脏页，回写不及时会拖高占用\nslab          内核对象缓存，dentry 与 inode 占大头\nsock          socket 缓冲区，高并发短连接时容易涨\nkernel_stack  内核栈，线程数过万时变成大项\n```\n\n判断「业务真的吃多少」看 anon；判断「为什么贴着 limit」看 file 与 slab。\n\n## 三、一条命令看全\n\n```\ncat /sys/fs/cgroup/<path>/memory.current\ncat /sys/fs/cgroup/<path>/memory.stat | grep -E '^(anon|file|slab|sock) '\ncat /sys/fs/cgroup/<path>/memory.peak\n```\n\n同一套字段在 v1 里叫 total_rss、total_cache、total_slab，换机器要改名字。\n\n## 四、错误选项\n\n**A 错**：current 统计全部计入项，file 页缓存同样计入 limit，不会白送。\n**B 错**：anon 不可回收，file 才是可回收页缓存，两者属性说反了。\n**C 错**：current 与 RSS 之和的差值主要是 page cache 与内核内存，不能当作泄漏量。",
+    "tags": [
+      "排查",
+      "cgroup",
+      "内存",
+      "监控"
+    ]
+  },
+  {
+    "id": 8679,
+    "type": "single",
+    "category": "Linux 基础",
+    "difficulty": "简单",
+    "frequency": "中频",
+    "question": "监控面板上某个容器 CPU 使用率显示 380%，同事说这是数据错了。在 4 核节点上该怎么解释？",
+    "options": [
+      {
+        "key": "A",
+        "text": "确实错了，超过 100% 说明 limit 没生效，容器在偷用宿主的空闲 CPU"
+      },
+      {
+        "key": "B",
+        "text": "使用率按单核算，多核并行超过 100% 正常，要对照 limit 看是否被限流"
+      },
+      {
+        "key": "C",
+        "text": "是 CFS 配额的统计误差，超出 100% 的部分是节流后被丢弃的 CPU 时间"
+      },
+      {
+        "key": "D",
+        "text": "超过 100% 表示容器已被限流，调大 cpu.max 之后数值就会回到 100% 以内"
+      }
+    ],
+    "answer": [
+      "B"
+    ],
+    "explanation": "## 一、100% 是单核口径\n\n```\n1 个线程跑满 1 个核       = 100%\n4 个线程各自跑满 1 个核   = 400%\nlimit 为 2 核时上限就是 200%，超过的部分会被 throttle\n```\n\nPrometheus 里 rate(container_cpu_usage_seconds_total[1m]) 得到的是「每秒消耗的 CPU 秒数」：1 秒用掉 3.8 秒 CPU 时间就是 3.8，展示时乘 100 变成 380%。\n\n## 二、和 limit 的关系\n\n```\nlimit 2 核 → cpu.max = 200000 100000\n380% 且 limit 2 核  说明早已顶格，正在被限流\n380% 且 limit 8 核  只用了不到一半，属于正常\n```\n\n所以看到超过 100% 要做的是把数值和 limit 比，而不是怀疑采集。绝对百分比在容器场景几乎没有意义，「使用率除以 limit」才是饱和度。\n\n## 三、常见误判\n\n```\n把 380% 当成已经超限      忘记 limit 的计量单位是核数而不是 100%\n多核使用率跨窗口相加汇报  不同时间窗口混算，结论失真\n只看平均值不看 throttle   平均 60% 但 nr_throttled 暴涨才是真问题\n```\n\n## 四、错误选项\n\n**A 错**：超过 100% 与 limit 是否生效无关，它只是多核算 CPU 时间的计量方式。\n**C 错**：被节流的时间根本不计入 usage，节流只会让数值低于硬顶，不会虚高。\n**D 错**：限流不会把使用率压回 100%，limit 为 2 核时正常值就是 200%，调大 cpu.max 只是抬高天花板。",
+    "tags": [
+      "原理",
+      "CPU",
+      "cgroup",
+      "监控"
+    ]
+  },
+  {
+    "id": 8680,
+    "type": "single",
+    "category": "Linux 基础",
+    "difficulty": "简单",
+    "frequency": "低频",
+    "question": "一台 64G 的机器 free 只剩 1G，但业务完全正常、也没有 OOM。运维该怎么判断是否真的缺内存？",
+    "options": [
+      {
+        "key": "A",
+        "text": "free 少就是内存泄漏的前兆，匿名页已经不可回收，应尽快重启服务释放"
+      },
+      {
+        "key": "B",
+        "text": "Linux 会把空闲内存全留给内核用，free 少属于内核占用，只能靠调参释放"
+      },
+      {
+        "key": "C",
+        "text": "page cache 属可回收内存，有压力会自动释放，该看 available 而不是 free"
+      },
+      {
+        "key": "D",
+        "text": "buff/cache 加上 free 就是真实可用内存，available 只是经验估算仅供参考"
+      }
+    ],
+    "answer": [
+      "C"
+    ],
+    "explanation": "## 一、free 少不等于缺内存\n\n```\n              total   used   free   buff/cache   available\nMem:           62Gi   28Gi  1.0Gi        33Gi        31Gi\n```\n\nLinux 的设计原则是**空闲内存即浪费**：读完的文件页留在 page cache 里，需要时再回收。free 只统计完全未使用的页，所以长期运行的机器 free 常年很小，这是健康状态。\n\n## 二、该看哪个数\n\n```\nfree        完全空闲的物理页，参考价值很低\navailable   不触发 swap 的前提下还能腾给新进程的内存，含可回收 cache\nbuff/cache  可回收的页缓存与块设备缓存\nsi/so       swap 换入换出速率，持续非零才是真压力\n```\n\n真正的缺内存信号是：available 长期贴近 0、si/so 持续非零、kswapd 与 direct reclaim 占用高、高阶分配反复失败。\n\n## 三、别急着动手\n\n```\necho 3 写进 /proc/sys/vm/drop_caches  能让 free 立刻变大，但对性能是负收益，缓存重建更贵\n改 vm.swappiness、min_free_kbytes        会改变回收策略，需按负载验证，别当常规操作\n扩容                                    available 与业务延迟同时恶化时才值得做\n```\n\n判断标准始终是业务侧延迟与回收压力，而不是 free 这一个数字。\n\n## 四、错误选项\n\n**A 错**：页缓存可回收，free 少不构成泄漏证据，泄漏要看匿名页是否单调增长。\n**B 错**：cache 不是内核独占占用，它随时可被回收，不存在只能靠调参释放的情况。\n**D 错**：free 加 buff/cache 会重复计入不可回收的共享内存等部分，available 按可回收性估算，优先级更高。",
+    "tags": [
+      "优化",
+      "内存",
+      "page cache",
+      "容量"
+    ]
+  },
+  {
+    "id": 8681,
+    "type": "single",
+    "category": "Linux 基础",
+    "difficulty": "困难",
+    "frequency": "低频",
+    "question": "排查容器内存时 memory.stat 显示 anon 600M、file 2G、slab 80M、sock 20M。这组数该怎么读？",
+    "options": [
+      {
+        "key": "A",
+        "text": "anon 是匿名页不可直接回收，file 是页缓存可回收，slab 与 sock 属内核内存"
+      },
+      {
+        "key": "B",
+        "text": "anon 是可回收的文件缓存，file 才是进程堆内存，slab 是交换分区占用"
+      },
+      {
+        "key": "C",
+        "text": "sock 是套接字缓冲区不计入 cgroup，kernel_stack 是用户态线程栈占用"
+      },
+      {
+        "key": "D",
+        "text": "file 已包含在 anon 里，两者相加再减去 slab 就是容器真实内存占用"
+      }
+    ],
+    "answer": [
+      "A"
+    ],
+    "explanation": "## 一、先把各字段归类\n\n```\nanon          匿名页：堆、栈、匿名 mmap。不可回收，是 OOM 的真正压力来源\nfile          page cache：可回收，读写文件页与可执行文件页都算这里\nfile_dirty    脏页，回写慢会拖高占用\nslab          内核对象缓存（dentry、inode、网络结构），部分可回收\nsock          套接字缓冲区，短连接高并发时增长快\nkernel_stack  内核栈，每线程约 16K，线程过万时成为大项\n```\n\n这组数说明**真正不可回收的只有约 600M**，2G 是读文件留下的页缓存，内存压力上来就会被回收掉，所以「用了 2.7G」并不等于「需要 2.7G」。\n\n## 二、怎么用这组数做判断\n\n```\nanon 接近 memory.max       真超配，调 limit 或查泄漏\nfile 占大头而 anon 很小    不是内存问题，别盲目扩 limit\nslab 异常增长             查 dentry 与 inode、或 conntrack，常见于海量小文件与短连接\nsock 异常增长             查连接数、TIME_WAIT、是否缺少连接池\n```\n\n还要配合 memory.events 一起看：只有 oom_kill 在涨，才说明真的被压死过。\n\n## 三、v1 与 v2 的字段对照\n\n```\nv2 anon   对应 v1 的 total_rss\nv2 file   对应 v1 的 total_cache\nv2 slab   对应 v1 的 total_slab\n```\n\n## 四、错误选项\n\n**B 错**：anon 是不可回收匿名页，file 才是页缓存，slab 是内核缓存不是交换分区。\n**C 错**：sock 与 kernel_stack 都计入 cgroup 内存，且 kernel_stack 是内核栈不是用户态线程栈。\n**D 错**：file 与 anon 是并列的两类内存，不存在包含关系，也不能「相加再减 slab」得到真实占用。",
+    "tags": [
+      "原理",
+      "cgroup",
+      "memory.stat",
+      "内存"
+    ]
+  },
+  {
+    "id": 8682,
+    "type": "single",
+    "category": "Linux 基础",
+    "difficulty": "困难",
+    "frequency": "高频",
+    "question": "应用写日志偶发 200ms 卡顿，iostat 显示数据盘 %util 只有 8%、await 0.4ms。想确认卡顿落在 IO 栈哪一层，第一步该怎么做？",
+    "options": [
+      {
+        "key": "A",
+        "text": "先用 strace 量 write 的耗时，再用 bpftrace 逐层核对 VFS、文件系统与块层"
+      },
+      {
+        "key": "B",
+        "text": "先怀疑盘慢，换更高 IOPS 的云盘，再用 iostat 观察 %util 是否降下来"
+      },
+      {
+        "key": "C",
+        "text": "先调大 read_ahead_kb 与 dirty_ratio，让回写更平缓，再复测卡顿是否消失"
+      },
+      {
+        "key": "D",
+        "text": "先用 nvme-cli 查盘的健康度与温度，确认硬件无告警后按硬件故障处理"
+      }
+    ],
+    "answer": [
+      "A"
+    ],
+    "explanation": "## 一、IO 栈的五层与各自的观测点\n\n```\n应用层    read/write/fsync 的耗时      strace -T -e trace=write\nVFS       inode/dentry 缓存与路径解析   bpftrace kprobe:vfs_write\n文件系统  页缓存、块分配、日志提交       filetop、ext4slower\n块层      bio 合并、blk-mq 多队列、调度器 biolatency、/sys/block/*/queue\n设备驱动  与硬件交互、NVMe/SCSI 队列     iostat -x、nvme-cli\n```\n\n分层排查的价值在于**用最便宜的工具先划边界**：盘不忙而应用在等，问题就在块层以上，不必去碰硬件。\n\n## 二、本次现场的判断\n\n```bash\niostat -x 1 5                                    # %util 8%、await 0.4ms：设备不是瓶颈\nbpftrace -e 'kprobe:vfs_fsync { @[comm] = count(); }'\n```\n\n块层以下都很快，因此等待只可能来自三处：ext4/xfs 的日志提交（jbd2 线程）、fsync 触发的同步回写、以及目录锁等元数据竞争。这三处都是「应用在等内核」，iostat 照旧是闲的。\n\n## 三、按层选工具的口诀\n\n```bash\nstrace -T -e trace=write ./app     # 应用层：哪个调用慢\nbiolatency 10 1                    # 块层：到底下发了多少 IO\niostat -x 1                        # 设备层：盘累不累\n```\n\n判据只有一条：**上一层慢而下一层闲，瓶颈就在两层之间**。\n\n## 四、错误选项\n\n**B 错**：iostat 已证明设备不忙，换盘是把钱花在没有瓶颈的层上。\n**C 错**：read_ahead_kb 只影响顺序读预取，dirty_ratio 调大反而让回写更集中，都不解决这次等待。\n**D 错**：健康度与温度用于掉速、报错场景；await 0.4ms 说明设备响应正常。",
+    "tags": [
+      "排查",
+      "Linux",
+      "IO 栈",
+      "bpftrace"
+    ]
+  },
+  {
+    "id": 8683,
+    "type": "single",
+    "category": "Linux 基础",
+    "difficulty": "中等",
+    "frequency": "中频",
+    "question": "一套基线脚本要覆盖两类机器：全闪 NVMe 的数据库节点、机械盘的归档节点。按 blk-mq 调度器的能力该怎么配？",
+    "options": [
+      {
+        "key": "A",
+        "text": "两类都选 bfq，按 cgroup 权重分配带宽，保证数据库节点始终拿到七成 IO"
+      },
+      {
+        "key": "B",
+        "text": "两类都选 mq-deadline，它兼顾顺序合并与优先级，是最稳妥的通用默认值"
+      },
+      {
+        "key": "C",
+        "text": "NVMe 选 none 直通多队列，机械盘选 mq-deadline 或 bfq 做合并与读写优先"
+      },
+      {
+        "key": "D",
+        "text": "NVMe 选 kyber 按延迟目标调度，机械盘选 none 让设备自己处理寻道与合并"
+      }
+    ],
+    "answer": [
+      "C"
+    ],
+    "explanation": "## 一、blk-mq 下的四个调度器\n\n```\nnone         不重排不合并，bio 直接进设备队列，多队列直通\nmq-deadline  每队列一个 deadline 队列，按过期时间排序并做合并，读优先\nkyber        以读/写/同步写/丢弃四类目标的延迟为反馈，队列深度到阈值就停止投递\nbfq          按 cgroup 或进程做权重公平分配，开销最大，面向单队列与交互场景\n```\n\n## 二、NVMe 为什么常选 none\n\nNVMe 每个设备可有多条队列、单队列深度可达 1024，随机读延迟在百微秒级。内核做排序合并带来的收益，往往小于这层调度本身的开销；不重排反而让硬件并行度跑满。\n\n```bash\necho none > /sys/block/nvme0n1/queue/scheduler\ncat /sys/block/nvme0n1/queue/scheduler     # 方括号标出当前生效项\n```\n\n机械盘恰好相反：寻道是毫秒级，请求顺序决定吞吐，必须靠 mq-deadline 合并相邻扇区、并给读请求优先权，否则大批顺序写会把读饿死。多租户或桌面场景用 bfq 保证交互延迟。\n\n## 三、两个易错点\n\nnone 不等于没有限速：blk-iocost 与 cgroup v2 的 io.max 仍在块层生效，容器限速与调度器选择无关。\nkyber 是为低延迟快设备设计的轻量调度器，放到机械盘上既不做有效合并，也拿不到它想要的延迟反馈。\n\n## 四、错误选项\n\n**A 错**：bfq 在 NVMe 上引入额外排序开销，而它解决的是公平分配，不是数据库的吞吐诉求。\n**B 错**：mq-deadline 是安全兜底值，但在 NVMe 上等于多一层无收益的重排，性能不如 none。\n**D 错**：kyber 面向低延迟快设备，机械盘需要的合并与寻道优化它并不提供。",
+    "tags": [
+      "选型",
+      "Linux",
+      "IO 调度器",
+      "blk-mq"
+    ]
+  },
+  {
+    "id": 8684,
+    "type": "single",
+    "category": "Linux 基础",
+    "difficulty": "困难",
+    "frequency": "高频",
+    "question": "扩容评审上有人举证：NVMe 数据盘 %util 长期 99%，据此申请加盘。你判断这块盘其实远未饱和，依据是什么？",
+    "options": [
+      {
+        "key": "A",
+        "text": "%util 由内核采样周期决定，超过 95% 即采样失真，应改用 io_ticks 判断"
+      },
+      {
+        "key": "B",
+        "text": "%util 只反映队列非空的时间占比，深队列并行时它必然贴顶，要另看三项指标"
+      },
+      {
+        "key": "C",
+        "text": "%util 是按队列深度归一化的结果，需要乘以设备的队列数才是真实利用率"
+      },
+      {
+        "key": "D",
+        "text": "%util 只有在 RAID 卡后面才失真，直连 NVMe 的数值准确，应按它扩容"
+      }
+    ],
+    "answer": [
+      "B"
+    ],
+    "explanation": "## 一、%util 的定义\n\n```\n%util = io_ticks / 采样时间\nio_ticks 统计「该设备队列里有未完成请求」的时间\n```\n\n它衡量的是「有没有活」，而不是「活有多满」。在飞一个请求，也算整段时间都在忙。\n\n## 二、NVMe 上它为什么必然贴顶\n\nNVMe 支持多队列，单请求延迟在百微秒级。只要持续有请求，采样点几乎总能观察到队列非空，%util 就贴着 100%，而设备真实利用率可能只有两三成。\n\n真正的判据是三件事一起看：\n\n```bash\niostat -x 1 5\n# 依次看 r/s、r_await 与 w_await、aqu-sz、%util 这几列（新版还有 f/s 与 f_await）\n```\n\nr/s 是否接近设备标称 IOPS；await 是否随负载线性上升；aqu-sz 是否持续大于 1 并同步上涨。\n\n## 三、怎么拿到可信的容量结论\n\n```bash\nfio --name=base --rw=randread --bs=4k --iodepth=128 --numjobs=8 --size=8G --runtime=120 --time_based --filename=/data/fio.test\n```\n\n先用压测拿到本机 IOPS 基线，再对比线上 r/s。只看 %util 会把正常的多队列并行误判成满载。\n\n## 四、错误选项\n\n**A 错**：%util 本来就是 io_ticks 算出来的，换指标不改变口径，问题不在采样精度。\n**C 错**：%util 没有做队列深度归一化，也不存在乘以队列数的换算方式。\n**D 错**：失真根源是并行队列而非 RAID 卡，直连 NVMe 恰恰最容易出现 99%。",
+    "tags": [
+      "原理",
+      "Linux",
+      "iostat",
+      "%util"
+    ]
+  },
+  {
+    "id": 8685,
+    "type": "single",
+    "category": "Linux 基础",
+    "difficulty": "中等",
+    "frequency": "高频",
+    "question": "两台机器同一型号的盘：A 机 await 18ms、aqu-sz 0.6、IOPS 只有标称一成；B 机 await 15ms、aqu-sz 24。结论该怎么下？",
+    "options": [
+      {
+        "key": "A",
+        "text": "两机都是盘本身慢，只是 A 机请求少所以排队短，扩云盘规格都能解决"
+      },
+      {
+        "key": "B",
+        "text": "两机都是排队过多，先削峰降并发，等 await 回落到基线后再评估扩容"
+      },
+      {
+        "key": "C",
+        "text": "A 机是并发不足导致延迟偏高，B 机已饱和，两机都该先把队列深度调大"
+      },
+      {
+        "key": "D",
+        "text": "A 机是设备服务时间本身就慢，B 机是排队把等待拉长了，解法完全不同"
+      }
+    ],
+    "answer": [
+      "D"
+    ],
+    "explanation": "## 一、await 由两段组成\n\n```\nawait   = 排队时间 + 设备服务时间\nr_await  读请求的平均响应时间；w_await 写请求的平均响应时间\naqu-sz   采样周期内平均有多少请求在排队或在服务中\n```\n\n只看 await 无法区分这两段，必须配合 aqu-sz 与 IOPS 才能定性。\n\n## 二、两种典型组合\n\n```\nawait 高 + aqu-sz 低 + IOPS 远低于标称  → 设备慢\nawait 高 + aqu-sz 高 + IOPS 接近标称    → 排队多\n```\n\nA 机 aqu-sz 0.6 说明几乎没有排队，18ms 就是请求在设备里待的时间，属设备侧问题（云盘被限速、跨可用区挂载、盘的写缓存策略）。B 机 aqu-sz 24 说明请求在块层大量堆积，await 里绝大部分是排队时间。\n\n## 三、读写还要分开看\n\n```bash\niostat -x 1 5        # 盯 r_await 与 w_await 两列\n```\n\nr_await 明显高于 w_await：随机读命中率低、预读不足、页缓存被写占满。\nw_await 偏高：写缓存回刷跟不上、RAID 卡写策略、日志盘 fsync 抖动。\n一个要改查询与缓存，一个要看回写与条带，方向不同。\n\n## 四、错误选项\n\n**A 错**：B 机 aqu-sz 24 说明盘在同时处理大量请求，不是「请求少」，扩规格也不等于消除排队。\n**B 错**：A 机 IOPS 只有标称一成且没排队，削峰对它无意义，方向反了。\n**C 错**：把队列深度调大只会让 B 机排队更长、await 更高，是在掩盖饱和。",
+    "tags": [
+      "排查",
+      "Linux",
+      "iostat",
+      "await"
+    ]
+  },
+  {
+    "id": 8686,
+    "type": "single",
+    "category": "Linux 基础",
+    "difficulty": "中等",
+    "frequency": "中频",
+    "question": "MySQL 实例把 innodb_flush_method 改成 O_DIRECT 后，机器 page cache 占用明显下降。数据库偏好用 O_DIRECT 的根本原因是什么？",
+    "options": [
+      {
+        "key": "A",
+        "text": "让数据文件读写绕过 page cache，避免与 InnoDB buffer pool 形成双份缓存"
+      },
+      {
+        "key": "B",
+        "text": "让写入绕过页缓存直接落到磁盘介质，保证提交后的数据断电也不会丢"
+      },
+      {
+        "key": "C",
+        "text": "让内核跳过文件系统直接操作裸块设备，减少一次地址映射带来的开销"
+      },
+      {
+        "key": "D",
+        "text": "让数据文件的预读统一交由内核管理，改善顺序扫描时的读放大与命中"
+      }
+    ],
+    "answer": [
+      "A"
+    ],
+    "explanation": "## 一、O_DIRECT 做了什么\n\n```\nbuffered  用户内存 → page cache → 回写线程 → 块层 → 设备\nO_DIRECT  用户内存 →              块层 → 设备\n```\n\n前提是对齐：文件偏移、长度、用户缓冲区地址都要按逻辑块大小对齐（常见 512 或 4096 字节），否则返回 EINVAL。\n\n## 二、数据库为什么偏爱它\n\nInnoDB 有自己的 buffer pool，命中与否由它决定。若内核再缓存同一份数据，等于用两倍内存存一份内容，挤占本该给 buffer pool 的空间。O_DIRECT 直接消掉这份重复。\n\n其次是可控性：buffered 写的回刷时机由 dirty_ratio 决定，fsync 可能撞上一大批脏页集中回写，延迟尖刺不可预测；O_DIRECT 把刷盘节奏交回数据库自己。\n\n```ini\n[mysqld]\ninnodb_flush_method = O_DIRECT\n```\n\n## 三、三个常见误解\n\nO_DIRECT 不等于绕过块层：调度器、cgroup 限速、设备缓存照旧生效。\nO_DIRECT 也不保证持久：它只绕过页缓存，写缓存仍在，提交持久性依旧靠 fsync。\nO_DIRECT 读并不总是更快：命中时 buffered 读更快，所以通常只对数据文件开，redo 与 binlog 另有策略。\n\n## 四、错误选项\n\n**B 错**：持久性来自 fsync 与设备缓存策略，O_DIRECT 只改变缓存路径，无法保证断电不丢。\n**C 错**：O_DIRECT 仍走文件系统与块层，只是不经过页缓存，绝不等同访问裸设备。\n**D 错**：O_DIRECT 恰恰把预读从内核手里交给应用，不是让内核管得更多。",
+    "tags": [
+      "原理",
+      "Linux",
+      "O_DIRECT",
+      "page cache"
+    ]
+  },
+  {
+    "id": 8687,
+    "type": "single",
+    "category": "Linux 基础",
+    "difficulty": "中等",
+    "frequency": "中频",
+    "question": "有人按 free 输出解释：这台机器有 page cache 和 buffer cache 两套缓存，两者相加才是文件缓存总量。这个说法站得住吗？",
+    "options": [
+      {
+        "key": "A",
+        "text": "成立，page cache 缓存文件内容，buffer cache 缓存块设备数据，各自独立统计"
+      },
+      {
+        "key": "B",
+        "text": "成立，两者由不同子系统维护，free 的 buff/cache 列就是它们简单相加的结果"
+      },
+      {
+        "key": "C",
+        "text": "不成立，2.4 起已统一为 page cache，buffer_head 只负责页内块映射元数据"
+      },
+      {
+        "key": "D",
+        "text": "不成立，buffer cache 已被彻底移除，文件 IO 现在完全不经过块设备缓冲层"
+      }
+    ],
+    "answer": [
+      "C"
+    ],
+    "explanation": "## 一、两套缓存的历史\n\n```\n2.2 及以前  page cache 缓存文件页；buffer cache 以 buffer_head 缓存块设备的块\n2.4 起      统一到 page cache：文件与块设备都通过 address_space 管理页\n            buffer_head 退化为页内块映射的元数据，不再是独立缓存\n```\n\n所以今天内存里只有一份文件页缓存，不存在两套叠加。\n\n## 二、free 的列名容易误导\n\n```bash\nfree -h\ngrep -E '^Buffers|^Cached|SReclaimable|Shmem' /proc/meminfo\n```\n\nbuff/cache 是合并展示的历史遗留：Buffers 现在只剩很小一部分（部分文件系统元数据、裸设备的块 IO），主体是 Cached 与可回收的 slab。\n\n## 三、真正该分清的是这三类\n\n```\nCached    文件页缓存，可回收，丢了再读盘，属于「借来的内存」\nAnonPages 匿名页，无 swap 时不可回收，是「真占用」\nShmem     tmpfs 与 /dev/shm，不可回收，drop_caches 也清不掉\n```\n\n把 Shmem 当可回收缓存，是排查内存问题最常见的误判。\n\n## 四、错误选项\n\n**A 错**：那是 2.2 时代的结构，现代内核只有统一的 page cache，不存在两份独立缓存。\n**B 错**：buff/cache 只是格式上的合并显示，不代表内核里有两个缓存子系统在叠加。\n**D 错**：buffer cache 不是被删除而是并入 page cache，块设备 IO 依然经由它。",
+    "tags": [
+      "原理",
+      "Linux",
+      "page cache",
+      "buffer cache"
+    ]
+  },
+  {
+    "id": 8688,
+    "type": "single",
+    "category": "Linux 基础",
+    "difficulty": "困难",
+    "frequency": "中频",
+    "question": "业务 P99 每隔几分钟抖一次，同期 vmstat 的 wa 升高、CPU 的 sy 占比偏高。想确认是不是内存回收路径在捣乱，该怎么验证？",
+    "options": [
+      {
+        "key": "A",
+        "text": "看 free 的 available 是否见底，见底就能断定是直接回收，加内存即可"
+      },
+      {
+        "key": "B",
+        "text": "查 /proc/vmstat 的 pgscan_direct 与 allocstall 是否增长，再看 PSI 压力值"
+      },
+      {
+        "key": "C",
+        "text": "查 kswapd0 的 CPU 占用，它一旦跑起来就说明直接回收已在业务线程里发生"
+      },
+      {
+        "key": "D",
+        "text": "看 /proc/meminfo 的 Dirty 是否偏高，脏页多就说明 kswapd 同步回写导致卡顿"
+      }
+    ],
+    "answer": [
+      "B"
+    ],
+    "explanation": "## 一、两条回收路径\n\n```\n后台 kswapd  每个 NUMA node 一个内核线程，空闲低于 low 水位时唤醒\n             回收到 high 水位后睡眠，不占用业务线程\n直接回收     分配时若空闲低于 min 水位，分配者自己进 reclaim，同步扫描与回写\n             发生在业务线程、可能持锁、可能触发回写甚至换出\n```\n\n抖动来自第二条：业务线程被迫在分配路径上做回收，耗时从微秒级跳到毫秒甚至秒级。\n\n## 二、怎么确认\n\n```bash\ngrep -E 'pgscan_direct|pgsteal_direct|allocstall|pgscan_kswapd' /proc/vmstat\ncat /proc/pressure/memory       # some 与 full 的 avg10，最贴近用户感受\n```\n\npgscan_direct 与 allocstall 持续增长，就是直接回收在发生的直接证据；只有 pgscan_kswapd 增长说明还停在后台路径。再看回收落在哪个调用栈：\n\n```bash\nbpftrace -e 'kprobe:try_to_free_pages { @[comm, kstack] = count(); }'\n```\n\n## 三、最容易卡在直接回收的四种情况\n\n可回收页太少：大量匿名页又没有 swap，扫很久也腾不出页。\n脏页太多：回收被迫先回写，于是等 IO，wa 随之升高。\ncgroup 太紧：memory.max 贴着工作集，容器内频繁触顶。\n水位相对太低：内核水位按比例计算，机器内存越大，可回旋余量越小。\n\nmemory.high 是比 max 更好的缓冲阀：它只节流、不触发直接回收，给应用留出降速空间。\n\n## 四、错误选项\n\n**A 错**：available 见底只说明内存紧，区分不了 kswapd 与直接回收，而两者处置完全不同。\n**C 错**：kswapd0 跑起来恰恰是后台路径在工作，属正常现象，不是直接回收的证据。\n**D 错**：Dirty 高说明回写压力大，但回写也可能由 writeback 线程触发，不能直接归因。",
+    "tags": [
+      "排查",
+      "Linux",
+      "内存回收",
+      "kswapd"
+    ]
+  },
+  {
+    "id": 8689,
+    "type": "single",
+    "category": "Linux 基础",
+    "difficulty": "中等",
+    "frequency": "高频",
+    "question": "运维手册写「vm.swappiness=0 表示禁用 swap」，容器基础镜像统一这么设。这个理解哪里不对？",
+    "options": [
+      {
+        "key": "A",
+        "text": "设 0 确实禁用交换，但容器里应设 1，因为 0 会让内核在回收时直接 OOM 掉进程"
+      },
+      {
+        "key": "B",
+        "text": "它只是匿名页与文件页的回收权重配比，0 也不等于禁用，真禁用要用 swapoff"
+      },
+      {
+        "key": "C",
+        "text": "它是 swap 分区的使用上限百分比，0 表示最多用 0%，改成 1 就允许用百分之一"
+      },
+      {
+        "key": "D",
+        "text": "它是页缓存与 swap 的容量比例，设 0 会让内核完全不建立 swap 的映射表项"
+      }
+    ],
+    "answer": [
+      "B"
+    ],
+    "explanation": "## 一、它到底控制什么\n\n```\nvmscan 按权重分配两类页的扫描压力：\n  anon_prio = swappiness\n  file_prio = 200 - swappiness\n默认 60 → 匿名页与文件页的回收压力大致 60 : 140\n```\n\n所以它是一个**倾向权重**，不是开关。设 0 只是「尽量先回收 page cache」，但在文件页不足、内存持续紧张时，内核仍会换出匿名页，否则只能 OOM。\n\n## 二、想真禁用该怎么做\n\n```bash\nswapoff -a                       # 关掉 swap 设备或文件\n# cgroup v2：memory.swap.max = 0  （容器级最可靠）\n```\n\nKubernetes 默认不给节点配 swap，正是这个原因。\n\n## 三、容器里为什么常设 0 或 1\n\n容器工作集以匿名页为主，一旦被换出，下次访问就是 major fault，延迟从微秒跳到毫秒，swap 的 IO 还会与业务抢盘。\n\n更麻烦的是记账：cgroup v1 下 swap 与内存混算，容器看着没超反而被 OOM；cgroup v2 才有独立的 memory.swap.max。所以 0/1 的实质是「让 page cache 兜住，别把匿名页赶到 swap」。\n\n## 四、错误选项\n\n**A 错**：0 不会让内核直接 OOM，它只是把回收压力导向文件页；是否 OOM 取决于可回收量与水位的差距。\n**C 错**：不存在「swap 使用上限百分比」这个语义，那是 cgroup v2 的 memory.swap.max 干的事。\n**D 错**：swappiness 与容量比例无关，也不存在「不建立 swap 映射表项」这种效果。",
+    "tags": [
+      "原理",
+      "Linux",
+      "swappiness",
+      "内存回收"
+    ]
+  },
+  {
+    "id": 8690,
+    "type": "single",
+    "category": "Linux 基础",
+    "difficulty": "中等",
+    "frequency": "中频",
+    "question": "一个 Java 服务重启后头几分钟 maj_flt 很高，之后几乎不增长，但 min_flt 一直很大。这个组合说明什么？",
+    "options": [
+      {
+        "key": "A",
+        "text": "min_flt 大说明内存不足在频繁换页，应立刻扩内存或调大堆的初始容量"
+      },
+      {
+        "key": "B",
+        "text": "maj_flt 先高后平属于缺页统计的采样误差，两个值都该换算成每秒速率再看"
+      },
+      {
+        "key": "C",
+        "text": "maj_flt 集中在启动期是首次读入文件与堆页，min_flt 稳定属于正常映射行为"
+      },
+      {
+        "key": "D",
+        "text": "maj_flt 说明进程在等 swap 读回，min_flt 说明页表项被内核主动回收掉了"
+      }
+    ],
+    "answer": [
+      "C"
+    ],
+    "explanation": "## 一、两种缺页的代价差一个数量级\n\n```\nminor fault  页已在内存（page cache 或已映射），只缺页表项，建立 PTE 即可\n             典型场景：访问预读进来的页、写时复制、共享库已在内存\nmajor fault  页不在内存，必须发 IO 读入，微秒到毫秒甚至更久\n             典型场景：首次加载二进制与 jar、匿名页被换出后再次访问\n```\n\n## 二、观察手段\n\n```bash\nps -o pid,min_flt,maj_flt,cmd -p <pid>\npidstat -r -p <pid> 1 5        # 换算成每秒的 minflt/s 与 majflt/s\nsar -B 1 5                     # 系统级 fault/s 与 majflt/s\ngrep pgmajfault /proc/vmstat\nawk '{print $10, $12}' /proc/<pid>/stat       # 第 10 是 min_flt，第 12 是 maj_flt\n```\n\n## 三、本例的解读\n\n启动期 maj_flt 高，是因为可执行文件、依赖库、jar 包、堆的初始页都要从磁盘读入；工作集稳定后，新的 major fault 自然趋近于零。\n\nmin_flt 一直很大并不异常：堆扩张、新对象所在页首次被写、共享库新增代码段被访问，每次都是一次 minor fault，代价只有微秒级。判据不是绝对值，而是**是否伴随等 IO 的时间**（wa 是否上升）。\n\n若稳态期 maj_flt 仍然持续增长，才要怀疑换页或 mmap 文件被反复驱逐，此时该查 si/so 与 PSI memory。\n\n## 四、错误选项\n\n**A 错**：频繁换页的特征是 maj_flt 持续增长且 si/so 非零，本例 maj_flt 已趋平。\n**B 错**：先高后平是工作集由冷变热的正常过程，不是采样误差。\n**D 错**：major fault 多数来自首次读入文件页而非 swap，min_flt 也不是页表被回收。",
+    "tags": [
+      "排查",
+      "Linux",
+      "page fault",
+      "缺页"
+    ]
+  },
+  {
+    "id": 8691,
+    "type": "single",
+    "category": "Linux 基础",
+    "difficulty": "中等",
+    "frequency": "高频",
+    "question": "面试官追问：eBPF 能安全跑在内核里而内核模块不行，最核心的机制差异是什么？",
+    "options": [
+      {
+        "key": "A",
+        "text": "加载前要过验证器，保证有界终止与内存访问合法，且只能调受控 helper"
+      },
+      {
+        "key": "B",
+        "text": "程序运行在用户态的一个沙箱进程里，出事只会让沙箱崩溃，不影响内核"
+      },
+      {
+        "key": "C",
+        "text": "由内核社区统一签名审计，未通过签名校验的字节码在内核里无法执行"
+      },
+      {
+        "key": "D",
+        "text": "只允许挂载在 tracepoint 上，不接触内核代码路径，因此天然不会崩溃"
+      }
+    ],
+    "answer": [
+      "A"
+    ],
+    "explanation": "## 一、它不是内核模块\n\n```\n内核模块  编译进内核地址空间，可任意调内核函数、任意解引用指针，出错即 panic\neBPF      字节码 → 验证器静态检查 → JIT 成原生指令，在内核态执行\n          只能调用白名单 helper（bpf_map_lookup_elem、bpf_probe_read_kernel 等）\n          每个指针都要能证明来源合法，越界直接拒绝加载\n```\n\n验证器要证明三件事：\n\n```\n终止性    没有无界循环；5.2 把指令上限提到 100 万条，5.3 起支持有界循环（此前 4096 条）\n内存安全  所有访问都经边界检查，禁止任意内核地址读写\n调用合法  只允许调用该程序类型可用的 helper 集合\n```\n\n## 二、安全指的是「坏了也毁不掉内核」\n\n加载失败会返回错误码并给出验证器日志，业务不受影响；运行中若探针点消失，也只是 attach 失效。\n\n```bash\nbpftool prog load ./trace.o /sys/fs/bpf/trace   # 加载即过验证器\nbpftool prog show                               # 看已加载程序与运行次数\n```\n\n## 三、观测能力从哪来\n\n程序依附在 kprobe、uprobe、tracepoint、perf event、cgroup、tc/XDP、LSM 等挂载点上，事件触发时执行，结果聚合进 map，用户态定期读走。这条链路不需要停住进程，也不需要逐事件复制。\n\n## 四、错误选项\n\n**B 错**：eBPF 就运行在内核态，用户态只负责加载与读 map，不存在沙箱进程。\n**C 错**：没有内核社区签名审计这套机制，加载门槛是权限与验证器，不是签名。\n**D 错**：tracepoint 只是挂载点之一，kprobe 能挂任意内核符号，正是能力的来源。",
+    "tags": [
+      "原理",
+      "Linux",
+      "eBPF",
+      "验证器"
+    ]
+  },
+  {
+    "id": 8692,
+    "type": "single",
+    "category": "Linux 基础",
+    "difficulty": "中等",
+    "frequency": "中频",
+    "question": "生产机上有个脚本在删日志目录，排查后确认不是日志轮转干的。用 bpftrace 抓现行，下面哪条最合适？",
+    "options": [
+      {
+        "key": "A",
+        "text": "挂 kprobe:do_sys_open，按打开路径过滤，看谁在访问日志目录"
+      },
+      {
+        "key": "B",
+        "text": "挂 kprobe:vfs_unlink，按 comm 与 pid 聚合，覆盖所有走 unlink 的路径"
+      },
+      {
+        "key": "C",
+        "text": "挂 kprobe:sys_unlink，抓系统调用入口，名字与用户态调用一一对应"
+      },
+      {
+        "key": "D",
+        "text": "挂 kprobe:vfs_rmdir，抓目录删除入口，可覆盖 rmdir 与删目录下文件"
+      }
+    ],
+    "answer": [
+      "B"
+    ],
+    "explanation": "## 一、为什么挂在 vfs_unlink\n\nunlink 的系统调用有多个入口（unlink、unlinkat），但最终都落到 VFS 的 vfs_unlink。挂它一次即可覆盖全部删除路径，也不会被 glibc 的封装层绕开。\n\n```bash\nbpftrace -e 'kprobe:vfs_unlink { @[comm, pid] = count(); }'\n```\n\n用 map 聚合而不是逐条 printf：输出自带换行与排序压力小，挂一晚上也不会把终端刷爆。每秒全量打印用 -e 里加 interval:s:1 也可以，但生产上优先聚合。\n\n## 二、要文件名怎么办\n\nkprobe 的入参布局随内核版本变化（较新的 vfs_unlink 多了 user_namespace 参数，arg 序号整体后移），直接按 arg 取 dentry 容易踩坑。更稳的做法是走系统调用 tracepoint：\n\n```bash\nbpftrace -e 'tracepoint:syscalls:sys_enter_unlinkat { @[comm, str(args->pathname)] = count(); }'\n```\n\ntracepoint 的字段名是相对稳定的 ABI，比手算内核结构体偏移可靠。若必须用 kprobe 取路径，就用 kfunc 配合 BTF 做结构体访问，让 CO-RE 处理偏移。\n\n## 三、定位之后要做的两件事\n\n确认 comm 之后，用 ps 找到进程与它的父进程、启动参数，再结合 crontab、systemd timer、CI agent 的任务清单定位调度来源。同时给关键目录加审计规则，避免下次再从零开始查。\n\n## 四、错误选项\n\n**A 错**：do_sys_open 那条路只能看到「谁在访问」，看不到删除动作。\n**C 错**：跨架构并不存在稳定的 sys_unlink 符号，x86_64 上是 __x64_sys_unlink 这类包装，名字不可依赖。\n**D 错**：rmdir 只处理空目录删除，删文件不走 vfs_rmdir，覆盖不到本例场景。",
+    "tags": [
+      "排查",
+      "Linux",
+      "eBPF",
+      "bpftrace"
+    ]
+  },
+  {
+    "id": 8693,
+    "type": "single",
+    "category": "Linux 基础",
+    "difficulty": "简单",
+    "frequency": "低频",
+    "question": "给新人配一个排障工具包，要覆盖四类场景：短命进程、文件打开路径、块 IO 延迟分布、主动外连。对应 BCC 哪组工具？",
+    "options": [
+      {
+        "key": "A",
+        "text": "pidstat、lsof、iostat、ss 这四件套更通用，覆盖的场景也最全最稳定"
+      },
+      {
+        "key": "B",
+        "text": "strace、inotifywait、fio、tcpdump 四个组合起来，能覆盖完全相同的场景"
+      },
+      {
+        "key": "C",
+        "text": "top、find、blktrace、netstat 这些老牌工具脚本化之后，更适合批量下发"
+      },
+      {
+        "key": "D",
+        "text": "execsnoop、opensnoop、biolatency、tcpconnect 四个工具按场景一一对应"
+      }
+    ],
+    "answer": [
+      "D"
+    ],
+    "explanation": "## 一、四个工具各管一件事\n\n```\nexecsnoop    追 execve，抓「谁启动了哪个进程」，短命进程与脚本风暴首选\nopensnoop    追 open/openat，回答「谁打开了哪个文件」，配置路径与 fd 泄漏\nbiolatency   块 IO 延迟直方图，按设备或进程看分布，不做逐条打印\ntcpconnect   追主动 connect，看谁连出去、连不上的目标是谁（被动侧用 tcpaccept）\n```\n\n## 二、放到一次现场里怎么用\n\n```bash\nexecsnoop                           # 先确认短命进程是谁拉起来的\nopensnoop -p 1234                   # 只看该进程的文件打开，失败时返回值为 -1\nbiolatency 10 1                     # 10 秒一档直方图，看 P99 与长尾\ntcpconnect -c                       # 按源与目标聚合，找连不上的下游\n```\n\n连不上的耗时归 tcpconnlat 管（它给出 connect 完成用了多久），tcpconnect 只回答「谁连谁」。\n\nUbuntu 的包给工具名加了 -bpfcc 后缀，CentOS 上通常是原名，脚本里最好两边都探测一下。全部工具都在 /usr/share/bcc/tools 下。\n\n## 三、为什么不拿 strace 硬顶\n\nstrace 走 ptrace，每次系统调用都要停住进程两次，在被观测进程上开销可达数倍，只能短时用。上面四个工具用 eBPF 在内核里聚合，开销通常在个位数百分比，适合长期挂着看。\n\n## 四、错误选项\n\n**A 错**：pidstat 与 iostat 是采样快照，抓不到瞬间退出的进程，也给不出延迟直方图。\n**B 错**：inotifywait 只能盯固定目录的事件，fio 是压测工具，tcpdump 抓到的是包而非调用者。\n**C 错**：top 与 netstat 是快照，blktrace 输出量巨大且需离线解析，答不了「谁干的」。",
+    "tags": [
+      "选型",
+      "Linux",
+      "eBPF",
+      "BCC"
+    ]
+  },
+  {
+    "id": 8694,
+    "type": "single",
+    "category": "Linux 基础",
+    "difficulty": "中等",
+    "frequency": "低频",
+    "question": "要把一套观测手段常驻在生产节点上跑几个月，候选有 strace、perf 采样、eBPF 探针。从开销与可持续性看怎么选？",
+    "options": [
+      {
+        "key": "A",
+        "text": "strace 最直观，给关键进程加上 -f 常驻，系统调用数据最完整可信"
+      },
+      {
+        "key": "B",
+        "text": "perf 采样开销最低，把频率调到 99Hz 常驻，能覆盖全部内核路径与长尾"
+      },
+      {
+        "key": "C",
+        "text": "三者开销差不多，选哪个取决于运维熟悉度，包装成脚本都能长期挂线上"
+      },
+      {
+        "key": "D",
+        "text": "eBPF 事件驱动且在内核内聚合，不用停进程也不逐条上报，适合长期常驻"
+      }
+    ],
+    "answer": [
+      "D"
+    ],
+    "explanation": "## 一、三者的实现路径不同\n\n```\nstrace  基于 ptrace：每次系统调用停住目标进程两次（进入与退出）\n        还要做用户态往返，开销随 syscall 频率线性放大\nperf    基于 PMU 与软件事件采样：定期中断取样本，开销可控但会漏掉样本之间的事件\neBPF    事件触发执行内核内程序，聚合结果放 map，用户态只读汇总值\n```\n\n关键差别是**数据在哪里算完**：strace 把每个事件搬到用户态再打印，eBPF 在内核里就聚合完，用户态只拿一行结果。\n\n## 二、经验量级\n\n```\nstrace -c -p <pid>   高频 syscall 进程上常造成数倍吞吐下降\nperf record -F 99    开销通常 1%~5%，但单次 IO 延迟这类短事件采不到\neBPF kprobe + map    通常 1%~5%；每包、每 syscall 级别的高频探针可到两位数\n```\n\n判断标准应是「探针触发次数乘每次处理成本」，而不是工具名本身。\n\n## 三、常驻还要盯三件事\n\n```bash\nbpftool prog show          # 已加载程序与运行次数，确认没有失控增长\ncat /proc/pressure/cpu     # 常驻探针是否引入了额外压力\nsystemctl status <agent>   # 采集端断了要有告警，别让探针白跑\n```\n\n探针数量要收敛：几十个 kprobe 会推高每个事件的处理成本；能用 tracepoint 就别用 kprobe，前者更便宜也更稳定。\n\n## 四、错误选项\n\n**A 错**：ptrace 的停等开销在高频调用下不可接受，-f 还会放大到全部线程，不能常驻。\n**B 错**：采样会漏掉短事件，长尾问题恰恰采不到，而且它答不了「谁调用了什么」。\n**C 错**：三者开销差一到两个数量级，选型不能只看熟悉度。",
+    "tags": [
+      "优化",
+      "Linux",
+      "eBPF",
+      "性能开销"
+    ]
+  },
+  {
+    "id": 8695,
+    "type": "single",
+    "category": "Linux 基础",
+    "difficulty": "困难",
+    "frequency": "低频",
+    "question": "团队在 5.10 节点上用 kprobe 挂 vfs_unlink 做删除审计，内核小版本升级后脚本不再输出，节点还偶发变慢。风险该怎么认识？",
+    "options": [
+      {
+        "key": "A",
+        "text": "kprobe 依赖内核函数名与参数签名，内核升级后可能被内联或改名，探针就失效了"
+      },
+      {
+        "key": "B",
+        "text": "eBPF 程序会被固化进 initramfs，内核升级之后必须重新编译一遍整个工具链"
+      },
+      {
+        "key": "C",
+        "text": "kprobe 只能挂到 tracepoint 上，vfs_unlink 不是稳定 ABI，本身就不可用"
+      },
+      {
+        "key": "D",
+        "text": "失效是验证器收紧了指令数上限，把脚本拆成多个小探针分别加载即可恢复"
+      }
+    ],
+    "answer": [
+      "A"
+    ],
+    "explanation": "## 一、三类风险，按发生概率排序\n\n```\n探针失效（最常见）\n  kprobe 依赖符号名与参数布局：被内联、改名、签名变化都会失效\n  较新的 vfs_unlink 多了 user_namespace 参数，arg 序号整体后移\n  表现有两种：attach 直接失败；或 attach 成功但取错字段（静默出错，更危险）\n版本门槛\n  常用 bpftrace 能力要 4.9+；BTF 与 CO-RE 要 5.2+；有界循环与百万指令上限要 5.3+\n  3.10、4.4 这类老内核上，多数工具直接不可用\n开销失控\n  每 syscall、每网络包级别的高频 kprobe 会明显拖慢系统，也会放大回收与调度延迟\n```\n\n## 二、把风险压下去的三条做法\n\n```bash\nbpftrace -l 'kprobe:vfs_unlink'     # 上线前确认探针点存在\nbpftrace --info                     # 确认 BTF、kfunc 与内核能力可用\nbpftool prog show                   # 常驻后定期核对程序状态与运行次数\n```\n\n优先选 tracepoint 与 kfunc/BTF，取字段用 CO-RE 的成员访问让脚本跨版本可移植。监控上必须给「探针无数据」单独告警——静默失效比报错危险得多。\n\n## 三、还有权限与安全成本\n\n加载 eBPF 需要 CAP_BPF（5.8 起）或 CAP_SYS_ADMIN，等于内核级权限，审计类探针只能放在受控 agent 上。历史上验证器也出过绕过漏洞，内核需持续跟进补丁。\n\n## 四、错误选项\n\n**B 错**：eBPF 程序由用户态工具在运行时加载，不固化进 initramfs，重编译工具链的说法不成立。\n**C 错**：kprobe 本来就能挂任意内核符号，「只能挂 tracepoint」把 attach 机制说反了。\n**D 错**：5.x 是在放宽指令上限（4096 → 100 万），且静默失效与指令数无关，方向完全错了。",
+    "tags": [
+      "原理",
+      "Linux",
+      "eBPF",
+      "风险"
+    ]
+  },
+  {
     "id": 9000,
     "type": "short",
     "category": "Shell 脚本",
@@ -63109,6 +64760,150 @@
       "并行处理",
       "增量处理",
       "xargs"
+    ]
+  },
+  {
+    "id": 9147,
+    "type": "single",
+    "category": "Shell 脚本",
+    "difficulty": "中等",
+    "frequency": "中频",
+    "question": "脚本只写了 set -e：if grep -q ERROR app.log 为假没退出，migrate.sh | tee -a d.log 中间失败没退出，local cnt=$(...) 替换失败也没退出。三处的机制是什么？",
+    "options": [
+      {
+        "key": "A",
+        "text": "set -e 只在交互式 shell 生效，脚本里要让失败终止流程必须显式写 trap ERR 才拦得住"
+      },
+      {
+        "key": "B",
+        "text": "条件判断、管道非末段、被 local 覆盖返回码的赋值，都不算 set -e 认定的简单命令失败"
+      },
+      {
+        "key": "C",
+        "text": "grep 与 tee 都是外部命令，退出码不会回传父 shell，所以 set -e 看不到管道里的失败"
+      },
+      {
+        "key": "D",
+        "text": "只有 set -o pipefail 才能让脚本在任何一步失败时停下，set -e 本身没有这个能力"
+      }
+    ],
+    "answer": [
+      "B"
+    ],
+    "explanation": "## 一、-e 的触发条件\n\n`set -e` 只在「一条简单命令直接返回非零」时退出。POSIX 明确列了豁免：`if` / `while` / `until` 的条件、`&&` / `||` 里非末条、`!` 取反、管道非末段，以及被 builtin 覆盖掉返回码的赋值。\n\n```bash\nset -e\nif grep -q ERROR app.log; then page; fi      # 返回 1 表示没匹配，条件位置不触发\nmigrate.sh | tee -a deploy.log               # 状态码取 tee 的 0，中间失败被吃掉\nreport() { local cnt=$(wc -l < miss.log); }  # local 返回 0，替换的失败被掩盖\n```\n\n## 二、三处各自的机制\n\n条件位置：`grep -q` 返回 1 表示没有匹配，这是正常分支而不是错误，shell 有意不让 `-e` 在这里退出。\n\n管道非末段：没有 `pipefail` 时管道状态取最后一条命令的状态，`tee` 写成功就是 0。\n\n子 shell 与命令替换：`$(...)` 的退出码本会变成赋值语句的退出码，但前面挂一个 `local` / `export` / `declare` 时，返回码变成 builtin 自己的（成功即 0），失败彻底消失。\n\n## 三、怎么补\n\n```bash\nset -euo pipefail\ncnt=$(wc -l < /var/log/app/deploy.log)   # 先赋值，不要用 local 包住\n```\n\n`-o pipefail` 补齐管道那一段，`local` 拆成两步补齐掩盖，条件位置的失败本来就不该让脚本退出，改成显式判断。三处补完之后 `-e` 才接近「失败即停」的直觉。\n\n## 四、错误选项\n\n**A 错**：`set -e` 在非交互脚本里同样生效，`trap ERR` 也走同一套豁免规则，补不上这个洞。\n**C 错**：外部命令的退出码会正常回传，`$?` 一直可读，问题是取的是管道末段而不是中间那段。\n**D 错**：`pipefail` 只补管道这一段，条件位置和 builtin 掩盖它管不到。",
+    "tags": [
+      "原理",
+      "Bash",
+      "set -e",
+      "健壮性"
+    ]
+  },
+  {
+    "id": 9148,
+    "type": "single",
+    "category": "Shell 脚本",
+    "difficulty": "中等",
+    "frequency": "中频",
+    "question": "巡检脚本写完 migrate.sh | tee -a run.log 后跟了一句 [ $? -ne 0 ] && exit 1，迁移失败时脚本仍报成功。这里的 $? 取到的是谁的状态？",
+    "options": [
+      {
+        "key": "A",
+        "text": "$? 取的是管道里第一条命令的状态码，要拿到末段得写成 $?[1] 这种下标形式才行"
+      },
+      {
+        "key": "B",
+        "text": "$? 取的是管道中退出最晚那条命令的状态码，tee 退出得早就侥幸拿到了 0"
+      },
+      {
+        "key": "C",
+        "text": "$? 取的是管道最末一条命令 tee 的状态码，要看每一段得读 PIPESTATUS 数组"
+      },
+      {
+        "key": "D",
+        "text": "$? 在管道场景下恒为 0，因此必须在管道前加上 set -o pipefail 才能拿到真实值"
+      }
+    ],
+    "answer": [
+      "C"
+    ],
+    "explanation": "## 一、$? 只记最后一条\n\n管道的退出状态就是最后一条命令的退出状态。`migrate.sh | tee -a run.log` 里 tee 把内容写进日志就算成功，状态是 0，前面迁移失败完全不可见。这是 POSIX 定义的行为，不是 shell 的缺陷。\n\n## 二、PIPESTATUS 怎么用\n\nbash 在每条管道执行后把各段状态写进数组 `PIPESTATUS`（zsh 里是 `pipestatus`），下标 0 对应第一条命令。\n\n```bash\nmigrate.sh | tee -a run.log\nst=${PIPESTATUS[0]}          # 必须紧接着读，任何命令都会把它重置\necho first=$st\n\nmigrate.sh | tee -a run.log\necho ${PIPESTATUS[@]}        # 打印 0 1 0 这类逐段状态\n```\n\n两个坑：`PIPESTATUS` 会被下一条命令覆盖，连 `echo $?` 都算一次覆盖；`set -e` 也不会因为它非零而退出。\n\n## 三、工程上的两种写法\n\n```bash\nset -o pipefail                        # 管道任一段失败，整体就非零\nmigrate.sh | tee -a run.log || exit 1\n\nmigrate.sh | tee -a run.log            # 需要分辨哪一段失败时\n[ ${PIPESTATUS[0]} -eq 0 ] || exit 1\n```\n\n`pipefail` 适合在脚本开头统一开，成本最低；`PIPESTATUS` 适合少数需要区分「迁移失败」和「tee 写盘失败」的场合。两者都不改变 `$?` 的取值规则，只是让管道整体有了正确的状态码。\n\n## 四、错误选项\n\n**A 错**：`$?` 没有下标语法，`$?[1]` 会被当成字面文本，取末段本来就是 shell 的默认设计。\n**B 错**：管道状态只认最后一条命令，由位置决定，与哪条先退出无关。\n**D 错**：`$?` 不会恒为 0，只是恰好等于 tee 的 0；`pipefail` 也不是唯一解，PIPESTATUS 一样能判。",
+    "tags": [
+      "排查",
+      "Bash",
+      "PIPESTATUS",
+      "管道"
+    ]
+  },
+  {
+    "id": 9149,
+    "type": "single",
+    "category": "Shell 脚本",
+    "difficulty": "简单",
+    "frequency": "高频",
+    "question": "清理脚本里有 rm -rf $log_dir/* 这一行，某次上线把变量拼成了空值，根目录下的目录被删掉。shell 执行这一行时到底做了什么？",
+    "options": [
+      {
+        "key": "A",
+        "text": "空变量会被当成字面字符串保留，脚本实际执行的是删除名为 $log_dir 的那一个目录"
+      },
+      {
+        "key": "B",
+        "text": "rm -rf 收到空参数时会自动退化成从根目录递归删除，这是 rm 既有的容错语义"
+      },
+      {
+        "key": "C",
+        "text": "未加引号的变量只做一次分词，通配符要显式开启才生效，问题出在选项参数写错"
+      },
+      {
+        "key": "D",
+        "text": "变量先按 IFS 分词，再做通配符展开，空值让 /* 命中根下全部条目被一起删掉"
+      }
+    ],
+    "answer": [
+      "D"
+    ],
+    "explanation": "## 一、这一行被 shell 拆了几刀\n\n`rm -rf $log_dir/*` 的执行顺序是：展开变量 → 按 IFS 分词 → 对含通配符的词做路径展开 → 交给 rm。变量没加引号，它的内容就会参与分词和通配符展开这两步，rm 只是被动收到一串路径。\n\n```bash\nlog_dir=                # 配置拼错，空值\nrm -rf $log_dir/*       # 变成 rm -rf /*，根下条目全被删\n\nlog_dir=/data/app logs  # 值里带空格\nrm -rf $log_dir/*       # 变成 rm -rf /data/app logs/*，两处一起删\n```\n\n## 二、为什么 rm -rf 放大了后果\n\n`-r` 让目录也能删，`-f` 让不存在的路径不报错、也不提问。两者叠加后参数哪怕错一点都没有刹车：无交互确认、无报错，退出码还是 0，脚本继续往下走。\n\n## 三、加护栏的三层写法\n\n```bash\nset -u                            # 未定义就退出，但空字符串仍能通过\n[ -n ${log_dir:-} ] || exit 1     # 补上非空校验\ncase $log_dir in\n  /data/app/logs|/data/app/cache) ;;\n  *) echo refuse; exit 1 ;;\nesac\nrm -rf -- ${log_dir:?}/*          # -- 挡掉以 - 开头的路径\n```\n\n变量引用一律加双引号是根本解法；这里用白名单保证路径不含空格，才可以省掉引号。`${var:?}` 防空值，`--` 防参数注入，白名单防路径写错，三层缺一层都还有洞。\n\n## 四、错误选项\n\n**A 错**：空变量展开后什么都没有，shell 不会把它当字面字符串，删除目标是通配符展开的结果。\n**B 错**：`rm` 收到空参数会直接报错退出，删到根下是因为参数被展开成了 `/*`。\n**C 错**：通配符展开是 shell 的默认行为，不需要开关，恰恰是它把 `/*` 变成了具体路径。",
+    "tags": [
+      "安全",
+      "Bash",
+      "引号",
+      "通配符"
+    ]
+  },
+  {
+    "id": 9150,
+    "type": "single",
+    "category": "Shell 脚本",
+    "difficulty": "中等",
+    "frequency": "高频",
+    "question": "同一个备份脚本手工执行一切正常，写进 crontab 后报 command not found，脚本里的相对路径也找不到文件。差异出在哪？",
+    "options": [
+      {
+        "key": "A",
+        "text": "cron 只给最小环境，PATH 很短且不读登录文件，脚本必须自带 PATH 与绝对路径"
+      },
+      {
+        "key": "B",
+        "text": "cron 以 nobody 身份执行，权限不足才找不到命令，改一下 crontab 的属主即可"
+      },
+      {
+        "key": "C",
+        "text": "cron 默认用 dash 执行，不认 bash 语法，把 shebang 改成 sh 就能正常跑起来"
+      },
+      {
+        "key": "D",
+        "text": "cron 会清空全部环境变量，包括 HOME，必须用 env -i 重新注入一遍才能跑通"
+      }
+    ],
+    "answer": [
+      "A"
+    ],
+    "explanation": "## 一、cron 给的环境有多小\n\ncron 不启动登录 shell：不读 `/etc/profile`、`~/.bash_profile`、`~/.bashrc`，只带一份极简环境。PATH 通常就是 `/usr/bin:/bin`（各发行版略有差异），HOME 是用户家目录，工作目录也落在用户家目录，而不是脚本所在目录。\n\n```bash\n* * * * * /opt/ops/backup.sh >> /var/log/backup.log 2>&1\n* * * * * env > /tmp/cron-env.txt     # 排查第一步：把真实环境打出来\n```\n\n装在 `/usr/local/bin` 里的 `python3`、`kubectl`、`rclone`，PATH 里没有就是找不到；脚本里写 `./conf/app.yaml` 则会因为 cwd 不是脚本目录而失败。手工执行能跑，是因为你的终端里 PATH 和 cwd 都是登录 shell 精心准备好的。\n\n## 二、脚本要自带上下文\n\n```bash\n#!/usr/bin/env bash\nset -euo pipefail\nexport PATH=/usr/local/bin:/usr/bin:/bin\ncd $(dirname $0) || exit 1\n/usr/bin/python3 ./backup.py --conf ./conf/app.yaml\n```\n\n三件事：PATH 显式声明、cwd 显式切换、命令走绝对路径。写完要在 cron 环境下验一次，而不是在自己终端里验。\n\n## 三、更稳的替代\n\n```bash\n* * * * * bash -lc /opt/ops/backup.sh   # 读登录文件，但结果依赖用户配置\n```\n\n`bash -lc` 能补回 profile，代价是脚本行为被用户配置影响，换台机器就可能不一样。长期做法交给 systemd timer 或调度平台：单元文件里显式声明 `Environment=`、`WorkingDirectory=`、`User=`，环境是写下来的，不从登录 shell 继承。\n\n## 四、错误选项\n\n**B 错**：cron 以提交任务的用户身份执行，权限问题报的是 permission denied，不是 command not found。\n**C 错**：默认 shell 确实常是 dash，但本题现象是找不到命令，换 shebang 解决不了 PATH 问题。\n**D 错**：cron 不清空变量，HOME、SHELL、LOGNAME 通常都在，缺的是登录文件里追加的那部分。",
+    "tags": [
+      "排查",
+      "cron",
+      "环境变量",
+      "PATH"
     ]
   },
   {
@@ -67604,6 +69399,942 @@
       "CDN",
       "命中率",
       "回源带宽"
+    ]
+  },
+  {
+    "id": 9655,
+    "type": "single",
+    "category": "网络基础",
+    "difficulty": "中等",
+    "frequency": "中频",
+    "question": "配置项要求 IPv6 地址写成最简格式。2001:0db8:0000:0000:0001:0000:0000:0001 按 RFC 5952 该怎么压？",
+    "options": [
+      {
+        "key": "A",
+        "text": "压最长连续零段、等长取最左：2001:db8::1:0:0:1 是规范写法"
+      },
+      {
+        "key": "B",
+        "text": "两段连续零可以各压一次：2001:db8::1::1 合法，解析器按顺序还原"
+      },
+      {
+        "key": "C",
+        "text": "后一段零可省、前一段必须保留：2001:db8:0:0:1::1 才算最简"
+      },
+      {
+        "key": "D",
+        "text": "前导零和双冒号可同时任意使用：2001:0db8::1:0:0:1 也算最简"
+      }
+    ],
+    "answer": [
+      "A"
+    ],
+    "explanation": "## 一、压缩的三条硬规则\n\n```\n1. 每组前导零必须去掉：0db8 写成 db8，0001 写成 1\n2. 连续的全零组可用 :: 压缩，但整串地址里只能出现一次\n3. 有多段连续零时压最长的一段；长度相同取最靠左的一段（RFC 5952）\n```\n\n把地址展开成八组：2001、0db8、0000、0000、0001、0000、0000、0001，去掉前导零是 2001:db8:0:0:1:0:0:1。零段有两处，各两组，长度相同，按规则压最左那段，得到 2001:db8::1:0:0:1。\n\n## 二、为什么 :: 只能出现一次\n\n```\n2001:db8::1::1    非法，两个 :: 无法判断各代表几组零\n2001:db8::1       合法，:: 代表五组零，补齐到八组\n::                合法，全零地址\n::1               合法，回环地址\n```\n\n解析器靠「总组数必须是八组」来还原 ::，出现两次就无解，所以多数配置工具会直接拒绝。反过来，官方文档前缀 2001:db8::/32 与 2001:db8:0:0:1::1 这种写法都能被解析，只是前者才符合最简要求。\n\n## 三、现场校验\n\n```\nip -6 addr show              内核打印的就是规范形式，可直接对照\nip -6 route get 2001:db8::1  确认能正确选路\ngetent ahostsv6 example.com  看解析结果写法\n```\n\n不规范写法解析器一律接受，但审计、diff 与自动化模板比对会持续报格式不一致，所以做统一模板时按规范形式落盘。\n\n## 四、错误选项\n\n**B 错**：两个 :: 同时出现时组数无法还原，解析器判非法，这是唯一的硬性禁止。\n**C 错**：该写法能解析，但等长零段应取最左，它不是 RFC 5952 规定的最简形式。\n**D 错**：规范要求去掉每个组的前导零，带 0db8 的写法仍属可用而非最简。",
+    "tags": [
+      "原理",
+      "IPv6",
+      "地址格式",
+      "压缩"
+    ]
+  },
+  {
+    "id": 9656,
+    "type": "single",
+    "category": "网络基础",
+    "difficulty": "中等",
+    "frequency": "高频",
+    "question": "抓包发现 IPv6 邻居解析走 ICMPv6 而不是 ARP。133、134、135、136 这四个类型号分别对应什么？",
+    "options": [
+      {
+        "key": "A",
+        "text": "133 邻居请求、134 邻居通告、135 路由请求、136 路由通告，与 ARP 正好对调"
+      },
+      {
+        "key": "B",
+        "text": "133 路由请求、134 路由通告、135 邻居请求、136 邻居通告，135 与 136 取代 ARP"
+      },
+      {
+        "key": "C",
+        "text": "133 邻居请求、134 邻居通告、135 路由通告、136 路由请求，与 RA 的 M 位配套下发"
+      },
+      {
+        "key": "D",
+        "text": "135 邻居请求、136 邻居通告、137 重定向、138 路由重编号，ARP 由 137 承担"
+      }
+    ],
+    "answer": [
+      "B"
+    ],
+    "explanation": "## 一、NDP 用 ICMPv6 承担了 v4 里 ARP 加 ICMP 的全部工作\n\n```\n133  Router Solicitation   主机启动时问：这条链路上有路由器吗\n134  Router Advertisement  路由器周期或应答通告前缀、标志位、跳数\n135  Neighbor Solicitation 问某地址对应的链路层地址，DAD 也用它\n136  Neighbor Advertisement 应答，携带目标链路层地址\n137  Redirect              告知主机存在更优的下一跳\n```\n\n## 二、和 ARP 的实质差别\n\n```\nARP  链路层广播请求，广播域越大噪声越高，且只能承载 IPv4\nNDP  发往请求节点组播 ff02::1:ffXX:XXXX，只打扰真正相关的主机\n     不依赖链路层广播，天然适配无广播链路与点到点链路\n```\n\n邻居缓存用 ip -6 neigh 查看，状态有 REACHABLE、STALE、DELAY、PROBE，比 v4 的 arp -n 多了可达性确认。DAD（重复地址检测）就是拿未指定地址做源、向请求节点组播发 NS，收到 NA 就说明冲突，对应 ip -6 addr show 里的 tentative 或 dadfailed。\n\n## 三、排查提示\n\n```\nip -6 neigh show dev eth0\ntcpdump -ni eth0 icmp6 and ip6[40] == 135\nsysctl net.ipv6.neigh.eth0.gc_stale_time\n```\n\nRA 的 hop limit 与前缀有效期都由 134 下发，抓不到 RA 时主机就算有地址也没有默认路由，这是「IPv6 配了却上不了网」最常见的原因，先确认这条再怀疑防火墙。\n\n## 四、错误选项\n\n**A 错**：133 与 134 是路由请求与路由通告，135 与 136 才是邻居请求与通告，顺序说反了。\n**C 错**：把邻居与路由两组类型号对调了，实际 133 是 RS、134 是 RA，M 位只出现在 RA 的选项里。\n**D 错**：137 是重定向，NDP 里没有 138 这个邻居类型，取代 ARP 的正是 135 与 136。",
+    "tags": [
+      "原理",
+      "IPv6",
+      "NDP",
+      "ICMPv6"
+    ]
+  },
+  {
+    "id": 9657,
+    "type": "single",
+    "category": "网络基础",
+    "difficulty": "简单",
+    "frequency": "中频",
+    "question": "审计要求说明每条 IPv6 地址的用途。2001:db8::、fe80::1、fd00::1、ff02::1 分别属于哪类、作用域多大？",
+    "options": [
+      {
+        "key": "A",
+        "text": "2001: 全球单播、fe80: 唯一本地、fd00: 链路本地、ff02: 组播，作用域依次收敛"
+      },
+      {
+        "key": "B",
+        "text": "fe80 与 fd00 都是唯一本地地址，区别只在 fd00 可路由出公网，ff02 是任播"
+      },
+      {
+        "key": "C",
+        "text": "2001: 全球单播、fe80: 链路本地且仅本链路、fd00: 唯一本地、ff02: 链路本地组播"
+      },
+      {
+        "key": "D",
+        "text": "2001: 全球单播、fe80: 站点本地、fd00: 链路本地、ff02: 接口本地组播，无全局"
+      }
+    ],
+    "answer": [
+      "C"
+    ],
+    "explanation": "## 一、前缀决定用途\n\n```\n2000::/3   全球单播，公网地址全在这里；2001:db8::/32 是文档专用前缀\nfe80::/10  链路本地，仅本链路有效，路由器不转发，实际按 fe80::/64 使用\nfc00::/7   唯一本地 ULA；fc00::/8 保留，fd00::/8 由本地自行分配，可内部路由\nff00::/8   组播，IPv6 没有广播概念\n```\n\n组播常用地址：ff02::1 本链路全节点、ff02::2 本链路全路由器、ff02::1:ffXX:XXXX 请求节点组播，后者专供 NDP 使用。\n\n## 二、作用域要看第二个字节的低四位\n\n```\nff01::   接口本地      ff02::   链路本地\nff05::   站点本地      ff0e::   全球\n```\n\n链路本地地址只在一台主机的每块网卡上各自存在，前缀相同、接口标识不同，所以同一个 fe80::1 可能同时出现在多块网卡所连的链路上，命令行上必须靠 zone 消歧。\n\n## 三、规划与核对\n\n```\nip -6 addr show        同时看全局地址与链路本地地址\nip -6 route show       fe80::/64 直连路由与默认路由\nping6 fe80::1%eth0     链路本地探测必须带作用域\n```\n\n建议每台主机同时配全局地址与 ULA：ULA 用于内网互访，运营商更换前缀时内网地址不漂移；全局地址再按防火墙策略收敛暴露面。\n\n## 四、错误选项\n\n**A 错**：fe80 是链路本地不是唯一本地，fd00 才是唯一本地，作用域排序也说反了。\n**B 错**：fe80 与 fd00 不是同类地址，fd00 本身不进公网，ff02 是链路本地组播而非任播。\n**D 错**：fe80 不是站点本地，fd00 也不是链路本地，ff02 是链路本地组播而不是接口本地组播。",
+    "tags": [
+      "原理",
+      "IPv6",
+      "地址类型",
+      "作用域"
+    ]
+  },
+  {
+    "id": 9658,
+    "type": "single",
+    "category": "网络基础",
+    "difficulty": "困难",
+    "frequency": "中频",
+    "question": "IPv6 把公网地址直接配到每台主机，不再做 NAT。原来 NAT 顺带给人的「内网安全」靠什么补上？",
+    "options": [
+      {
+        "key": "A",
+        "text": "IPv6 用 IPsec 强制加密，NAT 的安全作用由加密替代，因此无需边界防火墙"
+      },
+      {
+        "key": "B",
+        "text": "让主机只用 fe80 链路本地地址对外通信，链路本地天生不可路由即安全"
+      },
+      {
+        "key": "C",
+        "text": "NAT 从不提供任何隔离，去掉后无需新增措施，内核默认就会拒绝入站"
+      },
+      {
+        "key": "D",
+        "text": "边界防火墙默认拒绝并按主机逐条放行，安全边界从地址转换移到显式策略"
+      }
+    ],
+    "answer": [
+      "D"
+    ],
+    "explanation": "## 一、NAT 不是安全机制\n\n```\nNAT 的实际效果   外部无法主动发起入站，看起来像防护\n真实原因         没有映射就没有入口，是「不可寻址」而不是「被策略拒绝」\n副作用           破坏端到端，需要 ALG 与端口预测，日志割裂\n```\n\n有状态防火墙同样能做到默认拒绝入站，而且策略显式、可审计、可回溯，这正是 IPv6 环境应取的做法。把 NAT 当成安全边界，本身就是用副作用替代设计。\n\n## 二、无 NAT 后边界怎么建\n\n```\n边界防火墙   默认拒绝入站，按主机与端口逐条放行，只放已建立连接的回程\n主机防火墙   nftables 或 firewalld 再落一层，拦住内网横向移动\n云安全组     安全组本身就是有状态 ACL，IPv6 规则要单独加，不能只配 v4\n隐私地址     RFC 4941 临时地址用于出站，降低前缀加接口标识被长期跟踪的风险\n```\n\n核心认知是把边界从「地址是否可路由」换成「谁可以被访问」：一个全局地址暴露在公网并不等于可被访问，前提是策略确实存在且生效。\n\n## 三、上 IPv6 最容易出的事故\n\n```\n只配了 v4 安全组，v6 默认放通     服务直接裸奔，扫段就能命中\n日志与审计                       不再有转换表，靠真实地址加五元组直接定位\n前缀变更                         运营商换前缀，策略里的地址要跟着改，用域名或前缀组维护\nNAT66 不是答案                   只复刻了不可寻址，运维复杂度反而更高\n```\n\n## 四、错误选项\n\n**A 错**：IPsec 并非强制，加密也不替代访问控制，入站策略仍然必须显式配置。\n**B 错**：链路本地不可跨链路转发，业务无法对外提供服务，这不构成可用方案。\n**C 错**：NAT 确实提供不了策略级隔离，但默认拒绝需要显式配置，不会自动生效。",
+    "tags": [
+      "安全",
+      "IPv6",
+      "NAT",
+      "边界防护"
+    ]
+  },
+  {
+    "id": 9659,
+    "type": "single",
+    "category": "网络基础",
+    "difficulty": "中等",
+    "frequency": "高频",
+    "question": "抓到两个 RA：一台 M=1、O=1，另一台 M=0、O=0。主机在这两种情况下分别该怎么拿地址和 DNS？",
+    "options": [
+      {
+        "key": "A",
+        "text": "M=1 走 DHCPv6 拿地址与其它参数，M=0 O=0 时只用 RA 前缀做 SLAAC"
+      },
+      {
+        "key": "B",
+        "text": "M=1 表示只用 SLAAC，O=1 表示还要额外下发 DNS，地址始终由 RA 前缀生成"
+      },
+      {
+        "key": "C",
+        "text": "M 与 O 只影响 IPv4 的 DHCP 行为，IPv6 地址一律由 RA 前缀自动生成"
+      },
+      {
+        "key": "D",
+        "text": "M=1 与 O=1 都表示禁用 SLAAC，必须同时跑 DHCPv4 才能拿到可用地址"
+      }
+    ],
+    "answer": [
+      "A"
+    ],
+    "explanation": "## 一、RA 里各标志位的职责\n\n```\nM 位  Managed Address Configuration，置 1 表示请用 DHCPv6 取地址\nO 位  Other Configuration，置 1 表示请用 DHCPv6 取其它参数（DNS、域名等）\nA 位  在 Prefix Information Option 内，置 1 表示该前缀可用于 SLAAC\nL 位  同选项内，置 1 表示该前缀在链路上直连\n```\n\nM=1 要求主机运行 DHCPv6 客户端；O=1 常与 SLAAC 搭配，地址仍由前缀自动生成，只是 DNS 之类参数走 DHCPv6。\n\n## 二、常见组合\n\n```\nM=0 O=0   纯 SLAAC，DNS 靠 RA 携带的 RDNSS 选项（RFC 8106）\nM=1 O=1   地址与其它参数都走 DHCPv6，A 位通常仍置 1 以便回退 M=0 O=1   地址用 SLAAC，DNS 等参数走 DHCPv6\n```\n\n一个必须记住的点：DHCPv6 不下发默认路由，路由只来自 RA。所以无论 M、O 怎么配，RA 都不能停，停了主机有地址也上不了网。\n\n## 三、现场核对\n\n```\nrdisc6 eth0                            打印 RA 与各标志位真实取值\ntcpdump -ni eth0 icmp6 and ip6[40] == 134\ndhclient -6 -1 eth0                    有状态 DHCPv6 客户端resolvectl status                      确认 DNS 是否真的从 RA 或 DHCPv6 生效\n```\n\n面向移动端的网络要留意：Android 至今不支持有状态 DHCPv6，只认 SLAAC 加 RDNSS，只开 M=1 会让手机连上却拿不到 IPv6 DNS。\n\n## 四、错误选项\n\n**B 错**：M=1 指向 DHCPv6 而非 SLAAC，O 位管的是其它参数，不是「额外下发 DNS」这一层意思。\n**C 错**：M 与 O 是 IPv6 的 RA 标志位，与 IPv4 DHCP 的选项字段没有关系。\n**D 错**：M=1 不禁用 SLAAC（取决于 A 位），也不需要 DHCPv4 参与。",
+    "tags": [
+      "原理",
+      "IPv6",
+      "SLAAC",
+      "RA"
+    ]
+  },
+  {
+    "id": 9660,
+    "type": "single",
+    "category": "网络基础",
+    "difficulty": "困难",
+    "frequency": "低频",
+    "question": "双栈机器访问同时有 A 和 AAAA 记录的域名，总走 IPv4。要让它优先 IPv6，先改哪里？",
+    "options": [
+      {
+        "key": "A",
+        "text": "改 /etc/resolv.conf 的 options single-request，让解析器先查 AAAA 再查 A"
+      },
+      {
+        "key": "B",
+        "text": "查 /etc/gai.conf 是否把 IPv4 的 precedence 抬高，并确认 prefer_ipv4 为 0"
+      },
+      {
+        "key": "C",
+        "text": "在 /etc/hosts 里把该域名只保留 AAAA 记录，解析器就会放弃 IPv4 分支"
+      },
+      {
+        "key": "D",
+        "text": "关闭 net.ipv6.bindv6only，让监听 IPv6 的套接字同时接受 IPv4 连接"
+      }
+    ],
+    "answer": [
+      "B"
+    ],
+    "explanation": "## 一、地址选择来自 RFC 6724 排序\n\n```\ngetaddrinfo 取回 A 与 AAAA 后按规则排序，connect 按排序结果依次尝试\n排序依据：地址作用域、目的与源是否同前缀、precedence 表、最长前缀匹配\nglibc 用 /etc/gai.conf 覆盖内建的 precedence 表\n```\n\n所以「总走 v4」多数是排序结果，而不是解析没拿到 AAAA。先用 getent ahosts 看返回顺序，比对着 dig 猜要快。\n\n## 二、两个可调点\n\n```\n/etc/gai.conf\n  precedence  ::ffff:0:0/96  100     把 IPv4 映射地址抬到最高，等价优先 v4\n  删掉该行或把数值改小，v6 就会排到前面\n\nnet.ipv6.conf.all.prefer_ipv4 = 0    全局提示，glibc 读取该内核开关\n```\n\n这两处都会改变排序，改完用 curl -v 看实际连接的是哪个族，不要只看解析输出。\n\n## 三、先确认链路本身通\n\n```\nip -6 addr show dev eth0           有没有全局地址\nip -6 route show default           有没有默认路由\ncurl -6 -sv https://example.com    强制 v6 能不能通\n```\n\n如果 curl -6 直接不通，问题在路由或防火墙，与排序无关，改 gai.conf 只会掩盖问题。另外 Happy Eyeballs（RFC 8305）会让客户端并发尝试两个族，浏览器体感正常但日志仍以 v4 为主时，多半也是排序而非连通性问题。\n\n## 四、错误选项\n\n**A 错**：single-request 只改变 A 与 AAAA 查询的并发方式，不影响返回结果的排序。\n**C 错**：删掉 A 记录会让不支持 v6 的客户端直接不可用，也不是排序问题的解法。\n**D 错**：bindv6only 只影响双栈监听套接字的接受范围，与出站地址选择无关。",
+    "tags": [
+      "排查",
+      "IPv6",
+      "双栈",
+      "gai.conf"
+    ]
+  },
+  {
+    "id": 9661,
+    "type": "single",
+    "category": "网络基础",
+    "difficulty": "困难",
+    "frequency": "中频",
+    "question": "隧道封装后链路 MTU 只剩 1400，IPv6 业务偶发连不上、小包却正常。为什么 IPv6 更易暴露这类问题？",
+    "options": [
+      {
+        "key": "A",
+        "text": "IPv6 固定 40 字节头更大，路由器遇到超长包会按 1280 自动分片补齐"
+      },
+      {
+        "key": "B",
+        "text": "IPv6 的 PMTUD 由交换机承担，主机侧已关闭，出错时不会有任何回执"
+      },
+      {
+        "key": "C",
+        "text": "中间路由器不分片，超 MTU 直接丢并回 ICMPv6 类型 2，被过滤即成黑洞"
+      },
+      {
+        "key": "D",
+        "text": "IPv6 最小链路 MTU 是 1500，小于它的链路必须由主机主动降到 1280"
+      }
+    ],
+    "answer": [
+      "C"
+    ],
+    "explanation": "## 一、IPv6 的分片规则和 v4 不同\n\n```\nIPv4  中间路由器可以分片，超 MTU 的包被切开继续转发\nIPv6  中间路由器一律不分片，只有源端可分片\n      超过出接口 MTU 直接丢弃，并回 ICMPv6 Packet Too Big（类型 2）\n```\n\nIPv6 要求链路 MTU 至少 1280，低于这个值只能靠链路层分片兜底，而很多隧道与虚拟化链路恰好卡在 1400 到 1450。\n\n## 二、为什么 v6 更容易踩黑洞\n\n```\nv4 时代 MTU 问题被路由器分片掩盖，最多是大包慢一点\nv6 时代链路 MTU 不一致（隧道 1400、PPPoE 1492、VXLAN 1450）直接丢包\nICMPv6 被安全策略一刀切禁掉时，源端收不到类型 2，PMTUD 失效\n```\n\n典型现象是小包通、大包卡：握手成功，一传大响应就挂住，超时重试偶尔又成功。\n\n## 三、现场定位与处置\n\n```\nping6 -s 1400 -M do <目标>          逐步试探实际可通 MTU\ntracepath6 <目标>                   直接打印路径 MTU\nip -6 route show cache              看缓存的 pmtu\nsysctl net.ipv6.route.mtu_expires   PMTU 缓存过期时间\n```\n\n处置上通常两条路：把隧道两端接口 MTU 调一致，或对 TCP 做 MSS 钳制（ip6tables mangle 的 TCPMSS 目标）。同时必须放行 ICMPv6 类型 1、2、3、4，并把 net.ipv6.icmp.ratelimit 调大，否则高频 PTB 会被限速在内核里丢掉。\n\n## 四、错误选项\n\n**A 错**：IPv6 中间路由器不分片，遇超长包是丢弃而不是按 1280 自动补齐。\n**B 错**：PMTUD 由主机侧执行，交换机不参与，出问题恰恰是回执被中间策略丢掉。\n**D 错**：IPv6 最小链路 MTU 是 1280 不是 1500，主机也不会整体降到 1280 以下。",
+    "tags": [
+      "运维",
+      "IPv6",
+      "MTU",
+      "PMTUD"
+    ]
+  },
+  {
+    "id": 9662,
+    "type": "single",
+    "category": "网络基础",
+    "difficulty": "简单",
+    "frequency": "低频",
+    "question": "A 机上 ping6 fe80::1 报 Invalid argument，改成 ping6 fe80::1%eth0 就通了。原因是什么？",
+    "options": [
+      {
+        "key": "A",
+        "text": "fe80 地址要先完成 DAD，未完成前内核拒绝发包，加 % 只是重新触发一次"
+      },
+      {
+        "key": "B",
+        "text": "ping6 默认走 IPv4 栈，加 %eth0 才会切到 IPv6 协议族并重新解析地址"
+      },
+      {
+        "key": "C",
+        "text": "% 后面必须是 zone 数字编号，写网卡名不合法，所以带名字才会报错"
+      },
+      {
+        "key": "D",
+        "text": "fe80 可在同一主机的多个接口重复，必须带 zone 指明出口否则无法选路"
+      }
+    ],
+    "answer": [
+      "D"
+    ],
+    "explanation": "## 一、fe80 的作用域只有一条链路\n\n```\nfe80::/10 只在单条链路上有效，路由器不转发\n每块网卡各自持有一个 fe80 地址，前缀相同、接口标识不同\n于是目的地址 fe80::1 可能同时存在于多块网卡所连链路上，内核无法判断出口\n```\n\nsockaddr_in6 里有一个 sin6_scope_id 字段专门用于消歧，命令行上用 % 表示，这就是 zone 索引。\n\n## 二、带作用域的正确写法\n\n```\nping6 fe80::1%eth0\nping -6 -I eth0 fe80::1\nssh fe80::1%eth0\ncurl -g \"http://[fe80::1%25eth0]/\"     URL 里 % 要写成 %25（RFC 6874）\n```\n\n% 后面写网卡名或 ip link 里显示的序号都可以。只给地址时 getaddrinfo 拿不到 scope，内核直接返回 EINVAL，表现就是 Invalid argument 或 Network is unreachable。\n\n## 三、容易与它混淆的三种情况\n\n```\n地址没错但选路失败   缺 zone，补 %网卡即可\n地址冲突             DAD 失败，ip -6 addr show 显示 tentative 或 dadfailed\n邻居表过期           ip -6 neigh 看状态，必要时 ip -6 neigh flush dev eth0 重学\n```\n\n批量探活脚本里务必显式带 -I 或 %，否则在多网卡机器上结果不可复现，同一个脚本换台机器结论就变。\n\n## 四、错误选项\n\n**A 错**：DAD 未完成只影响该地址是否可用，报错来自协议族作用域缺失，不是重试能解决的。\n**B 错**：ping6 本身就是 IPv6 工具，不存在切换到 IPv6 协议族这一过程。\n**C 错**：% 后面网卡名与数字序号都合法，缺 zone 的纯地址写法才会报错。",
+    "tags": [
+      "排查",
+      "IPv6",
+      "链路本地",
+      "作用域"
+    ]
+  },
+  {
+    "id": 9663,
+    "type": "single",
+    "category": "网络基础",
+    "difficulty": "中等",
+    "frequency": "高频",
+    "question": "面试官问 QUIC 既然跑在 UDP 上，可靠性从哪来。下面哪组机制是 QUIC 自己在用户态实现的？",
+    "options": [
+      {
+        "key": "A",
+        "text": "丢包重传与 ACK、拥塞控制、TLS 1.3 握手集成、流级多路复用，都在用户态实现"
+      },
+      {
+        "key": "B",
+        "text": "重传交给内核 UDP 完成，QUIC 只加连接 ID 与加密头，其余复用 TCP 机制"
+      },
+      {
+        "key": "C",
+        "text": "QUIC 复用 TCP 的重传与拥塞控制，只是把 TLS 挪到 UDP 上跑以省握手"
+      },
+      {
+        "key": "D",
+        "text": "QUIC 靠 IPsec 保证可靠，应用层只做多路复用与连接迁移，重传仍在内核"
+      }
+    ],
+    "answer": [
+      "A"
+    ],
+    "explanation": "## 一、QUIC 在 UDP 之上重建了整个传输层\n\n```\n可靠性    包号加 ACK 帧加重传，语义近似 TCP，但由用户态实现\n拥塞控制  默认 NewReno，可切换 CUBIC、BBR，跑在 QUIC 栈内部\n安全      自带 TLS 1.3，传输参数与握手一起协商，没有明文升级通道\n多路复用  流是一等公民，流内有序、流与流之间独立\n```\n\nUDP 只提供数据报与校验和，不排序、不重传、不控速；这些责任全部落在 QUIC 实现里，好处是换算法不用改内核。\n\n## 二、和 TCP 加 TLS 的对照\n\n```\n握手   TCP 三次握手加 TLS 一到两次往返；QUIC 首次 1-RTT，恢复可 0-RTT\n队头   TCP 是单字节流，补一个洞要等；QUIC 每流独立重组\n迁移   四元组变了 TCP 连接就废；QUIC 用连接 ID 继续复用上下文\n```\n\n代价是全在用户态：单核成本更高，依赖 GSO 与 GRO 以及 UDP 多队列收包。\n\n## 三、运维要点\n\n```\nsysctl net.core.rmem_max / wmem_max     UDP 缓冲，QUIC 服务端必调\nip -s link 与 ss -uanp                   看 UDP 丢包与收发缓冲溢出\ntcpdump -ni eth0 udp port 443 -c 20      确认流量真的走 UDP\n安全组与防火墙                           放行 UDP 443，很多环境只开了 TCP 443\n```\n\n缓冲区太小会表现为随机超时而非明确报错，这是上线 QUIC 最常见的配置坑。\n\n## 四、错误选项\n\n**B 错**：内核 UDP 不做重传也不排序，QUIC 也没有复用 TCP 的任何机制。\n**C 错**：QUIC 不依赖 TCP，重传与拥塞控制都是自己实现，不是复用。\n**D 错**：QUIC 不依赖 IPsec，加密由 TLS 1.3 在传输层内完成，重传也不在内核。",
+    "tags": [
+      "原理",
+      "QUIC",
+      "UDP",
+      "传输层"
+    ]
+  },
+  {
+    "id": 9664,
+    "type": "single",
+    "category": "网络基础",
+    "difficulty": "中等",
+    "frequency": "高频",
+    "question": "HTTP/2 在单条 TCP 上多路复用，丢一个包整条连接都卡住。HTTP/3 为什么不会这样？",
+    "options": [
+      {
+        "key": "A",
+        "text": "HTTP/3 仍然跑在 TCP 上，只是把流切得更细，丢包只影响所在的那一条流"
+      },
+      {
+        "key": "B",
+        "text": "QUIC 的流各自独立排序，一个流丢包只阻塞该流，其它流照常交付"
+      },
+      {
+        "key": "C",
+        "text": "换成 UDP 之后不再需要重传，丢包直接丢弃，所以不存在等待与阻塞"
+      },
+      {
+        "key": "D",
+        "text": "每条流单独建一条 TCP 连接，用连接隔离替代流隔离，避开队头阻塞"
+      }
+    ],
+    "answer": [
+      "B"
+    ],
+    "explanation": "## 一、HTTP/2 的队头阻塞来自 TCP 本身\n\n```\nHTTP/2 把多个请求拆成帧，在同一条字节流上交错发送\nTCP 要求按字节顺序交付，丢失的段没到时后续字节全压在内核与接收缓冲\n应用看到的现象不是「某一流缺数据」，而是「整条连接读不出内容」\n```\n\n所以流的复用只解决了应用层阻塞，TCP 层的丢包仍会卡住全部流。丢包率高的移动网络里，HTTP/2 甚至不如多条 TCP 连接的 HTTP/1.1。\n\n## 二、QUIC 把顺序责任下放到流\n\n```\n每个 stream 有独立偏移与重组缓冲\n某个包丢了，只有该包里承载数据的那几条流需要等\n其它流数据已完整，可以立刻交给应用层\nACK 与丢包检测在包级别，包号由加密层统一分配\n```\n\n代价是接收端要为每条流单独维护缓冲，流数量上去后内存开销明显，实现里都有并发流上限。\n\n## 三、验证与调优\n\n```\ncurl --http2 -v        看是否真的复用了同一条连接\nWireshark 配密钥日志   可看 QUIC 的包号与流帧\n服务端参数             initial_max_data、initial_max_stream_data_*、max_concurrent_streams\n```\n\n把并发流上限调大能缓解小文件场景，但连接级带宽预算不放开，各流仍会互相挤占，丢包恢复也依旧按包进行。\n\n## 四、错误选项\n\n**A 错**：HTTP/3 跑在 QUIC 而不是 TCP 上，流之间不共享一条有序字节流。\n**C 错**：QUIC 仍然重传，只是按包重传、按流交付，丢包不意味着放弃数据。\n**D 错**：按流建连接会退化回多连接模型，握手与拥塞控制成本极高，不是 HTTP/3 的做法。",
+    "tags": [
+      "原理",
+      "HTTP/3",
+      "QUIC",
+      "队头阻塞"
+    ]
+  },
+  {
+    "id": 9665,
+    "type": "single",
+    "category": "网络基础",
+    "difficulty": "中等",
+    "frequency": "低频",
+    "question": "手机从 Wi-Fi 切到 4G，基于 TCP 的长连接全断，HTTP/3 的连接却还能继续用。关键机制是什么？",
+    "options": [
+      {
+        "key": "A",
+        "text": "切网时自动重建连接并恢复会话，靠 0-RTT 重放全部未完成的请求"
+      },
+      {
+        "key": "B",
+        "text": "QUIC 用 IP 地址做连接标识，切网后由服务端改写成新地址，会话照旧"
+      },
+      {
+        "key": "C",
+        "text": "连接由 Connection ID 标识而非四元组，换 IP 与端口后上下文继续有效"
+      },
+      {
+        "key": "D",
+        "text": "客户端同时持有两个地址，切网时双发到旧路径超时才丢弃旧地址"
+      }
+    ],
+    "answer": [
+      "C"
+    ],
+    "explanation": "## 一、TCP 连接的身份是四元组\n\n```\n源 IP、源端口、目的 IP、目的端口\n手机切到 4G 后源 IP 变了，四元组不再匹配任何既有连接\n内核找不到可用的连接上下文，旧连接只能丢弃重来，TLS 也要重新握手\n```\n\n这就是移动端长连接频繁断开重连的根本原因，应用层只能靠心跳探测加幂等重试兜底。\n\n## 二、QUIC 用 Connection ID 解耦\n\n```\n包头上带 Destination Connection ID，服务端按它查找连接上下文\n迁移时客户端换源地址，先发 PATH_CHALLENGE 验证新路径可达\n服务端回 PATH_RESPONSE，验证通过后切换\n新路径上的拥塞控制与 RTT 重新起算，不继承旧路径的估值\n```\n\n效果是切网不掉线，视频与长连接业务最直接受益；NAT 重绑定导致端口被改写时同样能自动恢复。\n\n## 三、运维视角要注意\n\n```\n负载均衡     必须按连接 ID 做一致性路由（QUIC-LB），否则迁移后的包会落到别的节点\n隐私         CID 可被用于跟踪，实现会随路径更换新 CID 并 retire 旧 CID\n禁用迁移     disable_active_migration 传输参数可明确禁止迁移\n放大限制     未验证路径上有 3 倍放大上限，客户端主动迁移更容易通过验证\n```\n\n## 四、错误选项\n\n**A 错**：0-RTT 只是恢复握手省一趟往返，不能重放「全部未完成请求」，请求重放还有幂等风险。\n**B 错**：QUIC 恰恰不用 IP 地址做连接标识，用 IP 做标识就回到 TCP 的老问题。\n**D 错**：迁移不是长期双发，而是路径验证通过后切换，旧路径随即放弃。",
+    "tags": [
+      "设计",
+      "QUIC",
+      "连接迁移",
+      "HTTP/3"
+    ]
+  },
+  {
+    "id": 9666,
+    "type": "single",
+    "category": "网络基础",
+    "difficulty": "中等",
+    "frequency": "高频",
+    "question": "服务端已开 HTTP/3，浏览器很少用上，curl 加 --http3 却能通。第一步该查什么？",
+    "options": [
+      {
+        "key": "A",
+        "text": "换成支持 QUIC 的证书类型，HTTP/3 要求独立的 ECDSA 证书才能协商"
+      },
+      {
+        "key": "B",
+        "text": "检查 DNS 的 HTTPS 记录是否返回 ipv4hint，没有 hint 就不会尝试 h3"
+      },
+      {
+        "key": "C",
+        "text": "确认服务端开了 TCP 443 的回退监听，没有回退时浏览器直接放弃 h3"
+      },
+      {
+        "key": "D",
+        "text": "先看响应头 Alt-Svc 是否带 h3 与 max-age，再验 UDP 443 是否被拦"
+      }
+    ],
+    "answer": [
+      "D"
+    ],
+    "explanation": "## 一、HTTP/3 的发现靠 Alt-Svc\n\n```\nHTTP/2 响应里带上：Alt-Svc: h3=\":443\"; ma=86400\n浏览器缓存这个映射，后续访问才尝试 QUIC；跨域需要 persist=1\nDNS 侧也可用 HTTPS 记录（类型 65）的 alpn=h3 直接通告\n```\n\n所以第一次访问一定走 TCP，第二次开始才可能走 h3，这是最容易误判的地方。curl --http3 能通恰恰说明协议栈与服务端没问题，问题在发现链路或 UDP 可达性。\n\n## 二、常见失败原因\n\n```\nUDP 443 被安全组或防火墙拦     客户端竞速失败后回退，并可能把该域标记为不可用\n中间设备不支持                  企业代理、老旧 LB 会直接丢 UDP\nmax-age 太短或没带             缓存立刻过期，永远走 TCP\nALPN 或证书链不匹配            服务端协商不出 h3，自动退回 h2\n```\n\n## 三、排查手段\n\n```\ncurl -sI https://example.com | grep -i alt-svc\ncurl --http3 -sv https://example.com     强制走 h3\ncurl --http2 -sv https://example.com     验证 h2 侧正常\nss -uanp | grep 443                       服务端有没有在 UDP 上监听\ntcpdump -ni eth0 udp port 443 -c 20        客户端有没有真的发出 QUIC 包\n```\n\n浏览器侧可用 net-export 抓取连接事件，能看到放弃 h3 的具体原因；服务端侧确认 UDP 监听与 ALPN 配置都在，两头一对就能定位。\n\n## 四、错误选项\n\n**A 错**：HTTP/3 复用与 HTTP/2 相同的证书体系，不要求单独签一张 ECDSA 证书。\n**B 错**：ipv4hint 只影响连接地址提示，没有 hint 也不妨碍按 Alt-Svc 尝试 h3。\n**C 错**：回退发生在客户端，靠的是 TCP 重试，服务端无需额外开一个回退监听。",
+    "tags": [
+      "选型",
+      "HTTP/3",
+      "Alt-Svc",
+      "回退"
+    ]
+  },
+  {
+    "id": 9667,
+    "type": "single",
+    "category": "网络基础",
+    "difficulty": "困难",
+    "frequency": "中频",
+    "question": "接入 HTTP/3 后，原来基于明文头部的抓包与域名统计大面积失效。运维该怎么补观测？",
+    "options": [
+      {
+        "key": "A",
+        "text": "UDP 443 只有加密载荷，需靠 qlog 与密钥日志在端点侧还原，并补服务端指标"
+      },
+      {
+        "key": "B",
+        "text": "在交换机做端口镜像即可解密 QUIC，因为它只加密载荷不加密头部字段"
+      },
+      {
+        "key": "C",
+        "text": "关掉 HTTP/3 再用 tcpdump 抓 TCP 443 的明文头，其余观测链路无需调整"
+      },
+      {
+        "key": "D",
+        "text": "靠 SNI 与 ALPN 做统计即可，QUIC 的 SNI 与 HTTP 头都以明文传输可读"
+      }
+    ],
+    "answer": [
+      "A"
+    ],
+    "explanation": "## 一、QUIC 加密得比 TLS over TCP 更彻底\n\n```\nTCP 加 TLS   头部明文，SNI 在 ClientHello 里可见，抓包能按域名统计\nQUIC         除少量头部标志位外全部加密，SNI 也在加密的 ClientHello 里\n             头部保护还把包号与部分标志位打散，镜像到的基本是随机字节\n```\n\n所以基于 SNI、Host 头、请求行的那套统计口径在 HTTP/3 上全部失效，不是抓包工具坏了。\n\n## 二、可用的替代观测手段\n\n```\n端点侧 qlog       QUIC 实现输出的 JSON 事件流，含包、流、丢包、恢复细节\n密钥日志          SSLKEYLOGFILE，Wireshark 能解密并解析 QUIC 与 HTTP/3\n服务端指标        请求数、0-RTT 接受与拒绝、连接关闭错误码、流上限拒绝\neBPF 与内核计数   UDP 丢包、socket 缓冲溢出、conntrack 老化\n```\n\n应用日志里补 request-id 与状态码，比在网络侧死磕加密流量更现实，也更容易长期维护。\n\n## 三、排障时的坑\n\n```\nconntrack   UDP 映射老化时间远短于 TCP，让 NAT 会话在静默期被清掉\n缓冲        net.core.rmem_max 太小导致内核丢包，表现为随机超时而非报错\n限速        以 UDP 为对象的限速或 QoS 容易把 h3 打成次等流量\n```\n\n排查时先分清是「网络层丢包」还是「服务端拒绝」，前者看内核 counters 与 conntrack，后者看 QUIC 连接关闭错误码，两者混在一起会让结论完全跑偏。\n\n## 四、错误选项\n\n**B 错**：QUIC 做头部保护，标志位与包号同样被封，端口镜像解不出内容。\n**C 错**：关掉 h3 等于放弃协议收益，而且抓 TCP 也只拿得到加密后的 TLS 记录。\n**D 错**：QUIC 的 SNI 与 HTTP 头都在加密层内，不存在明文可读的 SNI 或头部字段。",
+    "tags": [
+      "排查",
+      "HTTP/3",
+      "QUIC",
+      "可观测性"
+    ]
+  },
+  {
+    "id": 9668,
+    "type": "single",
+    "category": "网络基础",
+    "difficulty": "简单",
+    "frequency": "低频",
+    "question": "容器里 A 进程连 127.0.0.1:8080 访问 B 进程，同一时刻在宿主机 veth 对端抓包一个包都没有。这段流量实际走了哪条路径？",
+    "options": [
+      {
+        "key": "A",
+        "text": "只在容器自己的 loopback 上回环，报文不出该 netns，与 veth 无关"
+      },
+      {
+        "key": "B",
+        "text": "从 eth0 出去经宿主 veth 进 bridge，再回环转发回同一个容器进程"
+      },
+      {
+        "key": "C",
+        "text": "由宿主 iptables 在 nat 表做一次 REDIRECT 后按本机入站规则回送"
+      },
+      {
+        "key": "D",
+        "text": "由 CNI 的 host-local IPAM 在内存里直接完成地址转换后返回结果"
+      }
+    ],
+    "answer": [
+      "A"
+    ],
+    "explanation": "## 一、回环流量根本不出命名空间\n\n```\n容器 netns 内部:\n进程 A → 127.0.0.1:8080 → 路由查 local 表命中 → 报文在 lo 上回环 → 进程 B\n报文从未经过 eth0，也从未出现在宿主侧的 veth 对端\n宿主 tcpdump -i vethxxxx 一无所获，容器内 /proc/net/dev 的 lo 收发计数却同步上涨\n```\n\n同一个 Pod 里的多个容器共享同一个网络命名空间，所以它们之间用 127.0.0.1 通信同样只走 lo，既不过 veth 也不过网桥。回环路径是纯内存拷贝，不经过网卡队列与 qdisc，所以同容器内调用比跨容器调用快一个量级。\n\n## 二、现场怎么确认\n\n```\nnsenter -t <pid> -n ip -s link show lo\nnsenter -t <pid> -n tcpdump -i lo -nn port 8080\nnsenter -t <pid> -n ss -lntp\n```\n\n只要抓包能在 lo 上看到双向报文、在 eth0 与宿主 veth 上都看不到，结论就确定了。反过来，如果 eth0 计数在涨而 lo 没动静，说明对端地址不是 127.0.0.1，而是容器 IP 或 Service IP，那才真正走 veth。\n\n## 三、错误选项\n\n**B 错**：报文在 netns 内部就完成了回环，压根不会发到 eth0，更不会进网桥绕回来。\n**C 错**：REDIRECT 用于把入向连接改到本机另一个端口，属于入方向处理，与本场景的进程间通信无关。\n**D 错**：IPAM 只负责地址分配，不参与数据面转发，也不会在内存里改写报文。",
+    "tags": [
+      "原理",
+      "veth",
+      "loopback",
+      "netns"
+    ]
+  },
+  {
+    "id": 9669,
+    "type": "single",
+    "category": "网络基础",
+    "difficulty": "中等",
+    "frequency": "高频",
+    "question": "Pod 内 curl 一个外部服务，包从容器 eth0 发出。这一对 veth 设备上的收发方向与后续路径，哪个描述是对的？",
+    "options": [
+      {
+        "key": "A",
+        "text": "eth0 发出的包先从宿主 veth 端进入，再从容器端 eth0 出到 bridge 去"
+      },
+      {
+        "key": "B",
+        "text": "veth 两端各自独立收发，容器端出包与宿主端出包彼此互不相关"
+      },
+      {
+        "key": "C",
+        "text": "eth0 发出的包立刻在宿主侧对端出现，成为宿主入向包再交给 bridge"
+      },
+      {
+        "key": "D",
+        "text": "包先经 eth0 的 qdisc 排队，由宿主对端按路由表直接转出物理网卡"
+      }
+    ],
+    "answer": [
+      "C"
+    ],
+    "explanation": "## 一、veth 是一根两端相通的管道\n\n```\n容器 netns:  eth0 (veth)  <==== 同一对设备 ====>  宿主 netns: vethxxxx ── 挂在 cni0 / docker0 上\n\n容器内 eth0 上每 TX 一个 skb，就等于宿主侧 vethxxxx 上的一个 RX\n两端共享同一条 veth 对，ip -d link show eth0 的 veth 那行会给出对端 ifindex\n```\n\n所以方向只有一个：容器出包即宿主对端入包，反过来也一样。两端计数互补，而不是各自独立收发。\n\n## 二、出了对端之后\n\n```\n宿主侧 vethxxxx 收到的帧交给网桥 cni0\n目的 MAC 是同网段 Pod      → 网桥查 fdb 直接转发到目标 Pod 的 veth\n目的 MAC 是网关（网桥自身）→ 上交本机 IP 栈 → 路由 → POSTROUTING 做 SNAT → 物理网卡\n```\n\n验证手段：bridge fdb show dev cni0、ip -d link show vethxxxx、ethtool -S vethxxxx 看收发计数。若宿主对端 RX 有增长但物理网卡没增长，多半是目的地址被本机路由吃掉了，而不是转发问题。\n\n## 三、错误选项\n\n**A 错**：顺序反了，容器 eth0 是发送端，宿主对端才是接收端。\n**B 错**：veth 两端承载的是同一份报文的进出两端，收发强相关，不存在各自独立收发。\n**D 错**：宿主对端不做路由转发，它只是把帧交给网桥，转发决策由网桥与路由表完成。",
+    "tags": [
+      "原理",
+      "veth",
+      "bridge",
+      "转发"
+    ]
+  },
+  {
+    "id": 9670,
+    "type": "single",
+    "category": "网络基础",
+    "difficulty": "中等",
+    "frequency": "高频",
+    "question": "Pod 访问公网一直正常，但公网侧抓包只看到节点 IP，看不到 Pod 的 10.244.1.7 源地址，宿主 conntrack 里有一条对应记录。哪个环节做了改写？",
+    "options": [
+      {
+        "key": "A",
+        "text": "PREROUTING 上的 DNAT，在包进宿主前就把源地址换成了节点地址"
+      },
+      {
+        "key": "B",
+        "text": "POSTROUTING 上的 MASQUERADE，出网卡前改源为节点 IP 并记录 conntrack"
+      },
+      {
+        "key": "C",
+        "text": "FORWARD 链上的 SNAT，在网桥转发阶段就把源地址改写成节点地址"
+      },
+      {
+        "key": "D",
+        "text": "INPUT 链上的 REDIRECT，包交给本机代理后再以节点地址重新发出"
+      }
+    ],
+    "answer": [
+      "B"
+    ],
+    "explanation": "## 一、改写在出方向的最后一步\n\n```\n容器 10.244.1.7:43210 → 公网 1.1.1.1:443\n路由命中默认网关 → 出接口 eth0 确定\nPOSTROUTING 的 nat 链: -j MASQUERADE 把源地址改成节点 IP，映射写进 conntrack\n回程包到达节点，conntrack 在 PREROUTING 阶段自动还原目的地址，再送回容器\n```\n\nMASQUERADE 必须等出口确定后才能取到地址，所以只能挂在 POSTROUTING；显式写 SNAT --to-source 的位置也一样。这也是为什么抓包在 doSNAT 之前的接口上还能看到 Pod 源地址。\n\n## 二、几个关键细节\n\n```\niptables -t nat -L POSTROUTING -vn\nconntrack -L | grep 1.1.1.1\nsysctl net.netfilter.nf_conntrack_count net.netfilter.nf_conntrack_max\n```\n\nnat 表只在连接的第一个包上匹配一次，之后全靠 conntrack 命中，所以规则条数不是转发瓶颈，conntrack 表大小与哈希桶才是。目标是集群内 Service 时走的是 DNAT（kube-proxy 或 ipvs），方向相反，别混为一谈。\n\n## 三、错误选项\n\n**A 错**：DNAT 改的是目的地址，这里被改的是源地址，且发生在出方向的最后一步。\n**C 错**：nat 表只有 PREROUTING、INPUT、OUTPUT、POSTROUTING 四个链，没有 FORWARD 链可用。\n**D 错**：REDIRECT 是把流量改到本机端口，不做源地址伪装，也不产生上述映射记录。",
+    "tags": [
+      "原理",
+      "SNAT",
+      "conntrack",
+      "iptables"
+    ]
+  },
+  {
+    "id": 9671,
+    "type": "single",
+    "category": "网络基础",
+    "difficulty": "困难",
+    "frequency": "中频",
+    "question": "八百节点的集群要选跨节点 Pod 网络方案，团队在 Calico BGP 直达与 Flannel VXLAN 之间比较。下面哪条判断是站得住的？",
+    "options": [
+      {
+        "key": "A",
+        "text": "VXLAN 靠内核封装，单包 CPU 开销比 BGP 直达更低，适合大流量"
+      },
+      {
+        "key": "B",
+        "text": "BGP 模式必须改物理交换机配置，否则同节点 Pod 之间也无法互通"
+      },
+      {
+        "key": "C",
+        "text": "VXLAN 封装在用户态完成，能绕过 conntrack，NAT 场景比 BGP 更稳"
+      },
+      {
+        "key": "D",
+        "text": "BGP 直达省掉封装，有效载荷更大、单包开销更低，但对底层路由有要求"
+      }
+    ],
+    "answer": [
+      "D"
+    ],
+    "explanation": "## 一、两种跨节点方案的本质差别\n\n```\noverlay / VXLAN:  原包外面再包一层，物理网络只看到节点之间的 UDP 4789\n                  底层只需 IP 可达，跨子网、跨云都无所谓\nunderlay / BGP:   每台节点把本机 Pod CIDR 通过 BGP 宣告进三层网络，Pod 地址端到端可路由\n                  无封装，报文不额外膨胀，转发路径更短，但要求底层网络配合\n```\n\n开销差别是实打实的：VXLAN 每包多 50 字节（外层 IPv4 20 + UDP 8 + VXLAN 8 + 内层以太头 14），内层 MTU 只能 1450；封装解封装多一次处理，小包多、PPS 高的业务更敏感。\n\n## 二、怎么选\n\n```\n能拿到网络团队配合、有 BGP RR、要求低时延大包    → BGP 直达\n云上或底层不可控、需要跨子网、节点规模变化快      → VXLAN\n混合部署：核心链路 BGP，边缘与跨域回到 VXLAN\n```\n\n八百节点规模下，BGP 要关注路由条数与收敛时间，VXLAN 要关注 MTU 与封装导致的单包成本，两者都不是「装完就完」。\n\n## 三、错误选项\n\n**A 错**：VXLAN 多一层封装与解封装，单包 CPU 开销只会更高，不会更低。\n**B 错**：同节点 Pod 之间走本机网桥与路由，不经过物理网络，与交换机配置无关。\n**C 错**：封装由内核 vxlan 模块完成，不在用户态，且这条路并不会让 NAT 场景更稳。",
+    "tags": [
+      "选型",
+      "VXLAN",
+      "BGP",
+      "overlay"
+    ]
+  },
+  {
+    "id": 9672,
+    "type": "single",
+    "category": "网络基础",
+    "difficulty": "中等",
+    "frequency": "高频",
+    "question": "VXLAN 集群新节点上线，Pod 里 ping -s 1472 不通、ping -s 1400 通，小请求正常但大文件传输会卡住。原因和修法是什么？",
+    "options": [
+      {
+        "key": "A",
+        "text": "宿主机 MTU 太小，把物理网卡 MTU 调到 9000 才能让 1472 通过"
+      },
+      {
+        "key": "B",
+        "text": "VXLAN 外层多占 50 字节，内层 MTU 应为 1450，按 1422 测才通"
+      },
+      {
+        "key": "C",
+        "text": "属于 conntrack 表满导致的丢包，与 MTU 无关，清表后大包恢复"
+      },
+      {
+        "key": "D",
+        "text": "交换机禁了 ICMP，所以 ping 大包不通，但 TCP 大包仍会正常传输"
+      }
+    ],
+    "answer": [
+      "B"
+    ],
+    "explanation": "## 一、先把字节账算清\n\n```\n外层 IPv4 20 + UDP 8 + VXLAN 8 = 36 字节，再加内层以太帧头 14，共 50 字节\nunderlay MTU 1500 → 内层可用 1450\nping -s 1422：1422 + 8(ICMP) + 20(IP) = 1450，刚好通过\nping -s 1472：需要 1500 的内层空间，装不下，必然失败\nTCP 的 MSS = 1450 - 40 = 1410\n```\n\n所以 1472 通不通跟物理网卡好坏无关，是封装把内层能用的字节吃掉了 50 个。\n\n## 二、为什么小包通、大包卡\n\n```\nip link set cni0 mtu 1450\nip link set vethxxxx mtu 1450\nCNI 配置里 mtu: 1450\nsysctl -w net.ipv4.tcp_mtu_probing=1\n```\n\nMTU 配大了，报文带 DF 标志出不去，中间设备回 ICMP 需要分片又被防火墙丢掉，就是典型的 PMTUD 黑洞：握手小包能过，一上大文件就卡住甚至超时重传。容器内接口 MTU 必须与 CNI 一致，只改宿主机没用。\n\n## 三、错误选项\n\n**A 错**：物理网卡本来就是 1500，问题在内层被封装吃掉 50 字节，改 jumbo 还需要全链路支持。\n**C 错**：conntrack 表满表现为新连接建立失败或随机丢包，不会只挑大包失败。\n**D 错**：ICMP 全禁时 TCP 大包同样会黑洞，所以正道是显式设小 MTU 或开 MSS clamp。",
+    "tags": [
+      "排查",
+      "VXLAN",
+      "MTU",
+      "抓包"
+    ]
+  },
+  {
+    "id": 9673,
+    "type": "single",
+    "category": "网络基础",
+    "difficulty": "中等",
+    "frequency": "中频",
+    "question": "节点上 ls /etc/cni/net.d 有配置，ip addr 只能看到 cni0 和一堆 veth，看不到 docker0，节点也没有 dockerd 进程。这该怎么解释？",
+    "options": [
+      {
+        "key": "A",
+        "text": "containerd 走 CNI 插件建网，docker0 是 dockerd 的默认网桥，与 K8s 无关"
+      },
+      {
+        "key": "B",
+        "text": "docker0 被 kubelet 重命名为 cni0，本质是同一个网桥换了个名字"
+      },
+      {
+        "key": "C",
+        "text": "docker0 只在 kube-proxy 启动时创建，没装 kube-proxy 的节点就没有"
+      },
+      {
+        "key": "D",
+        "text": "dockershim 移除后 docker0 由 CNI 的 bridge 插件按需恢复创建出来"
+      }
+    ],
+    "answer": [
+      "A"
+    ],
+    "explanation": "## 一、两条互不相干的建网路径\n\n```\ndocker run  → dockerd 创建 docker0（默认 172.17.0.0/16），veth 一端接 docker0\nkubelet     → CRI 调 containerd → 读 /etc/cni/net.d/*.conflist → 调 bridge 与 host-local 插件\n              创建 cni0 与 veth，Pod IP 来自 CNI 的 IPAM 网段\n```\n\n两者名字、网段、生命周期都不同。节点上没有 dockerd，自然没有 docker0；而 cni0 与一堆 veth 存在、Pod 网络正常，说明 CNI 这条链路工作正常。1.24 起 dockershim 移除，kubelet 根本不和 dockerd 打交道。\n\n## 二、为什么不能依赖 docker0\n\n```\nls /etc/cni/net.d/\nip -d link show cni0\ncrictl info | grep -i cni\n```\n\ndocker0 的地址段、iptables 规则、veth 命名都由 dockerd 管，kubelet 拿不到它的状态；Pod 需要的是沙箱 netns 共享、CNI IPAM 与 NetworkPolicy，这些 docker0 都不提供。混用还会撞网段，导致 Pod 与宿主容器之间出现路由环路。\n\n## 三、错误选项\n\n**B 错**：cni0 由 CNI 的 bridge 插件创建，与 docker0 不存在改名关系，网段也不同。\n**C 错**：kube-proxy 只写 Service 转发规则，从不创建网桥。\n**D 错**：bridge 插件按 conflist 里配置的名字建网桥，不会去恢复 docker0 这个名字。",
+    "tags": [
+      "运维",
+      "CNI",
+      "containerd",
+      "kubelet"
+    ]
+  },
+  {
+    "id": 9674,
+    "type": "single",
+    "category": "网络基础",
+    "difficulty": "中等",
+    "frequency": "高频",
+    "question": "Pod 里 getent hosts api.example.com 要 200ms 才返回，抓包能看到好几次带 search 域后缀的 A 查询，宿主上同一域名是毫秒级。为什么？",
+    "options": [
+      {
+        "key": "A",
+        "text": "CoreDNS 没开缓存，每个后缀都要回源到公共 DNS 递归查询一遍"
+      },
+      {
+        "key": "B",
+        "text": "kubelet 的 dnsPolicy 默认是 Default，Pod 用的是节点上的解析地址"
+      },
+      {
+        "key": "C",
+        "text": "/etc/resolv.conf 里 ndots:5，名字点数少于 5 就先把 search 域逐个试"
+      },
+      {
+        "key": "D",
+        "text": "search 域展开是 glibc 的保守行为，把 Pod 的 hostname 改成完整域名"
+      }
+    ],
+    "answer": [
+      "C"
+    ],
+    "explanation": "## 一、ndots 决定先拼后缀还是先查原名\n\n```\noptions ndots:5\nsearch default.svc.cluster.local svc.cluster.local cluster.local\n\napi.example.com 里只有 1 个点，小于 5\n→ api.example.com.default.svc.cluster.local    NXDOMAIN\n→ api.example.com.svc.cluster.local            NXDOMAIN\n→ api.example.com.cluster.local                NXDOMAIN\n→ 最后才把 api.example.com 当绝对域名查，命中\n每次 NXDOMAIN 都是一次往返，串起来就是几十到几百毫秒\n```\n\n## 二、两种改法\n\n```\n应用侧：请求里写绝对域名 api.example.com.（带尾点），glibc 立即按 FQDN 查\n平台侧：Pod spec 里加 dnsConfig\n  options:\n  - name: ndots\n    value: 2\n```\n\nndots 调小会让集群内短名（服务名只有一两个点）先按原名查，多一次 NXDOMAIN，所以按业务访问内外部域名的比例取舍，不要一刀切。\n\n## 三、错误选项\n\n**A 错**：CoreDNS 自带 cache 插件，而且这几次查询是 glibc 按 search 列表逐个发出的，不是回源递归。\n**B 错**：默认是 ClusterFirst，走集群 DNS；即便改成 Default，也不会产生按 search 域逐个试的行为。\n**D 错**：hostname 与 search 展开无关，改主机名并不能减少查询次数。",
+    "tags": [
+      "排查",
+      "DNS",
+      "ndots",
+      "CoreDNS"
+    ]
+  },
+  {
+    "id": 9675,
+    "type": "single",
+    "category": "网络基础",
+    "difficulty": "简单",
+    "frequency": "低频",
+    "question": "业务镜像基于 distroless，里面既没有 tcpdump 也没有 ip 命令，现在要在节点上抓某个 Pod eth0 的包。最直接的做法是？",
+    "options": [
+      {
+        "key": "A",
+        "text": "docker exec 进容器装好 tcpdump，再在容器内抓包写到宿主机目录"
+      },
+      {
+        "key": "B",
+        "text": "把容器 /proc 挂载到宿主后用 chroot 进容器根目录再执行抓包"
+      },
+      {
+        "key": "C",
+        "text": "在宿主上用 iptables 把 Pod 流量镜像到宿主网卡，只抓镜像口"
+      },
+      {
+        "key": "D",
+        "text": "nsenter -t <容器 init pid> -n 进该 netns，用宿主的 ip 与 tcpdump"
+      }
+    ],
+    "answer": [
+      "D"
+    ],
+    "explanation": "## 一、nsenter 是最短路径\n\n```\ncid=$(crictl ps --name app -q)\npid=$(crictl inspect $cid | jq .info.pid)\nnsenter -t $pid -n ip -s link\nnsenter -t $pid -n tcpdump -i eth0 -nn port 8080\nnsenter -t $pid -n ss -lntp\n```\n\nnsenter 只切换指定的命名空间，文件系统仍留在宿主，所以能直接用节点上装好的 tcpdump 与 ip，不必往镜像里塞工具，也不影响容器运行。\n\n## 二、ip netns 那套的前提\n\n```\nip netns list                                  # 只列出 /var/run/netns 下有命名文件的\nln -s /proc/$pid/ns/net /var/run/netns/pod1\nip netns exec pod1 ip addr\n```\n\n容器 netns 通常没有挂到 /var/run/netns，所以 ip netns list 看不到它，必须先 ln 或 ip netns attach 把命名空间暴露出来。\n\n## 三、错误选项\n\n**A 错**：distroless 镜像里没有包管理器，临时装工具还要改动运行环境，生产上不合适。\n**B 错**：chroot 只换根目录，不切换网络命名空间，抓到的仍是宿主网络栈。\n**C 错**：镜像流量要额外的规则与放行配置，抓到的只是副本，也看不到原始接口的收发计数。",
+    "tags": [
+      "运维",
+      "netns",
+      "nsenter",
+      "抓包"
+    ]
+  },
+  {
+    "id": 9676,
+    "type": "single",
+    "category": "网络基础",
+    "difficulty": "简单",
+    "frequency": "中频",
+    "question": "执行 sysctl -w net.ipv4.tcp_congestion_control=bbr 返回成功，但 ss -i 看线上已建立的连接仍然是 cubic。为什么？",
+    "options": [
+      {
+        "key": "A",
+        "text": "该参数只对之后新建的连接生效，已建立的连接保留原拥塞控制算法"
+      },
+      {
+        "key": "B",
+        "text": "参数名写错了，内核里对应的是 net.ipv4.tcp_cc，写入被静默忽略"
+      },
+      {
+        "key": "C",
+        "text": "写入只是打标记，还得 systemctl restart network 让内核加载算法"
+      },
+      {
+        "key": "D",
+        "text": "只有把该参数写进 /etc/rc.local 才能在内核层面真正生效并保持"
+      }
+    ],
+    "answer": [
+      "A"
+    ],
+    "explanation": "## 一、先看可用算法，再切默认值\n\n```\nsysctl net.ipv4.tcp_available_congestion_control\nsysctl net.ipv4.tcp_congestion_control\nmodprobe tcp_bbr                                # 模块没加载时先加载\nsysctl -w net.ipv4.tcp_congestion_control=bbr\nss -tin dst :443 | head\n```\n\n这个参数只是新连接的默认值。改完之后 ss -i 里显示 cubic 的那批连接，是在参数生效前建立的：套接字创建时已经把算法的函数指针复制走了，之后没有接口能替换。\n\n## 二、持久化与验证\n\n```\necho net.ipv4.tcp_congestion_control=bbr > /etc/sysctl.d/99-net.conf\nsysctl --system\nss -tin | grep -oE 'bbr|cubic' | sort | uniq -c\n```\n\n要立刻切换只能断开重建，或用 ss -K 主动关闭旧连接（需要内核开启 INET_DIAG_DESTROY）。另外容器有独立 netns，进容器后要再确认一次可用算法列表与当前值。\n\n## 三、错误选项\n\n**B 错**：参数名就是 tcp_congestion_control，不存在 tcp_cc，写错名字会直接报错而不是静默忽略。\n**C 错**：不需要重启 network 服务，算法模块加载与 sysctl 写入是两件独立的事。\n**D 错**：rc.local 只是开机执行，与「是否对已建立连接生效」没有任何关系。",
+    "tags": [
+      "运维",
+      "BBR",
+      "拥塞控制",
+      "sysctl"
+    ]
+  },
+  {
+    "id": 9677,
+    "type": "single",
+    "category": "网络基础",
+    "difficulty": "中等",
+    "frequency": "高频",
+    "question": "跨洋链路 RTT 200ms、丢包 1%，同一个下载用 CUBIC 只跑到 20Mbps，换 BBR 后接近线路带宽。下面哪个解释是对的？",
+    "options": [
+      {
+        "key": "A",
+        "text": "BBR 加大了 socket 接收缓冲区，靠更深的窗口把丢包造成的停顿补回来"
+      },
+      {
+        "key": "B",
+        "text": "CUBIC 把丢包当拥塞必然降窗，BBR 按带宽与 RTT 估速率，不靠丢包调窗"
+      },
+      {
+        "key": "C",
+        "text": "BBR 改用 UDP 封装重传，绕过内核 TCP 的退避算法，所以不受丢包影响"
+      },
+      {
+        "key": "D",
+        "text": "BBR 把拥塞窗口固定成 BDP 的两倍，丢包时也不减窗，靠重传保证到达"
+      }
+    ],
+    "answer": [
+      "B"
+    ],
+    "explanation": "## 一、两种拥塞控制的信号完全不同\n\n```\nCUBIC（基于丢包）: 没丢包就加窗，一丢包就乘性减窗\n  吞吐约等于 MSS/RTT 乘 1.22 除 sqrt(丢包率)，丢包率一高就断崖\n  长肥管道上，路由器浅缓冲溢出造成的随机丢包会被当成拥塞信号\nBBR（基于模型）: 持续估计瓶颈带宽 BtlBw 与最小 RTT RTprop\n  pacing_rate 约等于 BtlBw，cwnd 约为 2 乘 BDP，按 ACK 时钟发送\n```\n\n200ms RTT、1% 丢包时，CUBIC 每个 RTT 都要走一遍减窗加窗的锯齿，利用率被丢包率锁死；BBR 不把丢包当主要信号，直接把发送速率压到测出来的瓶颈带宽上，所以能把长肥管道跑满。\n\n## 二、怎么验证\n\n```\nsysctl -w net.ipv4.tcp_congestion_control=bbr\nss -tin dst :443\n          # 关注 cwnd、rtt、pacing_rate 与 bbr 状态机字段\n```\n\n## 三、错误选项\n\n**A 错**：缓冲区大小是流量控制资源，并不改变对丢包的解读方式，BBR 也不是靠加大接收缓冲取胜。\n**C 错**：BBR 仍是内核 TCP 的一种拥塞控制算法，不改协议、不做 UDP 封装。\n**D 错**：cwnd 不是钉死的常量，它随 BDP 估计动态调整，丢包率过高时还会重新探测。",
+    "tags": [
+      "原理",
+      "BBR",
+      "拥塞控制",
+      "丢包"
+    ]
+  },
+  {
+    "id": 9678,
+    "type": "single",
+    "category": "网络基础",
+    "difficulty": "困难",
+    "frequency": "中频",
+    "question": "全站换成 BBR 后，交换机出口出现持续深排队，几个老业务延迟上升，被网络组投诉。原因是哪一条，处置方向是什么？",
+    "options": [
+      {
+        "key": "A",
+        "text": "BBR 的 pacing 打乱了 TCP 时间戳，交换机没法整形，只能关时间戳"
+      },
+      {
+        "key": "B",
+        "text": "BBR 会把所有丢包重传，重传量放大 3 倍，把上行带宽吃满造成排队"
+      },
+      {
+        "key": "C",
+        "text": "BBR 抢带宽更激进，浅缓冲设备上易排队与不公平，需限速或分场景"
+      },
+      {
+        "key": "D",
+        "text": "BBR 要求全链路 MTU 一致，不一致就进慢启动重试，队列因此堆积"
+      }
+    ],
+    "answer": [
+      "C"
+    ],
+    "explanation": "## 一、代价来自抢占，不是封装也不是重传\n\n```\nBBR 的 ProbeBW 阶段用约 2.77 倍 pacing 增益去探测可用带宽，自身几乎不填缓冲\n代价：对同一瓶颈上的 CUBIC 流更具侵略性，混跑时 CUBIC 被压制\n浅缓冲交换机上，增益期的突发容易被丢；出口不做整形时排队时延明显上升\n```\n\n## 二、处置方向\n\n```\ntc qdisc replace dev eth0 root fq_codel\ntc qdisc replace dev eth0 root handle 1: htb default 10\nsysctl -w net.ipv4.tcp_congestion_control=cubic     # 灰度回退\n```\n\n正确做法是分场景：公网长肥管道用 BBR，IDC 内网与共享出口保持 CUBIC，出口按合同带宽整形后再逐步放大 BBR 覆盖。还要注意内核版本，tcp_bbr 最早在 4.9 引入，5.x 之后实现更成熟，老内核上行为差异不小。\n\n## 三、错误选项\n\n**A 错**：pacing 只影响发送节奏，不碰 TCP 时间戳，与交换机能否整形无关。\n**B 错**：BBR 不会放大三倍重传，重传量通常与 CUBIC 相当甚至更低。\n**D 错**：MTU 不一致走的是分片与 PMTUD 那套逻辑，与慢启动重试、队列堆积无关。",
+    "tags": [
+      "优化",
+      "BBR",
+      "队列",
+      "公平性"
+    ]
+  },
+  {
+    "id": 9679,
+    "type": "single",
+    "category": "网络基础",
+    "difficulty": "困难",
+    "frequency": "低频",
+    "question": "网关每请求写 2MB 响应，ss -ti 显示 send-q 长期停在 1.5MB 以上，P99 明显抖动；试过调大缓冲区反而更差。该动哪个参数？",
+    "options": [
+      {
+        "key": "A",
+        "text": "调大 net.ipv4.tcp_rmem 的最大值，让对端接收窗口更大以容纳 2MB"
+      },
+      {
+        "key": "B",
+        "text": "调小 net.ipv4.tcp_wmem 的最小值，强制内核更早把数据交给网卡"
+      },
+      {
+        "key": "C",
+        "text": "打开 net.ipv4.tcp_slow_start_after_idle，避免空闲连接重新慢启动"
+      },
+      {
+        "key": "D",
+        "text": "设 net.ipv4.tcp_notsent_lowat=131072，压低未发送队列减少排队"
+      }
+    ],
+    "answer": [
+      "D"
+    ],
+    "explanation": "## 一、send-q 大说明数据堆在内核里\n\n```\nss -tinm dst :8080\n  send-q 长期 1.5MB 以上，说明应用一次 write 就把 2MB 灌进内核\n  未发送部分排在发送队列里，队头阻塞，尾延迟随之抖动\n```\n\ntcp_notsent_lowat 给「未发送字节数」设一个水位：超过水位就不再报告可写，应用被自然节流，发送节奏与真实带宽对齐。对短连接、大响应的场景，它比加大缓冲区有效得多。\n\n## 二、缓冲区是三段式参数\n\n```\nsysctl net.ipv4.tcp_wmem      # 4096 16384 4194304   min default max\nsysctl net.ipv4.tcp_rmem      # 4096 131072 6291456\nsysctl -w net.ipv4.tcp_notsent_lowat=131072\n```\n\nwmem 与 rmem 是发送缓冲与接收缓冲，内核会在 default 到 max 之间按需增长。盲目调大 max 只会把更多数据塞进内核，延迟更高，所以现场才会出现「调了更差」。\n\n## 三、错误选项\n\n**A 错**：rmem 影响的是接收窗口，本机发送队列堆积与它关系不大。\n**B 错**：wmem 最小值不控制发送时机，调小只会让写阻塞更早发生。\n**C 错**：slow_start_after_idle 管的是空闲连接重新慢启动，与队列水位无关。",
+    "tags": [
+      "优化",
+      "sysctl",
+      "TCP",
+      "延迟"
+    ]
+  },
+  {
+    "id": 9680,
+    "type": "single",
+    "category": "网络基础",
+    "difficulty": "中等",
+    "frequency": "中频",
+    "question": "压测 Nginx 时 ss -lnt 的监听套接字 Send-Q 固定为 511，netstat -s 里 listen overflows 与 SYNs to LISTEN sockets dropped 都在涨。该改哪组参数？",
+    "options": [
+      {
+        "key": "A",
+        "text": "somaxconn 限已完成握手队列，tcp_max_syn_backlog 管半连接，两者都要调"
+      },
+      {
+        "key": "B",
+        "text": "somaxconn 只影响 UDP，TCP 队列长度由 tcp_max_syn_backlog 单独决定"
+      },
+      {
+        "key": "C",
+        "text": "两个参数互为镜像，设成同一个值会冲突，只需调 netdev_max_backlog"
+      },
+      {
+        "key": "D",
+        "text": "先改 tcp_abort_on_overflow=1，让内核直接拒绝溢出连接避免超时"
+      }
+    ],
+    "answer": [
+      "A"
+    ],
+    "explanation": "## 一、两个队列别混为一谈\n\n```\nSYN queue（半连接）: 收到 SYN 还没完成三次握手，上限 tcp_max_syn_backlog\n                    开了 syncookies 时会被绕过而不是简单丢弃\naccept queue（全连接）: 握手完成等应用 accept，上限取 min(listen backlog, net.core.somaxconn)\n                    溢出时 ListenOverflows 加一，客户端可能收到 RST 或超时\n```\n\nlisten(fd, backlog) 里那个 backlog 来自应用配置，最终生效的是它与 somaxconn 的较小值，所以只调内核参数不调 nginx 等于没调。\n\n## 二、确认与修改\n\n```\nss -lnt sport = :80      # Recv-Q 当前排队数，Send-Q 队列上限\nnetstat -s | grep -iE \"listen|SYNs to LISTEN\"\nsysctl -w net.core.somaxconn=32768\nsysctl -w net.ipv4.tcp_max_syn_backlog=16384\n```\n\n## 三、改完仍报 connection reset 的常见原因\n\nnginx 的 backlog 还是 128、前面有 LVS 或四层代理先超时、syncookies 打开后半连接被丢弃、以及 tcp_abort_on_overflow=1 让溢出瞬间发 RST。要对着 netstat -s 的计数变化逐个排除，才能判断是哪一侧丢的。\n\n## 四、错误选项\n\n**B 错**：somaxconn 对 TCP 的 accept 队列同样生效，不是只管 UDP。\n**C 错**：两者作用在不同队列上并不冲突，netdev_max_backlog 是收包软中断队列。\n**D 错**：abort_on_overflow=1 让溢出立刻回 RST，只把客户端超时变成立刻 reset。",
+    "tags": [
+      "排查",
+      "somaxconn",
+      "backlog",
+      "TCP"
     ]
   },
   {
@@ -90907,6 +93638,150 @@
       "定时任务",
       "按量计费",
       "定时启停"
+    ]
+  },
+  {
+    "id": 12568,
+    "type": "single",
+    "category": "Python",
+    "difficulty": "中等",
+    "frequency": "高频",
+    "question": "发布脚本要调用 kubectl rollout status，其中 namespace 来自用户输入。用 subprocess 怎么写才既有超时保护、又不会被命令注入？",
+    "options": [
+      {
+        "key": "A",
+        "text": "os.system 最简单，前面加 timeout 30 就能控制超时，返回码可以直接判断"
+      },
+      {
+        "key": "B",
+        "text": "Popen 之后调用 wait(30) 既有超时又能读输出，shell=True 只是让参数拼接更省事"
+      },
+      {
+        "key": "C",
+        "text": "run(..., shell=True, timeout=30) 最稳，shell 会负责回收子进程并透传信号"
+      },
+      {
+        "key": "D",
+        "text": "列表传参加 shell=False 挡注入，timeout= 到点抛异常，check=True 判失败"
+      }
+    ],
+    "answer": [
+      "D"
+    ],
+    "explanation": "## 一、三个 API 的定位\n\n```python\nos.system('kubectl rollout status deploy/order')   # 无输出捕获、无超时、无 argv\nsubprocess.run([...], timeout=30, check=True)      # 阻塞式，默认选择\np = subprocess.Popen([...])                        # 要流式读或并发时才用\np.communicate(timeout=30)                          # Popen 的超时必须给 communicate\n```\n\n`os.system` 的返回值是 `waitpid` 风格的状态字，不是退出码，得用 `os.waitstatus_to_exitcode()` 换算；它也不给你 stdout，超时更无从谈起。\n\n## 二、超时为什么必须显式给\n\n`run()` 不带 `timeout` 就是无限等待，一条挂住的子进程能把整条 cron 任务拖到天亮。`timeout=30` 到点抛 `TimeoutExpired`，`run` 内部先 kill 再 wait，不会留僵尸。`Popen.wait(timeout=30)` 虽然接受超时参数，但它**不读管道**：子进程输出写满缓冲区就互相等死，`TimeoutExpired` 都等不到，所以 Popen 场景必须用 `communicate(timeout=...)`，并在异常里自己 `kill()` 再 `wait()`。\n\n## 三、shell=True 的注入面\n\n```python\nns = user_input          # 值可以是 order; rm -rf /tmp/x\nsubprocess.run('kubectl -n ' + ns + ' get pod', shell=True)   # 注入\nsubprocess.run(['kubectl', '-n', ns, 'get', 'pod'])           # 安全\n```\n\n列表传参时每个元素就是一个 argv，分号、反引号、`$()` 都只是普通字符。`shell=True` 把整串交给 `/bin/sh -c`，拼接即执行，多一层 shell 还让信号和退出码都要中转一次。\n\n## 四、错误选项\n\n**A 错**：`os.system` 前面加 `timeout 30` 依赖系统有 GNU timeout，返回的是状态字不是退出码，stdout 也拿不到。\n**B 错**：`Popen.wait(timeout)` 有超时，但不消费管道输出，缓冲区写满就死锁，也拿不到 stdout。\n**C 错**：`shell=True` 不解决超时收尾，注入面反而更大，信号还要多绕一层。",
+    "tags": [
+      "选型",
+      "Python",
+      "subprocess",
+      "超时"
+    ]
+  },
+  {
+    "id": 12569,
+    "type": "single",
+    "category": "Python",
+    "difficulty": "困难",
+    "frequency": "低频",
+    "question": "要重启 200 台机器上的 agent。一版脚本是 for 循环里 ssh 一台再 time.sleep(5)，跑了四十分钟；同事改成 max_workers=200 又打挂了跳板机。怎么改才对？",
+    "options": [
+      {
+        "key": "A",
+        "text": "固定 sleep 换成真实状态轮询，并发数按下游容量设上限，用 as_completed 收结果"
+      },
+      {
+        "key": "B",
+        "text": "把 time.sleep(5) 调成 time.sleep(0.1) 就能把总耗时压下来，并发数不用限制"
+      },
+      {
+        "key": "C",
+        "text": "max_workers 越大吞吐越高，先把 200 台一次性发完，失败的机器后面手工补一遍"
+      },
+      {
+        "key": "D",
+        "text": "改用 ThreadPoolExecutor.map 且不传 max_workers，默认值会按 CPU 数自动限流"
+      }
+    ],
+    "answer": [
+      "A"
+    ],
+    "explanation": "## 一、固定 sleep 是猜测，不是等待\n\n`time.sleep(5)` 的假设是「五秒内一定就绪」。机器忙时要三十秒，就误判失败；机器闲时两秒就好了，就白等三秒。200 台串行乘起来四十分钟，而真正的动作可能只有两分钟。\n\n```python\nfor h in hosts:          # 错：串行 + 猜时间\n    ssh_restart(h)\n    time.sleep(5)\n\ndef wait_ready(h, budget=60):        # 对：查真实状态，带退避与上限\n    deadline = time.monotonic() + budget\n    while time.monotonic() < deadline:\n        if agent_healthy(h):\n            return True\n        time.sleep(2)\n    return False\n```\n\n有事件可等就等事件（队列、回调、`kubectl rollout status` 这类自带阻塞语义的接口），没有事件才退化成轮询，而且轮询查的必须是状态，不是固定时长。\n\n## 二、并发数不是越大越好\n\n200 个线程同时 ssh，等于 200 条 TCP 同时挤跳板机：fd 打满、sshd 的 `MaxStartups` 触发限流、监控探针全红。吞吐上限在**下游**，不在本地线程数。\n\n```python\nfrom concurrent.futures import ThreadPoolExecutor, as_completed\n\nbad = []\nwith ThreadPoolExecutor(max_workers=8) as pool:\n    futures = {pool.submit(restart_and_wait, h): h for h in hosts}\n    for fut in as_completed(futures):\n        host = futures[fut]\n        try:\n            fut.result(timeout=1)\n        except Exception as exc:\n            bad.append((host, exc))\n```\n\n`max_workers=8` 让总时长约为 200 除以 8 再乘单台耗时，跳板机压力可控；`as_completed` 让结果按完成顺序流出，不必等最慢那台；每个任务内部还要有自己的超时。\n\n## 三、错误选项\n\n**B 错**：sleep 调到 0.1 秒既没解决误判也没解决并发，只是把猜测变得更激进。\n**C 错**：200 个并发把跳板机和被控端一起压垮，失败面扩大，补跑成本高于限流。\n**D 错**：`ThreadPoolExecutor` 默认是 `min(32, CPU 数加 4)`，与 CPU 数只是碰巧相关，不是按 CPU 限流。",
+    "tags": [
+      "优化",
+      "Python",
+      "并发",
+      "ThreadPoolExecutor"
+    ]
+  },
+  {
+    "id": 12570,
+    "type": "single",
+    "category": "Python",
+    "difficulty": "中等",
+    "frequency": "中频",
+    "question": "对账脚本循环用 requests.get 拉 200 个接口，其中一个接口连上后迟迟不返回数据，脚本挂了六个小时没动。该怎么修？",
+    "options": [
+      {
+        "key": "A",
+        "text": "给脚本套一层 signal.alarm(60) 定时器，超时抛异常，不用改 requests 的参数"
+      },
+      {
+        "key": "B",
+        "text": "requests 默认没有超时，必须显式传 timeout，再用 Session 加 Retry 适配器"
+      },
+      {
+        "key": "C",
+        "text": "把 requests.get 换成 urllib 就有默认超时，Session 只影响速度不影响稳定性"
+      },
+      {
+        "key": "D",
+        "text": "重试放在最外层 while 循环即可，Retry 只对连接错误生效，对 5xx 没有作用"
+      }
+    ],
+    "answer": [
+      "B"
+    ],
+    "explanation": "## 一、不传 timeout 就是无限等\n\n`requests` 默认**不设超时**，socket 会一直等下去。连接建立之后对端不回数据，读操作就永远阻塞，脚本、cron、K8s Job 全都不退出，只能靠外部 kill。\n\n```python\nrequests.get(url)                     # 可能永久挂起\nrequests.get(url, timeout=5)          # 连接与读都限 5 秒\nrequests.get(url, timeout=(3, 10))    # 连接 3 秒，读 10 秒\n```\n\n`read timeout` 是**每次 socket read 的间隔**，不是整个请求的总时长：对端每隔 9 秒吐一个字节，10 秒的读超时永远不会触发。要防这种慢速滴流，得靠总时长控制，例如外层 `signal.alarm` 或 `httpx` 的 `Timeout`。\n\n## 二、Session 与连接复用\n\n```python\nfrom requests.adapters import HTTPAdapter\nfrom urllib3.util.retry import Retry\n\nretry = Retry(total=3, backoff_factor=0.5,\n              status_forcelist=[502, 503, 504],\n              allowed_methods=['GET'])\nsession = requests.Session()\nsession.mount('https://', HTTPAdapter(max_retries=retry, pool_maxsize=32))\nresp = session.get(url, timeout=(3, 10))\n```\n\n`Session` 复用连接池与 keep-alive，省掉每次 TLS 握手，也避免大量 `TIME_WAIT`；`pool_maxsize` 要和并发数对齐，池子太小会在高并发下退化成频繁建连。`Retry` 的 `allowed_methods` 默认只含幂等方法（GET / HEAD / PUT / DELETE 等），POST 不在其中，写接口对账时要显式加上，或者自己保证幂等。\n\n## 三、错误选项\n\n**A 错**：`signal.alarm` 只能在主线程用，它只是打断调用，不解决连接复用与重试缺失。\n**C 错**：`urllib` 同样没有默认超时，换库不解决问题，Session 的收益也不只是速度。\n**D 错**：`Retry` 配上 `status_forcelist` 对 5xx 生效，放到最外层反而要自己实现退避与判定。",
+    "tags": [
+      "运维",
+      "Python",
+      "requests",
+      "重试"
+    ]
+  },
+  {
+    "id": 12571,
+    "type": "single",
+    "category": "Python",
+    "difficulty": "简单",
+    "frequency": "中频",
+    "question": "同一份运维脚本在开发机和两台生产机上跑出三种结果，同事说直接在系统 Python 上 pip install 就行。怎么才能保证可复现？",
+    "options": [
+      {
+        "key": "A",
+        "text": "把依赖和版本写进 README，部署时手工执行 pip install 包==版本 逐个装上即可"
+      },
+      {
+        "key": "B",
+        "text": "在系统 Python 上装好一次，再 docker commit 打成镜像，跨机器就不会有差异"
+      },
+      {
+        "key": "C",
+        "text": "每个脚本用独立 venv，pip freeze 锁精确版本，部署时按清单重建同一套环境"
+      },
+      {
+        "key": "D",
+        "text": "用 pip install --user 装到用户目录就能隔离，版本漂移等升级时再统一处理"
+      }
+    ],
+    "answer": [
+      "C"
+    ],
+    "explanation": "## 一、三种结果从哪来\n\n同一份脚本在不同机器行为不同，通常是三件事之一：系统 Python 里已装的包版本不同（业务 A 要 `requests 2.28`，业务 B 装过 `2.31`）；`python` 与 `pip` 指向不同解释器，包装到了别处；PATH 里先命中的是另一个 Python。\n\n## 二、venv 与锁定粒度\n\n```bash\npython3 -m venv /opt/ops/.venv\n/opt/ops/.venv/bin/pip install -r requirements.txt\n/opt/ops/.venv/bin/python backup.py    # 直接用 venv 的解释器，不依赖 activate\n```\n\n`venv` 建出一份独立的 `site-packages`，解释器启动时 `sys.prefix` 指向它，`import` 只在该目录和标准库里找，所以同一个包的不同版本能在不同 venv 里共存。\n\n```bash\npip freeze > requirements.txt        # 锁已装版本，含间接依赖，但没有哈希\npip install -r requirements.txt      # 部署时重放\n```\n\n`pip freeze` 记录的是**当前实际装上的版本**，含间接依赖，已能挡住「requests 升级把 urllib3 带飞」这类漂移。要更强的一致性就上 `pip-compile`、`uv lock`、`poetry.lock`，它们给带哈希的锁文件，配 `--require-hashes` 还能防供应链替换。\n\n## 三、为什么不装进系统 Python\n\n系统 Python 由包管理器管着（那些 `python3-*` 的 deb），`pip install` 覆盖同名包会在 apt 升级时冲突，甚至把 apt、dnf 自己的 Python 依赖搞坏；多个脚本的依赖互相挤压，只能升一个迁就另一个。Debian 12、Ubuntu 23.04 起还会直接抛 `externally-managed-environment`（PEP 668）拒绝写入。服务器上用独立 venv 或容器镜像，是成本最低的隔离方式。\n\n## 四、错误选项\n\n**A 错**：README 靠人执行，间接依赖和传递版本都没约束，两台机器照样装出两套环境。\n**B 错**：`docker commit` 留下的是不可复现的黑盒镜像，没有构建清单，也挡不住系统 Python 被污染。\n**D 错**：`--user` 只是换安装目录，仍是同一个解释器，脚本之间照样互相覆盖。",
+    "tags": [
+      "原理",
+      "Python",
+      "虚拟环境",
+      "依赖"
     ]
   },
   {

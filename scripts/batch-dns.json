@@ -1,0 +1,290 @@
+[
+  {
+    "id": 1100,
+    "type": "single",
+    "category": "DNS",
+    "difficulty": "中等",
+    "frequency": "中频",
+    "question": "dig 某个域名只看到一条来自 10.0.0.2 的应答；加 +trace 后一路出现根、com、example.com 的 NS。这个差别说明什么？",
+    "options": [
+      {
+        "key": "A",
+        "text": "本地 resolver 没有缓存，两次查询分别走了不同的权威服务器，结果只是巧合"
+      },
+      {
+        "key": "B",
+        "text": "+trace 由本机从根开始逐级迭代查询，绕开本地 resolver 的递归与缓存，直接看授权链"
+      },
+      {
+        "key": "C",
+        "text": "+trace 把查询强制发给根服务器，由根一次性返回最终结果，中途只做转发不做查询"
+      },
+      {
+        "key": "D",
+        "text": "+trace 只是关掉 TTL 并打印详细日志，查询路径与普通 dig 完全一致没有区别"
+      }
+    ],
+    "answer": [
+      "B"
+    ],
+    "explanation": "## 一、两种查询路径完全不同\n\n```\ndig example.com         只问 /etc/resolv.conf 里的本地 resolver，由它递归，返回的是最终罐头答案\ndig +trace example.com  本机自己扮演迭代解析器：根 -> com -> example.com 权威，逐级问 NS 与 glue，最后要 A\n```\n\n+trace 全程不经过本地 resolver 的递归与缓存，所以它能展示授权链本身是否完整，而普通 dig 只是让你看到某一台 resolver 认为的答案。\n\n## 二、+trace 的三类用途\n\n```\n确认权威是否真的改过   本地 resolver 有缓存时，普通 dig 可能还是旧值，+trace 直接问权威\n定位授权断裂           某一级缺 NS、缺 glue、glue 指向已下线地址，+trace 会在那一级断掉\n核对注册信息           注册商登记的 NS 与父区 glue 不一致，只有逐级看才暴露\n```\n\n反过来也要清楚它的局限：+trace 不打本地 resolver，所以拿到的 TTL 与实际用户链路不同；线上判断「用户为什么拿到旧 IP」仍需配合 dig @公共解析器 这类直连查询。\n\n## 三、错误选项\n\n**A 错**：发起查询的主体变了，+trace 是 dig 自己在做迭代，结果不同源于路径不同，不是巧合。\n**C 错**：根服务器不递归也不转发，只返回 com 的 NS 与 glue，逐级下探由 dig 自己完成。\n**D 错**：+trace 改变的正是查询路径，它会直连各级权威，这与普通 dig 只问本地 resolver 有本质区别。",
+    "tags": [
+      "排查",
+      "dig",
+      "trace",
+      "resolver"
+    ]
+  },
+  {
+    "id": 1101,
+    "type": "single",
+    "category": "DNS",
+    "difficulty": "简单",
+    "frequency": "高频",
+    "question": "dig @某递归服务器查询，flags 显示 qr rd ra；换成直接问权威服务器，flags 只剩 qr aa。ra 到底表示什么？",
+    "options": [
+      {
+        "key": "A",
+        "text": "ra 表示这台服务器愿意为客户端做递归查询，权威服务器通常不具备这项能力"
+      },
+      {
+        "key": "B",
+        "text": "ra 表示本次应答是递归得来的结果，该标志由发起查询的客户端自己填写上报"
+      },
+      {
+        "key": "C",
+        "text": "ra 表示服务器支持 DNSSEC 验证，只有带验证能力的递归解析器才会置位它"
+      },
+      {
+        "key": "D",
+        "text": "ra 表示这条应答来自缓存而不是权威，只说明数据可能是旧的而非查询能力"
+      }
+    ],
+    "answer": [
+      "A"
+    ],
+    "explanation": "## 一、递归与迭代不是一回事\n\n```\n递归查询  客户端把 rd=1 发给递归服务器，服务器负责跑完全程，只回一个最终结果\n          dig @223.5.5.5 example.com      客户端只发一次请求\ndig +norecurse @a.root-servers.net example.com   客户端自己扮演迭代者，逐级问下一跳\n```\n\n递归是「你替我把事办完」，迭代是「告诉我下一步问谁」。stub resolver 只会递归，权威服务器只做迭代式应答。\n\n## 二、flags 要一个一个读\n\n```\nqr   这是应答而不是查询\naa   权威应答，数据来自负责该区的权威服务器\nrd   客户端请求递归（Recursion Desired）\nra   服务器声明自己具备递归能力（Recursion Available）\ntc   应答被截断，需要走 TCP 或调大 EDNS 缓冲\nad   数据已通过 DNSSEC 验证\n```\n\n所以 ra=1 说明这台机器是递归解析器，愿意替你跑全程；权威服务器置 aa 而不置 ra，因为它只对自己负责的区作答。\n\n## 三、现场里的三个用法\n\n```\n确认配错 resolver   把权威写进 /etc/resolv.conf，只发 rd 也没人代查，内网以外域名全查不到\n判断缓存位置        ra 置位的递归服务器是缓存持有者，旧答案就停在它身上\n权威侧自检          dig @权威 期望看到 aa，看不到说明问错机器或区文件没加载\n```\n\n## 四、错误选项\n\n**B 错**：ra 是服务器在应答里声明的能力，不是客户端填写，也不是「本次结果来自递归」这种一次性标记。\n**C 错**：DNSSEC 验证结果对应 ad 标志，与 ra 无关，支持递归也不等于会做验证。\n**D 错**：ra 描述的是能力而非数据来源，够不够新要看 TTL 是否递减、aa 是否缺失。",
+    "tags": [
+      "原理",
+      "递归",
+      "迭代",
+      "ra"
+    ]
+  },
+  {
+    "id": 1102,
+    "type": "single",
+    "category": "DNS",
+    "difficulty": "中等",
+    "frequency": "高频",
+    "question": "A 记录已改成新 IP，权威侧 dig 确认生效，但办公网用户仍访问旧 IP，原 TTL 是 3600。最该先查什么？",
+    "options": [
+      {
+        "key": "A",
+        "text": "权威服务器上仍留着旧记录，说明 zone 文件没重新加载，改的可能是别的视图"
+      },
+      {
+        "key": "B",
+        "text": "客户端 hosts 文件写了旧 IP，优先级高于 DNS，必须逐台机器清理一遍 hosts"
+      },
+      {
+        "key": "C",
+        "text": "本地与递归 resolver 的缓存仍在 TTL 有效期内，分层绕过缓存验证才看得清"
+      },
+      {
+        "key": "D",
+        "text": "TTL 的计数单位是分钟不是秒，3600 实际等于 60 小时，等待期间只能回滚"
+      }
+    ],
+    "answer": [
+      "C"
+    ],
+    "explanation": "## 一、旧答案可能停在三层\n\n```\n应用层   浏览器自己的 DNS 缓存、JVM 的 networkaddress.cache.ttl、各类 HTTP 客户端\n系统层   nscd、systemd-resolved、Windows DNS Client 缓存\n递归层   运营商或自建 resolver，持有整条应答并按 TTL 计时\n权威层   才是你改的那一层，它几乎立刻生效\n```\n\nTTL 是给缓存者的建议寿命，改记录不会让别人手里的缓存提前失效：剩余秒数没走完，缓存就继续用旧答案。所以「权威已生效」和「用户已生效」中间隔着好几层。\n\n## 二、分层验证的顺序\n\n```\ndig @<权威NS> example.com A              看权威是否已生效，应看到新 IP\ndig @<本地或公共 resolver> example.com   看递归是否还在给旧值，注意 TTL 是否在递减\ndig +trace example.com                   绕开全部缓存，只看授权链是否正常\nresolvectl flush-caches                  清本机缓存后再看是否恢复\n```\n\n判定技巧：同一个答案连查两次，TTL 只减不增说明在缓存里；换个公共 resolver 就是新值，说明旧值卡在原来那一层。\n\n## 三、下次改记录该怎么做\n\n```\n改前先把 TTL 降到 60 秒，等旧 TTL 全部走完再改值，改完再升回去\n别只改一处：权威、CDN 回源、内网视图、AAAA 记录要一起对齐\n灰度可用新旧双 A 并存一段时间，让流量分批切换\n```\n\n## 四、错误选项\n\n**A 错**：权威侧 dig 已经是新 IP，说明权威已生效，问题在下游缓存，不在 zone 加载。\n**B 错**：hosts 只影响个别机器，办公网大面积复现更像递归层或系统层缓存，应先用 dig 分层定位而不是逐台清 hosts。\n**D 错**：TTL 单位就是秒，3600 等于 1 小时，题目里没有分钟口径这一点。",
+    "tags": [
+      "排查",
+      "TTL",
+      "缓存",
+      "解析"
+    ]
+  },
+  {
+    "id": 1103,
+    "type": "single",
+    "category": "DNS",
+    "difficulty": "中等",
+    "frequency": "中频",
+    "question": "想让 www.example.com 用 CNAME 接入 CDN，同时在同名加 TXT 做域名校验、加 A 记录兜底。按标准可行吗？",
+    "options": [
+      {
+        "key": "A",
+        "text": "CNAME 节点不能与其它类型记录共存，同名 TXT 与 A 都必须挪到另一个名字上"
+      },
+      {
+        "key": "B",
+        "text": "CNAME 可以与 TXT 共存，但不能与 A 记录共存，否则递归解析器会丢弃 CNAME"
+      },
+      {
+        "key": "C",
+        "text": "三者可以共存，解析器按 A 优先、CNAME 次之、TXT 最后的固定顺序返回结果"
+      },
+      {
+        "key": "D",
+        "text": "CNAME 本身没有这类限制，问题只出在部分厂商的实现，换一家 CDN 就能共存"
+      }
+    ],
+    "answer": [
+      "A"
+    ],
+    "explanation": "## 一、CNAME 的独占性来自语义\n\n```\nRFC 1034：一个名字要么是 CNAME，要么有其它记录，两者不能同时存在\n原因：CNAME 表示「这个名字就是另一个名字」，它本身不是数据而是跳转\n      若同名还有 A，查询方无法判断该用别名还是用本节点自己的数据\n```\n\n所以同名的 A、AAAA、TXT、MX、CAA 都不能与之共存。查询 A 时解析器拿到 CNAME 就沿着目标继续走，不会回来再找原节点其它记录；有的实现会直接丢弃整条应答。\n\n## 二、apex 上更麻烦\n\n```\nexample.com 的 apex 天生带 SOA 与 NS，与 CNAME 直接冲突\n所以 CDN 一般不允许你把 apex 直接 CNAME 到调度域名\n变通一：用 A/AAAA 指向厂商给出的任播地址，由厂商侧做调度\n变通二：www 做 CNAME，apex 做 301 跳到 www\n变通三：用支持 CNAME flattening 的权威，应答时在服务端展开成 A\n```\n\nflattening 只发生在支持它的权威上，本质是权威替你多做一次解析，下游看到的仍是 A 或 AAAA。\n\n## 三、CDN 为什么坚持 CNAME\n\n```\n调度灵活   目标 IP 与线路随时可调，你的 CNAME 不用动\n归属清晰   证书校验、日志、防护策略都按加速域名下发\n避免锁死   A 记录写死后换 IP 要你改配置，CNAME 由厂商侧调整\n```\n\n## 四、错误选项\n\n**B 错**：冲突对象是同名任何其它记录，不只 A；TXT 与 MX 同样不能与 CNAME 并存于同一节点。\n**C 错**：不存在这种优先级返回策略，CNAME 与其它记录同名本身就是非法配置，权威加载时就该报错。\n**D 错**：这是协议标准层面的约束，不是实现差异，换 CDN 厂商不会让非法配置变合法。",
+    "tags": [
+      "原理",
+      "CNAME",
+      "CDN",
+      "apex"
+    ]
+  },
+  {
+    "id": 1104,
+    "type": "single",
+    "category": "DNS",
+    "difficulty": "困难",
+    "frequency": "中频",
+    "question": "监控把非 NOERROR 都算故障：某名字查 A 返回 NOERROR 但 ANSWER 为 0，查 AAAA 返回 NXDOMAIN。说明什么？",
+    "options": [
+      {
+        "key": "A",
+        "text": "两者都表示这个名字不存在，区别只在返回码的写法，可按同一种故障处理"
+      },
+      {
+        "key": "B",
+        "text": "NOERROR 空答案说明名字存在但缺该类型记录，NXDOMAIN 才是整个名字都不存在"
+      },
+      {
+        "key": "C",
+        "text": "NOERROR 空答案是权威服务器超时后返回的空结果，要检查权威服务器的可用性"
+      },
+      {
+        "key": "D",
+        "text": "NXDOMAIN 代表解析超时，NOERROR 空答案代表记录已被删除，都该改 TTL 重试"
+      }
+    ],
+    "answer": [
+      "B"
+    ],
+    "explanation": "## 一、两个返回码的语义不同\n\n```\nNXDOMAIN  该名字在权威区里根本不存在（RFC 2308 称为 Name Error）\n          应答的 AUTHORITY 段会带 SOA，其 minimum 决定负缓存时长\nNODATA    应答码是 NOERROR，但 ANSWER 段为 0 条，名字存在、缺这个类型\n          例如只有 A 的节点查 AAAA，或只有 TXT 的节点查 A\n```\n\ndig 对 NODATA 不会打出专门标记，必须自己看 status 是 NOERROR 且 ANSWER 为 0，这一步很多人直接跳过。\n\n## 二、为什么必须分清\n\n```\nNXDOMAIN  常见起因：拼错、记录被整体删除、子域未委派、被搜索域拼接\n          影响该名字的所有类型，节点头整个不存在\nNODATA    常见起因：只配了 A 没配 AAAA、只配了 TXT 没配 A、类型被上游删掉\n          只影响特定类型，补上该类型即可\n```\n\n把 NODATA 当成 NXDOMAIN，会去改一条本来存在且正确的记录；把 NXDOMAIN 当成 NODATA，会一直找「缺哪个类型」，而真正的问题是整条记录不存在或根本没委派出去。\n\n## 三、命令上怎么区分\n\n```\ndig example.com A       看 status、ANSWER 条数、AUTHORITY 段有无 SOA\ndig example.com AAAA    同名字换类型，确认是不是 NODATA\ndig example.com CNAME   许多 CDN 场景要再确认一次 CNAME 是否存在\n```\n\n负缓存时长取 SOA minimum 与 SOA TTL 的较小值，补上记录后仍可能在旧负缓存期内继续返回 NXDOMAIN，这也是「明明加上了还不生效」的常见来源。\n\n## 四、错误选项\n\n**A 错**：两者语义与处置完全不同，一个是整名字不存在，一个是类型缺失，合并处理会误导排查方向。\n**C 错**：权威超时通常表现为 SERVFAIL 或干脆没有应答，NOERROR 空答案是有明确确认的正常语义。\n**D 错**：NXDOMAIN 不是超时，改 TTL 也改不掉这两种语义差别，重试只会看到同样的返回码。",
+    "tags": [
+      "排查",
+      "NXDOMAIN",
+      "NODATA",
+      "rcode"
+    ]
+  },
+  {
+    "id": 1105,
+    "type": "single",
+    "category": "DNS",
+    "difficulty": "困难",
+    "frequency": "低频",
+    "question": "主从两台 BIND，主库改完记录后从库一直不更新，SOA 的 serial 没动过，refresh=3600。为什么？",
+    "options": [
+      {
+        "key": "A",
+        "text": "从库按 refresh 轮询已经是过时做法，只要重启一次从库进程就能拉到新版本"
+      },
+      {
+        "key": "B",
+        "text": "serial 只在 TTL 到期之后才会递增，等 3600 秒走完，从库自然会发起区域传送"
+      },
+      {
+        "key": "C",
+        "text": "refresh 决定序列号递增的间隔，把它改小到 60 秒，从库就会立刻同步一次"
+      },
+      {
+        "key": "D",
+        "text": "从库靠比较 SOA 的 serial 判断有无新版本，serial 没变就认为无需传送区域数据"
+      }
+    ],
+    "answer": [
+      "D"
+    ],
+    "explanation": "## 一、SOA 的五个字段各管什么\n\n```\nserial    区域版本号，从库靠它比较新旧；主库每次改动都必须递增\nrefresh   从库主动向主库询问 serial 的间隔，单位秒\nretry     主库不可达时从库重试的间隔，单位秒\nexpire    从库在此期间始终联系不上主库，就丢弃区域数据并停止应答\nminimum   负缓存 TTL 的默认值（RFC 2308），不再是正向记录的默认 TTL\n```\n\n改完记录没动 serial，从库每轮 refresh 拿到的都是同一个版本号，于是判断「我没落后」，区域传送根本不会发生。\n\n## 二、serial 的写法与坑\n\n```\n日期加序号 2026121201  直观，但跨零点依赖人记得改\n纯自增     简单，但回滚时容易把 serial 改小\n```\n\nserial 是按 RFC 1982 做序列号比较的无符号 32 位整数，接近 2 的 31 次方会回绕。直接改小会让从库认为主库版本更旧，部分实现干脆拒绝传送——这就是「重启从库反而好了」的错觉：重启强制加载一次，下一次轮询又会判定落后。\n\n## 三、怎么确认与修复\n\n```\ndig @主库 example.com SOA +short       看 serial 是否真的变了\ndig @从库 example.com SOA +short       对比两边 serial 是否一致\nrndc notify example.com                通知从库立即来传，不必等 refresh\ntail -f 传输日志                       确认 AXFR 或 IXFR 是否真的发生\n```\n\n工程上把「改记录」与「递增 serial」绑成同一个原子步骤，再用 notify 缩短生效延迟，比调小 refresh 更有效。\n\n## 四、错误选项\n\n**A 错**：refresh 轮询是标准机制而非过时做法，重启只会在启动时强制加载一次，不能替代版本号管理。\n**B 错**：serial 递增是主库维护者的责任，与 TTL 到期毫无关系，等多久都不会自动加一。\n**C 错**：refresh 只控制从库询问频率，不会让版本号变化，改小它只会更频繁地确认「没有更新」。",
+    "tags": [
+      "原理",
+      "SOA",
+      "serial",
+      "主从"
+    ]
+  },
+  {
+    "id": 1106,
+    "type": "single",
+    "category": "DNS",
+    "difficulty": "中等",
+    "frequency": "高频",
+    "question": "api.example.com 配了 4 条 A 记录做轮询，一台后端挂掉后仍有大量请求打到它。轮询为什么顶不住？",
+    "options": [
+      {
+        "key": "A",
+        "text": "权威服务器会按实测延迟排序返回，后端挂掉后会被排到列表末尾从而自然绕过"
+      },
+      {
+        "key": "B",
+        "text": "轮询依赖 TTL 实时刷新，把 TTL 调成 0 就能让客户端每次拿到健康的记录列表"
+      },
+      {
+        "key": "C",
+        "text": "客户端会做健康检查并自动剔除故障 IP，问题只出在客户端 http 库版本太老"
+      },
+      {
+        "key": "D",
+        "text": "轮询只轮换返回顺序，没有健康检查，答案还会被客户端与递归缓存复用一段时间"
+      }
+    ],
+    "answer": [
+      "D"
+    ],
+    "explanation": "## 一、轮询只是名单，不是调度\n\n```\n权威侧轮询   每次应答把同一组 A 记录顺序轮转一下，仅此而已\n             它不知道后端是否活着，也不理解权重、连接数与地域\n客户端行为   多数实现优先用第一条；部分实现自己重排或偏好同网段地址\n缓存介入     答案在客户端与递归层被缓存到 TTL 结束，故障 IP 仍被继续分发\n```\n\n三者叠加的结果很直接：后端挂了，DNS 照样返回它，TTL 内没人能把它从用户手里收回来。\n\n## 二、缺的是健康信息\n\n```\n无探活     DNS 协议里没有后端健康检查，权威感知不到 5xx 与端口不通\n无反馈     客户端不会把「这条 IP 连不上」回写给 DNS\n难摘除     即使能改记录也要等 TTL 走完，故障期间流量照样打过去\n```\n\nTTL 调小能缩短收敛时间，代价是解析 QPS 上升、递归缓存收益下降，而且这仍是事后收敛，不是实时摘除。\n\n## 三、该用什么\n\n```\n本地负载均衡   LVS、Nginx upstream、云 SLB，健康检查秒级摘除故障节点\n全局流量调度   Anycast 或 GSLB，按地域与健康状态返回不同地址\nDNS 的正确位置 选机房与集群入口做粗粒度容灾，别拿来做实例级调度\n```\n\n## 四、错误选项\n\n**A 错**：权威轮询不做延迟测量也不探测后端，不存在把故障节点排到末尾这回事。\n**B 错**：TTL 归零只缩短缓存时间，依然没有健康检查，故障 IP 会被更频繁地重复分发。\n**C 错**：普通客户端不做后端健康检查，问题也不在 HTTP 库，DNS 层面根本没有探活信息可用。",
+    "tags": [
+      "设计",
+      "轮询",
+      "负载均衡",
+      "A 记录"
+    ]
+  },
+  {
+    "id": 1107,
+    "type": "single",
+    "category": "DNS",
+    "difficulty": "中等",
+    "frequency": "中频",
+    "question": "有用户经 CDN 被调度到跨省节点，延迟很高；开启 EDNS Client Subnet 后明显改善。为什么？",
+    "options": [
+      {
+        "key": "A",
+        "text": "ECS 让递归服务器代替客户端完成 TCP 握手，从而在链路层选出一条更快的路径"
+      },
+      {
+        "key": "B",
+        "text": "ECS 把用户 IP 加密后交给权威，只用于计费与统计，调度仍按递归出口地址判断"
+      },
+      {
+        "key": "C",
+        "text": "ECS 把用户网段前缀带给权威，权威按归属地返回就近节点，不再只看递归出口"
+      },
+      {
+        "key": "D",
+        "text": "ECS 扩大了 UDP 应答缓冲，减少截断与重传，所以跨省访问的延迟看起来变低了"
+      }
+    ],
+    "answer": [
+      "C"
+    ],
+    "explanation": "## 一、问题从哪来\n\n```\n没有 ECS   递归服务器用自己的出口 IP 去问权威\n           权威只看到「某运营商某机房的一台递归」，所有用户共享同一条调度结论\n           于是同城用户与跨省用户拿到同一批节点，就近调度失效\n```\n\n早期 CDN 靠一张「递归出口地址到最优节点」的映射表，公共 DNS 把出口集中之后这张表就彻底失真了。\n\n## 二、ECS 怎么工作\n\n```\n发送方是递归服务器，不是客户端（RFC 7871）\nOPT 记录里携带 client subnet：前缀长度加截断后的网络地址\n常见只带 /24（IPv4）或 /56（IPv6），绝不会带完整地址\n权威据此判断归属地，返回该网段最优节点，并把前缀写进应答供缓存分层\n```\n\n用户本身不感知 ECS，是否携带取决于递归服务器的策略；很多公共 DNS 只对白名单内的权威携带前缀，这也解释了为什么同一家 CDN 对不同解析器的调度精度差别很大。\n\n## 三、收益与代价\n\n```\n收益  跨网跨省调度更准、缓存命中更贴合、首字节时间下降\n隐私  即便只带 /24，仍暴露用户所在网段，监管上可能视为个人信息\n成本  应答按前缀分片，缓存命中率下降，权威 QPS 上升\n```\n\n合规上通常要求最小化前缀长度、明确告知并提供退出机制；欧洲等地对 IP 是否属于个人数据长期有争议，这也是不少递归默认不带 ECS 的原因。\n\n## 四、错误选项\n\n**A 错**：ECS 不改动传输层，TCP 握手与链路选择由网络和 CDN 边缘节点完成，与 DNS 选项无关。\n**B 错**：ECS 的作用恰恰是让权威看到用户网段而不再只看递归出口，它不用于计费，也不加密传输。\n**D 错**：ECS 与 UDP 缓冲无关，报文放大靠 EDNS 的 payload size 选项，两者是不同的 OPT 选项。",
+    "tags": [
+      "选型",
+      "ECS",
+      "CDN",
+      "隐私"
+    ]
+  }
+]

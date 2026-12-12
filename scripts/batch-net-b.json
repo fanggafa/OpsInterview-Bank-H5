@@ -1,0 +1,483 @@
+[
+  {
+    "id": 9668,
+    "type": "single",
+    "category": "网络基础",
+    "difficulty": "简单",
+    "frequency": "低频",
+    "question": "容器里 A 进程连 127.0.0.1:8080 访问 B 进程，同一时刻在宿主机 veth 对端抓包一个包都没有。这段流量实际走了哪条路径？",
+    "options": [
+      {
+        "key": "A",
+        "text": "只在容器自己的 loopback 上回环，报文不出该 netns，与 veth 无关"
+      },
+      {
+        "key": "B",
+        "text": "从 eth0 出去经宿主 veth 进 bridge，再回环转发回同一个容器进程"
+      },
+      {
+        "key": "C",
+        "text": "由宿主 iptables 在 nat 表做一次 REDIRECT 后按本机入站规则回送"
+      },
+      {
+        "key": "D",
+        "text": "由 CNI 的 host-local IPAM 在内存里直接完成地址转换后返回结果"
+      }
+    ],
+    "answer": [
+      "A"
+    ],
+    "explanation": "## 一、回环流量根本不出命名空间\n\n```\n容器 netns 内部:\n进程 A → 127.0.0.1:8080 → 路由查 local 表命中 → 报文在 lo 上回环 → 进程 B\n报文从未经过 eth0，也从未出现在宿主侧的 veth 对端\n宿主 tcpdump -i vethxxxx 一无所获，容器内 /proc/net/dev 的 lo 收发计数却同步上涨\n```\n\n同一个 Pod 里的多个容器共享同一个网络命名空间，所以它们之间用 127.0.0.1 通信同样只走 lo，既不过 veth 也不过网桥。回环路径是纯内存拷贝，不经过网卡队列与 qdisc，所以同容器内调用比跨容器调用快一个量级。\n\n## 二、现场怎么确认\n\n```\nnsenter -t <pid> -n ip -s link show lo\nnsenter -t <pid> -n tcpdump -i lo -nn port 8080\nnsenter -t <pid> -n ss -lntp\n```\n\n只要抓包能在 lo 上看到双向报文、在 eth0 与宿主 veth 上都看不到，结论就确定了。反过来，如果 eth0 计数在涨而 lo 没动静，说明对端地址不是 127.0.0.1，而是容器 IP 或 Service IP，那才真正走 veth。\n\n## 三、错误选项\n\n**B 错**：报文在 netns 内部就完成了回环，压根不会发到 eth0，更不会进网桥绕回来。\n**C 错**：REDIRECT 用于把入向连接改到本机另一个端口，属于入方向处理，与本场景的进程间通信无关。\n**D 错**：IPAM 只负责地址分配，不参与数据面转发，也不会在内存里改写报文。"
+    ,
+    "tags": [
+      "原理",
+      "veth",
+      "loopback",
+      "netns"
+    ]
+  },
+  {
+    "id": 9669,
+    "type": "single",
+    "category": "网络基础",
+    "difficulty": "中等",
+    "frequency": "高频",
+    "question": "Pod 内 curl 一个外部服务，包从容器 eth0 发出。这一对 veth 设备上的收发方向与后续路径，哪个描述是对的？",
+    "options": [
+      {
+        "key": "A",
+        "text": "eth0 发出的包先从宿主 veth 端进入，再从容器端 eth0 出到 bridge 去"
+      },
+      {
+        "key": "B",
+        "text": "veth 两端各自独立收发，容器端出包与宿主端出包彼此互不相关"
+      },
+      {
+        "key": "C",
+        "text": "eth0 发出的包立刻在宿主侧对端出现，成为宿主入向包再交给 bridge"
+      },
+      {
+        "key": "D",
+        "text": "包先经 eth0 的 qdisc 排队，由宿主对端按路由表直接转出物理网卡"
+      }
+    ],
+    "answer": [
+      "C"
+    ],
+    "explanation": "## 一、veth 是一根两端相通的管道\n\n```\n容器 netns:  eth0 (veth)  <==== 同一对设备 ====>  宿主 netns: vethxxxx ── 挂在 cni0 / docker0 上\n\n容器内 eth0 上每 TX 一个 skb，就等于宿主侧 vethxxxx 上的一个 RX\n两端共享同一条 veth 对，ip -d link show eth0 的 veth 那行会给出对端 ifindex\n```\n\n所以方向只有一个：容器出包即宿主对端入包，反过来也一样。两端计数互补，而不是各自独立收发。\n\n## 二、出了对端之后\n\n```\n宿主侧 vethxxxx 收到的帧交给网桥 cni0\n目的 MAC 是同网段 Pod      → 网桥查 fdb 直接转发到目标 Pod 的 veth\n目的 MAC 是网关（网桥自身）→ 上交本机 IP 栈 → 路由 → POSTROUTING 做 SNAT → 物理网卡\n```\n\n验证手段：bridge fdb show dev cni0、ip -d link show vethxxxx、ethtool -S vethxxxx 看收发计数。若宿主对端 RX 有增长但物理网卡没增长，多半是目的地址被本机路由吃掉了，而不是转发问题。\n\n## 三、错误选项\n\n**A 错**：顺序反了，容器 eth0 是发送端，宿主对端才是接收端。\n**B 错**：veth 两端承载的是同一份报文的进出两端，收发强相关，不存在各自独立收发。\n**D 错**：宿主对端不做路由转发，它只是把帧交给网桥，转发决策由网桥与路由表完成。"
+    ,
+    "tags": [
+      "原理",
+      "veth",
+      "bridge",
+      "转发"
+    ]
+  },
+  {
+    "id": 9670,
+    "type": "single",
+    "category": "网络基础",
+    "difficulty": "中等",
+    "frequency": "高频",
+    "question": "Pod 访问公网一直正常，但公网侧抓包只看到节点 IP，看不到 Pod 的 10.244.1.7 源地址，宿主 conntrack 里有一条对应记录。哪个环节做了改写？",
+    "options": [
+      {
+        "key": "A",
+        "text": "PREROUTING 上的 DNAT，在包进宿主前就把源地址换成了节点地址"
+      },
+      {
+        "key": "B",
+        "text": "POSTROUTING 上的 MASQUERADE，出网卡前改源为节点 IP 并记录 conntrack"
+      },
+      {
+        "key": "C",
+        "text": "FORWARD 链上的 SNAT，在网桥转发阶段就把源地址改写成节点地址"
+      },
+      {
+        "key": "D",
+        "text": "INPUT 链上的 REDIRECT，包交给本机代理后再以节点地址重新发出"
+      }
+    ],
+    "answer": [
+      "B"
+    ],
+    "explanation": "## 一、改写在出方向的最后一步\n\n```\n容器 10.244.1.7:43210 → 公网 1.1.1.1:443\n路由命中默认网关 → 出接口 eth0 确定\nPOSTROUTING 的 nat 链: -j MASQUERADE 把源地址改成节点 IP，映射写进 conntrack\n回程包到达节点，conntrack 在 PREROUTING 阶段自动还原目的地址，再送回容器\n```\n\nMASQUERADE 必须等出口确定后才能取到地址，所以只能挂在 POSTROUTING；显式写 SNAT --to-source 的位置也一样。这也是为什么抓包在 doSNAT 之前的接口上还能看到 Pod 源地址。\n\n## 二、几个关键细节\n\n```\niptables -t nat -L POSTROUTING -vn\nconntrack -L | grep 1.1.1.1\nsysctl net.netfilter.nf_conntrack_count net.netfilter.nf_conntrack_max\n```\n\nnat 表只在连接的第一个包上匹配一次，之后全靠 conntrack 命中，所以规则条数不是转发瓶颈，conntrack 表大小与哈希桶才是。目标是集群内 Service 时走的是 DNAT（kube-proxy 或 ipvs），方向相反，别混为一谈。\n\n## 三、错误选项\n\n**A 错**：DNAT 改的是目的地址，这里被改的是源地址，且发生在出方向的最后一步。\n**C 错**：nat 表只有 PREROUTING、INPUT、OUTPUT、POSTROUTING 四个链，没有 FORWARD 链可用。\n**D 错**：REDIRECT 是把流量改到本机端口，不做源地址伪装，也不产生上述映射记录。"
+    ,
+    "tags": [
+      "原理",
+      "SNAT",
+      "conntrack",
+      "iptables"
+    ]
+  },
+  {
+    "id": 9671,
+    "type": "single",
+    "category": "网络基础",
+    "difficulty": "困难",
+    "frequency": "中频",
+    "question": "八百节点的集群要选跨节点 Pod 网络方案，团队在 Calico BGP 直达与 Flannel VXLAN 之间比较。下面哪条判断是站得住的？",
+    "options": [
+      {
+        "key": "A",
+        "text": "VXLAN 靠内核封装，单包 CPU 开销比 BGP 直达更低，适合大流量"
+      },
+      {
+        "key": "B",
+        "text": "BGP 模式必须改物理交换机配置，否则同节点 Pod 之间也无法互通"
+      },
+      {
+        "key": "C",
+        "text": "VXLAN 封装在用户态完成，能绕过 conntrack，NAT 场景比 BGP 更稳"
+      },
+      {
+        "key": "D",
+        "text": "BGP 直达省掉封装，有效载荷更大、单包开销更低，但对底层路由有要求"
+      }
+    ],
+    "answer": [
+      "D"
+    ],
+    "explanation": "## 一、两种跨节点方案的本质差别\n\n```\noverlay / VXLAN:  原包外面再包一层，物理网络只看到节点之间的 UDP 4789\n                  底层只需 IP 可达，跨子网、跨云都无所谓\nunderlay / BGP:   每台节点把本机 Pod CIDR 通过 BGP 宣告进三层网络，Pod 地址端到端可路由\n                  无封装，报文不额外膨胀，转发路径更短，但要求底层网络配合\n```\n\n开销差别是实打实的：VXLAN 每包多 50 字节（外层 IPv4 20 + UDP 8 + VXLAN 8 + 内层以太头 14），内层 MTU 只能 1450；封装解封装多一次处理，小包多、PPS 高的业务更敏感。\n\n## 二、怎么选\n\n```\n能拿到网络团队配合、有 BGP RR、要求低时延大包    → BGP 直达\n云上或底层不可控、需要跨子网、节点规模变化快      → VXLAN\n混合部署：核心链路 BGP，边缘与跨域回到 VXLAN\n```\n\n八百节点规模下，BGP 要关注路由条数与收敛时间，VXLAN 要关注 MTU 与封装导致的单包成本，两者都不是「装完就完」。\n\n## 三、错误选项\n\n**A 错**：VXLAN 多一层封装与解封装，单包 CPU 开销只会更高，不会更低。\n**B 错**：同节点 Pod 之间走本机网桥与路由，不经过物理网络，与交换机配置无关。\n**C 错**：封装由内核 vxlan 模块完成，不在用户态，且这条路并不会让 NAT 场景更稳。"
+    ,
+    "tags": [
+      "选型",
+      "VXLAN",
+      "BGP",
+      "overlay"
+    ]
+  },
+  {
+    "id": 9672,
+    "type": "single",
+    "category": "网络基础",
+    "difficulty": "中等",
+    "frequency": "高频",
+    "question": "VXLAN 集群新节点上线，Pod 里 ping -s 1472 不通、ping -s 1400 通，小请求正常但大文件传输会卡住。原因和修法是什么？",
+    "options": [
+      {
+        "key": "A",
+        "text": "宿主机 MTU 太小，把物理网卡 MTU 调到 9000 才能让 1472 通过"
+      },
+      {
+        "key": "B",
+        "text": "VXLAN 外层多占 50 字节，内层 MTU 应为 1450，按 1422 测才通"
+      },
+      {
+        "key": "C",
+        "text": "属于 conntrack 表满导致的丢包，与 MTU 无关，清表后大包恢复"
+      },
+      {
+        "key": "D",
+        "text": "交换机禁了 ICMP，所以 ping 大包不通，但 TCP 大包仍会正常传输"
+      }
+    ],
+    "answer": [
+      "B"
+    ],
+    "explanation": "## 一、先把字节账算清\n\n```\n外层 IPv4 20 + UDP 8 + VXLAN 8 = 36 字节，再加内层以太帧头 14，共 50 字节\nunderlay MTU 1500 → 内层可用 1450\nping -s 1422：1422 + 8(ICMP) + 20(IP) = 1450，刚好通过\nping -s 1472：需要 1500 的内层空间，装不下，必然失败\nTCP 的 MSS = 1450 - 40 = 1410\n```\n\n所以 1472 通不通跟物理网卡好坏无关，是封装把内层能用的字节吃掉了 50 个。\n\n## 二、为什么小包通、大包卡\n\n```\nip link set cni0 mtu 1450\nip link set vethxxxx mtu 1450\nCNI 配置里 mtu: 1450\nsysctl -w net.ipv4.tcp_mtu_probing=1\n```\n\nMTU 配大了，报文带 DF 标志出不去，中间设备回 ICMP 需要分片又被防火墙丢掉，就是典型的 PMTUD 黑洞：握手小包能过，一上大文件就卡住甚至超时重传。容器内接口 MTU 必须与 CNI 一致，只改宿主机没用。\n\n## 三、错误选项\n\n**A 错**：物理网卡本来就是 1500，问题在内层被封装吃掉 50 字节，改 jumbo 还需要全链路支持。\n**C 错**：conntrack 表满表现为新连接建立失败或随机丢包，不会只挑大包失败。\n**D 错**：ICMP 全禁时 TCP 大包同样会黑洞，所以正道是显式设小 MTU 或开 MSS clamp。"
+    ,
+    "tags": [
+      "排查",
+      "VXLAN",
+      "MTU",
+      "抓包"
+    ]
+  },
+  {
+    "id": 9673,
+    "type": "single",
+    "category": "网络基础",
+    "difficulty": "中等",
+    "frequency": "中频",
+    "question": "节点上 ls /etc/cni/net.d 有配置，ip addr 只能看到 cni0 和一堆 veth，看不到 docker0，节点也没有 dockerd 进程。这该怎么解释？",
+    "options": [
+      {
+        "key": "A",
+        "text": "containerd 走 CNI 插件建网，docker0 是 dockerd 的默认网桥，与 K8s 无关"
+      },
+      {
+        "key": "B",
+        "text": "docker0 被 kubelet 重命名为 cni0，本质是同一个网桥换了个名字"
+      },
+      {
+        "key": "C",
+        "text": "docker0 只在 kube-proxy 启动时创建，没装 kube-proxy 的节点就没有"
+      },
+      {
+        "key": "D",
+        "text": "dockershim 移除后 docker0 由 CNI 的 bridge 插件按需恢复创建出来"
+      }
+    ],
+    "answer": [
+      "A"
+    ],
+    "explanation": "## 一、两条互不相干的建网路径\n\n```\ndocker run  → dockerd 创建 docker0（默认 172.17.0.0/16），veth 一端接 docker0\nkubelet     → CRI 调 containerd → 读 /etc/cni/net.d/*.conflist → 调 bridge 与 host-local 插件\n              创建 cni0 与 veth，Pod IP 来自 CNI 的 IPAM 网段\n```\n\n两者名字、网段、生命周期都不同。节点上没有 dockerd，自然没有 docker0；而 cni0 与一堆 veth 存在、Pod 网络正常，说明 CNI 这条链路工作正常。1.24 起 dockershim 移除，kubelet 根本不和 dockerd 打交道。\n\n## 二、为什么不能依赖 docker0\n\n```\nls /etc/cni/net.d/\nip -d link show cni0\ncrictl info | grep -i cni\n```\n\ndocker0 的地址段、iptables 规则、veth 命名都由 dockerd 管，kubelet 拿不到它的状态；Pod 需要的是沙箱 netns 共享、CNI IPAM 与 NetworkPolicy，这些 docker0 都不提供。混用还会撞网段，导致 Pod 与宿主容器之间出现路由环路。\n\n## 三、错误选项\n\n**B 错**：cni0 由 CNI 的 bridge 插件创建，与 docker0 不存在改名关系，网段也不同。\n**C 错**：kube-proxy 只写 Service 转发规则，从不创建网桥。\n**D 错**：bridge 插件按 conflist 里配置的名字建网桥，不会去恢复 docker0 这个名字。"
+    ,
+    "tags": [
+      "运维",
+      "CNI",
+      "containerd",
+      "kubelet"
+    ]
+  },
+  {
+    "id": 9674,
+    "type": "single",
+    "category": "网络基础",
+    "difficulty": "中等",
+    "frequency": "高频",
+    "question": "Pod 里 getent hosts api.example.com 要 200ms 才返回，抓包能看到好几次带 search 域后缀的 A 查询，宿主上同一域名是毫秒级。为什么？",
+    "options": [
+      {
+        "key": "A",
+        "text": "CoreDNS 没开缓存，每个后缀都要回源到公共 DNS 递归查询一遍"
+      },
+      {
+        "key": "B",
+        "text": "kubelet 的 dnsPolicy 默认是 Default，Pod 用的是节点上的解析地址"
+      },
+      {
+        "key": "C",
+        "text": "/etc/resolv.conf 里 ndots:5，名字点数少于 5 就先把 search 域逐个试"
+      },
+      {
+        "key": "D",
+        "text": "search 域展开是 glibc 的保守行为，把 Pod 的 hostname 改成完整域名"
+      }
+    ],
+    "answer": [
+      "C"
+    ],
+    "explanation": "## 一、ndots 决定先拼后缀还是先查原名\n\n```\noptions ndots:5\nsearch default.svc.cluster.local svc.cluster.local cluster.local\n\napi.example.com 里只有 1 个点，小于 5\n→ api.example.com.default.svc.cluster.local    NXDOMAIN\n→ api.example.com.svc.cluster.local            NXDOMAIN\n→ api.example.com.cluster.local                NXDOMAIN\n→ 最后才把 api.example.com 当绝对域名查，命中\n每次 NXDOMAIN 都是一次往返，串起来就是几十到几百毫秒\n```\n\n## 二、两种改法\n\n```\n应用侧：请求里写绝对域名 api.example.com.（带尾点），glibc 立即按 FQDN 查\n平台侧：Pod spec 里加 dnsConfig\n  options:\n  - name: ndots\n    value: 2\n```\n\nndots 调小会让集群内短名（服务名只有一两个点）先按原名查，多一次 NXDOMAIN，所以按业务访问内外部域名的比例取舍，不要一刀切。\n\n## 三、错误选项\n\n**A 错**：CoreDNS 自带 cache 插件，而且这几次查询是 glibc 按 search 列表逐个发出的，不是回源递归。\n**B 错**：默认是 ClusterFirst，走集群 DNS；即便改成 Default，也不会产生按 search 域逐个试的行为。\n**D 错**：hostname 与 search 展开无关，改主机名并不能减少查询次数。"
+    ,
+    "tags": [
+      "排查",
+      "DNS",
+      "ndots",
+      "CoreDNS"
+    ]
+  },
+  {
+    "id": 9675,
+    "type": "single",
+    "category": "网络基础",
+    "difficulty": "简单",
+    "frequency": "低频",
+    "question": "业务镜像基于 distroless，里面既没有 tcpdump 也没有 ip 命令，现在要在节点上抓某个 Pod eth0 的包。最直接的做法是？",
+    "options": [
+      {
+        "key": "A",
+        "text": "docker exec 进容器装好 tcpdump，再在容器内抓包写到宿主机目录"
+      },
+      {
+        "key": "B",
+        "text": "把容器 /proc 挂载到宿主后用 chroot 进容器根目录再执行抓包"
+      },
+      {
+        "key": "C",
+        "text": "在宿主上用 iptables 把 Pod 流量镜像到宿主网卡，只抓镜像口"
+      },
+      {
+        "key": "D",
+        "text": "nsenter -t <容器 init pid> -n 进该 netns，用宿主的 ip 与 tcpdump"
+      }
+    ],
+    "answer": [
+      "D"
+    ],
+    "explanation": "## 一、nsenter 是最短路径\n\n```\ncid=$(crictl ps --name app -q)\npid=$(crictl inspect $cid | jq .info.pid)\nnsenter -t $pid -n ip -s link\nnsenter -t $pid -n tcpdump -i eth0 -nn port 8080\nnsenter -t $pid -n ss -lntp\n```\n\nnsenter 只切换指定的命名空间，文件系统仍留在宿主，所以能直接用节点上装好的 tcpdump 与 ip，不必往镜像里塞工具，也不影响容器运行。\n\n## 二、ip netns 那套的前提\n\n```\nip netns list                                  # 只列出 /var/run/netns 下有命名文件的\nln -s /proc/$pid/ns/net /var/run/netns/pod1\nip netns exec pod1 ip addr\n```\n\n容器 netns 通常没有挂到 /var/run/netns，所以 ip netns list 看不到它，必须先 ln 或 ip netns attach 把命名空间暴露出来。\n\n## 三、错误选项\n\n**A 错**：distroless 镜像里没有包管理器，临时装工具还要改动运行环境，生产上不合适。\n**B 错**：chroot 只换根目录，不切换网络命名空间，抓到的仍是宿主网络栈。\n**C 错**：镜像流量要额外的规则与放行配置，抓到的只是副本，也看不到原始接口的收发计数。"
+    ,
+    "tags": [
+      "运维",
+      "netns",
+      "nsenter",
+      "抓包"
+    ]
+  },
+  {
+    "id": 9676,
+    "type": "single",
+    "category": "网络基础",
+    "difficulty": "简单",
+    "frequency": "中频",
+    "question": "执行 sysctl -w net.ipv4.tcp_congestion_control=bbr 返回成功，但 ss -i 看线上已建立的连接仍然是 cubic。为什么？",
+    "options": [
+      {
+        "key": "A",
+        "text": "该参数只对之后新建的连接生效，已建立的连接保留原拥塞控制算法"
+      },
+      {
+        "key": "B",
+        "text": "参数名写错了，内核里对应的是 net.ipv4.tcp_cc，写入被静默忽略"
+      },
+      {
+        "key": "C",
+        "text": "写入只是打标记，还得 systemctl restart network 让内核加载算法"
+      },
+      {
+        "key": "D",
+        "text": "只有把该参数写进 /etc/rc.local 才能在内核层面真正生效并保持"
+      }
+    ],
+    "answer": [
+      "A"
+    ],
+    "explanation": "## 一、先看可用算法，再切默认值\n\n```\nsysctl net.ipv4.tcp_available_congestion_control\nsysctl net.ipv4.tcp_congestion_control\nmodprobe tcp_bbr                                # 模块没加载时先加载\nsysctl -w net.ipv4.tcp_congestion_control=bbr\nss -tin dst :443 | head\n```\n\n这个参数只是新连接的默认值。改完之后 ss -i 里显示 cubic 的那批连接，是在参数生效前建立的：套接字创建时已经把算法的函数指针复制走了，之后没有接口能替换。\n\n## 二、持久化与验证\n\n```\necho net.ipv4.tcp_congestion_control=bbr > /etc/sysctl.d/99-net.conf\nsysctl --system\nss -tin | grep -oE 'bbr|cubic' | sort | uniq -c\n```\n\n要立刻切换只能断开重建，或用 ss -K 主动关闭旧连接（需要内核开启 INET_DIAG_DESTROY）。另外容器有独立 netns，进容器后要再确认一次可用算法列表与当前值。\n\n## 三、错误选项\n\n**B 错**：参数名就是 tcp_congestion_control，不存在 tcp_cc，写错名字会直接报错而不是静默忽略。\n**C 错**：不需要重启 network 服务，算法模块加载与 sysctl 写入是两件独立的事。\n**D 错**：rc.local 只是开机执行，与「是否对已建立连接生效」没有任何关系。"
+    ,
+    "tags": [
+      "运维",
+      "BBR",
+      "拥塞控制",
+      "sysctl"
+    ]
+  },
+  {
+    "id": 9677,
+    "type": "single",
+    "category": "网络基础",
+    "difficulty": "中等",
+    "frequency": "高频",
+    "question": "跨洋链路 RTT 200ms、丢包 1%，同一个下载用 CUBIC 只跑到 20Mbps，换 BBR 后接近线路带宽。下面哪个解释是对的？",
+    "options": [
+      {
+        "key": "A",
+        "text": "BBR 加大了 socket 接收缓冲区，靠更深的窗口把丢包造成的停顿补回来"
+      },
+      {
+        "key": "B",
+        "text": "CUBIC 把丢包当拥塞必然降窗，BBR 按带宽与 RTT 估速率，不靠丢包调窗"
+      },
+      {
+        "key": "C",
+        "text": "BBR 改用 UDP 封装重传，绕过内核 TCP 的退避算法，所以不受丢包影响"
+      },
+      {
+        "key": "D",
+        "text": "BBR 把拥塞窗口固定成 BDP 的两倍，丢包时也不减窗，靠重传保证到达"
+      }
+    ],
+    "answer": [
+      "B"
+    ],
+    "explanation": "## 一、两种拥塞控制的信号完全不同\n\n```\nCUBIC（基于丢包）: 没丢包就加窗，一丢包就乘性减窗\n  吞吐约等于 MSS/RTT 乘 1.22 除 sqrt(丢包率)，丢包率一高就断崖\n  长肥管道上，路由器浅缓冲溢出造成的随机丢包会被当成拥塞信号\nBBR（基于模型）: 持续估计瓶颈带宽 BtlBw 与最小 RTT RTprop\n  pacing_rate 约等于 BtlBw，cwnd 约为 2 乘 BDP，按 ACK 时钟发送\n```\n\n200ms RTT、1% 丢包时，CUBIC 每个 RTT 都要走一遍减窗加窗的锯齿，利用率被丢包率锁死；BBR 不把丢包当主要信号，直接把发送速率压到测出来的瓶颈带宽上，所以能把长肥管道跑满。\n\n## 二、怎么验证\n\n```\nsysctl -w net.ipv4.tcp_congestion_control=bbr\nss -tin dst :443\n          # 关注 cwnd、rtt、pacing_rate 与 bbr 状态机字段\n```\n\n## 三、错误选项\n\n**A 错**：缓冲区大小是流量控制资源，并不改变对丢包的解读方式，BBR 也不是靠加大接收缓冲取胜。\n**C 错**：BBR 仍是内核 TCP 的一种拥塞控制算法，不改协议、不做 UDP 封装。\n**D 错**：cwnd 不是钉死的常量，它随 BDP 估计动态调整，丢包率过高时还会重新探测。"
+    ,
+    "tags": [
+      "原理",
+      "BBR",
+      "拥塞控制",
+      "丢包"
+    ]
+  },
+  {
+    "id": 9678,
+    "type": "single",
+    "category": "网络基础",
+    "difficulty": "困难",
+    "frequency": "中频",
+    "question": "全站换成 BBR 后，交换机出口出现持续深排队，几个老业务延迟上升，被网络组投诉。原因是哪一条，处置方向是什么？",
+    "options": [
+      {
+        "key": "A",
+        "text": "BBR 的 pacing 打乱了 TCP 时间戳，交换机没法整形，只能关时间戳"
+      },
+      {
+        "key": "B",
+        "text": "BBR 会把所有丢包重传，重传量放大 3 倍，把上行带宽吃满造成排队"
+      },
+      {
+        "key": "C",
+        "text": "BBR 抢带宽更激进，浅缓冲设备上易排队与不公平，需限速或分场景"
+      },
+      {
+        "key": "D",
+        "text": "BBR 要求全链路 MTU 一致，不一致就进慢启动重试，队列因此堆积"
+      }
+    ],
+    "answer": [
+      "C"
+    ],
+    "explanation": "## 一、代价来自抢占，不是封装也不是重传\n\n```\nBBR 的 ProbeBW 阶段用约 2.77 倍 pacing 增益去探测可用带宽，自身几乎不填缓冲\n代价：对同一瓶颈上的 CUBIC 流更具侵略性，混跑时 CUBIC 被压制\n浅缓冲交换机上，增益期的突发容易被丢；出口不做整形时排队时延明显上升\n```\n\n## 二、处置方向\n\n```\ntc qdisc replace dev eth0 root fq_codel\ntc qdisc replace dev eth0 root handle 1: htb default 10\nsysctl -w net.ipv4.tcp_congestion_control=cubic     # 灰度回退\n```\n\n正确做法是分场景：公网长肥管道用 BBR，IDC 内网与共享出口保持 CUBIC，出口按合同带宽整形后再逐步放大 BBR 覆盖。还要注意内核版本，tcp_bbr 最早在 4.9 引入，5.x 之后实现更成熟，老内核上行为差异不小。\n\n## 三、错误选项\n\n**A 错**：pacing 只影响发送节奏，不碰 TCP 时间戳，与交换机能否整形无关。\n**B 错**：BBR 不会放大三倍重传，重传量通常与 CUBIC 相当甚至更低。\n**D 错**：MTU 不一致走的是分片与 PMTUD 那套逻辑，与慢启动重试、队列堆积无关。"
+    ,
+    "tags": [
+      "优化",
+      "BBR",
+      "队列",
+      "公平性"
+    ]
+  },
+  {
+    "id": 9679,
+    "type": "single",
+    "category": "网络基础",
+    "difficulty": "困难",
+    "frequency": "低频",
+    "question": "网关每请求写 2MB 响应，ss -ti 显示 send-q 长期停在 1.5MB 以上，P99 明显抖动；试过调大缓冲区反而更差。该动哪个参数？",
+    "options": [
+      {
+        "key": "A",
+        "text": "调大 net.ipv4.tcp_rmem 的最大值，让对端接收窗口更大以容纳 2MB"
+      },
+      {
+        "key": "B",
+        "text": "调小 net.ipv4.tcp_wmem 的最小值，强制内核更早把数据交给网卡"
+      },
+      {
+        "key": "C",
+        "text": "打开 net.ipv4.tcp_slow_start_after_idle，避免空闲连接重新慢启动"
+      },
+      {
+        "key": "D",
+        "text": "设 net.ipv4.tcp_notsent_lowat=131072，压低未发送队列减少排队"
+      }
+    ],
+    "answer": [
+      "D"
+    ],
+    "explanation": "## 一、send-q 大说明数据堆在内核里\n\n```\nss -tinm dst :8080\n  send-q 长期 1.5MB 以上，说明应用一次 write 就把 2MB 灌进内核\n  未发送部分排在发送队列里，队头阻塞，尾延迟随之抖动\n```\n\ntcp_notsent_lowat 给「未发送字节数」设一个水位：超过水位就不再报告可写，应用被自然节流，发送节奏与真实带宽对齐。对短连接、大响应的场景，它比加大缓冲区有效得多。\n\n## 二、缓冲区是三段式参数\n\n```\nsysctl net.ipv4.tcp_wmem      # 4096 16384 4194304   min default max\nsysctl net.ipv4.tcp_rmem      # 4096 131072 6291456\nsysctl -w net.ipv4.tcp_notsent_lowat=131072\n```\n\nwmem 与 rmem 是发送缓冲与接收缓冲，内核会在 default 到 max 之间按需增长。盲目调大 max 只会把更多数据塞进内核，延迟更高，所以现场才会出现「调了更差」。\n\n## 三、错误选项\n\n**A 错**：rmem 影响的是接收窗口，本机发送队列堆积与它关系不大。\n**B 错**：wmem 最小值不控制发送时机，调小只会让写阻塞更早发生。\n**C 错**：slow_start_after_idle 管的是空闲连接重新慢启动，与队列水位无关。"
+    ,
+    "tags": [
+      "优化",
+      "sysctl",
+      "TCP",
+      "延迟"
+    ]
+  },
+  {
+    "id": 9680,
+    "type": "single",
+    "category": "网络基础",
+    "difficulty": "中等",
+    "frequency": "中频",
+    "question": "压测 Nginx 时 ss -lnt 的监听套接字 Send-Q 固定为 511，netstat -s 里 listen overflows 与 SYNs to LISTEN sockets dropped 都在涨。该改哪组参数？",
+    "options": [
+      {
+        "key": "A",
+        "text": "somaxconn 限已完成握手队列，tcp_max_syn_backlog 管半连接，两者都要调"
+      },
+      {
+        "key": "B",
+        "text": "somaxconn 只影响 UDP，TCP 队列长度由 tcp_max_syn_backlog 单独决定"
+      },
+      {
+        "key": "C",
+        "text": "两个参数互为镜像，设成同一个值会冲突，只需调 netdev_max_backlog"
+      },
+      {
+        "key": "D",
+        "text": "先改 tcp_abort_on_overflow=1，让内核直接拒绝溢出连接避免超时"
+      }
+    ],
+    "answer": [
+      "A"
+    ],
+    "explanation": "## 一、两个队列别混为一谈\n\n```\nSYN queue（半连接）: 收到 SYN 还没完成三次握手，上限 tcp_max_syn_backlog\n                    开了 syncookies 时会被绕过而不是简单丢弃\naccept queue（全连接）: 握手完成等应用 accept，上限取 min(listen backlog, net.core.somaxconn)\n                    溢出时 ListenOverflows 加一，客户端可能收到 RST 或超时\n```\n\nlisten(fd, backlog) 里那个 backlog 来自应用配置，最终生效的是它与 somaxconn 的较小值，所以只调内核参数不调 nginx 等于没调。\n\n## 二、确认与修改\n\n```\nss -lnt sport = :80      # Recv-Q 当前排队数，Send-Q 队列上限\nnetstat -s | grep -iE \"listen|SYNs to LISTEN\"\nsysctl -w net.core.somaxconn=32768\nsysctl -w net.ipv4.tcp_max_syn_backlog=16384\n```\n\n## 三、改完仍报 connection reset 的常见原因\n\nnginx 的 backlog 还是 128、前面有 LVS 或四层代理先超时、syncookies 打开后半连接被丢弃、以及 tcp_abort_on_overflow=1 让溢出瞬间发 RST。要对着 netstat -s 的计数变化逐个排除，才能判断是哪一侧丢的。\n\n## 四、错误选项\n\n**B 错**：somaxconn 对 TCP 的 accept 队列同样生效，不是只管 UDP。\n**C 错**：两者作用在不同队列上并不冲突，netdev_max_backlog 是收包软中断队列。\n**D 错**：abort_on_overflow=1 让溢出立刻回 RST，只把客户端超时变成立刻 reset。"
+    ,
+    "tags": [
+      "排查",
+      "somaxconn",
+      "backlog",
+      "TCP"
+    ]
+  }
+]

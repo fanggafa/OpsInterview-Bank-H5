@@ -1,0 +1,506 @@
+[
+  {
+    "id": 8668,
+    "type": "single",
+    "category": "Linux 基础",
+    "difficulty": "中等",
+    "frequency": "中频",
+    "question": "同一批机器的 /sys/fs/cgroup 下，A 机是 cpu.max、memory.max 这些文件，B 机是 cpu、memory、blkio 等目录。这最可能说明什么？",
+    "options": [
+      {
+        "key": "A",
+        "text": "A 机跑的是 cgroup v2 单一层级树，控制器文件集中在统一目录；B 机是 v1 每控制器一棵树"
+      },
+      {
+        "key": "B",
+        "text": "A 机是 cgroup v1 的分解挂载，B 机是 v2 的统一挂载，只是两边目录命名习惯不同"
+      },
+      {
+        "key": "C",
+        "text": "两台都是 v2，差别只在 systemd 有没有打开 memory 控制器的委派开关"
+      },
+      {
+        "key": "D",
+        "text": "A 机内核没编 memory cgroup，B 机编了全套控制器，跟 cgroup 版本没有关系"
+      }
+    ],
+    "answer": [
+      "A"
+    ],
+    "explanation": "## 一、两种结构的区别\n\n```\ncgroup v1  每个控制器一棵独立的树：/sys/fs/cgroup/cpu、/sys/fs/cgroup/memory ...\n           同一进程可以同时属于多棵树，各子系统分别决定它挂在哪个 cgroup\ncgroup v2  只有一棵统一树：/sys/fs/cgroup，控制器以 cpu.max、memory.max 这类文件出现\n           进程在树里只有一个位置，控制器由 cgroup.subtree_control 逐级向下委派\n```\n\nv2 的动机是消除 v1 的「一个进程多处归属」：v1 里同一进程可以在 cpu 树属于 A、在 memory 树属于 B，两个控制器的策略互相看不见，写规则的人只能来回对账。v2 把归属收敛成单一层级，任何控制器看到的都是同一批成员。\n\n## 二、现场怎么判断\n\n```\nstat -fc %T /sys/fs/cgroup   # cgroup2fs 即 v2；tmpfs 通常意味着 v1\nmount | grep cgroup          # v2 只有一行 cgroup2 on /sys/fs/cgroup\nls /sys/fs/cgroup            # 看到 cpu.max / memory.max 是 v2，看到 cpu/ memory/ 目录是 v1\n```\n\n混合模式（hybrid）最常见：systemd 把 v2 挂在 /sys/fs/cgroup/unified，其余控制器仍是 v1，这时两边都得看。Kubernetes 1.25 之后默认 cgroup v2，排查 limit 类问题先确认版本——v1 的 memory.limit_in_bytes 在 v2 上根本不存在，照着老文档 cat 会直接报文件不存在。\n\n## 三、错误选项\n\n**B 错**：目录形态恰好相反，v1 才是按控制器分树，v2 是统一挂载。\n**C 错**：这不是 systemd 开关的差别，v1 与 v2 是两套不同的内核接口，不能靠委派开关互相转换。\n**D 错**：控制器是否编进内核与层级结构是两件事，判断版本要看挂载类型而不是控制器清单。",
+    "tags": [
+      "原理",
+      "cgroup",
+      "namespace",
+      "容器"
+    ]
+  },
+  {
+    "id": 8669,
+    "type": "single",
+    "category": "Linux 基础",
+    "difficulty": "中等",
+    "frequency": "高频",
+    "question": "节点 free 还剩 20G，容器 limit 512Mi，dmesg 出现 Memory cgroup out of memory 后 java 进程被杀。怎么判断？",
+    "options": [
+      {
+        "key": "A",
+        "text": "属于节点级 OOM：宿主机物理内存已被其它容器吃满，需要先扩容节点内存"
+      },
+      {
+        "key": "B",
+        "text": "是 memory.high 软限触发的回收节流，只会丢 page cache 不会杀掉进程"
+      },
+      {
+        "key": "C",
+        "text": "memcg 层 OOM：用量触到 memory.max 就在这个 cgroup 内选进程杀，与节点空闲无关"
+      },
+      {
+        "key": "D",
+        "text": "是 swap 分区用尽导致的全局回收失败，先扩 swap 再重启容器即可恢复"
+      }
+    ],
+    "answer": [
+      "C"
+    ],
+    "explanation": "## 一、两种 OOM 不是一回事\n\n```\n整机 OOM   节点物理内存加 swap 耗尽，内核在全局选进程杀\n           dmesg: Out of memory: Killed process 12345 (java)\nmemcg OOM  某个 cgroup 触到 memory.max（或 max 加 swap.max）\n           只在这个 cgroup 的成员里选进程杀，节点可能还剩几十 G\n           dmesg: Memory cgroup out of memory: Killed process 12345 (java)\n```\n\n关键点：limit 是**这个容器自己的天花板**，与节点余量无关。反过来也一样，节点内存再紧张，只要没超出各自 cgroup 的 max，容器也不会因此被杀（除非整机 OOM 真的发生）。\n\n## 二、内核在 cgroup 内怎么挑受害者\n\n```\n同 cgroup 内按 oom_score 排序：RSS 越大分越高，越容易被选中\nmemory.oom.group=1 时整组一起杀，K8s 部分版本对容器默认开启\n1 号进程若就是业务进程（没加 --init），被杀即整个容器退出\n/proc/<pid>/oom_score_adj 可调，但容器内通常看不到也改不动\n```\n\n## 三、排查顺序\n\n```\ncat /sys/fs/cgroup/<path>/memory.max       # v2 硬顶\ncat /sys/fs/cgroup/<path>/memory.current   # 当前计入量\ncat /sys/fs/cgroup/<path>/memory.events    # oom 与 oom_kill 计数\ncat /sys/fs/cgroup/<path>/memory.stat      # anon 是否真的超了\n```\n\n如果 anon 远小于 max 却仍然 oom_kill，多半是 page cache 与内核内存一起把计入量顶上去，或者进程存在采样抓不到的瞬时峰值。\n\n## 四、错误选项\n\n**A 错**：节点还有 20G 空闲，整机 OOM 的前提不成立；日志措辞里带 cgroup 就说明是层级内触发。\n**B 错**：memory.high 的行为是节流加强制回收，把进程按在分配上限上变慢，不会直接杀进程。\n**D 错**：日志没提 swap 用尽，全局回收失败对应的是整机 OOM 措辞，不是 cgroup 这一层。",
+    "tags": [
+      "排查",
+      "cgroup",
+      "内存",
+      "OOM"
+    ]
+  },
+  {
+    "id": 8670,
+    "type": "single",
+    "category": "Linux 基础",
+    "difficulty": "困难",
+    "frequency": "高频",
+    "question": "容器 limit 1 核，平均 CPU 只有 0.6 核，但 P99 延迟每 100ms 抖一次，cpu.stat 里 nr_throttled 持续增长。为什么？",
+    "options": [
+      {
+        "key": "A",
+        "text": "limit 写成 1 核会把进程绑在某个固定物理核上，该核排队造成抖动"
+      },
+      {
+        "key": "B",
+        "text": "cpu.max 的 CFS 配额按周期充值，一个周期内配额用完就被 throttle 到下次充值"
+      },
+      {
+        "key": "C",
+        "text": "平均使用率低于 limit 说明配额没生效，抖动其实来自内存回收而非 CPU"
+      },
+      {
+        "key": "D",
+        "text": "CFS 在超出配额时会降低 CPU 运行频率，进程实际跑在更低的频率上"
+      }
+    ],
+    "answer": [
+      "B"
+    ],
+    "explanation": "## 一、cpu.max 的真实语义\n\n```\ncpu.max = 100000 100000   每 100ms 周期内最多跑 100ms CPU 时间，即 1 核\ncpu.max = 150000 100000   1.5 核！第二个数是周期 cfs_period_us，第一个是配额\n```\n\nCFS 用**带宽控制**实现限额：每个周期（默认 100ms）给这个 cgroup 发一张配额票，票用完，组内所有任务被 throttle，直到下个周期重新充值。\n\n```\nruntime          已消耗的 CPU 时间\nnr_periods       经历过的周期数\nnr_throttled     其中发生节流的周期数\nthrottled_time   被压住的总时长\n```\n\n## 二、为什么会出现周期性毛刺\n\n平均 0.6 核不代表每个 100ms 都是 0.6 核。突发时它可能在周期前 60ms 就用光 100ms 配额，剩下 40ms 全部被压住：\n\n```\n周期开始  6 个线程同时干活  60ms 用光 100ms 配额\n          剩余 40ms 全部 throttle（nr_throttled 加一）\n          下个周期重新充值，继续突发\n```\n\n表现就是 P99 每 100ms 抖一下、延迟分布出现固定间隔的台阶。判定看 nr_throttled 是否持续增长、throttled_time 占周期的比例，而不是看平均利用率。\n\n## 三、怎么缓解\n\n```\n调大周期  cpu.cfs_period_us 从 100ms 提到 1s，突发窗口更长，超卖风险也更大\n提高 limit 或使用 cpu.max.burst，允许额度内累积突发\n收敛并发    线程池、GOMAXPROCS、JVM 线程数，减少一个周期内吃满配额的概率\n```\n\n治本还是让 limit 与真实并发匹配：单线程延迟敏感型负载被 1 核 quota 卡住，体感比 CPU 不够更差。\n\n## 四、错误选项\n\n**A 错**：cgroup 不绑核，CPU 亲和性归 cpuset 控制器管，与 cpu.max 无关。\n**C 错**：nr_throttled 持续增长就是配额正在生效，抖动恰恰是生效带来的副作用。\n**D 错**：CFS 不做降频，频率由 cpufreq 与硬件决定，节流只是不给它 CPU 时间。",
+    "tags": [
+      "原理",
+      "cgroup",
+      "CPU",
+      "CFS"
+    ]
+  },
+  {
+    "id": 8671,
+    "type": "single",
+    "category": "Linux 基础",
+    "difficulty": "中等",
+    "frequency": "中频",
+    "question": "两个容器都设了 CPU 限制，A 用 cpu.weight=200，B 用 cpu.max 限 1 核。两者行为上最本质的区别是什么？",
+    "options": [
+      {
+        "key": "A",
+        "text": "cpu.weight 是硬上限，权重越大能拿到的绝对 CPU 时间就越多"
+      },
+      {
+        "key": "B",
+        "text": "cpu.max 是软限，只在其它 cgroup 空闲时才允许超过配额运行"
+      },
+      {
+        "key": "C",
+        "text": "cpu.weight 只作用于 nice 值，与 cgroup 的调度权重没有关系"
+      },
+      {
+        "key": "D",
+        "text": "cpu.weight 只在争抢时按比例分，空闲不受限；cpu.max 是任何时刻的硬顶"
+      }
+    ],
+    "answer": [
+      "D"
+    ],
+    "explanation": "## 一、两类控制的本质\n\n```\ncpu.weight（v1 的 cpu.shares）  相对权重，只在**有竞争**时起作用\n  默认 100，范围 1 到 10000；两个 cgroup 权重 200:100 且都跑满，按 2:1 分\n  只有一个 cgroup 忙时，它可以吃掉整机 CPU，不受权重限制\n\ncpu.max（v1 的 cfs_quota_us 加 cfs_period_us）  绝对上限，任何时刻都生效\n  到点就 throttle，哪怕整机一半 CPU 空着也不给\n```\n\n一句话：weight 解决「不够分的时候怎么分」，max 解决「最多只能用多少」。\n\n## 二、K8s 里谁对应谁\n\n```\nrequests.cpu  → cpu.weight（v2）/ cpu.shares（v1），调度依据，竞争时的分配比例\nlimits.cpu    → cpu.max（v2）/ cfs_quota（v1），硬限，触发 throttling\n```\n\n所以只设 requests 不设 limits 的容器永远不会被限流；只设 limits 不设 requests 的容器，权重取默认值 2（K8s 对 v2 的换算），节点超卖时会最先被饿。\n\n## 三、实践建议\n\n```\n延迟敏感服务  设 requests 保住权重，limits 留 1.5 到 2 倍余量而不是卡着峰值\n批处理任务    只设 requests 或较低 limits，允许借用空闲算力，提高装箱率\n两者都设      注意 limits 与 requests 差距过大时，超卖会集中体现在 throttle 上\n```\n\n## 四、错误选项\n\n**A 错**：weight 不是上限，权重高只影响竞争时的分配比例，不会给到超过整机的资源。\n**B 错**：正好相反，cpu.max 是硬顶，其它 cgroup 空闲也不会突破配额。\n**C 错**：weight 在 CFS 里就是调度权重本身，和 nice 是同一套调度器视角的两个入口，不能割裂。",
+    "tags": [
+      "原理",
+      "cgroup",
+      "CPU",
+      "调度"
+    ]
+  },
+  {
+    "id": 8672,
+    "type": "single",
+    "category": "Linux 基础",
+    "difficulty": "困难",
+    "frequency": "高频",
+    "question": "想给容器加一层缓冲：超阈值先节流回收而不是直接 OOM。memory.high、memory.max、memory.swap.max 怎么分工？",
+    "options": [
+      {
+        "key": "A",
+        "text": "memory.high 是硬顶超了就 OOM，memory.max 只是接近时的告警阈值"
+      },
+      {
+        "key": "B",
+        "text": "三者都是硬限，区别只在统计范围是匿名页、文件页还是交换分区"
+      },
+      {
+        "key": "C",
+        "text": "high 触发节流回收让进程变慢，max 是硬顶回收不动才 OOM，swap.max 管交换用量"
+      },
+      {
+        "key": "D",
+        "text": "memory.high 限制内核态内存，memory.max 限制用户态匿名内存占用"
+      }
+    ],
+    "answer": [
+      "C"
+    ],
+    "explanation": "## 一、三个阈值对应三种行为\n\n```\nmemory.high     软限。越过内核就主动节流并强制回收，进程被按慢；回收不掉也继续压\n                正常情况不触发 OOM，但会把应用拖成慢查询\nmemory.max      硬限。回收不动就触发 memcg OOM killer，杀进程\nmemory.swap.max 该 cgroup 能用的 swap 额度（v1 用 memory.memsw 组合口径）\n```\n\nv2 的设计意图就是把「惩罚」和「杀」拆开：high 是缓冲带，max 是最后一道门。\n\n## 二、典型配法\n\n```\nhigh = 1.2G  max = 1.5G   给突发留缓冲，先变慢再被杀\nhigh = max               等于关掉缓冲，行为退回「一超就杀」\n只设 max 不设 high       突发直接撞硬顶，OOM 来得毫无预兆\n```\n\nK8s 默认不设 memory.high，所以容器 OOM 常常是「瞬间从健康到被杀」，中间没有过渡态，这也是很多团队第一次接触 high 的动机。\n\n## 三、看什么指标\n\n```\nmemory.events 里的 high 计数        越过软限的次数，说明应用长期顶着上限跑\nmemory.events 里的 max 计数         撞硬顶次数，不必然伴随 oom_kill\nmemory.events 里的 oom_kill         真正被杀的次数\nmemory.stat 的 pgscan / pgsteal     回收压力，high 生效时明显上涨\n```\n\n如果 high 事件频繁而 oom_kill 为 0，说明缓冲带在起作用，该做的是降内存或调 limit，而不是等它被杀。\n\n## 四、错误选项\n\n**A 错**：正好相反，high 是软限做节流，max 才是硬顶触发 OOM。\n**B 错**：三者行为差别极大，一个是节流、一个是杀死、一个是 swap 额度，不是统计范围之分。\n**D 错**：high 与 max 都作用于整个 cgroup 的计入内存（含内核部分），不按用户态内核态切分。",
+    "tags": [
+      "原理",
+      "cgroup",
+      "内存",
+      "回收"
+    ]
+  },
+  {
+    "id": 8673,
+    "type": "single",
+    "category": "Linux 基础",
+    "difficulty": "简单",
+    "frequency": "中频",
+    "question": "面试官让你讲清容器隔离的底座。下面关于 Linux namespace 类型与职责的对应，正确的是？",
+    "options": [
+      {
+        "key": "A",
+        "text": "pid 隔离进程号，net 隔离网卡路由端口，mnt 隔离挂载点，user 隔离 uid 映射"
+      },
+      {
+        "key": "B",
+        "text": "ipc 隔离网络套接字，uts 隔离挂载表，cgroup 隔离块设备的 IO 权重"
+      },
+      {
+        "key": "C",
+        "text": "pid 隔离父进程可见性，mnt 隔离文件系统类型，net 隔离的是主机名"
+      },
+      {
+        "key": "D",
+        "text": "user 隔离用户口令，uts 隔离进程树，time 隔离系统的时钟源与频率"
+      }
+    ],
+    "answer": [
+      "A"
+    ],
+    "explanation": "## 一、八种命名空间各管一段\n\n```\npid     进程号与进程树视图，容器内 1 号进程、看不到宿主进程\nnet     网卡、IP、路由表、端口、iptables 规则、socket 本身\nmnt     挂载点视图，容器的根文件系统靠它（pivot_root 切换）\nuts     主机名与域名，hostname 与 domainname\nipc     System V IPC 与 POSIX 消息队列、共享内存\nuser    uid 与 gid 映射，容器内 root 映射为宿主非特权 uid\ncgroup  可见的 cgroup 树视图，v2 里也用于安全委派\ntime    CLOCK_MONOTONIC 与 BOOTTIME 的偏移（较新内核，容器快照常用）\n```\n\n## 二、容器默认建了哪几个\n\n```\ndocker run 默认建 pid / net / mnt / uts / ipc 五个，user 需显式开启\ncgroup namespace 在 cgroup v2 加 systemd 驱动下默认开启\ntime namespace 需内核 5.6 以上且运行时支持，多数发行版还没默认打开\n--pid=host、--net=host 就是主动放弃对应那一层隔离\n```\n\n## 三、现场怎么确认\n\n```\nls -l /proc/1/ns/            每个命名空间一个符号链接，带 inode 号\nreadlink /proc/self/ns/pid   两个进程 inode 相同即在同一个命名空间\nnsenter -t <pid> -n ss -lntp 切入目标进程的网络命名空间看监听\n```\n\n## 四、错误选项\n\n**B 错**：ipc 管的是进程间通信对象而不是网络套接字，uts 管主机名不挂载表，cgroup 管树视图不是 IO 权重。\n**C 错**：pid 隔离的是进程号可见性，mnt 隔离挂载点而非文件系统类型，主机名归 uts 不归 net。\n**D 错**：user 映射的是 uid 与 gid 而不是口令库，uts 管主机名不是进程树，time 偏移的是时钟读数不是时钟源。",
+    "tags": [
+      "原理",
+      "namespace",
+      "容器",
+      "隔离"
+    ]
+  },
+  {
+    "id": 8674,
+    "type": "single",
+    "category": "Linux 基础",
+    "difficulty": "简单",
+    "frequency": "高频",
+    "question": "在容器里执行 ps aux 只看到 3 个进程（含 ps 自己），而节点上这个容器明明跑着几十个进程。为什么？",
+    "options": [
+      {
+        "key": "A",
+        "text": "镜像里的 ps 被裁剪过，只读 /proc 的部分目录，装上完整 procps 就能看全"
+      },
+      {
+        "key": "B",
+        "text": "cgroup 的 pids 限制超过上限后，多出来的进程被隐藏不再显示"
+      },
+      {
+        "key": "C",
+        "text": "docker 默认用 hidepid 挂载 /proc，非 root 用户看不到其它进程"
+      },
+      {
+        "key": "D",
+        "text": "容器在独立 pid namespace 里，只能看到本命名空间的进程，1 号是入口进程"
+      }
+    ],
+    "answer": [
+      "D"
+    ],
+    "explanation": "## 一、ps 读的是 /proc，而 /proc 受 pid namespace 约束\n\n```\nps 遍历 /proc/<pid> 目录\n容器内的 /proc 是重新挂载的 procfs，只呈现本 pid namespace 的进程\n所以看不到宿主进程，也看不到兄弟容器的进程\n```\n\n「ps 只看到几个进程」不是 ps 被裁剪，而是它看到的世界本来就那么大：入口进程、它的子进程，加上 ps 自己。\n\n## 二、容器内 1 号进程的特殊性\n\n```\n信号  内核只对带 handler 的信号放行给 1 号进程，SIGKILL 等少数除外\n回收  pid namespace 的 init 负责收僵尸；1 号是业务进程时通常不 wait 子进程\n     于是容器内堆出大量 defunct，PDEATHSIG 之类机制也不生效\n退出  1 号退出即整个 pid namespace 结束，容器随之终止\n```\n\n这就是 --init 或 tini 存在的理由：真正的 init 负责转发信号、回收僵尸。\n\n## 三、想从宿主看全\n\n```\n宿主上 ps aux 能看到所有容器进程，因为用的是宿主 pid namespace\n按容器过滤：docker top <cid>，或 crictl ps 后按 cgroup 匹配\n反查归属：cat /proc/<pid>/cgroup 看它属于哪个容器\n```\n\n## 四、错误选项\n\n**A 错**：procps 版本不影响可见进程集合，装完整版也只能看到本命名空间的进程。\n**B 错**：pids 控制器到上限时让 fork 失败返回 EAGAIN，不会隐藏已有进程。\n**C 错**：hidepid 是宿主上挂载 /proc 的选项，用来隐藏其他用户的进程，与容器内看不到宿主进程无关。",
+    "tags": [
+      "排查",
+      "namespace",
+      "PID",
+      "容器"
+    ]
+  },
+  {
+    "id": 8675,
+    "type": "single",
+    "category": "Linux 基础",
+    "difficulty": "困难",
+    "frequency": "高频",
+    "question": "容器内存监控常年在 60%，却反复 OOMKilled，memory.events 里 oom_kill 计数在涨。最可能的原因是什么？",
+    "options": [
+      {
+        "key": "A",
+        "text": "监控采样间隔太长统计不准，只要把 limit 直接调大 20% 就能解决"
+      },
+      {
+        "key": "B",
+        "text": "page cache 与内核内存同样计入 cgroup，短时峰值或刷盘抖动会瞬间顶到 max"
+      },
+      {
+        "key": "C",
+        "text": "是 kubelet 因节点 DiskPressure 主动驱逐，与内核 OOM 机制没有关系"
+      },
+      {
+        "key": "D",
+        "text": "容器内 free 显示的可用内存偏低，说明 limit 设置小于进程真实 RSS"
+      }
+    ],
+    "answer": [
+      "B"
+    ],
+    "explanation": "## 一、容器的「内存使用率」经常是错觉\n\n```\n计入 cgroup 的包括：anon（堆栈）、file（page cache）、slab、sock、kernel_stack、页表\n监控口径常只取 anon 或 working_set，于是显示 60%\nmemory.current 是全部计入项之和，可能早已贴着 memory.max\n```\n\npage cache 在容器里不会主动回收：只要没有内存压力，读过的文件页就一直留着。再叠加脏页回写、日志刷盘，瞬时占用能突然抬高一截。\n\n## 二、三类常见真凶\n\n```\n短时峰值   批量任务、JVM 预热、GC 前的堆膨胀，15s 采样根本抓不到\n内核内存   slab 里的 dentry 与 inode、sock 缓冲区、conntrack 暴涨，面板上看不见\n同组干扰   同一 Pod 内 sidecar 与业务共享一个 cgroup，谁的账都算在一起\n```\n\n## 三、怎么定位\n\n```\ncat /sys/fs/cgroup/<path>/memory.events    # oom 与 oom_kill 次数\ncat /sys/fs/cgroup/<path>/memory.stat      # anon / file / slab / sock 拆分\ncat /sys/fs/cgroup/<path>/memory.peak      # v2 的历史峰值，抓瞬时最有用\ncat /sys/fs/cgroup/<path>/memory.current\n```\n\nmemory.peak 能直接回答「到底有没有摸到过 max」，比采样曲线可靠得多——这是 cgroup v2 相对 v1 最实用的一处增量。\n\n## 四、错误选项\n\n**A 错**：采样间隔只是让你看不见峰值，调大 limit 治不了根因，反而纵容内存继续增长。\n**C 错**：DiskPressure 驱逐与 OOMKilled 是两种 reason，日志里有 cgroup OOM 记录就说明是层级内被杀。\n**D 错**：容器内 free 读的是宿主 meminfo，与 cgroup 限额无关，用它判断是否超限是典型误用。",
+    "tags": [
+      "排查",
+      "cgroup",
+      "OOM",
+      "内存"
+    ]
+  },
+  {
+    "id": 8676,
+    "type": "single",
+    "category": "Linux 基础",
+    "difficulty": "中等",
+    "frequency": "高频",
+    "question": "容器里没有任何 shell，进程还卡在 D 状态，docker exec 直接失败。要从宿主机进它的命名空间排查，用什么？",
+    "options": [
+      {
+        "key": "A",
+        "text": "只能用 docker exec，nsenter 需要容器内装好 shell 与调试工具才能运行"
+      },
+      {
+        "key": "B",
+        "text": "两者完全等价，nsenter 只是少一层 docker 客户端，性能开销更小一些"
+      },
+      {
+        "key": "C",
+        "text": "nsenter 用宿主上的 setns 直接切入容器命名空间，不依赖容器内有 shell"
+      },
+      {
+        "key": "D",
+        "text": "docker exec 进入的是命名空间副本，看不到容器真实的网络与挂载状态"
+      }
+    ],
+    "answer": [
+      "C"
+    ],
+    "explanation": "## 一、两者走的根本不是一条路\n\n```\ndocker exec  向 dockerd 发请求，在容器内 fork 一个新进程，需要容器内有对应二进制\nnsenter      在宿主上调用 setns(2)，把当前进程切入目标命名空间\n             只要宿主有 nsenter，容器内有没有 shell 都无所谓\n```\n\ndocker exec 依赖运行时健康、容器状态正常、镜像里有 shell；容器进程卡在 D 状态、运行时挂死、镜像是 scratch 时，它都会失败。\n\n## 二、nsenter 的正确用法\n\n```\nPID=$(docker inspect -f '{{.State.Pid}}' <cid>)\nnsenter -t $PID -m -u -i -n -p -- ps aux    进多个命名空间后执行 ps\nnsenter -t $PID -n -- ss -lntp              只看网络\nnsenter -t $PID -m -- ls /app               只看挂载\n```\n\n注意 -t 指向的必须是容器命名空间内的成员进程，且 nsenter 需要 CAP_SYS_ADMIN，普通用户得借助带该能力的调试容器（kubectl debug node）。\n\n## 三、什么时候用哪个\n\n```\n日常看日志、跑一次性命令   docker exec 或 kubectl exec，简单且有审计链路\n容器起不来、进程僵死         nsenter，用 kubectl debug node 挂钩宿主命名空间\n只想看网络栈                 nsenter -n，比往容器里装工具更轻\n多租户合规场景               exec 有审计，nsenter 操作要单独留痕\n```\n\n## 四、错误选项\n\n**A 错**：正好相反，nsenter 运行在宿主上，不要求容器内有 shell 或调试工具。\n**B 错**：语义完全不同，exec 会新起进程并受容器生命周期约束，nsenter 只是切换视图。\n**D 错**：exec 进入的就是容器真实的命名空间而不是副本，它失败通常是运行时或容器状态问题。",
+    "tags": [
+      "排查",
+      "namespace",
+      "nsenter",
+      "容器"
+    ]
+  },
+  {
+    "id": 8677,
+    "type": "single",
+    "category": "Linux 基础",
+    "difficulty": "中等",
+    "frequency": "低频",
+    "question": "把容器改成 rootless 运行，面试官追问 user namespace 到底带来了什么安全价值。它真正改变了什么？",
+    "options": [
+      {
+        "key": "A",
+        "text": "容器内 uid 映射到宿主非特权 uid，容器内 root 在宿主上没有特权"
+      },
+      {
+        "key": "B",
+        "text": "让容器内 uid 与宿主 uid 一一相同，方便直接挂载宿主目录并共享权限"
+      },
+      {
+        "key": "C",
+        "text": "rootless 主要靠 seccomp 屏蔽 setuid 系统调用，与 uid 映射没有关系"
+      },
+      {
+        "key": "D",
+        "text": "只隔离用户口令数据库，对容器逃逸之后的提权路径没有任何影响"
+      }
+    ],
+    "answer": [
+      "A"
+    ],
+    "explanation": "## 一、user namespace 干了什么\n\n```\n没有 user ns  容器内 root 就是宿主 root（uid 0），逃逸即拿到宿主 root\n有 user ns    容器内 uid 0 映射到宿主某个非特权 uid，例如 100000\n              容器内的 capability 只在自身 user ns 内有效，到宿主上直接失效\n```\n\n映射关系写在 /proc/<pid>/uid_map 与 gid_map 里。这是 rootless 容器的地基：dockerd 或 podman 以普通用户身份运行，靠 newuidmap、newgidmap 建立映射。\n\n## 二、安全价值在哪\n\n```\n纵深防御   逃逸漏洞利用成功后拿到的仍是宿主非特权用户，还得再提权一次\n减少攻击面 rootless 守护进程不监听 root 的 unix socket，不共享宿主 cgroup 委派\n多租户合规 要求容器内 root 不得等同宿主 root 的场景，这一层是硬指标\n```\n\n代价也要知道：低端口绑定、设备访问、overlay 存储驱动、cgroup 委派都更受限，性能与兼容性有折损。\n\n## 三、验证是否真的开启\n\n```\ncat /proc/self/uid_map       容器内看到 0 100000 65536 说明做了映射\npodman info | grep rootless\nid -u                         rootless 模式下守护进程本身就是普通用户\n```\n\n## 四、错误选项\n\n**B 错**：user ns 的核心是映射而非等价，一一相同等于没有隔离，也没有任何安全收益。\n**C 错**：seccomp 过滤系统调用是另一层机制，rootless 的权限收敛来自 uid 映射加 capability 收敛。\n**D 错**：user ns 隔离的是 uid、gid 与 capability 的作用域，这正是限制逃逸后提权的关键一层。",
+    "tags": [
+      "安全",
+      "user namespace",
+      "rootless",
+      "容器"
+    ]
+  },
+  {
+    "id": 8678,
+    "type": "single",
+    "category": "Linux 基础",
+    "difficulty": "中等",
+    "frequency": "中频",
+    "question": "kubectl top 显示容器 800Mi，业务方坚持说没吃这么多。要判断真实占用，该看 cgroup 的哪些值？",
+    "options": [
+      {
+        "key": "A",
+        "text": "memory.current 只统计匿名页，memory.stat 里的 file 是磁盘占用不计入 limit"
+      },
+      {
+        "key": "B",
+        "text": "memory.stat 的 anon 是可回收缓存，memory.current 才是进程真实驻留内存"
+      },
+      {
+        "key": "C",
+        "text": "memory.current 等于容器内 RSS 之和，与 memory.stat 的差值是 slab 泄漏"
+      },
+      {
+        "key": "D",
+        "text": "current 是计入总量含 page cache，真实占用要看 stat 的 anon 与 file 拆分"
+      }
+    ],
+    "answer": [
+      "D"
+    ],
+    "explanation": "## 一、memory.current 不是一个干净的数字\n\n```\nmemory.current = anon + file（page cache）+ slab + sock + kernel_stack + 页表\n所以它天然大于进程 RSS 之和：读过大文件、写过日志就会显得高\n```\n\nkubectl top 与 docker stats 取的接近 working_set 口径（current 减去可回收部分），与 current 常有出入，这正是「面板和 cgroup 对不上」的常见原因。\n\n## 二、拆分看 memory.stat\n\n```\nanon          匿名页：堆、栈、匿名 mmap。不可直接回收，是真实压力来源\nfile          page cache：可回收，读写的文件页与可执行文件页都算这里\nfile_dirty    待回写脏页，回写不及时会拖高占用\nslab          内核对象缓存，dentry 与 inode 占大头\nsock          socket 缓冲区，高并发短连接时容易涨\nkernel_stack  内核栈，线程数过万时变成大项\n```\n\n判断「业务真的吃多少」看 anon；判断「为什么贴着 limit」看 file 与 slab。\n\n## 三、一条命令看全\n\n```\ncat /sys/fs/cgroup/<path>/memory.current\ncat /sys/fs/cgroup/<path>/memory.stat | grep -E '^(anon|file|slab|sock) '\ncat /sys/fs/cgroup/<path>/memory.peak\n```\n\n同一套字段在 v1 里叫 total_rss、total_cache、total_slab，换机器要改名字。\n\n## 四、错误选项\n\n**A 错**：current 统计全部计入项，file 页缓存同样计入 limit，不会白送。\n**B 错**：anon 不可回收，file 才是可回收页缓存，两者属性说反了。\n**C 错**：current 与 RSS 之和的差值主要是 page cache 与内核内存，不能当作泄漏量。",
+    "tags": [
+      "排查",
+      "cgroup",
+      "内存",
+      "监控"
+    ]
+  },
+  {
+    "id": 8679,
+    "type": "single",
+    "category": "Linux 基础",
+    "difficulty": "简单",
+    "frequency": "中频",
+    "question": "监控面板上某个容器 CPU 使用率显示 380%，同事说这是数据错了。在 4 核节点上该怎么解释？",
+    "options": [
+      {
+        "key": "A",
+        "text": "确实错了，超过 100% 说明 limit 没生效，容器在偷用宿主的空闲 CPU"
+      },
+      {
+        "key": "B",
+        "text": "使用率按单核算，多核并行超过 100% 正常，要对照 limit 看是否被限流"
+      },
+      {
+        "key": "C",
+        "text": "是 CFS 配额的统计误差，超出 100% 的部分是节流后被丢弃的 CPU 时间"
+      },
+      {
+        "key": "D",
+        "text": "超过 100% 表示容器已被限流，调大 cpu.max 之后数值就会回到 100% 以内"
+      }
+    ],
+    "answer": [
+      "B"
+    ],
+    "explanation": "## 一、100% 是单核口径\n\n```\n1 个线程跑满 1 个核       = 100%\n4 个线程各自跑满 1 个核   = 400%\nlimit 为 2 核时上限就是 200%，超过的部分会被 throttle\n```\n\nPrometheus 里 rate(container_cpu_usage_seconds_total[1m]) 得到的是「每秒消耗的 CPU 秒数」：1 秒用掉 3.8 秒 CPU 时间就是 3.8，展示时乘 100 变成 380%。\n\n## 二、和 limit 的关系\n\n```\nlimit 2 核 → cpu.max = 200000 100000\n380% 且 limit 2 核  说明早已顶格，正在被限流\n380% 且 limit 8 核  只用了不到一半，属于正常\n```\n\n所以看到超过 100% 要做的是把数值和 limit 比，而不是怀疑采集。绝对百分比在容器场景几乎没有意义，「使用率除以 limit」才是饱和度。\n\n## 三、常见误判\n\n```\n把 380% 当成已经超限      忘记 limit 的计量单位是核数而不是 100%\n多核使用率跨窗口相加汇报  不同时间窗口混算，结论失真\n只看平均值不看 throttle   平均 60% 但 nr_throttled 暴涨才是真问题\n```\n\n## 四、错误选项\n\n**A 错**：超过 100% 与 limit 是否生效无关，它只是多核算 CPU 时间的计量方式。\n**C 错**：被节流的时间根本不计入 usage，节流只会让数值低于硬顶，不会虚高。\n**D 错**：限流不会把使用率压回 100%，limit 为 2 核时正常值就是 200%，调大 cpu.max 只是抬高天花板。",
+    "tags": [
+      "原理",
+      "CPU",
+      "cgroup",
+      "监控"
+    ]
+  },
+  {
+    "id": 8680,
+    "type": "single",
+    "category": "Linux 基础",
+    "difficulty": "简单",
+    "frequency": "低频",
+    "question": "一台 64G 的机器 free 只剩 1G，但业务完全正常、也没有 OOM。运维该怎么判断是否真的缺内存？",
+    "options": [
+      {
+        "key": "A",
+        "text": "free 少就是内存泄漏的前兆，匿名页已经不可回收，应尽快重启服务释放"
+      },
+      {
+        "key": "B",
+        "text": "Linux 会把空闲内存全留给内核用，free 少属于内核占用，只能靠调参释放"
+      },
+      {
+        "key": "C",
+        "text": "page cache 属可回收内存，有压力会自动释放，该看 available 而不是 free"
+      },
+      {
+        "key": "D",
+        "text": "buff/cache 加上 free 就是真实可用内存，available 只是经验估算仅供参考"
+      }
+    ],
+    "answer": [
+      "C"
+    ],
+    "explanation": "## 一、free 少不等于缺内存\n\n```\n              total   used   free   buff/cache   available\nMem:           62Gi   28Gi  1.0Gi        33Gi        31Gi\n```\n\nLinux 的设计原则是**空闲内存即浪费**：读完的文件页留在 page cache 里，需要时再回收。free 只统计完全未使用的页，所以长期运行的机器 free 常年很小，这是健康状态。\n\n## 二、该看哪个数\n\n```\nfree        完全空闲的物理页，参考价值很低\navailable   不触发 swap 的前提下还能腾给新进程的内存，含可回收 cache\nbuff/cache  可回收的页缓存与块设备缓存\nsi/so       swap 换入换出速率，持续非零才是真压力\n```\n\n真正的缺内存信号是：available 长期贴近 0、si/so 持续非零、kswapd 与 direct reclaim 占用高、高阶分配反复失败。\n\n## 三、别急着动手\n\n```\necho 3 写进 /proc/sys/vm/drop_caches  能让 free 立刻变大，但对性能是负收益，缓存重建更贵\n改 vm.swappiness、min_free_kbytes        会改变回收策略，需按负载验证，别当常规操作\n扩容                                    available 与业务延迟同时恶化时才值得做\n```\n\n判断标准始终是业务侧延迟与回收压力，而不是 free 这一个数字。\n\n## 四、错误选项\n\n**A 错**：页缓存可回收，free 少不构成泄漏证据，泄漏要看匿名页是否单调增长。\n**B 错**：cache 不是内核独占占用，它随时可被回收，不存在只能靠调参释放的情况。\n**D 错**：free 加 buff/cache 会重复计入不可回收的共享内存等部分，available 按可回收性估算，优先级更高。",
+    "tags": [
+      "优化",
+      "内存",
+      "page cache",
+      "容量"
+    ]
+  },
+  {
+    "id": 8681,
+    "type": "single",
+    "category": "Linux 基础",
+    "difficulty": "困难",
+    "frequency": "低频",
+    "question": "排查容器内存时 memory.stat 显示 anon 600M、file 2G、slab 80M、sock 20M。这组数该怎么读？",
+    "options": [
+      {
+        "key": "A",
+        "text": "anon 是匿名页不可直接回收，file 是页缓存可回收，slab 与 sock 属内核内存"
+      },
+      {
+        "key": "B",
+        "text": "anon 是可回收的文件缓存，file 才是进程堆内存，slab 是交换分区占用"
+      },
+      {
+        "key": "C",
+        "text": "sock 是套接字缓冲区不计入 cgroup，kernel_stack 是用户态线程栈占用"
+      },
+      {
+        "key": "D",
+        "text": "file 已包含在 anon 里，两者相加再减去 slab 就是容器真实内存占用"
+      }
+    ],
+    "answer": [
+      "A"
+    ],
+    "explanation": "## 一、先把各字段归类\n\n```\nanon          匿名页：堆、栈、匿名 mmap。不可回收，是 OOM 的真正压力来源\nfile          page cache：可回收，读写文件页与可执行文件页都算这里\nfile_dirty    脏页，回写慢会拖高占用\nslab          内核对象缓存（dentry、inode、网络结构），部分可回收\nsock          套接字缓冲区，短连接高并发时增长快\nkernel_stack  内核栈，每线程约 16K，线程过万时成为大项\n```\n\n这组数说明**真正不可回收的只有约 600M**，2G 是读文件留下的页缓存，内存压力上来就会被回收掉，所以「用了 2.7G」并不等于「需要 2.7G」。\n\n## 二、怎么用这组数做判断\n\n```\nanon 接近 memory.max       真超配，调 limit 或查泄漏\nfile 占大头而 anon 很小    不是内存问题，别盲目扩 limit\nslab 异常增长             查 dentry 与 inode、或 conntrack，常见于海量小文件与短连接\nsock 异常增长             查连接数、TIME_WAIT、是否缺少连接池\n```\n\n还要配合 memory.events 一起看：只有 oom_kill 在涨，才说明真的被压死过。\n\n## 三、v1 与 v2 的字段对照\n\n```\nv2 anon   对应 v1 的 total_rss\nv2 file   对应 v1 的 total_cache\nv2 slab   对应 v1 的 total_slab\n```\n\n## 四、错误选项\n\n**B 错**：anon 是不可回收匿名页，file 才是页缓存，slab 是内核缓存不是交换分区。\n**C 错**：sock 与 kernel_stack 都计入 cgroup 内存，且 kernel_stack 是内核栈不是用户态线程栈。\n**D 错**：file 与 anon 是并列的两类内存，不存在包含关系，也不能「相加再减 slab」得到真实占用。",
+    "tags": [
+      "原理",
+      "cgroup",
+      "memory.stat",
+      "内存"
+    ]
+  }
+]

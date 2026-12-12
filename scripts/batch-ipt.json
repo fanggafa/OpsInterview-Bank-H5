@@ -1,0 +1,357 @@
+[
+  {
+    "id": 1604,
+    "type": "single",
+    "category": "iptables/firewalld",
+    "difficulty": "中等",
+    "frequency": "高频",
+    "question": "iptables -L 显示 INPUT/FORWARD 里没有任何 DROP，转发到后端却不通，iptables-save 里能看到多条 DNAT。最先该做什么？",
+    "options": [
+      {
+        "key": "A",
+        "text": "filter 表的默认策略是 ACCEPT，只要没有显式 DROP 规则，就不会影响任何转发与入站流量"
+      },
+      {
+        "key": "B",
+        "text": "iptables -L 只列 filter 表，DNAT/SNAT 规则要用 iptables -t nat -L -n -v 才能看到"
+      },
+      {
+        "key": "C",
+        "text": "nat 表规则只在内存里生效，内核模块没加载，需要 modprobe iptable_nat 后重建全部规则"
+      },
+      {
+        "key": "D",
+        "text": "conntrack 模块未加载导致 nat 表规则被静默跳过，应先 modprobe nf_conntrack 再重试"
+      }
+    ],
+    "answer": [
+      "B"
+    ],
+    "explanation": "## 一、-L 默认只列 filter 表\n\n```\niptables -L -n -v\n等价于 iptables -t filter -L，只看 INPUT、FORWARD、OUTPUT\niptables -t nat -L -n -v\nDNAT、SNAT、端口映射全在 nat 表，默认视图里一条都看不到\niptables-save | grep -i dnat\n```\n\n现象对得上：filter 表干净、转发却断，说明问题在 nat 或路由，而不是「没有规则」。四张表分工固定，filter 过滤、nat 改地址、mangle 改包、raw 跳过 conntrack，排查时先确认排查对象落在哪张表。\n\n## 二、nat 规则只在连接首包命中\n\nnat 表只有 PREROUTING、POSTROUTING、OUTPUT 三条链，且规则只对每个连接的第一个包求值，之后走 conntrack 快路径。因此 -t nat -L -v 的计数器不涨，并不代表规则没匹配过：抓包看 DNAT 之后的目的地址、conntrack -L 里看到对应映射，才是规则生效的证据。\n\n## 三、错误选项\n\n**A 错**：默认策略 ACCEPT 只影响未被规则匹配的包；若 nat 没做 DNAT，包按原目的地址走出去，照样不通。\n**C 错**：加载规则时 iptables 会自动拉起 iptable_nat 等模块，手工 modprobe 不是常规步骤。\n**D 错**：nf_conntrack 由 nat 规则自动拉起；真没加载时 nat 表加不进规则，不会出现有规则却被静默跳过。",
+    "tags": [
+      "排查",
+      "iptables",
+      "nat",
+      "conntrack"
+    ]
+  },
+  {
+    "id": 1605,
+    "type": "single",
+    "category": "iptables/firewalld",
+    "difficulty": "中等",
+    "frequency": "高频",
+    "question": "NAT 网关 dmesg 反复出现 nf_conntrack: table full, dropping packet，老会话正常而新连接超时。先看什么？",
+    "options": [
+      {
+        "key": "A",
+        "text": "把 nf_conntrack_max 调大即可，buckets 由内核按内存自动扩，不需要单独设置"
+      },
+      {
+        "key": "B",
+        "text": "这是 socket 全连接队列溢出，应调大 net.core.somaxconn 与 tcp_max_syn_backlog"
+      },
+      {
+        "key": "C",
+        "text": "conntrack 表满：先看 count 与 max 比值和新建速率找泄漏源，再调大 max、buckets 并收敛超时"
+      },
+      {
+        "key": "D",
+        "text": "调大 net.netfilter.nf_conntrack_expect_max 即可，前面报错只是 expect 表满的误报"
+      }
+    ],
+    "answer": [
+      "C"
+    ],
+    "explanation": "## 一、报错在说什么\n\n```\ndmesg | tail\nnf_conntrack: table full, dropping packet\ncat /proc/sys/net/netfilter/nf_conntrack_count\ncat /proc/sys/net/netfilter/nf_conntrack_max\ncat /proc/sys/net/netfilter/nf_conntrack_buckets\nconntrack -S\n```\n\nconntrack 是 NAT 与状态防火墙的基础表。表满时受影响的不是全部流量，而是需要新建条目的连接；已有会话因为命中快路径照常转发，现场表现就是「老连接正常、新连接超时」，这也解释了为什么很多业务是延迟几分钟后才集体报错。\n\n## 二、定位与治理\n\n```\nconntrack -L | wc -l\nconntrack -L -p tcp --state ESTABLISHED | head\nsysctl -w net.netfilter.nf_conntrack_max=1048576\nsysctl -w net.netfilter.nf_conntrack_buckets=262144\nsysctl -w net.netfilter.nf_conntrack_tcp_timeout_established=86400\n```\n\nbuckets 决定哈希桶数量，长期按 max 的四分之一给（4.9 之后不指定时内核会按内存自动估算）；只加 max 不动 buckets，哈希链变长，CPU 会先顶不住。超时也要收敛：tcp_timeout_established 默认 432000 秒，五天的保守值在 NAT 网关上会让挂死连接一路堆积。找泄漏源就按源 IP、目的端口聚合 conntrack -L，UDP 与短连接业务单独看。\n\n## 三、错误选项\n\n**A 错**：max 与 buckets 要一起调，只加 max 会让每条哈希链更长，查找变慢甚至先撞 CPU 瓶颈。\n**B 错**：somaxconn 管的是 socket 已完成连接队列，症状是 accept 排队或连接被拒，与 conntrack 报错无关。\n**D 错**：expect 表服务于 FTP 这类需要预期连接的场景，报错原文明确是主表 full，改 expect_max 无效。",
+    "tags": [
+      "排查",
+      "conntrack",
+      "NAT",
+      "内核参数"
+    ]
+  },
+  {
+    "id": 1606,
+    "type": "single",
+    "category": "iptables/firewalld",
+    "difficulty": "困难",
+    "frequency": "中频",
+    "question": "内网客户端访问公网 VIP，被 DNAT 到同网段后端；后端抓包已收到请求并发出响应，客户端仍超时。原因是什么？",
+    "options": [
+      {
+        "key": "A",
+        "text": "后端回包源地址是自身真实 IP，绕过网关直回客户端，客户端不认这个源而丢弃"
+      },
+      {
+        "key": "B",
+        "text": "DNAT 只改了目的地址没改目的端口，后端监听端口与 VIP 端口不一致导致不回包"
+      },
+      {
+        "key": "C",
+        "text": "net.ipv4.ip_forward 未开启，请求根本没从外网网卡转发到内网后端网卡"
+      },
+      {
+        "key": "D",
+        "text": "conntrack 只记录单向五元组，回程包没有匹配项，被当作 NEW 丢在 PREROUTING"
+      }
+    ],
+    "answer": [
+      "A"
+    ],
+    "explanation": "## 一、回程为什么断\n\n```\n客户端 10.0.0.10 -> VIP 203.0.113.5:80\n网关 DNAT 成 10.0.0.20:80，后端收到请求，源地址仍是 10.0.0.10\n后端回包：源 10.0.0.20，目的 10.0.0.10，同网段直接二层回，不经网关\n客户端期待源是 203.0.113.5，收到 10.0.0.20，直接丢弃\n```\n\nDNAT 只改了去程的目的地址，回程由后端按自己的路由表决定。当客户端、后端、网关同处一个网段（hairpin），或后端默认网关不指向做 NAT 的设备时，回包绕开 conntrack，五元组对不上，连接永远建不起来。抓包看到请求到达、后端确实发出响应、客户端侧没有回包，就是典型的非对称路由。\n\n## 二、为什么还要补 SNAT\n\n```\niptables -t nat -A POSTROUTING -s 10.0.0.0/8 -d 10.0.0.0/8 -j MASQUERADE\niptables -t nat -A POSTROUTING -o eth0 -j SNAT --to-source 203.0.113.5\n```\n\n补了 SNAT，回包目的地址被改成 NAT 设备自身，才被迫回到同一台设备做反向转换，路径对称性恢复。这也是 LVS FullNAT、云负载均衡都要求回程经过同一跳的原因。内部服务访问自身公网地址时还需 net.ipv4.conf.all.route_localnet=1，否则目的为 127.0.0.1 的 DNAT 在 PREROUTING 就被丢。\n\n## 三、错误选项\n\n**B 错**：题中后端已抓到请求并发出响应，说明地址与端口转换本身成功，断点在回程路径。\n**C 错**：ip_forward 关掉时包在 PREROUTING 之后就被丢弃，后端根本收不到请求，与已收到并回包矛盾。\n**D 错**：conntrack 记录的是双向元组，回程包会命中同一条连接，不会被当成 NEW 丢弃；真正的问题是回程没经过这台设备。",
+    "tags": [
+      "原理",
+      "DNAT",
+      "NAT",
+      "路由"
+    ]
+  },
+  {
+    "id": 1607,
+    "type": "single",
+    "category": "iptables/firewalld",
+    "difficulty": "中等",
+    "frequency": "高频",
+    "question": "同一台机器上 iptables -L 只看到 3 条规则，nft list ruleset 却是另一套；按脚本放的规则像没生效。先怀疑什么？",
+    "options": [
+      {
+        "key": "A",
+        "text": "nft 只是 iptables 的新前端，两份输出是同一份规则的两种视图，差异来自缓存没刷新"
+      },
+      {
+        "key": "B",
+        "text": "nft list ruleset 默认只显示 inet 表，iptables 规则都在 ip 表里，属于正常现象"
+      },
+      {
+        "key": "C",
+        "text": "两个工具抢同一个 hook，后加载的会覆盖先加载的，重启 nftables 服务即可恢复"
+      },
+      {
+        "key": "D",
+        "text": "iptables 可能仍是 legacy 后端二进制，规则写进 xtables 而非 nf_tables，两套互相不可见"
+      }
+    ],
+    "answer": [
+      "D"
+    ],
+    "explanation": "## 一、两套后端并存\n\n```\niptables --version\niptables v1.8.7 (nf_tables)\n规则被翻译后落到 nf_tables\niptables v1.8.4 (legacy)\n规则落到 ip_tables 内核模块\nalternatives --display iptables\nnft list ruleset\n直接看内核里真正生效的 nft 规则\n```\n\n较新发行版里 iptables 命令通常已是 iptables-nft，只把规则翻译成 nf_tables 语法；但同一台机器完全可能残留 legacy 版本的二进制与脚本。两者各自注册 netfilter hook，两套规则叠加生效而不是互相覆盖。于是 iptables -L 看不到 nft 里的链，nft list ruleset 也看不到 xtables 的规则，谁都觉得自己是对的。\n\n## 二、排查动作\n\n```\nls -l /usr/sbin/iptables*\nupdate-alternatives --set iptables /usr/sbin/iptables-nft\niptables-save | head\nnft list tables\n```\n\nRHEL 8 之后用 alternatives --config iptables 切换。统一到一个后端后再重放规则，并核对 nft list ruleset 与 iptables -S 两边是否一致。混用期间最大的坑是删规则：在 legacy 里删掉的那条，nft 侧依然在拦。\n\n## 三、错误选项\n\n**A 错**：legacy 与 nft 是两套独立的内核接口与数据结构，输出差异不是同一份规则的两种视图，也不能用缓存解释。\n**B 错**：nft list ruleset 默认列出所有 family 的表，包括 ip 与 inet，不会漏掉 iptables 翻译过去的 ip 表。\n**C 错**：hook 是叠加调用而非覆盖，重启 nftables 服务既清不掉 legacy 规则，也解决不了两套并存。",
+    "tags": [
+      "原理",
+      "nftables",
+      "iptables",
+      "内核"
+    ]
+  },
+  {
+    "id": 1608,
+    "type": "single",
+    "category": "iptables/firewalld",
+    "difficulty": "中等",
+    "frequency": "中频",
+    "question": "INPUT 链里先 -A INPUT -j DROP，随后又 -A INPUT -p tcp --dport 22 -j ACCEPT，ssh 仍然不通。为什么？",
+    "options": [
+      {
+        "key": "A",
+        "text": "DROP 只是标记，实际由链的默认策略决定，默认 ACCEPT 时 DROP 不会生效"
+      },
+      {
+        "key": "B",
+        "text": "iptables 对同一条链内规则按优先级排序，ACCEPT 优先级高于 DROP 会自动前置"
+      },
+      {
+        "key": "C",
+        "text": "链内自上而下首次匹配即终止，DROP 在前先命中，后面的 ACCEPT 永远轮不到"
+      },
+      {
+        "key": "D",
+        "text": "ssh 属于已建立连接走 conntrack 快路径，INPUT 链上的规则对它一律不生效"
+      }
+    ],
+    "answer": [
+      "C"
+    ],
+    "explanation": "## 一、首次匹配即终止\n\n```\niptables -A INPUT -j DROP\n先追加的 DROP 落在第 1 条\niptables -A INPUT -p tcp --dport 22 -j ACCEPT\n后追加的 ACCEPT 排在第 2 条\niptables -L INPUT -n -v --line-numbers\n看顺序与每条命中计数\n```\n\n同一条链内规则按顺序逐条比对，命中 target 就结束，不会继续往下找更合适的规则。DROP 在前意味着后面那条 ACCEPT 的计数永远是 0，ssh 自然不通。要插到前面必须用 -I：\n\n```\niptables -I INPUT 1 -p tcp --dport 22 -j ACCEPT\niptables -C INPUT -p tcp --dport 22 -j ACCEPT\n```\n\n内置链走到末尾才落到默认策略 policy，自定义链走到末尾则返回上一层。排查顺序问题最快的办法是加 --line-numbers 看计数，计数为 0 的规则说明根本没轮到它。\n\n## 二、错误选项\n\n**A 错**：DROP 是终结性 target，命中即丢弃，与链默认策略无关，默认 ACCEPT 也不会让它失效。\n**B 错**：iptables 不按 target 优先级重排规则，顺序完全由 -A 与 -I 的写入位置决定。\n**D 错**：conntrack 只影响状态匹配，新连接同样要经过 INPUT 链，规则照样生效。",
+    "tags": [
+      "原理",
+      "iptables",
+      "规则顺序"
+    ]
+  },
+  {
+    "id": 1609,
+    "type": "single",
+    "category": "iptables/firewalld",
+    "difficulty": "中等",
+    "frequency": "中频",
+    "question": "firewall-cmd --add-port=8080/tcp 立刻能用，过一会儿 firewall-cmd --reload，端口就消失了。原因是什么？",
+    "options": [
+      {
+        "key": "A",
+        "text": "没加 --permanent 只改了 runtime 配置，reload 会按永久配置重建 runtime，改动随之丢失"
+      },
+      {
+        "key": "B",
+        "text": "端口要手工写进 zone 的 xml 才生效，firewall-cmd 命令只做语法检查不真正下发"
+      },
+      {
+        "key": "C",
+        "text": "默认 zone 每次 reload 会重选网卡，8080 落在旧 zone 上，需要重新绑定接口"
+      },
+      {
+        "key": "D",
+        "text": "firewalld 只允许开放 1024 以下的特权端口，8080 被静默丢弃且不回显报错"
+      }
+    ],
+    "answer": [
+      "A"
+    ],
+    "explanation": "## 一、两套配置\n\n```\nfirewall-cmd --add-port=8080/tcp\n只改 runtime，立即生效，reload 后丢失\nfirewall-cmd --permanent --add-port=8080/tcp\n写入 /etc/firewalld/zones/public.xml，需 reload 或 restart 才生效\nfirewall-cmd --runtime-to-permanent\n把当前 runtime 整体固化成永久配置\nfirewall-cmd --reload\n重新加载 /usr/lib/firewalld 与 /etc/firewalld，runtime 被丢弃\n```\n\nfirewalld 的设计是 runtime 与 permanent 分离：命令默认只改内存里的运行态，reload 用磁盘上的永久配置重建运行态。所以「加了端口能用、reload 就没了」几乎一定是漏了 --permanent，而不是命令写错。\n\n## 二、先确认落在哪个 zone\n\n```\nfirewall-cmd --get-active-zones\nfirewall-cmd --get-default-zone\nfirewall-cmd --zone=public --list-all\n```\n\n--add-port 作用于默认 zone；若网卡实际绑在别的 zone，端口规则与真实流量不在同一个 zone 里，即使永久生效也可能放不开。firewalld 0.9 之后底层走 nftables，可以用 nft list ruleset 对照，但不要手工改 nft 规则，下一次 reload 会被冲掉。\n\n## 三、错误选项\n\n**B 错**：firewall-cmd 会真实下发到 netfilter 并立即生效，不是只做语法检查；写 xml 只是落盘固化的一种方式。\n**C 错**：reload 不会重选 zone 绑定，接口与 zone 的关系来自配置和 NetworkManager，端口丢失的根因是 runtime 未固化。\n**D 错**：firewalld 对 1024 以下端口没有特权限制，8080 这类高位端口可以正常开放。",
+    "tags": [
+      "排查",
+      "firewalld",
+      "配置"
+    ]
+  },
+  {
+    "id": 1610,
+    "type": "single",
+    "category": "iptables/firewalld",
+    "difficulty": "中等",
+    "frequency": "高频",
+    "question": "宿主机 firewalld 只放了 22 和 443，docker run -p 0.0.0.0:3306:3306 之后外网仍能直连 3306。为什么？",
+    "options": [
+      {
+        "key": "A",
+        "text": "firewalld 的 public zone 默认信任 docker0 网桥，所有容器端口自动获得放行"
+      },
+      {
+        "key": "B",
+        "text": "dockerd 自己往 nat/filter 表写 DOCKER 链并做 DNAT，绕过 firewalld 的 INPUT 与 zone 策略"
+      },
+      {
+        "key": "C",
+        "text": "docker 的 iptables 规则只是注释，实际放行来自 net.ipv4.ip_forward 被容器置 1"
+      },
+      {
+        "key": "D",
+        "text": "firewalld 在 docker 启动时退出并切到 nftables 兼容模式，zone 规则被整体丢弃"
+      }
+    ],
+    "answer": [
+      "B"
+    ],
+    "explanation": "## 一、docker 自己管防火墙\n\n```\ndocker run -d -p 0.0.0.0:3306:3306 mysql\n外网可直连\ndocker run -d -p 127.0.0.1:3306:3306 mysql\n只监听本机\niptables -t nat -L DOCKER -n -v\niptables -L DOCKER-USER -n -v\n```\n\ndockerd 启动或 run 容器时直接调用 iptables：在 nat 表 DOCKER 链写 DNAT，在 filter 表建 DOCKER、DOCKER-USER、DOCKER-ISOLATION-STAGE-1/2 等链，并在 FORWARD 里挂跳转。firewalld 只维护自己那套 zone 链，两者互不知情：firewalld 里没放 3306，docker 照样把端口 DNAT 到容器，包从 FORWARD 走，根本不经过 firewalld 的 INPUT 判定。\n\n## 二、正确的收敛方式\n\n```\niptables -I DOCKER-USER -p tcp --dport 3306 -j DROP\n容器只监听本机：-p 127.0.0.1:3306:3306\ndaemon.json 里 iptables 置 false 需自管规则，仅限有 CNI 的平台\n```\n\n不要指望 firewall-cmd 去堵：DNAT 在 nat 表 PREROUTING 已完成，zone 规则管不到。另一个坑是 firewalld reload 可能清掉 docker 链，此后容器网络异常，需要重启 dockerd 恢复，因此跑容器的节点不要随意 reload firewalld。\n\n## 三、错误选项\n\n**A 错**：firewalld 的 zone 不信任 docker0，docker 的放行来自它自己写的 iptables 规则，与 zone 信任设置无关。\n**C 错**：ip_forward 是转发的前提条件而非放行策略，打开它不会让某个端口变成对外可见。\n**D 错**：docker 启动不会让 firewalld 退出，两者可以同时运行，问题恰恰是它们各管一套表。",
+    "tags": [
+      "安全",
+      "docker",
+      "firewalld",
+      "iptables"
+    ]
+  },
+  {
+    "id": 1611,
+    "type": "single",
+    "category": "iptables/firewalld",
+    "difficulty": "困难",
+    "frequency": "低频",
+    "question": "同一组 8 条源地址限制在 INPUT、FORWARD、OUTPUT 各抄了一遍，改一次漏一处。生产上更该怎么做？",
+    "options": [
+      {
+        "key": "A",
+        "text": "把规则写成 iptables-restore 脚本，每次变更全量重载，靠脚本保证三处一致即可"
+      },
+      {
+        "key": "B",
+        "text": "用 iptables -N 建链再插到三条内置链，跳转与返回值要额外处理，反而更容易出错"
+      },
+      {
+        "key": "C",
+        "text": "改用 firewalld rich rule 分别写进三个 zone，zone 各自绑定链，仍需三处维护"
+      },
+      {
+        "key": "D",
+        "text": "自建一条过滤链只维护一份规则，三条内置链各留一条 -j 跳转，计数器也聚合在一处"
+      }
+    ],
+    "answer": [
+      "D"
+    ],
+    "explanation": "## 一、自定义链解决什么\n\n```\niptables -N MYFILTER\niptables -A MYFILTER -s 10.0.0.0/8 -j ACCEPT\niptables -A MYFILTER -m comment --comment deny-other -j DROP\niptables -A INPUT -j MYFILTER\niptables -A FORWARD -j MYFILTER\niptables -L MYFILTER -n -v\n```\n\n自定义链是一组规则的命名容器，本身不能被内核直接挂 hook，必须由内置链用 -j 跳进去。规则只维护一份，三处引用各留一条跳转，改一处即全网生效，这是生产防火墙可维护性的核心。附带好处是计数器聚合：iptables -L MYFILTER -v 一眼看到整组规则命中了多少包，不必在内置链里翻几十条。\n\n## 二、必须记住的两个细节\n\n```\n自定义链没有默认策略\n末尾没写显式 DROP 或 RETURN 时，控制权回到调用它的那条链继续往下走\n要早于其它规则生效，跳转必须用 -I 插在内置链前面\n```\n\n返回值语义是 RETURN：匹配到 RETURN 或走到链尾，就回到上一层继续按顺序执行。排查时先看跳转那一条的计数，计数为 0 说明流量压根没进这条链，问题在内置链的前序规则或 hook 方向。\n\n## 三、错误选项\n\n**A 错**：全量重载会清空计数器、中断瞬时连接，三处引用仍然重复，只是把同步责任交给脚本和人。\n**B 错**：建链加跳转正是为了避免重复，RETURN 与链尾语义清晰，谈不上更容易出错。\n**C 错**：rich rule 仍要按 zone 分别写，三处维护的问题原样保留，还多绑了一层 zone 概念。",
+    "tags": [
+      "设计",
+      "iptables",
+      "自定义链"
+    ]
+  },
+  {
+    "id": 1612,
+    "type": "single",
+    "category": "iptables/firewalld",
+    "difficulty": "中等",
+    "frequency": "低频",
+    "question": "老配置写 -m state --state ESTABLISHED,RELATED，新内核提示 state 匹配已过时。正确的迁移写法是？",
+    "options": [
+      {
+        "key": "A",
+        "text": "只要把模块名换成 conntrack 就行，参数名仍然是 --state，两者的语义与状态集合完全一致"
+      },
+      {
+        "key": "B",
+        "text": "state 与 conntrack 两个匹配器完全等价，只是模块换了名字，语法可以混用且无需改动旧配置"
+      },
+      {
+        "key": "C",
+        "text": "改用 -m conntrack --ctstate ESTABLISHED,RELATED，模型相同但多了 ctstatus 等匹配维度"
+      },
+      {
+        "key": "D",
+        "text": "改用 -m conntrack --state 参数，conntrack 模块向下兼容旧参数名，无需改动原有规则写法"
+      }
+    ],
+    "answer": [
+      "C"
+    ],
+    "explanation": "## 一、state 是历史遗留\n\n```\niptables -A INPUT -m state --state ESTABLISHED,RELATED -j ACCEPT\n旧写法，xt_state 模块，是 conntrack 的兼容包装\niptables -A INPUT -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT\n新写法，参数名是 --ctstate\niptables -A INPUT -m conntrack --ctproto tcp --ctorigsrc 10.0.0.0/8 -j ACCEPT\n还能按协议、原始源地址等维度匹配\n```\n\nstate 匹配器在新内核与新版 iptables 上仍可用但逐步被标记过时，nftables 侧只保留 ct state。两者状态集合不完全一样：conntrack 还能表达 SNAT、DNAT 这类地址被转换过的状态，state 只有 NEW、ESTABLISHED、RELATED、INVALID。\n\n## 二、迁移注意\n\n```\nsed -i 把 -m state --state 整体替换为 -m conntrack --ctstate\niptables-save 检查是否还有 -m state 残留\nnft 版写法：ct state established,related accept\n```\n\n迁移时参数名必须一起改，写成 -m conntrack --state 会直接报错。另外 RELATED 依赖 FTP、SIP 等 helper 模块，容器或精简内核里 helper 缺失时 RELATED 不会命中，这是老配置看起来「换了模块就不灵」的常见原因。\n\n## 三、错误选项\n\n**A 错**：模块换了参数名也变了，conntrack 用的是 --ctstate，它不接受 --state。\n**B 错**：两者状态集合并不完全等价，conntrack 多出 SNAT、DNAT 等状态与更多匹配维度。\n**D 错**：conntrack 模块不兼容 --state 参数，照抄旧参数会被 iptables 直接拒绝。",
+    "tags": [
+      "原理",
+      "conntrack",
+      "iptables"
+    ]
+  },
+  {
+    "id": 1613,
+    "type": "single",
+    "category": "iptables/firewalld",
+    "difficulty": "简单",
+    "frequency": "中频",
+    "question": "要给所有容器统一加一条入站限制，且 dockerd 重启、容器重建后规则仍在，应写在哪条链？",
+    "options": [
+      {
+        "key": "A",
+        "text": "DOCKER-USER 链：docker 保证它存在且不自己清理，FORWARD 里排在 DOCKER 之前被引用"
+      },
+      {
+        "key": "B",
+        "text": "INPUT 链：容器流量最终都会回到 INPUT，写在这里对所有容器一视同仁"
+      },
+      {
+        "key": "C",
+        "text": "DOCKER 链：docker 自动生成的转发规则都在这里，加在最前面即可优先生效"
+      },
+      {
+        "key": "D",
+        "text": "FORWARD 链末尾：默认策略是 DROP，追加到末尾即可拦截未显式放行的容器流量"
+      }
+    ],
+    "answer": [
+      "A"
+    ],
+    "explanation": "## 一、链的位置与生命周期\n\n```\niptables -L FORWARD -n -v --line-numbers\ndocker 自插的跳转：先 -j DOCKER-USER，再 -j DOCKER-ISOLATION-STAGE-1，然后 -j DOCKER\niptables -I DOCKER-USER -p tcp --dport 6379 -j DROP\niptables -L DOCKER-USER -n -v\n```\n\nDOCKER-USER 由 dockerd 创建并保证存在，容器流量在 FORWARD 里先经过它，再到 docker 自己生成的 DOCKER 链。docker 清理与重建规则时不动这条链，所以写在这里的规则在 dockerd 重启、容器重建后依然有效，这是官方留给用户的正式位置。\n\n## 二、为什么必须用 -I\n\n```\n链尾默认有一条 -j RETURN\niptables -A DOCKER-USER 加在 RETURN 之后，永远轮不到\niptables -I DOCKER-USER 插到最前才真正生效\n```\n\n这条 RETURN 让未被匹配的流量回到 FORWARD 继续走 docker 的转发规则。排查时先看 DOCKER-USER 各条计数，计数为 0 说明位置加错了；再结合 conntrack 与 nat 表 DOCKER 链确认 DNAT 是否发生。\n\n## 三、错误选项\n\n**B 错**：容器入站流量走的是 FORWARD 而非 INPUT，写 INPUT 拦不到，这是最常见的误区。\n**C 错**：DOCKER 链每次容器启停都会被 docker 重写，手写规则会被清掉，且它排在 DOCKER-USER 之后。\n**D 错**：FORWARD 默认策略常被 docker 设为 DROP，但通用规则追加到末尾同样容易被前面的 RETURN 跳过，不具确定性。",
+    "tags": [
+      "运维",
+      "docker",
+      "iptables"
+    ]
+  }
+]

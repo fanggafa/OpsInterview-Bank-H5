@@ -117,10 +117,11 @@ let maxSlug = ''
  * 「索引 + 最大分片」的首屏预算被突破（tests/splitData.test.js 会拦住）。
  * 所以这里对超过阈值的分类**自动再拆分片**，前端按 slugs 数组依次拉取。
  *
- * 阈值取 180 KB（原始），对应 gzip 约 70 KB —— 留足余量，
- * 避免题库继续增长时又要改这个数字。
+ * 阈值取 150 KB（原始），对应 gzip 约 58 KB —— 留足余量。
+ * 2026-12 补题后索引本身涨到 gzip 148 KB，索引+分片的 220 KB 预算只剩 72 KB，
+ * 阈值从 180 KB 下调到 150 KB，避免题库继续增长时又要改这个数字。
  */
-const SPLIT_THRESHOLD = 180 * 1024
+const SPLIT_THRESHOLD = 150 * 1024
 
 for (const [cat, list] of byCat) {
   const slug = CAT_SLUG[cat]
@@ -141,7 +142,13 @@ for (const [cat, list] of byCat) {
   const fullSize = Buffer.byteLength(fullJson)
 
   // 小分类：单个分片
-  // 大分类：按条目数平均切成若干片（每片体积不超过阈值）
+  // 大分类：**按字节**均衡切成若干片（每片体积不超过阈值）
+  //
+  // 为什么不按条目数切：注释承诺的是「每片体积不超过阈值」，但条目数和体积不成比例 ——
+  // 简答题的解析 600~1200 字、选择题才 800 字上下，同一分类内单条能从 0.5 KB 差到 3 KB。
+  // 2026-12 补题后 Linux 基础 196 题按 98+98 切，前 98 条 122 KB、后 98 条 190 KB，
+  // 后者把「索引 + 最大分片」顶到 227 KB，破了 tests/splitData.test.js 的 220 KB 预算。
+  // 所以这里改成先算累计字节，再把切点放到「最接近 k 等分位置」的地方。
   const parts = fullSize > SPLIT_THRESHOLD ? Math.ceil(fullSize / SPLIT_THRESHOLD) : 1
   const slugs = []
 
@@ -150,12 +157,32 @@ for (const [cat, list] of byCat) {
     writeFileSync(file, fullJson, 'utf8')
     slugs.push(slug)
   } else {
-    const per = Math.ceil(rows.length / parts)
+    // 每条的实际字节数（+1 是 JSON 数组里的逗号）
+    const cum = [0]
+    for (const r of rows) cum.push(cum[cum.length - 1] + Buffer.byteLength(JSON.stringify(r)) + 1)
+    const total = cum[cum.length - 1]
+
+    // 找 parts-1 个切点：第 k 个切点尽量贴近 total*k/parts，
+    // 同时给后面的分片各留至少 1 条，避免切出空片。
+    const cuts = [0]
+    for (let k = 1; k < parts; k++) {
+      const ideal = (total * k) / parts
+      const from = cuts[cuts.length - 1] + 1
+      const to = rows.length - (parts - k)
+      let best = from
+      let bestDiff = Infinity
+      for (let i = from; i <= to; i++) {
+        const d = Math.abs(cum[i] - ideal)
+        if (d < bestDiff) { bestDiff = d; best = i }
+      }
+      cuts.push(best)
+    }
+    cuts.push(rows.length)
+
     for (let i = 0; i < parts; i++) {
-      const slice = rows.slice(i * per, (i + 1) * per)
+      const slice = rows.slice(cuts[i], cuts[i + 1])
       const s = `${slug}-${i + 1}`
-      const json = JSON.stringify(slice)
-      writeFileSync(join(ANS_DIR, `${s}.json`), json, 'utf8')
+      writeFileSync(join(ANS_DIR, `${s}.json`), JSON.stringify(slice), 'utf8')
       slugs.push(s)
     }
   }
