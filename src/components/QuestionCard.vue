@@ -152,6 +152,19 @@ function toggleFavorite(e) {
         改 `.qcard__star` 的 width/height/margin 时必须同步改这里。
       -->
       <span v-else class="qcard__star-slot" aria-hidden="true" />
+
+      <!--
+        右下角插槽：给「贴在卡片右下角」的小标记用（目前只有错题本的连对进度）。
+
+        为什么不把连对进度做成 prop：那是**错题本独有**的规则，
+        而这张卡片题库页、收藏页、复习页都在用 —— 做成 prop 等于把一个
+        只在某一页成立的业务概念塞进公共组件。插槽让需要的人自己带内容。
+
+        位置：放在星标/占位**之后**，即这一行的最右端（卡片右下角）。
+      -->
+      <span v-if="$slots.corner" class="qcard__corner">
+        <slot name="corner" />
+      </span>
     </div>
   </article>
 </template>
@@ -256,6 +269,18 @@ function toggleFavorite(e) {
   border-radius: 2px;
   padding: 0 1px;
   font-weight: 600;
+}
+
+/**
+ * 卡片右下角的插槽容器（错题本的连对进度用）。
+ *
+ * `margin-left: 4px` 与前面的星标/占位拉开一点距离，免得两个胶囊贴在一起。
+ */
+.qcard__corner {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  margin-left: 4px;
 }
 
 /**
