@@ -302,3 +302,109 @@ describe('版本行 · 只显版本号，点击复制完整信息', () => {
     expect(s).not.toContain('alert(')
   })
 })
+
+describe('点更新必须真的下载（2026-12「假转圈」回归）', () => {
+  /**
+   * 用户反馈：**「设置页的检查更新，点击更新还是假转圈，没真下载更新」**，
+   * 并明确「自己弹出来的那个好使」。
+   *
+   * ## 为什么弹窗好使、设置页不好使
+   *
+   * 两者都调 `applyUpdate()`，但触发时的状态不同：
+   *
+   * - **弹窗**只在 `needRefresh` 为真时出现 —— 那是 SW 明确进入 waiting，
+   *   新版本**已经下载完**了，`messageSkipWaiting()` 必然生效
+   * - **设置页**的 `hasUpdate` 是 `needRefresh || remoteState === 'stale'`，
+   *   `stale` 只代表「服务器上的 sha 变了」，**新 SW 可能还没下载**
+   *
+   * 而底层 `updateServiceWorker`（vite-plugin-pwa）实现是：
+   *
+   * ```js
+   * const updateServiceWorker = async (_reloadPage = true) => {
+   *   await registerPromise
+   *   if (!auto) sendSkipWaitingMessage?.()   // 仅 wb.messageSkipWaiting()
+   * }
+   * ```
+   *
+   * 没有 waiting worker 时这条消息**静默丢弃** —— 不报错、不 reject、
+   * 不触发 reload。旧的 `applyUpdate` 只调它，于是加载层干转到
+   * `MAX_SHOW_MS` 自己消失，页面没换版本。
+   *
+   * 实测（playwright 伪造 version.json 的 sha、不更换 sw.js）：
+   * 修复前 `performance.now()` 单调递增到 14458ms 无重载；
+   * 修复后出现跳变（页面真的 reload 了）。
+   */
+
+  it('applyUpdate 在没有 waiting worker 时先真去下载，不能只发 skipWaiting', () => {
+    const src = read('src/composables/useAppUpdate.js')
+    const i = src.indexOf('async function applyUpdate(')
+    expect(i).toBeGreaterThan(-1)
+    const body = src.slice(i, src.indexOf('\n  }\n', i))
+
+    // 必须有「有没有 waiting worker」的判断
+    expect(body).toMatch(/hasWaitingWorker\(\)/)
+    // 没就绪时要去真下载：reg.update() 与等装好
+    expect(body).toMatch(/reg\.update\(\)/)
+    expect(body).toMatch(/waitForInstall\(/)
+  })
+
+  it('hasWaitingWorker 同时看 needRefresh 与 reg.waiting', () => {
+    const src = read('src/composables/useAppUpdate.js')
+    const i = src.indexOf('function hasWaitingWorker(')
+    expect(i).toBeGreaterThan(-1)
+    const body = src.slice(i, src.indexOf('\n  }\n', i))
+    expect(body).toContain('needRefresh.value')
+    expect(body).toContain('regRef')
+    expect(body).toContain('waiting')
+  })
+
+  it('下载没等到也要 reload 兜底，不能把用户留在加载层', () => {
+    const src = read('src/composables/useAppUpdate.js')
+    const i = src.indexOf('async function applyUpdate(')
+    const body = src.slice(i, src.indexOf('\n  }\n', i))
+    // 末尾必须有兜底 reload
+    expect(body).toMatch(/window\.location\.reload\(\)/)
+  })
+
+  it('加载层兜底超时改为强制刷新，不是悄悄消失', () => {
+    const src = read('src/composables/useAppUpdate.js')
+    const i = src.indexOf('function armUpdatingTimeout(')
+    expect(i).toBeGreaterThan(-1)
+    const body = src.slice(i, src.indexOf('\n  }\n', i))
+    expect(body).toMatch(/location\.reload\(\)/)
+  })
+
+  it('点更新后的安装等待比「检查更新」更短', () => {
+    const src = read('src/composables/useAppUpdate.js')
+    expect(src).toMatch(/APPLY_INSTALL_TIMEOUT\s*=\s*\d{4,}/)
+    // 具体值必须真的比 SW_INSTALL_TIMEOUT 小
+    const sw = Number(src.match(/SW_INSTALL_TIMEOUT\s*=\s*(\d+)/)[1])
+    const apply = Number(src.match(/APPLY_INSTALL_TIMEOUT\s*=\s*(\d+)/)[1])
+    expect(apply).toBeLessThan(sw)
+  })
+
+  it('waitForInstall 的超时可传入（两处场景差异不能被写死）', () => {
+    const src = read('src/composables/useAppUpdate.js')
+    const i = src.indexOf('function waitForInstall(')
+    expect(i).toBeGreaterThan(-1)
+    const sig = src.slice(i, src.indexOf(')', i) + 1)
+    expect(sig).toContain('timeout')
+    expect(src).toMatch(/waitForInstall\(reg,\s*\{\s*timeout:/)
+  })
+
+  /**
+   * 顺序陷阱：`needRefresh` 是「已有 waiting worker」的最强信号，
+   * 必须**先读再清**。先清零的话，弹窗那条最可靠的路会被误判成
+   * 「还没下载」，平白多等一轮下载（在 SW 尚未注册时还会退化成兜底刷新）。
+   */
+  it('先读 hadWaiting 再清 needRefresh', () => {
+    const src = read('src/composables/useAppUpdate.js')
+    const i = src.indexOf('async function applyUpdate(')
+    const body = src.slice(i, src.indexOf('\n  }\n', i))
+    const readAt = body.indexOf('const hadWaiting = hasWaitingWorker()')
+    const clearAt = body.indexOf('needRefresh.value = false')
+    expect(readAt).toBeGreaterThan(-1)
+    expect(clearAt).toBeGreaterThan(-1)
+    expect(readAt).toBeLessThan(clearAt)
+  })
+})

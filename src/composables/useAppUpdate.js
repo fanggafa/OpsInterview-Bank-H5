@@ -77,6 +77,21 @@ const MIN_SHOW_MS = 900
 /** 加载层最长展示时长：兜底，避免异常时永远转圈 */
 const MAX_SHOW_MS = 12000
 
+/**
+ * 「点更新」后等新 SW 装好的上限。
+ *
+ * 比 `SW_INSTALL_TIMEOUT`（20 秒）短得多，因为两者的场景不同：
+ * - `SW_INSTALL_TIMEOUT` 是**检查更新**时用的，用户在看「发现新版本，正在下载…」，
+ *   耐心长一些，值得等满
+ * - 这个常量是**点更新之后**用的，用户已经看到全屏加载层了，
+ *   超过它就该结束等待、直接刷新兜底 —— 而不是让用户盯着一动不动的转圈
+ *
+ * 真实发版时 `sw.js` 会变（precache manifest 里有内容哈希），
+ * `reg.update()` 几秒内就能发现并装好；等满 8 秒通常意味着
+ * 「远端 sha 变了但其实没有新 SW」（例如只改了数据、外壳没动）。
+ */
+export const APPLY_INSTALL_TIMEOUT = 8000
+
 const UPDATING_KEY = 'oi_pwa_updating'
 
 // ---------------------------------------------------------------- 单例
@@ -165,11 +180,27 @@ export function useAppUpdate() {
     setTimeout(finishUpdating, wait)
   }
 
-  /** 兜底：无论如何不超过 MAX_SHOW_MS */
+  /**
+   * 兜底：无论如何不超过 `MAX_SHOW_MS`，到点**强制刷新**而不是干等着。
+   *
+   * 早先这里只是 `finishUpdating()` —— 转圈转满 12 秒然后加载层消失，
+   * 页面还是原来那个。用户点了「更新」，得到的却是「什么也没发生」，
+   * 这正是被反馈的「假转圈」。
+   *
+   * 现在改成：到点先 `location.reload()`。最少也能让浏览器重新拉一遍
+   * 网络资源；比「什么都没做」诚实。
+   */
   function armUpdatingTimeout() {
     if (!updating.value) return
     setTimeout(() => {
-      if (updating.value) finishUpdating()
+      if (!updating.value) return
+      /**
+       * reload 之后新页面会重新走 `restoreUpdatingFlag()`；
+       * 这里先把标记清掉，避免刷新后加载层又被读回来、
+       * 用户陷入「刷新 → 转圈 → 再刷新」的死循环。
+       */
+      finishUpdating()
+      if (typeof window !== 'undefined') window.location.reload()
     }, MAX_SHOW_MS)
   }
 
@@ -290,9 +321,11 @@ export function useAppUpdate() {
    * 之所以不用 `sleep(800)`：外壳 1.6 MB，慢网下安装要十几秒，
    * 固定等待必然会误报。
    *
+   * @param {object} [opts]
+   * @param {number} [opts.timeout] 等待上限，缺省用 `SW_INSTALL_TIMEOUT`
    * @returns {Promise<'ready'|'none'|'failed'|'timeout'>}
    */
-  function waitForInstall(reg) {
+  function waitForInstall(reg, { timeout = SW_INSTALL_TIMEOUT } = {}) {
     if (reg.waiting) return Promise.resolve('ready')
 
     return new Promise((resolve) => {
@@ -306,7 +339,7 @@ export function useAppUpdate() {
         resolve(v)
       }
 
-      const timer = setTimeout(() => done('timeout'), SW_INSTALL_TIMEOUT)
+      const timer = setTimeout(() => done('timeout'), timeout)
 
       /**
        * 兜底轮询：`updatefound` 在部分浏览器上触发时机不稳
@@ -439,14 +472,60 @@ export function useAppUpdate() {
   }
 
   /**
+   * 是否真的有「已下载好、等着接管」的新版本。
+   *
+   * ## 为什么必须分清这个（2026-12 用户反馈的假转圈）
+   *
+   * 设置页的 `hasUpdate` 是**两个条件取或**：
+   * `needRefresh`（SW 已就绪）**或** `remoteState === 'stale'`（服务器 sha 变了）。
+   *
+   * 问题在于：`stale` 只说明「服务器上有新东西」，**不代表新 SW 已经下载完**。
+   * 而底层 `updateSW(true)`（vite-plugin-pwa 的 `updateServiceWorker`）实现是：
+   *
+   * ```js
+   * const updateServiceWorker = async (_reloadPage = true) => {
+   *   await registerPromise
+   *   if (!auto) sendSkipWaitingMessage?.()   // 只是 wb.messageSkipWaiting()
+   * }
+   * ```
+   *
+   * `messageSkipWaiting()` 只是往 **waiting 状态** 的 worker 发一条消息。
+   * **没有 waiting worker 时这条消息静默丢弃** —— 不报错、不 reject、
+   * 不触发 reload。于是 `applyUpdate` 里的 `.catch()` 永远等不到，
+   * 加载层干转到 `MAX_SHOW_MS`（12 秒）自己消失，页面根本没换版本。
+   *
+   * 用户的描述是准确的：「点击更新还是假转圈，没真下载更新」。
+   *
+   * 修法：**没就绪就先真的去下载并等它装好**，别发注定落空的消息。
+   */
+  function hasWaitingWorker() {
+    return !!(needRefresh.value || regRef?.waiting)
+  }
+
+  /**
    * 应用更新（会重载页面）。
    *
    * **任何路径都必须先亮加载层**。早先设置页在「SW 未就绪」时直接
    * `window.location.reload()`，没有加载层 —— 用户点完看到闪一下、
-   * 版本还是旧的，完全不知道发生了什么。现在统一走这里：
-   * 先亮层 → 再尽力让 SW 接管 → 实在不行才裸重载。
+   * 版本还是旧的，完全不知道发生了什么。
+   *
+   * 现在分两条路，但都先亮层：
+   *
+   * | 情况 | 做法 |
+   * |---|---|
+   * | 已有 waiting worker（弹窗那条路） | 发 skipWaiting，接管后自动 reload |
+   * | 还没有（设置页点了「更新」但没下载完） | 先 `reg.update()` 真下载，等装好再 skipWaiting；装不上就 reload 兜底 |
+   *
+   * @returns {Promise<void>}
    */
-  function applyUpdate() {
+  async function applyUpdate() {
+    /**
+     * ⚠️ **先读再清**：`needRefresh` 就是「已有 waiting worker」的最强信号，
+     * 一旦先把它置 false，后面 `hasWaitingWorker()` 就只能靠 `regRef.waiting`，
+     * 而 `regRef` 在 SW 尚未注册的极端情况下是 null —— 会把
+     * 「弹窗那条最可靠的路」误判成「还没下载」，平白多等一轮下载。
+     */
+    const hadWaiting = hasWaitingWorker()
     needRefresh.value = false
     updatingSince = Date.now()
     updating.value = true
@@ -459,17 +538,57 @@ export function useAppUpdate() {
     }
     armUpdatingTimeout()
 
-    if (updateSW) {
-      // 留一点时间让加载层先画出来，再让 SW 接管（接管会触发重载）
-      setTimeout(() => {
-        updateSW(true).catch(() => {
-          // SW 接管失败：别把用户困在加载层
-          finishUpdating()
-        })
-      }, 260)
-    } else {
+    if (!updateSW) {
       window.location.reload()
+      return
     }
+
+    // 留一点时间让加载层先画出来，再让 SW 接管（接管会触发重载）
+    await new Promise((r) => setTimeout(r, 260))
+
+    // ① 已经有下载好的新版本：直接让它接管
+    if (hadWaiting) {
+      try {
+        await updateSW(true)
+      } catch {
+        finishUpdating()
+      }
+      return
+    }
+
+    /**
+     * ② 还没有新版本：**必须真的去下载**。
+     *
+     * 这里的 `reg.update()` → `waitForInstall()` 是设置页那条路的必经步骤。
+     * 早先直接 `updateSW(true)`，消息发给一个不存在的 waiting worker，
+     * 于是「转圈 12 秒 + 版本没变」。
+     */
+    try {
+      const reg = regRef || (await navigator.serviceWorker.getRegistration())
+      if (reg) {
+        regRef = reg
+        await reg.update()
+        // 点更新后的等待要比「检查更新」更急：用户已经盯着全屏加载层了
+        const installed = await waitForInstall(reg, { timeout: APPLY_INSTALL_TIMEOUT })
+        if (installed === 'ready') {
+          needRefresh.value = true
+          // 新 SW 已就位，让它接管（会触发 reload）
+          await updateSW(true)
+          return
+        }
+      }
+    } catch {
+      /* 落到下面的兜底重载 */
+    }
+
+    /**
+     * ③ 下载没成功（超时 / 安装失败 / 拿不到 registration）。
+     *
+     * **仍然 reload**：哪怕新 SW 没装好，硬刷新也能让页面重新拉一遍
+     * 网络资源，比把用户永远按在加载层上强。加载层会由 `markReady`
+     * 在新页面首屏就绪后收起。
+     */
+    window.location.reload()
   }
 
   /** 稍后再说 */
@@ -592,6 +711,7 @@ export function useAppUpdate() {
     CHECK_INTERVAL,
     PROBE_TIMEOUT,
     SW_INSTALL_TIMEOUT,
+    APPLY_INSTALL_TIMEOUT,
     _stopWatch: () => {
       if (killWatch) killWatch()
       if (probeTimer) clearInterval(probeTimer)
