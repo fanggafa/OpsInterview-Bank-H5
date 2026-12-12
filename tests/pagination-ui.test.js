@@ -78,8 +78,10 @@ const MULTI_SHORT = CATS.flatMap((cat, ci) =>
     frequency: '中频',
   })),
 )
-/** 组页大小，与视图里的 GROUP_PAGE_SIZE 一致 */
-const GROUP_PAGE_SIZE = 4
+/**
+ * 汇总视图不再按「组」分页（2026-12 与错题本对齐后去掉），
+ * 所以这里也没有 `GROUP_PAGE_SIZE` 了 —— 明细视图按条分页，用 `PAGE_SIZE`。
+ */
 
 function makeRouter() {
   return createRouter({
@@ -510,5 +512,84 @@ describe('收藏页 · 分类汇总 → 明细', () => {
      */
     expect(wrapper.text()).not.toContain('还没有收藏')
     expect(wrapper.findAll('.cat')).toHaveLength(1) // 3 题都在 Linux 基础 一类的场景下
+  })
+
+  /**
+   * 2026-12 收藏页与错题本对齐：单行布局、按收藏数降序、明细接分页。
+   * 两页结构一致，靠颜色区分（错题本红 / 收藏金）。
+   */
+  it('汇总行是单行：圆点 + 名称 + 收藏数 + 查看', async () => {
+    markFavMulti(MULTI_SHORT.length)
+    const { wrapper } = await mountView(FavoritesView, '/favorites')
+    const first = wrapper.findAll('.cat')[0]
+    expect(first.find('.cat__dot').exists()).toBe(true)
+    expect(first.find('.cat__name').exists()).toBe(true)
+    expect(first.find('.cat__count').exists()).toBe(true)
+    expect(first.find('.cat__act').exists()).toBe(true)
+    // 两段式布局（名称与「N 道收藏」竖排）已随改版删除
+    expect(first.find('.cat__info').exists()).toBe(false)
+    expect(first.find('.cat__text').exists()).toBe(false)
+    expect(first.find('.cat__meta').exists()).toBe(false)
+  })
+
+  it('彻底没有进度条了（与错题本一致）', async () => {
+    markFavMulti(MULTI_SHORT.length)
+    const { wrapper } = await mountView(FavoritesView, '/favorites')
+    expect(wrapper.find('.cat__bar').exists()).toBe(false)
+    expect(wrapper.find('.cat__fill').exists()).toBe(false)
+  })
+
+  it('收藏数只显示数字，不重复写「道收藏」', async () => {
+    markFavMulti(MULTI_SHORT.length)
+    const { wrapper } = await mountView(FavoritesView, '/favorites')
+    // 页头已有「共 30 道收藏」，行内不再重复这段文案
+    expect(wrapper.findAll('.cat__count')[0].text()).toBe(String(PER_CAT))
+  })
+
+  it('每行带分类色变量，各分类取色不同', async () => {
+    markFavMulti(MULTI_SHORT.length)
+    const { wrapper } = await mountView(FavoritesView, '/favorites')
+    const styles = wrapper.findAll('.cat').map((c) => c.attributes('style') || '')
+    expect(styles.every((s) => s.includes('--cat-color'))).toBe(true)
+    expect(new Set(styles).size).toBe(CATS.length)
+  })
+
+  it('汇总按收藏数降序：收藏多的分类排在前面', async () => {
+    bank.questions = MULTI_SHORT
+    const first = MULTI_SHORT.filter((q) => q.category === CATS[0]).slice(0, 1)
+    const third = MULTI_SHORT.filter((q) => q.category === CATS[2])
+    ;[...first, ...third].forEach((q) => study.toggleFavorite(q.id))
+
+    const { wrapper } = await mountView(FavoritesView, '/favorites')
+    const names = wrapper.findAll('.cat__name').map((n) => n.text())
+    const counts = wrapper.findAll('.cat__count').map((n) => Number(n.text()))
+
+    expect(counts).toEqual([...counts].sort((a, b) => b - a))
+    expect(names[0]).toBe(CATS[2]) // 5 道 > 1 道，业务顺序也要让位
+  })
+
+  it('收藏数相同时保持 CATEGORIES 的业务顺序（不按字母重排）', async () => {
+    markFavMulti(MULTI_SHORT.length) // 每类都是 PER_CAT 道，全并列
+    const { wrapper } = await mountView(FavoritesView, '/favorites')
+    expect(wrapper.findAll('.cat__name').map((n) => n.text())).toEqual(CATS)
+  })
+
+  it('汇总视图不分页：分类一次列完（去掉原来的 4 组/页）', async () => {
+    markFavMulti(MULTI_SHORT.length)
+    const { wrapper } = await mountView(FavoritesView, '/favorites')
+    expect(wrapper.find('.pager').exists()).toBe(false)
+    // 6 个分类全部渲染，不再被切成两页
+    expect(wrapper.findAll('.cat')).toHaveLength(CATS.length)
+  })
+
+  it('明细顶部不再有「共 N 题」，总量与页码都在底部分页条上', async () => {
+    markFavMulti(MULTI_SHORT.length)
+    const { wrapper } = await mountView(FavoritesView, '/favorites', { category: CATS[0] })
+    expect(wrapper.find('.head__count').exists()).toBe(false)
+
+    const pager = wrapper.find('.pager')
+    expect(pager.exists()).toBe(true)
+    expect(pager.text()).toContain(`共 ${PER_CAT} 题`)
+    expect(pager.text()).toContain('第 1 / 1 页')
   })
 })
