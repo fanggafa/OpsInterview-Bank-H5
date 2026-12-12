@@ -11916,7 +11916,7 @@
     "answer": [
       "D"
     ],
-    "explanation": "**`defaults` 是「后续段落继承的默认参数」，`global` 才是进程级配置（`daemon`、`maxconn`、`user/group`、日志 socket）**，`frontend/backend/listen` 各自定义业务。\n- B 是 `global`；\n- C 是 `backend`/`listen` 里的 `server`；\n- D 是 `bind ssl-cert` 之类。\n\n易混点：`listen` = frontend + backend 合并写法，适合简单场景；`frontend`+`backend` 分开写则可以用多个 backend 做 ACL 分流。案例：把 `timeout connect/client/server` 全写进 `defaults` 后，忘记某个 backend 里又覆盖了 `timeout server 5s`，导致该后端所有慢接口 504，而其他地方都正常——继承关系是 HAProxy 排障必须掌握的点。",
+    "explanation": "**`defaults` 是「后续段落继承的默认参数」，`global` 才是进程级配置（`daemon`、`maxconn`、`user/group`、日志 socket）**，`frontend/backend/listen` 各自定义业务。\n- B 是证书与 SSL 参数，通常在 `bind` 或 `crt` 上声明，不是段级默认值；\n- C 是 `global` 段才有的进程级配置（`nbproc` 是旧写法，新版用 `nbthread`）；\n- D 描述的正是 `defaults` 的继承语义。\n\n易混点：`listen` = frontend + backend 合并写法，适合简单场景；`frontend`+`backend` 分开写则可以用多个 backend 做 ACL 分流。案例：把 `timeout connect/client/server` 全写进 `defaults` 后，忘记某个 backend 里又覆盖了 `timeout server 5s`，导致该后端所有慢接口 504，而其他地方都正常——继承关系是 HAProxy 排障必须掌握的点。",
     "tags": [
       "原理",
       "defaults",
@@ -12273,7 +12273,7 @@
     "answer": [
       "A"
     ],
-    "explanation": "**`option forwardfor`（可带 `if-none`）让 HAProxy 在请求头里加 `X-Forwarded-For: <客户端IP>`（若已有则追加）**，后端应用据此取真实来源；四层负载均衡（LVS）不做这件事，这是它与七层的本质差异之一。\n- B 是 `redirect` 或后续 SSL 配置；\n- C 与 `mode tcp` 相关；\n- D 是 `log` 配置。\n\n配套注意：后端要显式信任并解析该头（如 Nginx `real_ip_header X-Forwarded-For` + `set_real_ip_from`），否则日志里还是代理 IP；而且这个头可被客户端伪造，只能信任自带代理链路。案例：应用侧风控拿到的全是 LB 的 IP，加了 `option forwardfor` 并配 `set_real_ip_from` 后才恢复按 IP 的限流逻辑。",
+    "explanation": "**`option forwardfor`（可带 `if-none`）让 HAProxy 在请求头里加 `X-Forwarded-For: <客户端IP>`（若已有则追加）**，后端应用据此取真实来源；四层负载均衡（LVS）不做这件事，这是它与七层的本质差异之一。\n- B 是 `mode tcp` 的四层转发，不解析 HTTP 头；\n- C 是 `log` 相关的日志投递；\n- D 是 `redirect scheme https` 强制跳转。\n\n配套注意：后端要显式信任并解析该头（如 Nginx `real_ip_header X-Forwarded-For` + `set_real_ip_from`），否则日志里还是代理 IP；而且这个头可被客户端伪造，只能信任自带代理链路。案例：应用侧风控拿到的全是 LB 的 IP，加了 `option forwardfor` 并配 `set_real_ip_from` 后才恢复按 IP 的限流逻辑。",
     "tags": [
       "原理",
       "X-Forwarded-For",
@@ -23138,7 +23138,7 @@
     "answer": [
       "A"
     ],
-    "explanation": "**按「内容/属性」路由，主要两条路：**\n1. **`topic` 交换机**：路由键形如 `order.created.cn.paid`，绑定用 `order.*.cn`、`order.#` 通配（`*` 匹配一个词、`#` 匹配零或多个词）—— 最常用且灵活；\n2. **`headers` 交换机**：按消息头键值对匹配（`x-match: all/any`），适合「内容维度多变」的场景。\n\nB `fanout` 是无条件广播（忽略 routing key）；C `direct` 只能精确匹配一个键（也能路由，但组合多时要建大量绑定，不如 topic 灵活）；B错在必须有交换机（默认交换机也只是个特殊的 direct）。\n\n实践建议：\n- 业务分层用 `topic`（如按地域/类型）；\n- 需要「按属性组合」用 `headers`（但性能略低，绑定多了要评估）；\n- 绑定关系要纳入版本管理，避免「上线才发现在代码里偷偷绑」。\n\n案例：某系统从 `direct` 迁到 `topic`，把「按省分流」的 34 个绑定收敛到 3 个通配绑定，配置量下降且新增省份无需改绑定。",
+    "explanation": "**按「内容/属性」路由，主要两条路：**\n1. **`topic` 交换机**：路由键形如 `order.created.cn.paid`，绑定用 `order.*.cn`、`order.#` 通配（`*` 匹配一个词、`#` 匹配零或多个词）—— 最常用且灵活；\n2. **`headers` 交换机**：按消息头键值对匹配（`x-match: all/any`），适合「内容维度多变」的场景。\n\nD `fanout` 是无条件广播（忽略 routing key）；B `direct` 只能精确匹配一个键（也能路由，但组合多时要建大量绑定，不如 topic 灵活）；C 错在「不需要交换机」（默认交换机也只是个特殊的 direct）。\n\n实践建议：\n- 业务分层用 `topic`（如按地域/类型）；\n- 需要「按属性组合」用 `headers`（但性能略低，绑定多了要评估）；\n- 绑定关系要纳入版本管理，避免「上线才发现在代码里偷偷绑」。\n\n案例：某系统从 `direct` 迁到 `topic`，把「按省分流」的 34 个绑定收敛到 3 个通配绑定，配置量下降且新增省份无需改绑定。",
     "tags": [
       "原理",
       "topic exchange",
@@ -62987,7 +62987,7 @@
     "answer": [
       "A"
     ],
-    "explanation": "**根因是变量为空或路径拼接异常时，`rm -rf \"$dir\"` 展开成 `rm -rf \"\"`（无操作）或更糟的 `rm -rf /`（当变量含斜杠时）**，所以防线是执行删除前做「非空 + 类型 + 白名单前缀」三重校验。加固清单：\n1) `set -u` 让空变量直接报错\n2) `[[ -n \"$dir\" && -d \"$dir\" ]] || exit 1`\n3) 用 `${dir:?dir is empty}` 强制非空\n4) 加 `--` 防止以 `-` 开头的路径被当选项\n5) 先在 `echo` 预览模式下跑一遍。干扰项：B 只是去掉交互确认，反而更危险\nC 只能拦住「命令失败」，拦不住「命令成功但删错了」\nD 换语言不解决逻辑缺陷。排查链路：先在测试环境把 `rm -rf` 换成 `echo rm -rf` 干跑，再 `bash -x` 确认变量值。案例：某次上游 NFS 挂载掉了，`$dir` 存在但是空的挂载点，`rm -rf` 把本地同名目录内容清了。",
+    "explanation": "**根因是变量为空或路径拼接异常时，`rm -rf \"$dir\"` 展开成 `rm -rf \"\"`（无操作）或更糟的 `rm -rf /`（当变量含斜杠时）**，所以防线是执行删除前做「非空 + 类型 + 白名单前缀」三重校验。加固清单：\n1) `set -u` 让空变量直接报错\n2) `[[ -n \"$dir\" && -d \"$dir\" ]] || exit 1`\n3) 用 `${dir:?dir is empty}` 强制非空\n4) 加 `--` 防止以 `-` 开头的路径被当选项\n5) 先在 `echo` 预览模式下跑一遍。干扰项：B 的 `set -e` 只会让脚本出错即停，管不住「命令成功但删错了」\nC 只能拦住「命令失败」，拦不住「命令成功但删错了」\nD 换语言不解决逻辑缺陷。排查链路：先在测试环境把 `rm -rf` 换成 `echo rm -rf` 干跑，再 `bash -x` 确认变量值。案例：某次上游 NFS 挂载掉了，`$dir` 存在但是空的挂载点，`rm -rf` 把本地同名目录内容清了。",
     "tags": [
       "安全",
       "rm -rf",
@@ -66292,7 +66292,7 @@
     "answer": [
       "A"
     ],
-    "explanation": "**`default` 即 `0.0.0.0/0`，是优先级最低的兜底路由：\n当明细路由都不匹配时才用它**，`via` 是下一跳地址、`dev` 是出接口。干扰项：B 混淆了「网关地址」与「本机地址」，本机地址用 `ip addr` 看\nC 是 `/etc/resolv.conf` 的事\nD 反了，`192.168.1.0/24` 会命中更精确的直连路由（`ip route` 里 `scope link` 那条），不会走默认路由。\n\n排查链路：多网卡机器路由错乱时，用 `ip route get 8.8.8.8` 精确查看「这个目标会走哪条路由、从哪个源 IP 出去」，比 `ip route` 猜快得多\n策略路由场景还要看 `ip rule`。案例：双网卡机器默认路由指向业务网卡，管理网访问异常，靠 `ip route get` 一眼定位。",
+    "explanation": "**`default` 即 `0.0.0.0/0`，是优先级最低的兜底路由：\n当明细路由都不匹配时才用它**，`via` 是下一跳地址、`dev` 是出接口。干扰项：D 混淆了「网关地址」与「本机地址」，本机地址用 `ip addr` 看\nB 是 `/etc/resolv.conf` 的事\nC 反了，`192.168.1.0/24` 会命中更精确的直连路由（`ip route` 里 `scope link` 那条），不会走默认路由。\n\n排查链路：多网卡机器路由错乱时，用 `ip route get 8.8.8.8` 精确查看「这个目标会走哪条路由、从哪个源 IP 出去」，比 `ip route` 猜快得多\n策略路由场景还要看 `ip rule`。案例：双网卡机器默认路由指向业务网卡，管理网访问异常，靠 `ip route get` 一眼定位。",
     "tags": [
       "原理",
       "路由表",
@@ -67515,7 +67515,7 @@
     "answer": [
       "A"
     ],
-    "explanation": "**netfilter 的 conntrack 表是有限资源（`net.netfilter.nf_conntrack_max`），NAT/防火墙场景下每条连接都占一项\n表满后新包直接被丢，表现为「随机断连、偶发 502、长连接被重置」**。处置链路：\n1) `conntrack -C`（或 `cat /proc/sys/net/netfilter/nf_conntrack_count`）看当前用量、对比 `nf_conntrack_max`\n2) `dmesg | grep conntrack` 确认确有 table full\n3) 临时调大 `sysctl -w net.netfilter.nf_conntrack_max=1048576` 并同步 `nf_conntrack_buckets`（建议为 max 的 1/4~1/8）\n4) 降低驻留时间 `tcp_timeout_established`（默认 432000 秒太长）、`udp_timeout`\n5) 从应用侧减少连接数（连接池、keepalive）\n6) 排查是否有扫描/攻击导致的巨量短连接。干扰项：B 报错文本会不同（OOM killer）\nC 网卡满会体现为 `dropped` 计数而非 conntrack 日志\nD 与 DNS 无关。案例：大促时 LB 后面连接数暴涨 10 倍，conntrack 打满，调大上限 + 加连接池后稳定。",
+    "explanation": "**netfilter 的 conntrack 表是有限资源（`net.netfilter.nf_conntrack_max`），NAT/防火墙场景下每条连接都占一项\n表满后新包直接被丢，表现为「随机断连、偶发 502、长连接被重置」**。处置链路：\n1) `conntrack -C`（或 `cat /proc/sys/net/netfilter/nf_conntrack_count`）看当前用量、对比 `nf_conntrack_max`\n2) `dmesg | grep conntrack` 确认确有 table full\n3) 临时调大 `sysctl -w net.netfilter.nf_conntrack_max=1048576` 并同步 `nf_conntrack_buckets`（建议为 max 的 1/4~1/8）\n4) 降低驻留时间 `tcp_timeout_established`（默认 432000 秒太长）、`udp_timeout`\n5) 从应用侧减少连接数（连接池、keepalive）\n6) 排查是否有扫描/攻击导致的巨量短连接。干扰项：D 报错文本会不同（OOM killer）\nB 网卡满会体现为 `dropped` 计数而非 conntrack 日志\nC 与 DNS 无关。案例：大促时 LB 后面连接数暴涨 10 倍，conntrack 打满，调大上限 + 加连接池后稳定。",
     "tags": [
       "排查",
       "conntrack",
