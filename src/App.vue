@@ -4,7 +4,7 @@ import { useRoute } from 'vue-router'
 import TabBar from '@/components/TabBar.vue'
 import PwaUpdateDialog from '@/components/PwaUpdateDialog.vue'
 import UpdateOverlay from '@/components/UpdateOverlay.vue'
-import { usePwaUpdate } from '@/composables/usePwaUpdate'
+import { useAppUpdate } from '@/composables/useAppUpdate'
 
 const route = useRoute()
 
@@ -19,7 +19,7 @@ const showTab = computed(() => TAB_ROUTES.includes(route.path))
 const FULL_ROUTES = ['/practice']
 const isFull = computed(() => FULL_ROUTES.includes(route.path))
 
-const pwa = usePwaUpdate()
+const upd = useAppUpdate()
 
 /**
  * 更新加载层：跨刷新的收尾逻辑。
@@ -32,10 +32,10 @@ const pwa = usePwaUpdate()
  * 这样用户看到的是「一屏加载动画 → 干净的首页」，而不是「白屏抖动 + 卡顿」。
  */
 onMounted(async () => {
-  if (!pwa.restoreUpdatingFlag()) return
+  if (!upd.restoreUpdatingFlag()) return
   // 等 Vue 把首屏 DOM 渲染出来，再认为「已就绪」
   await nextTick()
-  pwa.markReady()
+  upd.markReady()
 })
 </script>
 

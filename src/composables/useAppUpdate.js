@@ -1,0 +1,602 @@
+/**
+ * 应用更新：**唯一的更新入口**。
+ *
+ * ## 为什么合并成一个
+ *
+ * 这里原本是两个 composable —— `usePwaUpdate`（管 SW 生命周期）和
+ * `useVersionCheck`（管远端 sha 探针），设置页用 `||` 把两边的结论拼起来。
+ * 对用户来说这只是「检查更新」一件小事，却是两套互不知情的状态机，
+ * 于是出现了几个很难受的表现：
+ *
+ * - **一直卡在「正在检查…」**：探针 `fetch` 没有超时，弱网下请求悬着，
+ *   界面就永久禁用。实测（playwright 拦掉 version.json）到 25 秒仍在转。
+ * - **失败被说成「已是最新」**：`checkUpdate()` 把断网、超时、SW 不支持
+ *   全都归为「最新」（旧代码是一句 `catch` 里直接返回 latest），
+ *   用户无从判断刚才那次到底成没成。
+ * - **点「更新」没有反馈**：弹窗走 `applyUpdate()`（亮加载层），
+ *   而设置页在 SW 未就绪时走裸 `window.location.reload()` —— 没有加载层、
+ *   没有转圈，用户看到的就是「闪一下，还是旧版本」。
+ * - **用 800ms 猜 SW 有没有就绪**：`await sleep(800)` 短了误报「已是最新」，
+ *   长了白等。这不是信号，是赌博。
+ *
+ * 合并后只有一份真相：探针与 SW 都服务于同一个问题
+ * 「用户手上这份是不是旧的、能不能现在就换掉」。
+ *
+ * ## 三层状态，各司其职
+ *
+ * | 状态 | 来源 | 用途 |
+ * |---|---|---|
+ * | `remoteState` | `data/version.json` 的 sha 比对 | 服务器上有没有更新（不依赖 SW） |
+ * | `needRefresh` | SW 进入 waiting | 新版本**已经下载好**，可以立即接管 |
+ * | `updating` | 用户点了更新 | 加载层，跨刷新存活 |
+ *
+ * ## 超时是必须的
+ *
+ * `fetch` 没有内建超时。移动端切网、弱信号、CDN 挂住时，请求会悬到浏览器
+ * 自己的超时（可能几分钟）。用户在「检查更新」上等 3 秒没反应就会以为卡死。
+ * 所以探针用 `AbortController` 硬性掐断，并**把失败原因如实带回**。
+ *
+ * 注意：自动轮询（5 分钟一次）失败时**必须静默** —— 离线是常态，
+ * 把「拿不到」当「有新版」会天天骚扰用户。但用户**主动点**的那次必须说真话，
+ * 这两者由返回值区分，而不是由同一个状态位兼任。
+ */
+import { ref } from 'vue'
+import { APP_SHA } from '@/utils/version'
+
+// ---------------------------------------------------------------- 常量
+
+/**
+ * 检查间隔：5 分钟。
+ *
+ * 旧方案每小时一次，用户发版后要等一小时才知道；而「永久停在旧题库」
+ * 的那批用户一小时里可能早就关掉 App 了，于是永远等不到那次检查。
+ * 5 分钟对流量几乎没有影响（一个 <200 字节的 JSON）。
+ */
+export const CHECK_INTERVAL = 5 * 60 * 1000
+
+/**
+ * 探针超时。
+ *
+ * 8 秒是「比用户耐心长一点、比浏览器超时短很多」的折中：
+ * 正常网络下这个请求 <100ms 就回来了，8 秒还没回来一定是出了问题。
+ */
+export const PROBE_TIMEOUT = 8000
+
+/**
+ * 等 SW 装好的上限。
+ *
+ * `reg.update()` 之后新 worker 要下载、安装；这个等待是**真实信号**
+ * （监听 `updatefound` 与 `statechange`），不是 sleep 猜测。
+ * 外壳约 1.6 MB，慢网下可能十几秒，所以给 20 秒；
+ * 超时后如实告诉用户「下载中，稍后再试」，而不是假装已是最新。
+ */
+export const SW_INSTALL_TIMEOUT = 20000
+
+/** 加载层最短展示时长：太短会闪一下，反而显得卡 */
+const MIN_SHOW_MS = 900
+/** 加载层最长展示时长：兜底，避免异常时永远转圈 */
+const MAX_SHOW_MS = 12000
+
+const UPDATING_KEY = 'oi_pwa_updating'
+
+// ---------------------------------------------------------------- 单例
+
+/** 全局共享：多个组件同时使用时只注册一次 SW、只起一个定时器 */
+let shared = null
+
+export function useAppUpdate() {
+  if (shared) return shared
+
+  // ------------------------------------------------------------ 状态
+
+  /** 远端探测结果：'latest' | 'stale' | 'unknown' */
+  const remoteState = ref('unknown')
+  /** 服务器上的版本信息（拿到才有值） */
+  const remoteInfo = ref(null)
+
+  /** 新版本已下载好、等待接管（SW 进入 waiting） */
+  const needRefresh = ref(false)
+  const offlineReady = ref(false)
+  /** 用户选了「稍后」→ 本次会话不再提示 */
+  const dismissed = ref(false)
+
+  /** 加载层（跨刷新存活） */
+  const updating = ref(false)
+  let updatingSince = 0
+
+  /**
+   * 手动检查的阶段性状态，供设置页直接渲染。
+   *
+   * `'idle' | 'checking' | 'downloading' | 'ready' | 'unsupported' | 'failed'`
+   *
+   * 分出 `downloading` 是关键：从「发现服务器上有新版」到「新版本下载完、
+   * 可以点更新」中间有一段几秒到十几秒的真空期。旧实现在这段真空里
+   * 什么都不显示，用户以为点坏了。
+   */
+  const checkPhase = ref('idle')
+  /** 失败原因（人话），成功时为空 */
+  const checkError = ref('')
+
+  let updateSW = null
+  let regRef = null
+  let killWatch = null
+  let probeTimer = null
+  let started = false
+
+  // ------------------------------------------------------------ 加载层
+
+  /** 读回「上次是否点了更新」（刷新后继续展示加载层） */
+  function restoreUpdatingFlag() {
+    if (typeof sessionStorage === 'undefined') return false
+    try {
+      const raw = sessionStorage.getItem(UPDATING_KEY)
+      if (!raw) return false
+      const at = Number(raw)
+      // 超过 2 分钟的标记视为失效（用户可能中途关掉了页面）
+      if (!Number.isFinite(at) || Date.now() - at > 2 * 60 * 1000) {
+        sessionStorage.removeItem(UPDATING_KEY)
+        return false
+      }
+      updatingSince = at
+      updating.value = true
+      return true
+    } catch {
+      return false
+    }
+  }
+
+  /** 结束更新态（加载层淡出） */
+  function finishUpdating() {
+    updating.value = false
+    if (typeof sessionStorage !== 'undefined') {
+      try {
+        sessionStorage.removeItem(UPDATING_KEY)
+      } catch {
+        /* 存储不可用时忽略 */
+      }
+    }
+  }
+
+  /** 应用就绪后调用：确保加载层至少停留 `MIN_SHOW_MS`，避免一闪而过 */
+  function markReady() {
+    if (!updating.value) return
+    const shown = Date.now() - (updatingSince || Date.now())
+    const wait = Math.max(0, MIN_SHOW_MS - shown)
+    setTimeout(finishUpdating, wait)
+  }
+
+  /** 兜底：无论如何不超过 MAX_SHOW_MS */
+  function armUpdatingTimeout() {
+    if (!updating.value) return
+    setTimeout(() => {
+      if (updating.value) finishUpdating()
+    }, MAX_SHOW_MS)
+  }
+
+  // ------------------------------------------------------------ 远端探针
+
+  /**
+   * 探测一次远端版本，并把**失败原因**如实带回。
+   *
+   * @returns {Promise<{ outcome: 'stale'|'latest'|'unsupported'|'timeout'|'offline'|'bad', info?: object }>}
+   */
+  async function probe() {
+    // 本地开发（无 git 信息）不参与判断，否则永远显示「有新版本」
+    if (!APP_SHA || APP_SHA === 'unknown' || APP_SHA === 'dev') {
+      return { outcome: 'unsupported' }
+    }
+
+    /**
+     * `AbortController` 是这里唯一可靠的超时手段 ——
+     * `fetch` 自己没有 timeout 选项，`Promise.race` 只放弃等待、
+     * 请求仍在后台挂着（连接不释放）。
+     */
+    const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null
+    const timer = ctrl ? setTimeout(() => ctrl.abort(), PROBE_TIMEOUT) : null
+
+    try {
+      const base = import.meta.env.BASE_URL || '/'
+      const res = await fetch(`${base}data/version.json?t=${Date.now()}`, {
+        cache: 'no-store',
+        signal: ctrl ? ctrl.signal : undefined,
+      })
+      if (!res.ok) return { outcome: 'bad' }
+      const info = await res.json()
+      if (!info || typeof info.sha !== 'string') return { outcome: 'bad' }
+
+      remoteInfo.value = info
+      const fresh = info.sha === APP_SHA
+      remoteState.value = fresh ? 'latest' : 'stale'
+      return { outcome: fresh ? 'latest' : 'stale', info }
+    } catch (e) {
+      /**
+       * 区分「超时/断网」与「文件不对」，但**两种都不升级成 stale** ——
+       * `remoteState` 保持 unknown，自动轮询据此静默。
+       */
+      const aborted = e && (e.name === 'AbortError' || e.name === 'TimeoutError')
+      return { outcome: aborted ? 'timeout' : 'offline' }
+    } finally {
+      if (timer) clearTimeout(timer)
+    }
+  }
+
+  /** 启动周期探测（幂等） */
+  function startWatching() {
+    if (started) return
+    started = true
+    // 首次探测失败静默（离线启动是常态）
+    probe().catch(() => {})
+    probeTimer = setInterval(() => {
+      probe().catch(() => {})
+    }, CHECK_INTERVAL)
+  }
+
+  /** 停止周期探测（测试用） */
+  function stopWatching() {
+    if (probeTimer) clearInterval(probeTimer)
+    probeTimer = null
+    started = false
+  }
+
+  // ------------------------------------------------------------ SW 生命周期
+
+  /**
+   * 注册 SW。
+   *
+   * 延迟到「首屏渲染之后」再注册：注册本身会占用一点带宽与主线程，
+   * 让它别和首屏抢资源。
+   */
+  async function register() {
+    if (typeof window === 'undefined') return
+    if (!('serviceWorker' in navigator)) return
+
+    try {
+      const mod = await import('virtual:pwa-register')
+      const registerSW = mod.registerSW
+      updateSW = registerSW({
+        onNeedRefresh() {
+          needRefresh.value = true
+          dismissed.value = false
+          checkPhase.value = 'ready'
+        },
+        onOfflineReady() {
+          offlineReady.value = true
+        },
+        onRegisteredSW(_url, registration) {
+          if (!registration) return
+          regRef = registration
+          // 定期催 SW 去检查（与远端探针互为补充，见文件头说明）
+          const timer = setInterval(
+            () => {
+              registration.update().catch(() => {})
+            },
+            CHECK_INTERVAL,
+          )
+          killWatch = () => clearInterval(timer)
+        },
+      })
+    } catch {
+      // 生产构建才生成 virtual 模块；开发环境或未启用时走这里，静默跳过
+    }
+  }
+
+  /**
+   * 等待新 SW 装好，返回真实结论而不是猜。
+   *
+   * 路径：`reg.update()` 发现新版本 → `updatefound` → installing worker
+   * 下载安装 → `state === 'installed'` 且停留为 `reg.waiting`
+   * （因为 `skipWaiting: false`，不会自动接管）。
+   *
+   * 之所以不用 `sleep(800)`：外壳 1.6 MB，慢网下安装要十几秒，
+   * 固定等待必然会误报。
+   *
+   * @returns {Promise<'ready'|'none'|'failed'|'timeout'>}
+   */
+  function waitForInstall(reg) {
+    if (reg.waiting) return Promise.resolve('ready')
+
+    return new Promise((resolve) => {
+      let settled = false
+      const done = (v) => {
+        if (settled) return
+        settled = true
+        clearTimeout(timer)
+        clearInterval(poll)
+        reg.removeEventListener?.('updatefound', onFound)
+        resolve(v)
+      }
+
+      const timer = setTimeout(() => done('timeout'), SW_INSTALL_TIMEOUT)
+
+      /**
+       * 兜底轮询：`updatefound` 在部分浏览器上触发时机不稳
+       * （尤其在 `reg.update()` 已经拿到 installing 的情况下），
+       * 直接读注册对象的状态最可靠。
+       */
+      const poll = setInterval(() => {
+        if (reg.waiting) return done('ready')
+        const w = reg.installing
+        if (w && w.state === 'installed') return done(reg.waiting ? 'ready' : 'none')
+        if (w && w.state === 'redundant') return done('failed')
+      }, 250)
+
+      function onFound() {
+        const w = reg.installing
+        if (!w) return
+        w.addEventListener('statechange', () => {
+          if (w.state === 'installed') done(reg.waiting ? 'ready' : 'none')
+          else if (w.state === 'redundant') done('failed')
+        })
+      }
+
+      reg.addEventListener?.('updatefound', onFound)
+      // updatefound 可能在我们挂监听之前就发生了
+      onFound()
+    })
+  }
+
+  /**
+   * 检查更新（手动入口）。
+   *
+   * 顺序：**先探测远端，再问 SW**。
+   * 因为 SW 的 `update()` 只是「去看有没有新 sw.js」，
+   * 如果远端 sha 已经变了但新 SW 还没装好，只问 SW 会得到「已是最新」的错误结论。
+   *
+   * @returns {Promise<{ phase: string, error?: string }>}
+   */
+  async function checkUpdate() {
+    checkPhase.value = 'checking'
+    checkError.value = ''
+
+    // ① 远端探针：给出「服务器上到底有没有更新」
+    const probed = await probe()
+
+    if (probed.outcome === 'timeout') {
+      checkPhase.value = 'failed'
+      checkError.value = '网络超时，请检查网络后重试'
+      return { phase: 'failed', error: checkError.value }
+    }
+    if (probed.outcome === 'offline') {
+      checkPhase.value = 'failed'
+      checkError.value = '连不上服务器，请检查网络后重试'
+      return { phase: 'failed', error: checkError.value }
+    }
+    if (probed.outcome === 'unsupported') {
+      // 本地开发环境：没有可比对的 sha，只能问 SW
+      const r = await checkViaSW()
+      return r
+    }
+
+    // ② 远端确实有新版本 → 催 SW 去下载，并等真实结果
+    if (probed.outcome === 'stale') {
+      checkPhase.value = 'downloading'
+      const r = await checkViaSW({ awaitInstall: true })
+      if (r.phase === 'ready') return r
+
+      /**
+       * 远端有新版但 SW 没装好（拿不到 registration、或安装失败）。
+       * 这时**不能**说「已是最新」—— 服务器上确实有更新的东西，
+       * 只能说「新版本还在下载」。
+       */
+      checkPhase.value = 'failed'
+      checkError.value =
+        r.phase === 'unsupported'
+          ? '当前环境不支持自动更新，可下拉刷新或用浏览器刷新'
+          : '新版本正在下载，稍后再试'
+      return { phase: 'failed', error: checkError.value }
+    }
+
+    // ③ 远端与本地一致 → 仍问一次 SW，防止探针文件滞后
+    const r = await checkViaSW()
+    return r
+  }
+
+  /** 催 SW 检查一次，可选等待安装完成 */
+  async function checkViaSW({ awaitInstall = false } = {}) {
+    if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) {
+      checkPhase.value = 'unsupported'
+      return { phase: 'unsupported' }
+    }
+    try {
+      const reg = regRef || (await navigator.serviceWorker.getRegistration())
+      // 没注册过 SW：不一定是坏事（开发环境 / HTTP），如实上报
+      if (!reg) {
+        checkPhase.value = 'unsupported'
+        return { phase: 'unsupported' }
+      }
+      regRef = reg
+
+      await reg.update()
+
+      if (needRefresh.value) {
+        checkPhase.value = 'ready'
+        return { phase: 'ready' }
+      }
+
+      if (!awaitInstall) {
+        checkPhase.value = 'idle'
+        return { phase: 'latest' }
+      }
+
+      const installed = await waitForInstall(reg)
+      if (installed === 'ready') {
+        // 兜底：部分环境下 onNeedRefresh 回调比这里晚到
+        needRefresh.value = true
+        checkPhase.value = 'ready'
+        return { phase: 'ready' }
+      }
+      if (installed === 'timeout') {
+        checkPhase.value = 'downloading'
+        return { phase: 'downloading' }
+      }
+      checkPhase.value = 'idle'
+      return { phase: 'latest' }
+    } catch {
+      checkPhase.value = 'failed'
+      checkError.value = '检查更新失败，请稍后重试'
+      return { phase: 'failed', error: checkError.value }
+    }
+  }
+
+  /**
+   * 应用更新（会重载页面）。
+   *
+   * **任何路径都必须先亮加载层**。早先设置页在「SW 未就绪」时直接
+   * `window.location.reload()`，没有加载层 —— 用户点完看到闪一下、
+   * 版本还是旧的，完全不知道发生了什么。现在统一走这里：
+   * 先亮层 → 再尽力让 SW 接管 → 实在不行才裸重载。
+   */
+  function applyUpdate() {
+    needRefresh.value = false
+    updatingSince = Date.now()
+    updating.value = true
+    if (typeof sessionStorage !== 'undefined') {
+      try {
+        sessionStorage.setItem(UPDATING_KEY, String(updatingSince))
+      } catch {
+        /* 存储不可用时忽略：加载层在本次重载内仍会显示 */
+      }
+    }
+    armUpdatingTimeout()
+
+    if (updateSW) {
+      // 留一点时间让加载层先画出来，再让 SW 接管（接管会触发重载）
+      setTimeout(() => {
+        updateSW(true).catch(() => {
+          // SW 接管失败：别把用户困在加载层
+          finishUpdating()
+        })
+      }, 260)
+    } else {
+      window.location.reload()
+    }
+  }
+
+  /** 稍后再说 */
+  function dismiss() {
+    dismissed.value = true
+    checkPhase.value = 'idle'
+  }
+
+  /** 是否要显示弹窗 */
+  const promptVisible = () => needRefresh.value && !dismissed.value
+
+  /**
+   * 空闲时**分批预热答案分片**到 SW 缓存。
+   *
+   * 答案分片（57 个、gzip 约 2.4 MB）已从 precache 移出、改走 `CacheFirst`
+   * 运行时缓存。但产品承诺「装好之后全程离线可刷」，所以主动把它们喂给 SW ——
+   * 关键是**时机**：等页面空闲、且用户没有正在进行的手势时，逐个 fetch。
+   *
+   * 几个刻意的细节：
+   * - **用 `requestIdleCallback`**：把工作排到空闲帧；不支持时退回 `setTimeout`
+   * - **一次只取一个**：并发会让带宽和主线程一起打满
+   * - **失败静默跳过**：预热是锦上添花
+   * - **只跑一次**：避免路由切换时重复触发
+   */
+  let prewarmed = false
+
+  async function prewarmCache() {
+    if (prewarmed) return
+    if (typeof window === 'undefined' || typeof fetch !== 'function') return
+    if (!('serviceWorker' in navigator)) return
+
+    /**
+     * **必须由 SW 控制本页面才能预热**。
+     *
+     * 我们配了 `clientsClaim: false`（配合 prompt 模式不让 SW 抢行接管），
+     * 后果是**首次访问时 controller 恒为 null** —— 这次会话的所有 fetch
+     * 都不经过 SW，运行时缓存规则形同虚设。
+     * 实测：SW 已 activated、`getRegistration()` 有值，但 controller 为 null，
+     * 分片请求返回 200 却始终不进 `answers-shards` 缓存区。
+     * 所以正确的时机是**下一次页面加载**：那时页面已由 SW 接管。
+     */
+    if (!navigator.serviceWorker.controller) return
+
+    prewarmed = true
+
+    /** 空闲调度：优先 requestIdleCallback，退化为 setTimeout */
+    const idle = (fn) => {
+      if (typeof window.requestIdleCallback === 'function') {
+        window.requestIdleCallback(fn, { timeout: 3000 })
+      } else {
+        setTimeout(fn, 300)
+      }
+    }
+
+    let shards = []
+    try {
+      const base = import.meta.env.BASE_URL || '/'
+      /**
+       * `data/answers/manifest.json` → `{ 分类名: { slugs: ['a.json', ...] } }`。
+       * 大分类会被拆成多片，所以要摊平所有 `slugs`。
+       */
+      const res = await fetch(`${base}data/answers/manifest.json`)
+      if (!res.ok) return
+      const manifest = await res.json()
+      const slugs = Object.values(manifest || {}).flatMap((meta) => {
+        if (!meta) return []
+        if (Array.isArray(meta.slugs)) return meta.slugs
+        return meta.slug ? [meta.slug] : []
+      })
+      shards = [...new Set(slugs)]
+    } catch {
+      return
+    }
+    if (!shards.length) return
+
+    let i = 0
+    const step = () => {
+      if (i >= shards.length) return
+      const slug = shards[i++]
+      const base = import.meta.env.BASE_URL || '/'
+      /**
+       * **必须补 `.json` 后缀**：manifest 里的 `slugs` 是 `dns` 这种裸名。
+       * 而 `runtimeCaching` 的 `urlPattern` 是 `/\/data\/answers\/.*\.json$/`。
+       * 早先直接拼 `${slug}`，请求 `/data/answers/dns` —— 服务器返回 200
+       * （静态托管兜底），但**不匹配缓存规则**，分片根本没进缓存。
+       */
+      fetch(`${base}data/answers/${slug}.json`, { cache: 'no-store' })
+        .catch(() => {})
+        .finally(() => idle(step))
+    }
+    idle(step)
+  }
+
+  shared = {
+    // 远端探针
+    remoteState,
+    remoteInfo,
+    probe,
+    startWatching,
+    stopWatching,
+    // SW 生命周期
+    needRefresh,
+    offlineReady,
+    dismissed,
+    promptVisible,
+    register,
+    applyUpdate,
+    dismiss,
+    checkUpdate,
+    checkPhase,
+    checkError,
+    prewarmCache,
+    // 加载层
+    updating,
+    restoreUpdatingFlag,
+    markReady,
+    armUpdatingTimeout,
+    finishUpdating,
+    // 常量与清理
+    CHECK_INTERVAL,
+    PROBE_TIMEOUT,
+    SW_INSTALL_TIMEOUT,
+    _stopWatch: () => {
+      if (killWatch) killWatch()
+      if (probeTimer) clearInterval(probeTimer)
+    },
+  }
+
+  return shared
+}

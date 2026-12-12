@@ -1,6 +1,6 @@
 <script setup>
 import { onMounted } from 'vue'
-import { usePwaUpdate } from '@/composables/usePwaUpdate'
+import { useAppUpdate } from '@/composables/useAppUpdate'
 
 /**
  * 更新加载层 —— 点击「立即更新」后盖住整屏的动画。
@@ -14,7 +14,7 @@ import { usePwaUpdate } from '@/composables/usePwaUpdate'
  * ## 为什么能跨刷新
  *
  * 点更新会让 SW 接管并重载页面，组件会重新创建、内存状态丢失。
- * 所以状态放在 `usePwaUpdate` 里并落 `sessionStorage`：
+ * 所以状态放在 `useAppUpdate` 里并落 `sessionStorage`：
  * 新页面启动时 `restoreUpdatingFlag()` 读回标记，加载层继续显示，
  * 等首屏真正就绪再淡出。
  *
@@ -24,7 +24,7 @@ import { usePwaUpdate } from '@/composables/usePwaUpdate'
  * - 最长 12s 兜底：异常情况下不会把用户永远困在转圈里
  * - 淡出 240ms：不要「啪」地消失
  */
-const pwa = usePwaUpdate()
+const pwa = useAppUpdate()
 
 onMounted(() => {
   // 若是刷新后回到这里，继续把兜底计时器挂上

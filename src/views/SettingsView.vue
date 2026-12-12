@@ -12,9 +12,8 @@ import { useStudyStore } from '@/stores/studyStore'
 import { useBankStore } from '@/stores/bankStore'
 import { readJSON, writeJSON, isStorageAvailable } from '@/utils/storage'
 import { installGuideAll } from '@/utils/installGuide'
-import { VERSION_LABEL, REPO_LINKS, formatBuiltAt } from '@/utils/version'
-import { usePwaUpdate } from '@/composables/usePwaUpdate'
-import { useVersionCheck } from '@/composables/useVersionCheck'
+import { APP_VERSION, APP_SHA, REPO_LINKS, formatBuiltAt } from '@/utils/version'
+import { useAppUpdate } from '@/composables/useAppUpdate'
 
 /**
  * 设置页：把「我的」页里偏配置的项收进来。
@@ -91,79 +90,123 @@ const storageOk = computed(() => isStorageAvailable())
  */
 const builtAtText = computed(() => `构建于 ${formatBuiltAt()}`)
 
-/** 手动检查更新：给用户一个不必等定时器的入口 */
-const pwa = usePwaUpdate()
-const { remoteState, remoteInfo, probe } = useVersionCheck()
-
-const checking = ref(false)
-const checkHint = ref('')
+/** 更新：探针 + SW 合并后的唯一入口（见 `useAppUpdate` 的文件头说明） */
+const upd = useAppUpdate()
 
 /**
- * 「有新版本」的判定要**同时**看两个来源，缺一不可：
+ * 「有新版本」= SW 已就绪，**或**服务器上的 sha 与本机不同。
  *
- * | 来源 | 能发现什么 | 局限 |
- * |---|---|---|
- * | `pwa.needRefresh` | 新 SW 已装好、等待接管 | 旧 SW 不去检查就永远为 false |
- * | `remoteState === 'stale'` | 服务器上的 sha 与本地不同 | 可能还没装好新 SW |
- *
- * 只看第一个会漏掉「旧 SW 根本不检查」的情况；
- * 只看第二个会在「知道有新版本但 SW 还没就绪」时点了没反应。
- * 两者结合才是准确且可操作的判断。
+ * 只看前者会漏掉「旧 SW 根本不检查」的情况；
+ * 只看后者会在「知道有新版但还没下载完」时点了没反应。
  */
-const hasUpdate = computed(() => pwa.needRefresh.value || remoteState.value === 'stale')
+const hasUpdate = computed(
+  () => upd.needRefresh.value || upd.remoteState.value === 'stale',
+)
 
-/** 远端版本号（有新版本时用于展示「有新版本 vX.Y.Z」） */
-const remoteVersion = computed(() => remoteInfo.value?.version || '')
+/** 远端版本号（有新版本时用于展示「vX.Y.Z」） */
+const remoteVersion = computed(() => upd.remoteInfo.value?.version || '')
+
+/** 检查更新这一行是否处于「忙」的状态（禁用点击） */
+const busy = computed(
+  () => upd.checkPhase.value === 'checking' || upd.checkPhase.value === 'downloading',
+)
 
 /**
- * 检查更新的主流程。
+ * 检查更新行的副标题文案 —— **一个阶段一句话**。
  *
- * 顺序很重要：**先主动探测远端**，再问 SW。
- * 因为 SW 的 `update()` 只是「去看有没有新 sw.js」，
- * 如果远端 sha 已经变了但 SW 还没装好，只问 SW 会得到「已是最新」的错误结论。
+ * 早先这里只有「正在检查… / 已是最新版本」两句话，中间
+ * 「发现新版、正在下载」以及「失败了」都没有对应文案，
+ * 于是卡住和失败在界面上长得一模一样。
  */
-async function onCheckUpdate() {
-  if (checking.value) return
-  checking.value = true
-  checkHint.value = ''
-  try {
-    // ① 主动探测远端版本（不依赖 SW 生命周期）
-    await probe()
-
-    // ② 再催一次 SW 去检查
-    const r = await pwa.checkUpdate()
-
-    if (pwa.needRefresh.value || remoteState.value === 'stale') {
-      checkHint.value = '发现新版本，点击下方按钮更新'
-    } else if (r === 'unsupported') {
-      checkHint.value = '当前环境不支持自动更新（如非 HTTPS），可尝试强制刷新'
-    } else {
-      checkHint.value = '已是最新版本'
-    }
-  } catch {
-    checkHint.value = '检查失败，请稍后再试'
-  } finally {
-    checking.value = false
-    // 提示 5 秒后淡出，避免一直挂在界面上
-    setTimeout(() => {
-      checkHint.value = ''
-    }, 5000)
+const updateDesc = computed(() => {
+  switch (upd.checkPhase.value) {
+    case 'checking':
+      return '正在检查…'
+    case 'downloading':
+      return '发现新版本，正在下载…'
+    case 'ready':
+      return '新版本已就绪，点击更新'
+    case 'unsupported':
+      return '当前环境不支持自动更新（如非 HTTPS），可强制刷新'
+    case 'failed':
+      return upd.checkError.value || '检查失败，请稍后重试'
+    default:
+      return hasUpdate.value
+        ? `v${APP_VERSION} → v${remoteVersion.value || '最新'}`
+        : '自动检查已开启，也可手动检查'
   }
+})
+
+/** 右侧的动作文字 */
+const updateAction = computed(() => {
+  if (upd.checkPhase.value === 'checking') return '…'
+  if (upd.checkPhase.value === 'downloading') return '…'
+  if (upd.checkPhase.value === 'failed') return '重试'
+  if (hasUpdate.value) return '更新'
+  return '›'
+})
+
+/**
+ * 点这一行要做什么。
+ *
+ * 三种情况：还在忙 → 什么都不做；有新版本 → 更新；否则 → 检查。
+ */
+function onUpdateRowClick() {
+  if (busy.value) return
+  if (hasUpdate.value) onApplyUpdate()
+  else onCheckUpdate()
+}
+
+async function onCheckUpdate() {
+  // checkUpdate 内部已把超时、断网、SW 不支持分类带回，
+  // 这里不再包一层 try/catch 把失败吞成「已是最新」。
+  await upd.checkUpdate()
 }
 
 /**
- * 执行更新。
+ * 执行更新 —— **一律先亮加载层**。
  *
- * 两种路径：
- * - SW 已就绪 → `applyUpdate()` 走标准流程（显示加载层、skipWaiting、重载）
- * - 未就绪（旧 SW 不认识新版本）→ 直接重载，让浏览器重新拉 index.html 与 sw.js
+ * 早先这里是分叉的：SW 就绪走 `applyUpdate()`（有加载层），
+ * 未就绪走裸 `location.reload()`（没有加载层）。
+ * 用户在手机上点完只看到闪一下、版本还是旧的，完全不知道发生了什么。
+ *
+ * 现在统一交给 `applyUpdate()`：先亮层，再尽力让 SW 接管；
+ * 真拿不到更新器时它内部才退化为裸重载 —— 那时加载层也已经亮着了。
  */
 function onApplyUpdate() {
-  if (pwa.needRefresh.value) {
-    pwa.applyUpdate()
-  } else {
-    // 重载会触发 SW 的 update() 检查，相当于帮用户手动催了一次
-    window.location.reload()
+  upd.applyUpdate()
+}
+
+/**
+ * 复制完整版本信息。
+ *
+ * 版本行只显 `v1.42.0`（sha 日常是噪声），但排查问题需要精确到提交，
+ * 所以点一下把「版本 + sha + 构建时间」一起复制走，方便直接贴给别人。
+ */
+const copied = ref(false)
+
+async function copyVersionInfo() {
+  const text = `运维面试题库 v${APP_VERSION} · ${APP_SHA} · 构建于 ${formatBuiltAt()}`
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      await navigator.clipboard.writeText(text)
+    } else {
+      // 非 HTTPS / 旧浏览器兜底：临时 textarea + execCommand
+      const ta = document.createElement('textarea')
+      ta.value = text
+      ta.style.position = 'fixed'
+      ta.style.opacity = '0'
+      document.body.appendChild(ta)
+      ta.select()
+      document.execCommand('copy')
+      document.body.removeChild(ta)
+    }
+    copied.value = true
+    setTimeout(() => {
+      copied.value = false
+    }, 1600)
+  } catch {
+    copied.value = false
   }
 }
 
@@ -366,13 +409,18 @@ const guideOpen = ref(false)
     <!-- 关于 -->
     <h2 class="section-title">关于</h2>
     <div class="group card">
-      <div class="row row--static">
+      <!--
+        版本：只显 `v1.42.0`。
+        sha 与构建时间日常是噪声，但排查问题时要精确到提交，
+        所以点一下复制「版本 + sha + 构建时间」整串，方便直接贴给别人。
+      -->
+      <button class="row" :class="{ 'row--static': false }" @click="copyVersionInfo()">
         <div class="row__text">
           <span class="row__title">版本</span>
-          <span class="row__desc">{{ builtAtText }}</span>
+          <span class="row__desc">{{ copied ? '已复制完整信息' : builtAtText }}</span>
         </div>
-        <span class="row__value">{{ VERSION_LABEL }}</span>
-      </div>
+        <span class="row__value">v{{ APP_VERSION }}</span>
+      </button>
       <div class="row row--static">
         <div class="row__text"><span class="row__title">存储方式</span></div>
         <span class="row__value">{{ storageOk ? '本机 localStorage' : '不可用' }}</span>
@@ -383,36 +431,36 @@ const guideOpen = ref(false)
       </div>
 
       <!--
-        检查更新：手动催一次 SW。
-        内置的自动检查是每小时一次，发版后用户不可能等一小时 —— 给他一个自己能点的按钮。
-      -->
-      <!--
         检查更新。
         有新版本时这一行**直接变成可执行的动作**（右侧「更新」按钮），
         而不是再额外加一行 —— 用户找到这里就是为了把版本更新掉，
         两行说同一件事只会让「关于」区块变长。
+
+        副标题按阶段变化（检查中 / 下载中 / 可更新 / 失败原因），
+        忙的时候禁用点击 —— 早先这行在弱网下会永久停在「正在检查…」。
       -->
       <button
         class="row"
-        :class="{ 'row--accent': hasUpdate && !checking }"
-        :disabled="checking"
-        @click="hasUpdate ? onApplyUpdate() : onCheckUpdate()"
+        :class="{ 'row--accent': hasUpdate && !busy }"
+        :disabled="busy"
+        @click="onUpdateRowClick()"
       >
         <div class="row__text">
           <span class="row__title">
             {{ hasUpdate ? '有新版本可用' : '检查更新' }}
             <span v-if="hasUpdate && remoteVersion" class="row__badge">v{{ remoteVersion }}</span>
           </span>
-          <span class="row__desc">
-            <template v-if="checking">正在检查…</template>
-            <template v-else-if="hasUpdate">{{ VERSION_LABEL }} → v{{ remoteVersion || '最新' }}</template>
-            <template v-else-if="checkHint">{{ checkHint }}</template>
-            <template v-else>自动检查已开启，也可手动检查</template>
-          </span>
+          <span class="row__desc">{{ updateDesc }}</span>
         </div>
-        <span v-if="checking" class="row__value">…</span>
-        <span v-else-if="hasUpdate" class="row__value row__value--act">更新</span>
-        <span v-else class="row__value">›</span>
+        <span
+          v-if="updateAction === '更新' || updateAction === '重试'"
+          class="row__value row__value--act"
+          >{{ updateAction }}</span
+        >
+        <span v-else-if="busy" class="row__value">
+          <span class="spin" aria-hidden="true"></span>
+        </span>
+        <span v-else class="row__value">{{ updateAction }}</span>
       </button>
 
       <!-- 开源地址：直接跳转，方便 star / 反馈问题 -->
@@ -538,6 +586,34 @@ const guideOpen = ref(false)
   color: #fff;
   font-size: 11.5px;
   font-weight: 600;
+}
+/*
+ * 行内小转圈：检查/下载中时替代右侧文字。
+ * 用纯 CSS 的 conic-gradient + mask，不用 SVG —— 只有 14px，SVG 反而更重。
+ * 必须尊重 reduced-motion：前庭功能敏感的用户看旋转会不适。
+ */
+.spin {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: conic-gradient(from 0deg, transparent 0%, var(--c-primary) 100%);
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 2px), #000 0);
+  mask: radial-gradient(farthest-side, transparent calc(100% - 2px), #000 0);
+  animation: spin 0.8s linear infinite;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .spin {
+    animation: none;
+    /* 不转的时候画成实心圆环，仍然表意「进行中」 */
+    background: var(--c-primary);
+    opacity: 0.55;
+  }
 }
 /* 版本号小徽标，贴在标题后面 */.row__badge {
   display: inline-block;

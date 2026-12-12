@@ -7,8 +7,7 @@ import { bindFlushOnHide } from './utils/storage'
 import { useSettingsStore } from './stores/settingsStore'
 import { useStudyStore } from './stores/studyStore'
 import { useBankStore } from './stores/bankStore'
-import { usePwaUpdate } from './composables/usePwaUpdate'
-import { useVersionCheck } from './composables/useVersionCheck'
+import { useAppUpdate } from './composables/useAppUpdate'
 
 const app = createApp(App)
 const pinia = createPinia()
@@ -37,9 +36,8 @@ app.mount('#app')
 
 // PWA Service Worker 注册：放到首屏渲染之后，不和首屏抢带宽/主线程。
 // 开发环境由 vite-plugin-pwa 跳过（devOptions.enabled=false），没有副作用。
-usePwaUpdate()
-  .register()
-  .catch(() => {})
+const upd = useAppUpdate()
+upd.register().catch(() => {})
 
 /**
  * 启动「远端版本探测」：每 5 分钟 fetch 一次 data/version.json，
@@ -50,9 +48,10 @@ usePwaUpdate()
  * 用户会不会在检查前关掉 App，都不可控 —— 2026-11 就有用户
  * 因此永久停在 2892 题的旧版本上，自己毫不知情。
  *
- * 这个探测完全不依赖 SW 生命周期，发现不一致就在首页挂横幅。
+ * 这个探测完全不依赖 SW 生命周期，是「有没有新版」的第一来源；
+ * 探针与 SW 现在同属一个 composable，因为它们回答的其实是同一个问题。
  */
-useVersionCheck().startWatching()
+upd.startWatching()
 
 /**
  * 空闲时预热答案分片（见 `prewarmCache` 的注释）。
@@ -64,5 +63,5 @@ useVersionCheck().startWatching()
  * 延迟 2 秒起步：给首屏、索引解析、路由跳转留出干净的窗口。
  */
 setTimeout(() => {
-  usePwaUpdate().prewarmCache().catch(() => {})
+  upd.prewarmCache().catch(() => {})
 }, 2000)

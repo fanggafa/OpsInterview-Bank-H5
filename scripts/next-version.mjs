@@ -9,7 +9,19 @@
  * 手机上那份是不是旧版。
  *
  * 结论：**「该不该升版本」这个判断一旦留给人，就一定会漏。**
- * 所以改成机械规则：`minor` = 当前版本落地之后的第几个 PR（含当前这个）。
+ * 所以改成机械规则：`minor` = 从 `major.0.0` 落地算起的第几个 PR（含当前这个）。
+ *
+ * ## 基线是 `X.0.0`，不是「上一次升版本」
+ *
+ * 这里踩过一个会让版本号**倒退**的坑：
+ *
+ * 一开始把基线取成「最近一次版本变化」，于是 `1.41.0` 落地后，
+ * 基线自己变成了 `1.41.0` —— 计数器归零，下一个 PR 被算成 `1.1.0`。
+ * 规则若是「自上版本以来的序号」，那每升一次版本序号就重置，
+ * 这个数字永远在 1 附近打转，等于没升。
+ *
+ * 正确的基线是**当前 major 的起点 `X.0.0`**：它只在「数据格式破坏性变更」
+ * 时才前进，此前一直不动，序号于是单调递增。这样 `1.41.0` 之后自然接 `1.42.0`。
  *
  * ## 怎么算的
  *
@@ -45,13 +57,8 @@ const git = (args, opts = {}) =>
     ...opts,
   }).trim()
 
-const versionAt = (sha) => {
-  const m = git(['show', `${sha}:package.json`]).match(/"version":\s*"([^"]+)"/)
-  return m ? m[1] : null
-}
-
-/** 最近一次 version 真正发生变化的提交（新值、旧值） */
-function findLastBump() {
+/** 每个提交（碰过 package.json 的）当时生效的版本号 */
+function versionHistory() {
   const shas = git(['log', '--format=%H', 'main', '--', 'package.json']).split('\n').filter(Boolean)
   if (shas.length < 2) return null
 
@@ -92,19 +99,28 @@ function findLastBump() {
     if (current) versionOf.set(sha, current)
   }
 
-  /**
-   * 从**新往旧**找第一处相邻不等，即最近一次版本变更。
-   *
-   * `shas` 本身是新的在前（`git log` 的默认顺序），所以从 `i = 0`
-   * 往后走才是「由近及远」。一开始写成 `i--` 从尾部起，结果每次都会
-   * 命中仓库最早期那次版本变更（0.1.0），推算出 0.64.0 这种离谱结果。
-   */
-  for (let i = 0; i < shas.length - 1; i++) {
-    const cur = versionOf.get(shas[i])
-    const older = versionOf.get(shas[i + 1])
-    if (cur && older && cur !== older) return { sha: shas[i], from: older, to: cur }
+  /** 所有真正发生变化的点，按时间正序 */
+  const bumps = []
+  for (let i = 1; i < ordered.length; i++) {
+    const prev = versionOf.get(ordered[i - 1])
+    const cur = versionOf.get(ordered[i])
+    if (prev && cur && prev !== cur) bumps.push({ sha: ordered[i], from: prev, to: cur })
   }
-  return null
+
+  return { shas, versionOf, bumps, changedAt }
+}
+
+/**
+ * 找当前 major 的基线 `X.0.0` —— 取**最早**那个设下 `major.0.0` 的提交。
+ *
+ * 「最早」而不是「最近」很关键：`1.0.0` 之后每次升 minor 都符合
+ * 「最近一次变化」，取最近就会像旧实现那样把基线跟着版本一起往前挪，
+ * 计数器随即归零（表现为版本号倒退到 `1.1.0`）。
+ */
+function findAnchor(hist, major) {
+  const target = `${major}.0.0`
+  const hit = hist.bumps.find((b) => b.to === target)
+  return hit || null
 }
 
 /**
@@ -131,25 +147,31 @@ const pkgPath = resolve(root, 'package.json')
  * @returns {{ next: string, base: string, landing: string, mergedAfter: number, ordinal: number, bump: object }}
  */
 export function computeNextVersion() {
-  const bump = findLastBump()
-  if (!bump) throw new Error('没找到任何版本变化点（浅克隆？）')
+  const hist = versionHistory()
+  if (!hist || !hist.bumps.length) throw new Error('没找到任何版本变化点（浅克隆？）')
 
-  const landing = findLandingMerge(bump.sha)
-  if (!landing) throw new Error(`没找到把 ${bump.to} 合进 main 的那个 merge commit`)
+  const pkg = JSON.parse(readFileSync(pkgPath, 'utf8'))
+  const major = String(pkg.version).split('.')[0]
+
+  const anchor = findAnchor(hist, major)
+  if (!anchor) throw new Error(`没找到 ${major}.0.0 这个基线版本`)
+
+  const landing = findLandingMerge(anchor.sha)
+  if (!landing) throw new Error(`没找到把 ${anchor.to} 合进 main 的那个 merge commit`)
 
   /**
-   * 从「版本落地之后」开始数已合并的 PR，再加 1 代表当前这个待合的 PR。
+   * 从「基线版本落地之后」开始数已合并的 PR，再加 1 代表当前这个待合的 PR。
    * 因为当前 PR 还没合，`landing..main` 数不到它，所以要 +1。
    */
   const mergedAfter = Number(git(['rev-list', '--count', '--merges', `${landing}..main`]))
   const ordinal = mergedAfter + 1
   return {
-    next: `${bump.to.split('.')[0]}.${ordinal}.0`,
-    base: bump.to,
+    next: `${major}.${ordinal}.0`,
+    base: anchor.to,
     landing,
     mergedAfter,
     ordinal,
-    bump,
+    bump: anchor,
   }
 }
 
@@ -159,7 +181,9 @@ function main() {
   const r = computeNextVersion()
 
   console.log(`当前 package.json   v${pkg.version}`)
-  console.log(`当前基线版本        v${r.base}（由 ${r.bump.sha.slice(0, 7)} 设下，${r.landing.slice(0, 7)} 合入 main）`)
+  console.log(
+    `基线版本            v${r.base}（由 ${r.bump.sha.slice(0, 7)} 设下，${r.landing.slice(0, 7)} 合入 main）`,
+  )
   console.log(`基线之后已合并      ${r.mergedAfter} 个 PR`)
   console.log(`含当前这个         第 ${r.ordinal} 个`)
   console.log(`按规则应为          v${r.next}`)
@@ -174,7 +198,7 @@ function main() {
   if (process.argv.includes('--write')) {
     writeFileSync(
       pkgPath,
-      readFileSync(pkgPath, 'utf8').replace(/"version":\s*"[^"]+"/, `"version": "${r.next}"`)
+      readFileSync(pkgPath, 'utf8').replace(/"version":\s*"[^"]+"/, `"version": "${r.next}"`),
     )
     console.log(`✓ 已写入 package.json → v${r.next}`)
   } else {

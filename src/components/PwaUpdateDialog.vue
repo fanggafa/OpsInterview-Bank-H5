@@ -1,6 +1,6 @@
 <script setup>
 import { computed } from 'vue'
-import { usePwaUpdate } from '@/composables/usePwaUpdate'
+import { useAppUpdate } from '@/composables/useAppUpdate'
 
 /**
  * PWA 更新提示 —— **屏幕正中的弹窗**。
@@ -21,7 +21,7 @@ import { usePwaUpdate } from '@/composables/usePwaUpdate'
  * 项目里所有二次确认一律用**页内** UI（见 README），
  * 原生 `confirm()` 样式不可控、在微信内会被拦。
  */
-const pwa = usePwaUpdate()
+const pwa = useAppUpdate()
 
 const visible = computed(() => pwa.needRefresh.value && !pwa.dismissed.value)
 </script>
