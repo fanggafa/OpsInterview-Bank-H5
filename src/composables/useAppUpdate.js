@@ -181,6 +181,37 @@ export function useAppUpdate() {
   /** 用户选了「稍后」→ 本次会话不再提示 */
   const dismissed = ref(false)
 
+  /**
+   * 后台**正在下载**新版本，但还没装好（没有 waiting worker）。
+   *
+   * ## 为什么需要这个状态（2026-12）
+   *
+   * 用户的原话：「我手动的点击后，如果没准备好，就应该一直显示
+   * 下载准备中类似的反馈，无论后面多次点击获取都应该是这个，
+   * 直到准备好了，才显示能更新的反馈词」。
+   *
+   * 早先「下载」是**点下去才发生的**：`applyUpdate()` 发现没有 waiting
+   * worker 就去 `reg.update()` + `waitForInstall()`（25 秒），装不上再
+   * `hardReset()` + reload。于是用户点一次就要陪着等一轮下载，
+   * 而弹窗那条路之所以好用，恰恰是因为它触发时新版本**早就下载完了**
+   * （workbox 在后台装好了，只差 skipWaiting）。
+   *
+   * 现在把下载**挪到后台**：探针发现服务器上有新版就开始装，`preparing`
+   * 为真期间界面只显示「下载准备中」，点多少次都还是这句话、也不会重载；
+   * 装好后 `needRefresh` 变真，文案才变成可点的「更新」，
+   * 此时点下去就是弹窗那条路 —— 一条 `skipWaiting` 消息，零下载。
+   */
+  const preparing = ref(false)
+
+  /**
+   * 真有 worker 停在 `waiting`（新版本已完整装好、只差接管）。
+   *
+   * `regRef.waiting` 本身不是响应式的 —— 读它不会触发重渲染，
+   * 所以必须有一份 ref 镜像，界面才可能在装好那一刻自动变成「更新」。
+   * 由 `waitForInstall()` 的各个出口与 `onNeedRefresh` 共同维护。
+   */
+  const swWaiting = ref(false)
+
   /** 加载层（跨刷新存活） */
   const updating = ref(false)
   let updatingSince = 0
@@ -188,7 +219,8 @@ export function useAppUpdate() {
   /**
    * 手动检查的阶段性状态，供设置页直接渲染。
    *
-   * `'idle' | 'checking' | 'downloading' | 'ready' | 'uptodate' | 'unsupported' | 'failed'`
+   * `'idle' | 'checking' | 'preparing' | 'downloading' | 'ready' | 'uptodate'
+   *  | 'unsupported' | 'stuck' | 'failed'`
    *
    * 分出 `downloading` 是关键：从「发现服务器上有新版」到「新版本下载完、
    * 可以点更新」中间有一段几秒到十几秒的真空期。旧实现在这段真空里
@@ -199,6 +231,11 @@ export function useAppUpdate() {
    * 直接回到 `'idle'`，于是副标题又变回「自动检查已开启，也可手动检查」——
    * 和**点之前一模一样**。用户盯着看了半天，界面上没有任何变化，
    * 自然认为「点了没反应」。
+   *
+   * **`preparing` 与 `downloading` 的区别**（2026-12）：
+   * `downloading` 是「用户点了更新，正在为这次点击下载」（一次点击换一轮
+   * 25 秒等待，失败还要硬重置）；`preparing` 是「后台自己在装，装好之前
+   * 点也没用」。后者才是现在的常态 —— 用户不该为下载付费等待。
    *
    * 检查完就该有个交代：要么「有新版本」，要么「已是最新」。
    * 沉默不是中性的，它会被读成「坏了」。
@@ -548,9 +585,24 @@ export function useAppUpdate() {
     if (started) return
     started = true
     // 首次探测失败静默（离线启动是常态）
-    probe().catch(() => {})
+    probe()
+      .then((r) => {
+        /**
+         * **发现新版就开始后台下载**，不等用户点。
+         *
+         * 这是「点更新就能立刻换成新版」的前提：只有 waiting worker 存在，
+         * `skipWaiting` 才有意义。旧实现把下载绑在点击上，所以每一次点击
+         * 都变成一轮 25 秒的等待 —— 用户的原话是「加载很久之后没有更新成功」。
+         */
+        if (r && r.outcome === 'stale') prepareUpdate().catch(() => {})
+      })
+      .catch(() => {})
     probeTimer = setInterval(() => {
-      probe().catch(() => {})
+      probe()
+        .then((r) => {
+          if (r && r.outcome === 'stale') prepareUpdate().catch(() => {})
+        })
+        .catch(() => {})
     }, CHECK_INTERVAL)
   }
 
@@ -590,6 +642,8 @@ export function useAppUpdate() {
       updateSW = registerSW({
         onNeedRefresh() {
           needRefresh.value = true
+          swWaiting.value = true
+          preparing.value = false
           dismissed.value = false
           checkPhase.value = 'ready'
         },
@@ -739,7 +793,12 @@ export function useAppUpdate() {
 
     // ② 远端确实有新版本 → 催 SW 去下载，并等真实结果
     if (probed.outcome === 'stale') {
-      checkPhase.value = 'downloading'
+      /**
+       * 先亮 `preparing`：「发现新版、正在装」这段真空必须一直有反馈，
+       * 而且**不随用户重复点击消失**（用户的核心诉求）。
+       */
+      checkPhase.value = 'preparing'
+      preparing.value = true
       const r = await checkViaSW({ awaitInstall: true })
       if (r.phase === 'ready') return r
 
@@ -803,6 +862,7 @@ export function useAppUpdate() {
       }
 
       if (needRefresh.value) {
+        swWaiting.value = true
         checkPhase.value = 'ready'
         return { phase: 'ready' }
       }
@@ -812,10 +872,19 @@ export function useAppUpdate() {
         return { phase: 'latest' }
       }
 
-      const installed = await waitForInstall(reg)
+      /**
+       * 进入真实安装等待：**这段时间界面要显示「下载准备中」**。
+       *
+       * 用户明确要求「没准备好就一直显示下载准备中，无论后面多次点击
+       * 都应该是这个」。`preparing` 就是那个不随点击消失的状态。
+       */
+      preparing.value = true
+      const installed = await waitForInstall(reg, { timeout: APPLY_INSTALL_TIMEOUT })
+      preparing.value = false
       if (installed === 'ready') {
         // 兜底：部分环境下 onNeedRefresh 回调比这里晚到
         needRefresh.value = true
+        swWaiting.value = true
         checkPhase.value = 'ready'
         return { phase: 'ready' }
       }
@@ -860,34 +929,156 @@ export function useAppUpdate() {
    * 修法：**没就绪就先真的去下载并等它装好**，别发注定落空的消息。
    */
   function hasWaitingWorker() {
-    return !!(needRefresh.value || regRef?.waiting)
+    return !!(needRefresh.value || swWaiting.value || regRef?.waiting)
   }
 
   /**
-   * 应用更新（会重载页面）。
+   * 「现在能不能一键换上去了」——**界面只能根据这个决定文案**。
    *
-   * **任何路径都必须先亮加载层**。早先设置页在「SW 未就绪」时直接
-   * `window.location.reload()`，没有加载层 —— 用户点完看到闪一下、
-   * 版本还是旧的，完全不知道发生了什么。
+   * `preparing`（后台在装）时为假：那时点什么都没用，必须一直显示
+   * 「下载准备中」，且**不能重载**（重载会打断安装、还会退回旧外壳）。
+   * 只有真的拿到 waiting worker 才为真，此时点一下就是一条
+   * `skipWaiting` 消息 —— 跟曾经那个「自己弹出来就能正常更新」的弹窗
+   * 走的是同一行代码，零下载。
+   */
+  function canApplyNow() {
+    return hasWaitingWorker()
+  }
+
+  /**
+   * 后台准备新版本：发现服务器有新版就**先装上**，别等用户点。
    *
-   * 现在分两条路，但都先亮层：
+   * ## 这一步是整轮修复的核心
+   *
+   * 用户的诉求是「没准备好就一直显示下载准备中，直到准备好了才显示能更新」。
+   * 这句话反过来定义了实现：**下载必须与人分离**。旧实现把下载绑在点击上
+   * （`applyUpdate()` 里现下载现等 25 秒），于是「点」这个动作必然伴随长等待，
+   * 而弹窗好用正是因为下载早已在后台完成。
+   *
+   * 现在下载在后台跑：
+   *   - 成功 → `swWaiting`/`needRefresh` 变真 → 界面自动变「更新」，点击即接管
+   *   - 失败/超时 → `preparing` 落回假，界面退回「有新版本可用」但不可更新，
+   *     并保留 `checkPhase` 的失败交代（不伪装成已是最新）
+   *
+   * 幂等：同一时刻只允许一轮，避免多个入口叠加安装。
+   */
+  let preparingPromise = null
+
+  async function prepareUpdate() {
+    if (preparingPromise) return preparingPromise
+    if (canApplyNow()) {
+      preparing.value = false
+      return 'ready'
+    }
+    if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) {
+      return 'unsupported'
+    }
+
+    const task = (async () => {
+      preparing.value = true
+      // 只在「还没交代过」时才占用阶段文案，别盖掉检查失败等真实结论
+      if (checkPhase.value === 'idle') checkPhase.value = 'preparing'
+      try {
+        const reg = regRef || (await navigator.serviceWorker.getRegistration())
+        if (!reg) return 'unsupported'
+        regRef = reg
+        if (reg.waiting) {
+          swWaiting.value = true
+          needRefresh.value = true
+          return 'ready'
+        }
+        const updRes = await safeUpdate(reg)
+        if (updRes === 'timeout') return 'stuck'
+        if (updRes === 'error') return 'failed'
+        const installed = await waitForInstall(reg, { timeout: APPLY_INSTALL_TIMEOUT })
+        return installed
+      } finally {
+        // 无论成败都要放下「准备中」：它只是一个**过程**标志，
+        // 真结论落在 `swWaiting` / `checkPhase` 上。
+        preparing.value = false
+      }
+    })()
+    /**
+     * ⚠️ 必须**先把这个 Promise 抓到局部变量**再用。
+     * 清理放在 `.finally()` 而不是 async 函数体的 `finally` 块里，
+     * 否则清理会比 `await` 更早执行，`preparingPromise` 已被置 null，
+     * 下面 `await` 到的就成了 null（幂等锁失效 + 结论丢失）。
+     */
+    preparingPromise = task.finally(() => {
+      preparingPromise = null
+    })
+
+    const result = await task
+    preparing.value = false
+    if (result === 'ready' || canApplyNow()) {
+      swWaiting.value = true
+      needRefresh.value = true
+      checkPhase.value = 'ready'
+      return 'ready'
+    }
+    return result
+  }
+
+  /**
+   * 应用更新（会重载页面）—— **只在真就绪时才允许**。
+   *
+   * ## 2026-12 重构：把「下载」与「点击」彻底分开
+   *
+   * 用户的原话：「如果没准备好，就应该一直显示下载准备中……直到准备好了，
+   * 才显示能更新的反馈词，这样再次点击就能如弹窗那个一样，点击直接更新成新版」。
+   *
+   * 所以这里**不再有「现下载」这条路**。旧实现在没有 waiting worker 时
+   * 会 `reg.update()` + `waitForInstall(25s)`，装不上再 `hardReset()` + reload ——
+   * 那正是「手动点更新、转很久、版本没变」的全部来源。下载改由
+   * `prepareUpdate()` 在后台完成。
+   *
+   * 现在只有两条路：
    *
    * | 情况 | 做法 |
    * |---|---|
-   * | 已有 waiting worker（弹窗那条路） | 发 skipWaiting，接管后自动 reload |
-   * | 还没有（设置页点了「更新」但没下载完） | 先 `reg.update()` 真下载，等装好再 skipWaiting；装不上就 reload 兜底 |
+   * | 已有 waiting worker | 发 `skipWaiting`，接管后自动 reload（零下载） |
+   * | 还没有 | **不重载、不亮加载层**，只推动后台准备并如实返回状态 |
    *
-   * @returns {Promise<void>}
+   * @returns {Promise<'applied'|'preparing'|'unsupported'|'stuck'|'failed'>}
    */
   async function applyUpdate() {
     /**
-     * ⚠️ **先读再清**：`needRefresh` 就是「已有 waiting worker」的最强信号，
-     * 一旦先把它置 false，后面 `hasWaitingWorker()` 就只能靠 `regRef.waiting`，
-     * 而 `regRef` 在 SW 尚未注册的极端情况下是 null —— 会把
-     * 「弹窗那条最可靠的路」误判成「还没下载」，平白多等一轮下载。
+     * ⚠️ **先读再清**：`needRefresh` / `swWaiting` 就是「已有 waiting worker」
+     * 的最强信号。先置 false 会让 `hasWaitingWorker()` 只能靠 `regRef.waiting`，
+     * 而 `regRef` 在 SW 尚未注册的极端情况下是 null —— 会把最可靠的那条路
+     * 误判成「还没下载」。
      */
     const hadWaiting = hasWaitingWorker()
+
+    /**
+     * **没就绪 → 不重载**。
+     *
+     * 这是本轮最关键的一行语义变化：以前「点了就一定会重载」，于是
+     * 没准备好的时候点一下，用户陪着一轮下载、最后大概率原地不动。
+     * 现在点只是「再推一把后台准备」，界面继续显示「下载准备中」，
+     * 装好之后那条提示自己会变成可点的「更新」。
+     */
+    if (!hadWaiting) {
+      const r = await prepareUpdate()
+      if (r === 'ready') {
+        // 恰好在这一瞬间装好了：直接续走下面的接管流程
+        return applyReadyUpdate()
+      }
+      return r === 'unsupported' ? 'unsupported' : r === 'stuck' ? 'stuck' : 'preparing'
+    }
+
+    return applyReadyUpdate()
+  }
+
+  /**
+   * 真的换上去了：亮加载层 → 发 `skipWaiting` → 由 `controlling` 触发 reload。
+   *
+   * 只有「已确认有 waiting worker」才允许调用（`applyUpdate()` 已经保证）。
+   */
+  async function applyReadyUpdate() {
     needRefresh.value = false
+    swWaiting.value = false
+    preparing.value = false
     updatingSince = Date.now()
     updating.value = true
     if (typeof sessionStorage !== 'undefined') {
@@ -910,69 +1101,19 @@ export function useAppUpdate() {
       // 旧 SW 会把旧外壳再发一遍。详见 `hardReset()`。
       await hardReset().catch(() => {})
       window.location.reload()
-      return
+      return 'applied'
     }
 
     // 留一点时间让加载层先画出来，再让 SW 接管（接管会触发重载）
     await new Promise((r) => setTimeout(r, 260))
 
-    // ① 已经有下载好的新版本：直接让它接管
-    if (hadWaiting) {
-      try {
-        await updateSW(true)
-      } catch {
-        finishUpdating()
-      }
-      return
-    }
-
-    /**
-     * ② 还没有新版本：**必须真的去下载**。
-     *
-     * 这里的 `reg.update()` → `waitForInstall()` 是设置页那条路的必经步骤。
-     * 早先直接 `updateSW(true)`，消息发给一个不存在的 waiting worker，
-     * 于是「转圈 12 秒 + 版本没变」。
-     */
     try {
-      const reg = regRef || (await navigator.serviceWorker.getRegistration())
-      if (reg) {
-        regRef = reg
-        /**
-         * ⚠️ 同样必须带超时。`reg.update()` 挂死时若裸 await，
-         * `armUpdatingTimeout()` 的兜底虽然还会到点触发，
-         * 但用户要在加载层上白等满 `MAX_SHOW_MS`（35 秒）——
-         * 而这本来就是「卡死」的情况，没有任何理由再等。
-         */
-        const updRes = await safeUpdate(reg)
-        if (updRes === 'ok') {
-          // 点更新后的等待要比「检查更新」更急：用户已经盯着全屏加载层了
-          const installed = await waitForInstall(reg, { timeout: APPLY_INSTALL_TIMEOUT })
-          if (installed === 'ready') {
-            needRefresh.value = true
-            // 新 SW 已就位，让它接管（会触发 reload）
-            await updateSW(true)
-            return
-          }
-        }
-      }
+      await updateSW(true)
     } catch {
-      /* 落到下面的兜底重载 */
+      finishUpdating()
+      return 'failed'
     }
-
-    /**
-     * ③ 下载没成功（超时 / 安装失败 / 拿不到 registration）。
-     *
-     * ⚠️ 这里**不能只 reload**。旧 SW 还在控制页面时，reload 会让它
-     * 从 precache 里把旧的 `index.html` 原样返回一遍 ——
-     * 用户盯着转圈等了 8 秒，页面「刷新」了，版本号却纹丝不动。
-     * 这正是被反馈的「手动更新还是不行」。
-     *
-     * 所以走**硬重置**：注销旧 SW、清空缓存，再重载。
-     * 这样导航请求不再被拦截，浏览器一定会拿到服务器上的新外壳。
-     * 应用启动时 `register()` 会重新注册 SW，离线能力随即恢复。
-     */
-    await hardReset().catch(() => {})
-    window.location.reload()
+    return 'applied'
   }
 
   /**
@@ -1003,14 +1144,31 @@ export function useAppUpdate() {
     window.location.reload()
   }
 
-  /** 稍后再说 */
+  /**
+   * 收起提示（横幅上点「稍后」）。
+   *
+   * 只影响**本次会话的提醒**，不改变更新是否就绪：
+   * `needRefresh` / `swWaiting` 保持原样，用户随时还能去设置页更新。
+   */
   function dismiss() {
     dismissed.value = true
-    checkPhase.value = 'idle'
+    // 复位阶段文案：否则设置页会一直停在「正在检查/下载」的措辞上
+    if (checkPhase.value === 'checking' || checkPhase.value === 'preparing') {
+      checkPhase.value = 'idle'
+    }
   }
 
-  /** 是否要显示弹窗 */
-  const promptVisible = () => needRefresh.value && !dismissed.value
+  /**
+   * 是否要显示首页横幅。
+   *
+   * 条件与「能不能更新」严格分开：
+   * - **可更新**（`canApplyNow()`）→ 显示「更新」按钮，点一下即接管
+   * - **还在准备**（`preparing`）→ 显示「下载准备中」，说明为什么点不动
+   *
+   * 两者都只在本会话没被「稍后」关掉时显示。
+   */
+  const bannerVisible = () =>
+    !dismissed.value && (canApplyNow() || preparing.value)
 
   /**
    * 空闲时**分批预热答案分片**到 SW 缓存。
@@ -1104,8 +1262,21 @@ export function useAppUpdate() {
     // SW 生命周期
     needRefresh,
     offlineReady,
+    /**
+     * 后台正在下载新版本（还没装好）。
+     *
+     * 界面在它为真时必须显示「下载准备中」一类的反馈，
+     * 并且**不能**提供「更新」入口 —— 那时点了也换不上去。
+     */
+    preparing,
+    /** 真有 waiting worker（已装好、只差接管） */
+    swWaiting,
+    /** 现在点一下就能换上新版本吗（界面据此决定文案与可点性） */
+    canApplyNow,
+    /** 后台准备新版本：发现新版就先装上，别等用户点 */
+    prepareUpdate,
     dismissed,
-    promptVisible,
+    bannerVisible,
     register,
     applyUpdate,
     forceReload,

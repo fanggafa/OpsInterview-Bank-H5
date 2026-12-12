@@ -141,9 +141,9 @@ describe('版本探针 · 前端比对逻辑', () => {
   })
 })
 
-describe('新版本提示 · 只在设置页，不做首页横幅', () => {
+describe('新版本提示 · 首页横幅（2026-12 反转了 2026-11 的决定）', () => {
   /**
-   * ## 2026-11 设计调整
+   * ## 2026-11：删掉首页横幅
    *
    * 早先在首页顶部做了一条橙色 sticky 横幅。用户反馈两个问题：
    *
@@ -152,24 +152,58 @@ describe('新版本提示 · 只在设置页，不做首页横幅', () => {
    * ② **功能重复** —— 项目里已经有居中弹窗（`PwaUpdateDialog`）负责
    *    「提醒有新版本」，再挂一条横幅属于同一件事说两遍。
    *
-   * 现在统一收进「我的 → 设置 → 关于 → 检查更新」：
-   * 那里本来就是用户主动找更新的地方，信息密度也更合适。
+   * 于是收进「我的 → 设置 → 关于 → 检查更新」。
+   *
+   * ## 2026-12：又加回来 —— 但两个反对理由都必须被解决
+   *
+   * 用户的原话：「用户不可能一直去设置页面看更新，所以应该在首页加个横幅」。
+   *
+   * 第 ② 条理由**已经不成立**：弹窗是临时方案，已按用户要求撤掉
+   * （「这个手动成功后，弹窗那个临时方案是要撤掉的」）。
+   * 横幅不再是重复，而是**唯一的主动提醒入口**。
+   *
+   * 第 ① 条理由**必须靠设计解决，不能靠删功能绕开**：
+   * 所以新版横幅不用橙色警示色，改成与主题一致的浅色卡片
+   * （`--c-card` / `--c-border` / `--c-primary`），不是 sticky，
+   * 也不铺满、可「稍后」收起。
+   *
+   * 因此下面这条测试**从"不存在"反转为"必须存在"**，
+   * 并且额外锁住视觉约束，防止有人把橙色横幅原样搬回来。
    */
-  it('首页不再有版本横幅', () => {
+  it('首页确实有版本横幅（不再要求删除）', () => {
     const home = read('src/views/HomeView.vue')
-    expect(home).not.toContain('UpdateBanner')
-    expect(home).not.toContain('upbanner')
+    expect(home).toContain('UpdateBanner')
+    // 必须在首屏：挂在 hero 之前，而不是页面底部
+    const bannerAt = home.indexOf('<UpdateBanner')
+    const heroAt = home.indexOf('<header class="hero"')
+    expect(bannerAt).toBeGreaterThan(-1)
+    expect(heroAt).toBeGreaterThan(-1)
+    expect(bannerAt).toBeLessThan(heroAt)
   })
 
-  it('横幅组件已移除', () => {
-    expect(() => read('src/components/UpdateBanner.vue')).toThrow()
+  it('横幅组件存在且沿用主题变量（不许把橙色警示横幅搬回来）', () => {
+    const src = read('src/components/UpdateBanner.vue')
+    // 用主题色，别用警告色
+    expect(src).toContain('var(--c-primary)')
+    expect(src).toContain('var(--c-card)')
+    expect(src).not.toMatch(/--c-warning/)
+    // 不是 sticky：滚动时不常驻遮挡内容
+    expect(src).not.toMatch(/position:\s*sticky/)
   })
 
   it('检查更新行能显示「有新版本」，右侧变「更新」按钮', () => {
     const s = read('src/views/SettingsView.vue')
-    // 组合判定：SW 就绪 或 远端 sha 不一致
     expect(s).toContain('hasUpdate')
-    expect(s).toMatch(/needRefresh\.value\s*\|\|/)
+    /**
+     * ⚠️ 2026-12 语义修正：这里**不再**接受
+     * `needRefresh || remoteState === 'stale'`。
+     *
+     * `stale` 只说明服务器 sha 变了，新 SW 可能一个字节都没下载 ——
+     * 把它当「可更新」，用户点下去只能陪跑一轮长下载再失败。
+     * 现在 `hasUpdate` 严格等于 `canApplyNow()`（真有 waiting worker）。
+     */
+    expect(s).toContain('upd.canApplyNow()')
+    // stale 仍要被告知（只是不提供可点更新），所以它必须还在
     expect(s).toContain("remoteState.value === 'stale'")
     // 同一行切换语义：检查 ↔ 更新
     expect(s).toContain('onApplyUpdate')

@@ -3,6 +3,13 @@ import { computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import Ring from '@/components/Ring.vue'
 import EntryCard from '@/components/EntryCard.vue'
+/**
+ * 新版本提醒横幅。
+ *
+ * 弹窗（`PwaUpdateDialog`）撤掉之后，这是唯一的主动提醒入口 ——
+ * 用户不会主动去设置页看版本，所以提醒必须放在首页首屏。
+ */
+import UpdateBanner from '@/components/UpdateBanner.vue'
 import { useBankStore } from '@/stores/bankStore'
 import { useStudyStore } from '@/stores/studyStore'
 import { useSettingsStore } from '@/stores/settingsStore'
@@ -187,6 +194,22 @@ function openDaily() {
 
 <template>
   <div class="page">
+    <!--
+      ========== 新版本提醒横幅 ==========
+
+      用户的原话：「用户不可能一直去设置页面看更新，所以应该在首页加个横幅」。
+      所以它放在**首屏最顶部**，进页面即在视野内，无需滚动。
+
+      之所以必须有它：旧的提醒方式是居中弹窗（PwaUpdateDialog），
+      那是临时方案 —— 只在 workbox 恰好报 `waiting` 时才弹，
+      弹不弹得出来取决于本次会话有没有跑完一轮后台检查。
+      弹窗已撤掉，这里成为**唯一的主动提醒入口**。
+
+      组件内部只有两种措辞（准备中 / 已就绪），
+      并且**准备中时点击不会重载**，只会点亮后台下载 —— 见 UpdateBanner.vue。
+    -->
+    <UpdateBanner />
+
     <!-- 头部：渐变主卡 -->
     <header class="hero">
       <div class="hero__glow" aria-hidden="true" />

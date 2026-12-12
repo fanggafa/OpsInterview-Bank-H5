@@ -2,7 +2,7 @@ import { describe, expect, it, beforeEach, afterEach, vi } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { useAppUpdate } from '@/composables/useAppUpdate'
 import { mount } from '@vue/test-utils'
-import PwaUpdateDialog from '@/components/PwaUpdateDialog.vue'
+import UpdateBanner from '@/components/UpdateBanner.vue'
 
 /**
  * 应用更新（探测 + SW + 加载层三合一）。
@@ -10,7 +10,7 @@ import PwaUpdateDialog from '@/components/PwaUpdateDialog.vue'
  * 测试环境没有 `virtual:pwa-register`（构建期才生成的虚拟模块），
  * 也通常没有 navigator.serviceWorker —— 所以重点验证：
  * 1. 在没有 SW 支持时**不报错、不显示提示**（应用照常可用）
- * 2. 提示条的状态联动正确（needRefresh / dismissed）
+ * 2. 提醒的状态联动正确（canApplyNow / preparing / dismissed）
  * 3. 「稍后」只影响本次会话
  * 4. 失败要**说真话**，不能伪装成「已是最新」
  */
@@ -44,10 +44,12 @@ describe('useAppUpdate · 无 Service Worker 环境', () => {
     expect(pwa.needRefresh.value).toBe(false)
     expect(pwa.offlineReady.value).toBe(false)
     expect(pwa.dismissed.value).toBe(false)
-    expect(pwa.promptVisible()).toBe(false)
+    // 没就绪、也没在准备 → 横幅不显示、也不该让人以为能更新
+    expect(pwa.canApplyNow()).toBe(false)
+    expect(pwa.bannerVisible()).toBe(false)
   })
 
-  it('applyUpdate 在没有更新器时兜底重载页面', async () => {
+  it('applyUpdate 在没有更新器时如实返回不支持，不假重载', async () => {
     const reload = vi.fn()
     const original = globalThis.location
     // 用 stub 避免 jsdom 的 location.reload 报「未实现」
@@ -55,61 +57,162 @@ describe('useAppUpdate · 无 Service Worker 环境', () => {
 
     const { useAppUpdate } = await import('@/composables/useAppUpdate')
     const pwa = useAppUpdate()
-    // 兜底路径现在会先 hardReset()（异步）再 reload，所以要等它跑完
-    await pwa.applyUpdate()
-    expect(reload).toHaveBeenCalled()
+    /**
+     * 2026-12 语义变更：**没就绪时不再重载**。
+     *
+     * 早先这里断言「兜底一定会 reload」—— 那正是用户抱怨的行为：
+     * 点一下，页面闪一下/转一圈，版本纹丝不动。
+     * 现在没有 SW 环境就直接如实返回 `'unsupported'`，
+     * 由界面告诉用户「当前环境不支持自动更新」。
+     */
+    const r = await pwa.applyUpdate()
+    expect(r).toBe('unsupported')
+    expect(reload).not.toHaveBeenCalled()
 
     vi.unstubAllGlobals()
   })
 })
 
-describe('PwaUpdateDialog · 弹窗联动', () => {
-  it('默认不显示', async () => {
+/**
+ * 2026-12：**弹窗（`PwaUpdateDialog`）已删除，改由首页横幅承担提醒**。
+ *
+ * 用户的原话：「用户不可能一直去设置页面看更新，所以应该在首页加个横幅」。
+ *
+ * 删除弹窗的理由是它本来就是临时方案：只在 workbox 恰好报告 `waiting`
+ * 时冒出来，弹不弹得出来取决于本次会话有没有跑完一轮后台检查 ——
+ * 恰恰是「设置页手动点更新失败」的那些场景里，它往往不出现。
+ *
+ * 横幅的核心约束（用户原话）：「如果没准备好，就应该一直显示
+ * 下载准备中……直到准备好了，才显示能更新的反馈词」。
+ * 所以下面最重要的两条是：
+ *   - `preparing` 为真时必须显示「准备中」且**点击不重载**
+ *   - 只有 `canApplyNow()` 为真才显示「立即更新」
+ */
+describe('UpdateBanner · 首页横幅联动', () => {
+  it('默认不显示（既没就绪也没在准备）', async () => {
     const pwa = useAppUpdate()
     pwa.needRefresh.value = false
+    pwa.swWaiting.value = false
+    pwa.preparing.value = false
     pwa.dismissed.value = false
 
-    const wrapper = mount(PwaUpdateDialog)
-    expect(wrapper.find('.pwa-dialog').exists()).toBe(false)
+    const wrapper = mount(UpdateBanner)
+    expect(wrapper.find('.upbanner').exists()).toBe(false)
   })
 
-  it('needRefresh 为真时显示提示与两个按钮', async () => {
+  it('后台准备中：显示「准备中」，且不提供可点的更新', async () => {
     const pwa = useAppUpdate()
-    pwa.needRefresh.value = true
+    pwa.needRefresh.value = false
+    pwa.swWaiting.value = false
+    pwa.preparing.value = true
     pwa.dismissed.value = false
 
-    const wrapper = mount(PwaUpdateDialog)
-    expect(wrapper.find('.pwa-dialog').exists()).toBe(true)
-    expect(wrapper.text()).toContain('有新版本可用')
-    expect(wrapper.text()).toContain('稍后')
+    const wrapper = mount(UpdateBanner)
+    expect(wrapper.find('.upbanner').exists()).toBe(true)
+    expect(wrapper.text()).toContain('正在下载新版本')
+    expect(wrapper.text()).toContain('准备中')
+    // 未就绪时绝不能出现「立即更新」—— 那等于骗用户去点一个换不上去的按钮
+    expect(wrapper.text()).not.toContain('立即更新')
+  })
+
+  it('已就绪：显示「立即更新」', async () => {
+    const pwa = useAppUpdate()
+    pwa.needRefresh.value = true
+    pwa.swWaiting.value = true
+    pwa.preparing.value = false
+    pwa.dismissed.value = false
+
+    const wrapper = mount(UpdateBanner)
+    expect(wrapper.find('.upbanner').exists()).toBe(true)
+    expect(wrapper.text()).toContain('新版本已就绪')
     expect(wrapper.text()).toContain('立即更新')
   })
 
-  it('点「稍后」后隐藏（本次会话不再提示）', async () => {
+  it('点「稍后」后隐藏，且不改变就绪状态（本次会话不再提示）', async () => {
     const pwa = useAppUpdate()
     pwa.needRefresh.value = true
+    pwa.swWaiting.value = true
+    pwa.preparing.value = false
     pwa.dismissed.value = false
 
-    const wrapper = mount(PwaUpdateDialog)
-    const ghost = wrapper.findAll('.pwa-dialog__btn').find((b) => b.text().includes('稍后'))
-    await ghost.trigger('click')
+    const wrapper = mount(UpdateBanner)
+    await wrapper.find('.upbanner__close').trigger('click')
     await wrapper.vm.$nextTick()
 
     expect(pwa.dismissed.value).toBe(true)
-    expect(wrapper.find('.pwa-dialog').exists()).toBe(false)
+    expect(wrapper.find('.upbanner').exists()).toBe(false)
+    // 「稍后」只是收起提醒，更新本身仍可用（用户还能去设置页点）
+    expect(pwa.canApplyNow()).toBe(true)
   })
 
-  it('是页内弹窗，不是 window.confirm（项目约定）', async () => {
-    const src = read('src/components/PwaUpdateDialog.vue')
+  it('就绪时点按钮走 applyUpdate（与设置页同一条路径）', async () => {
+    const pwa = useAppUpdate()
+    pwa.needRefresh.value = true
+    pwa.swWaiting.value = true
+    pwa.preparing.value = false
+    pwa.dismissed.value = false
+
+    const spy = vi.spyOn(pwa, 'applyUpdate').mockImplementation(async () => 'applied')
+    const wrapper = mount(UpdateBanner)
+    await wrapper.findAll('button').find((b) => b.text().includes('立即更新')).trigger('click')
+
+    expect(spy).toHaveBeenCalled()
+    spy.mockRestore()
+  })
+
+  it('准备中点按钮只推后台准备，绝不重载（用户核心诉求）', async () => {
+    const pwa = useAppUpdate()
+    pwa.needRefresh.value = false
+    pwa.swWaiting.value = false
+    pwa.preparing.value = true
+    pwa.dismissed.value = false
+
+    const applySpy = vi.spyOn(pwa, 'applyUpdate').mockImplementation(async () => 'applied')
+    const prepSpy = vi
+      .spyOn(pwa, 'prepareUpdate')
+      .mockImplementation(async () => 'preparing')
+
+    const wrapper = mount(UpdateBanner)
+    await wrapper.findAll('button').find((b) => b.text().includes('准备中')).trigger('click')
+
+    expect(prepSpy).toHaveBeenCalled()
+    expect(applySpy).not.toHaveBeenCalled()
+    applySpy.mockRestore()
+    prepSpy.mockRestore()
+  })
+
+  it('不用 window.confirm，而是页内横幅（项目约定）', async () => {
+    const src = read('src/components/UpdateBanner.vue')
     expect(src).not.toContain('window.confirm')
-    expect(src).toContain('role="dialog"')
-    // 居中弹窗：遮罩铺满全屏 + flex 居中，不再是贴底的提示条
-    expect(src).toMatch(/position:\s*fixed/)
-    expect(src).toMatch(/inset:\s*0/)
-    expect(src).toMatch(/align-items:\s*center/)
-    expect(src).toMatch(/justify-content:\s*center/)
-    // 旧版贴底定位已移除
-    expect(src).not.toMatch(/bottom:\s*calc\(env\(safe-area-inset-bottom/)
+    // 横幅不是遮罩弹窗：不能铺满全屏挡住内容
+    expect(src).not.toMatch(/position:\s*fixed/)
+    expect(src).toContain('role="status"')
+  })
+})
+
+/**
+ * 弹窗已删除 —— 这条测试防止它被「顺手」加回来。
+ *
+ * 弹窗退场的真正理由不是审美，而是**它和横幅说同一件事**：
+ * 用户的原话是「这个手动成功后，弹窗那个临时方案是要撤掉的」。
+ * 两个入口并存会让「稍后」的语义分叉（关一个还有另一个）。
+ */
+describe('更新提醒只保留一个入口', () => {
+  it('PwaUpdateDialog 已不存在', () => {
+    expect(() => read('src/components/PwaUpdateDialog.vue')).toThrow()
+  })
+
+  it('App.vue 不再挂载任何弹窗', () => {
+    const app = read('src/App.vue')
+    expect(app).not.toContain('PwaUpdateDialog')
+    // 也不该有别的 mask / dialog 形式提醒
+    expect(app).not.toContain('.pwa-mask')
+  })
+
+  it('首页确实挂上了横幅（提醒必须出现在首屏）', () => {
+    const home = read('src/views/HomeView.vue')
+    expect(home).toContain('UpdateBanner')
+    expect(home).toContain('<UpdateBanner')
   })
 })
 
@@ -155,13 +258,26 @@ describe('更新卡顿治理（回归）', () => {
     expect(src).toMatch(/navigator\.serviceWorker\.controller/)
   })
 
-  it('applyUpdate 先亮加载层再重载，并把标记写进 sessionStorage', () => {
+  /**
+   * 加载层只能在**真的要接管**时亮起（2026-12 搬家）。
+   *
+   * 早先 `applyUpdate()` 一进来就 `updating.value = true`，
+   * 于是「没就绪时点一下」也会盖出全屏加载层、最后大概率原地不动。
+   * 现在它随接管逻辑一起搬进 `applyReadyUpdate()` ——
+   * 只有确认有 waiting worker 才有资格亮这层。
+   */
+  it('接管时先亮加载层再重载，并把标记写进 sessionStorage', () => {
     const src = read('src/composables/useAppUpdate.js')
-    const i = src.indexOf('function applyUpdate(')
+    const i = src.indexOf('async function applyReadyUpdate(')
     expect(i).toBeGreaterThan(-1)
-    const body = src.slice(i, src.indexOf('\n  }', i))
+    const body = src.slice(i, src.indexOf('\n  }\n', i))
     expect(body).toMatch(/updating\.value\s*=\s*true/)
     expect(body).toMatch(/sessionStorage\.setItem/)
+
+    // 未就绪分支不许亮加载层
+    const j = src.indexOf('async function applyUpdate(')
+    const notReady = src.slice(j, src.indexOf('async function applyReadyUpdate('))
+    expect(notReady, '没就绪不该亮全屏加载层').not.toMatch(/updating\.value\s*=\s*true/)
   })
 
   it('加载层有最短展示时长，避免一闪而过像故障', () => {
@@ -240,7 +356,7 @@ describe('更新检查 · 不许骗人（2026-12 回归）', () => {
   })
 })
 
-describe('更新入口 · 只有一条路径（设置页与弹窗共用）', () => {
+describe('更新入口 · 只有一条路径（设置页与首页横幅共用）', () => {
   /**
    * **这是本轮改动的核心诉求**：
    * 「这两个实现是独立的吗，能不能做到一块，这是一个功能才对」。
@@ -248,15 +364,18 @@ describe('更新入口 · 只有一条路径（设置页与弹窗共用）', () 
    * 早先弹窗走 `applyUpdate()`（亮加载层、skipWaiting、重载），
    * 设置页在 SW 未就绪时走裸 `window.location.reload()` ——
    * 用户点完只看到闪一下、版本还是旧的，没有任何反馈。
+   *
+   * 弹窗删除后，横幅接替它作为第二个入口，但**仍然复用同一个
+   * `applyUpdate()`**：入口可以有两个，更新路径只允许有一条。
    */
   it('设置页不再自己调 window.location.reload()', () => {
     const s = read('src/views/SettingsView.vue')
     expect(s).not.toContain('window.location.reload()')
   })
 
-  it('设置页和弹窗都走同一个 applyUpdate', () => {
+  it('设置页和首页横幅都走同一个 applyUpdate', () => {
     expect(read('src/views/SettingsView.vue')).toContain('upd.applyUpdate()')
-    expect(read('src/components/PwaUpdateDialog.vue')).toContain('applyUpdate()')
+    expect(read('src/components/UpdateBanner.vue')).toContain('applyUpdate()')
   })
 
   it('只有一个更新 composable，旧的已删除', () => {
@@ -267,7 +386,7 @@ describe('更新入口 · 只有一条路径（设置页与弹窗共用）', () 
       'src/main.js',
       'src/App.vue',
       'src/views/SettingsView.vue',
-      'src/components/PwaUpdateDialog.vue',
+      'src/components/UpdateBanner.vue',
       'src/components/UpdateOverlay.vue',
     ]) {
       const src = read(f)
@@ -396,39 +515,67 @@ describe('点更新必须真的下载（2026-12「假转圈」回归）', () => 
    * 实测（playwright 伪造 version.json 的 sha、不更换 sw.js）：
    * 修复前 `performance.now()` 单调递增到 14458ms 无重载；
    * 修复后出现跳变（页面真的 reload 了）。
+   *
+   * ## 2026-12 二次修正：下载搬去后台
+   *
+   * 上一版把「现下载」塞进 `applyUpdate()`：没有 waiting worker 就
+   * `reg.update()` + 等 25 秒 + 装不上硬重置重载。结果是**每次点击都
+   * 换一轮长等待**，用户的原话变成「转很久，版本还是没变」。
+   *
+   * 现在下载归 `prepareUpdate()`（后台、发现新版就跑），
+   * `applyUpdate()` 只在真就绪时接管。所以下面这些断言从
+   * 「applyUpdate 里必须有 reg.update()」改成「**prepareUpdate 负责下载，
+   * applyUpdate 负责接管**」。
    */
 
-  it('applyUpdate 在没有 waiting worker 时先真去下载，不能只发 skipWaiting', () => {
+  it('下载由 prepareUpdate 负责（reg.update + waitForInstall）', () => {
+    const src = read('src/composables/useAppUpdate.js')
+    const i = src.indexOf('async function prepareUpdate(')
+    expect(i, 'prepareUpdate 必须存在').toBeGreaterThan(-1)
+    const body = src.slice(i, src.indexOf('\n  }\n\n', i))
+
+    expect(body).toMatch(/safeUpdate\(reg\)/)
+    expect(body).toMatch(/waitForInstall\(/)
+    // 装好了一定要落到「可更新」
+    expect(body).toMatch(/swWaiting\.value = true/)
+    expect(body).toMatch(/needRefresh\.value = true/)
+  })
+
+  it('applyUpdate 未就绪时**不下载、不重载**，只推后台准备', () => {
     const src = read('src/composables/useAppUpdate.js')
     const i = src.indexOf('async function applyUpdate(')
     expect(i).toBeGreaterThan(-1)
     const body = src.slice(i, src.indexOf('\n  }\n', i))
 
-    // 必须有「有没有 waiting worker」的判断
+    // 仍然必须先判断「有没有 waiting worker」
     expect(body).toMatch(/hasWaitingWorker\(\)/)
-    // 没就绪时要去真下载：reg.update() 与等装好
-    expect(body).toMatch(/reg\.update\(\)/)
-    expect(body).toMatch(/waitForInstall\(/)
+    // 未就绪分支只许调 prepareUpdate，绝不再自己排一轮下载
+    expect(body).toMatch(/prepareUpdate\(\)/)
+    expect(body, '未就绪时不该重载').not.toMatch(/location\.reload/)
   })
 
-  it('hasWaitingWorker 同时看 needRefresh 与 reg.waiting', () => {
+  it('hasWaitingWorker 同时看 needRefresh、swWaiting 与 reg.waiting', () => {
     const src = read('src/composables/useAppUpdate.js')
     const i = src.indexOf('function hasWaitingWorker(')
     expect(i).toBeGreaterThan(-1)
     const body = src.slice(i, src.indexOf('\n  }\n', i))
     expect(body).toContain('needRefresh.value')
+    // swWaiting 是 reg.waiting 的响应式镜像：少了它，装好那一刻界面不会变
+    expect(body).toContain('swWaiting.value')
     expect(body).toContain('regRef')
     expect(body).toContain('waiting')
   })
 
-  it('下载没等到也要 reload 兜底，不能把用户留在加载层', () => {
+  it('接管失败也要收尾，不能把用户留在加载层', () => {
     const src = read('src/composables/useAppUpdate.js')
-    const i = src.indexOf('async function applyUpdate(')
+    const i = src.indexOf('async function applyReadyUpdate(')
+    expect(i, '接管逻辑必须单独成函数，供两条路复用').toBeGreaterThan(-1)
     const body = src.slice(i, src.indexOf('\n  }\n', i))
-    // 末尾必须有兜底 reload
-    expect(body).toMatch(/window\.location\.reload\(\)/)
-    // 兜底必须先硬重置，否则旧 SW 会把旧外壳再发一遍
+    // 拿不到更新器时仍要硬重置再重载，否则旧 SW 会把旧外壳再发一遍
     expect(body).toMatch(/hardReset\(\)/)
+    expect(body).toMatch(/location\.reload\(\)/)
+    // skipWaiting 抛错必须收掉加载层
+    expect(body).toMatch(/finishUpdating\(\)/)
   })
 
   it('加载层兜底超时改为硬重置，不是裸 reload', () => {
@@ -512,16 +659,28 @@ describe('点更新必须真的下载（2026-12「假转圈」回归）', () => 
    * 顺序陷阱：`needRefresh` 是「已有 waiting worker」的最强信号，
    * 必须**先读再清**。先清零的话，弹窗那条最可靠的路会被误判成
    * 「还没下载」，平白多等一轮下载（在 SW 尚未注册时还会退化成兜底刷新）。
+   *
+   * 2026-12：清理动作随「接管」一起搬到了 `applyReadyUpdate()`，
+   * 所以这条约束跨两个函数 —— `applyUpdate()` 必须先读，
+   * `applyReadyUpdate()` 才清，且前者在后者之前被调用。
    */
   it('先读 hadWaiting 再清 needRefresh', () => {
     const src = read('src/composables/useAppUpdate.js')
     const i = src.indexOf('async function applyUpdate(')
     const body = src.slice(i, src.indexOf('\n  }\n', i))
     const readAt = body.indexOf('const hadWaiting = hasWaitingWorker()')
-    const clearAt = body.indexOf('needRefresh.value = false')
-    expect(readAt).toBeGreaterThan(-1)
-    expect(clearAt).toBeGreaterThan(-1)
-    expect(readAt).toBeLessThan(clearAt)
+    expect(readAt, 'applyUpdate 必须先读 hadWaiting').toBeGreaterThan(-1)
+
+    // 清理只能发生在「接管」函数里，且该函数定义在 applyUpdate 之后
+    const clearFnAt = src.indexOf('async function applyReadyUpdate(')
+    expect(clearFnAt, '接管逻辑必须独立成函数').toBeGreaterThan(-1)
+    expect(clearFnAt).toBeGreaterThan(i)
+    const clearBody = src.slice(clearFnAt, src.indexOf('\n  }\n', clearFnAt))
+    expect(clearBody).toContain('needRefresh.value = false')
+
+    // 未就绪分支绝不能提前清掉这个信号
+    const notReady = body.slice(readAt, body.indexOf('return applyReadyUpdate()', readAt))
+    expect(notReady, '未就绪分支不该清 needRefresh').not.toContain('needRefresh.value = false')
   })
 })
 
@@ -617,7 +776,15 @@ describe('SW 安装卡死必须可恢复（2026-12 第三次「没反应」回�
 
     const apply = src.slice(src.indexOf('async function applyUpdate('))
     expect(apply).not.toMatch(BARE_AWAIT)
-    expect(apply).toMatch(/safeUpdate\(reg\)/)
+    /**
+     * 2026-12：`applyUpdate()` 自己已不再下载（下载搬去 `prepareUpdate()`），
+     * 所以 `safeUpdate` 从它里面挪到了 `prepareUpdate()`。
+     * 约束不变 —— **任何调用点都不许裸 await `reg.update()`**，
+     * 只是现在要检查的第二个调用点是 prepareUpdate。
+     */
+    const prep = src.slice(src.indexOf('async function prepareUpdate('))
+    expect(prep).not.toMatch(BARE_AWAIT)
+    expect(prep).toMatch(/safeUpdate\(reg\)/)
   })
 
   it('update() 超时要返回 stuck，而不是当成普通失败', () => {

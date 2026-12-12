@@ -2,7 +2,6 @@
 import { computed, nextTick, onMounted } from 'vue'
 import { useRoute } from 'vue-router'
 import TabBar from '@/components/TabBar.vue'
-import PwaUpdateDialog from '@/components/PwaUpdateDialog.vue'
 import UpdateOverlay from '@/components/UpdateOverlay.vue'
 import { useAppUpdate } from '@/composables/useAppUpdate'
 
@@ -75,8 +74,17 @@ onMounted(async () => {
       </router-view>
     </main>
     <TabBar v-if="showTab" />
-    <!-- PWA 更新提示：只有新版本就绪时才出现，不打扰正常使用 -->
-    <PwaUpdateDialog />
-    <!-- 更新加载层：点「立即更新」后盖住整屏，跨刷新保持 -->
-    <UpdateOverlay />  </div>
+    <!--
+      新版本提醒不再用居中弹窗（该组件已删除）。
+
+      弹窗是临时方案：它只在 workbox 恰好报告 `waiting` 时冒出来，
+      弹不弹得出来取决于本次会话有没有跑完一轮后台检查 ——
+      用户在设置页手动点更新时反而看不到它。
+
+      现在提醒固定在**首页首屏横幅**（`UpdateBanner`）：
+      无条件可见、两种措辞（准备中 / 可更新）、点击走同一条更新路径。
+    -->
+    <!-- 更新加载层：点「更新」后盖住整屏，跨刷新保持 -->
+    <UpdateOverlay />
+  </div>
 </template>

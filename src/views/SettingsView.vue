@@ -94,13 +94,25 @@ const builtAtText = computed(() => `构建于 ${formatBuiltAt()}`)
 const upd = useAppUpdate()
 
 /**
- * 「有新版本」= SW 已就绪，**或**服务器上的 sha 与本机不同。
+ * 「可以点更新了」= **真有 waiting worker**（新版本已完整下载好）。
  *
- * 只看前者会漏掉「旧 SW 根本不检查」的情况；
- * 只看后者会在「知道有新版但还没下载完」时点了没反应。
+ * ## 2026-12 关键修正：不再把「服务器有新版」当成可更新
+ *
+ * 早先这里是 `needRefresh || remoteState === 'stale'`。`stale` 只说明
+ * **服务器上的 sha 变了**，新 SW 可能一个字节都还没下载。把它当可更新，
+ * 用户点下去就只能陪着等一轮 25 秒下载，装不上还要硬重置 ——
+ * 这正是「手动点更新、转很久、版本没变」的全部来源。
+ *
+ * 而弹窗那条路之所以一直好用，恰恰是因为它只在 `waiting` 出现时才弹 ——
+ * 那一刻新版本**早就装好了**，点一下只是发一条 `skipWaiting`。
+ *
+ * 现在两边统一到这个判据：只有 `canApplyNow()` 为真，右侧才显示「更新」。
  */
-const hasUpdate = computed(
-  () => upd.needRefresh.value || upd.remoteState.value === 'stale',
+const hasUpdate = computed(() => upd.canApplyNow())
+
+/** 服务器上确实有新版，但还没装好 —— 只做告知，不提供可点的更新 */
+const pendingUpdate = computed(
+  () => !hasUpdate.value && (upd.preparing.value || upd.remoteState.value === 'stale'),
 )
 
 /** 远端版本号（有新版本时用于展示「vX.Y.Z」） */
@@ -129,6 +141,14 @@ const updateDesc = computed(() => {
   switch (upd.checkPhase.value) {
     case 'checking':
       return '正在检查…'
+    case 'preparing':
+      /**
+       * 用户明确要求的一句话：「没准备好就应该一直显示下载准备中」。
+       *
+       * 它必须**稳定存在**：无论用户点多少次，都还是这句话 ——
+       * 既解释为什么现在没有「更新」按钮，也说明后台正在自己干活。
+       */
+      return '新版本下载准备中，完成后这里会变成「更新」'
     case 'downloading':
       // 不能只说「正在下载…」：那会让用户以为只能干等，
       // 而这一行此刻是可点的，点下去就会立刻强制更新。
@@ -164,6 +184,12 @@ const updateDesc = computed(() => {
        * 完全不知道刚才那一下失败了。
        */
       if (upd.updateFailed.value) return '上次更新未生效，点这里重试'
+      /**
+       * 后台在准备、或服务器上有新版但还没装好 → 给「准备中」而不是
+       * 「v1.50.0 → v1.51.0 + 更新」。后者会让用户去点一个点了没用的按钮。
+       */
+      if (upd.preparing.value) return '新版本下载准备中，完成后这里会变成「更新」'
+      if (pendingUpdate.value) return '发现新版本，正在后台下载…'
       return hasUpdate.value
         ? `v${APP_VERSION} → v${remoteVersion.value || '最新'}`
         : '自动检查已开启，也可手动检查'
@@ -173,6 +199,7 @@ const updateDesc = computed(() => {
 /** 右侧的动作文字 */
 const updateAction = computed(() => {
   if (upd.checkPhase.value === 'checking') return '…'
+  if (upd.checkPhase.value === 'preparing') return '准备中'
   if (upd.checkPhase.value === 'failed') return '重试'
   if (upd.checkPhase.value === 'stuck') return '刷新'
   // 上次更新没生效：右侧给「重试」，让用户一眼看出这一行还有事要做
@@ -181,6 +208,8 @@ const updateAction = computed(() => {
   if (upd.checkPhase.value === 'uptodate') return '再查'
   // 下载中也显示「更新」：此时点它 = 立刻更新（不再等下载等下去）
   if (hasUpdate.value || upd.checkPhase.value === 'downloading') return '更新'
+  // 还在后台装：不给「更新」，否则用户会去点一个换不上去的按钮
+  if (upd.preparing.value || pendingUpdate.value) return '准备中'
   return '›'
 })
 
@@ -227,12 +256,27 @@ function onUpdateRowClick() {
     return
   }
   /**
+   * ⚠️ **没就绪时点这一行，绝不重载**（2026-12）。
+   *
+   * 用户的要求：「没准备好就应该一直显示下载准备中，无论后面多次点击
+   * 获取都应该是这个，直到准备好了，才显示能更新的反馈词」。
+   *
+   * 所以这里只推一把后台准备，**不亮加载层、不 reload** ——
+   * 旧实现在这里调 `applyUpdate()`，而它会现下载 + 等 25 秒 + 硬重置重载，
+   * 用户看到的就是「转很久、版本没变」，还得再点一次。
+   */
+  if (upd.preparing.value || pendingUpdate.value) {
+    upd.prepareUpdate()
+    return
+  }
+  /**
    * 「上次更新未生效」：用户点这一行就是想再试一次更新，
    * 而不是想再做一次「检查」。所以先清掉失败标记，再走完整更新流程。
    */
   if (upd.updateFailed.value) {
     upd.updateFailed.value = false
-    onApplyUpdate()
+    if (hasUpdate.value) onApplyUpdate()
+    else upd.prepareUpdate()
     return
   }
   if (hasUpdate.value) onApplyUpdate()
@@ -529,7 +573,7 @@ const guideOpen = ref(false)
       >
         <div class="row__text">
           <span class="row__title">
-            {{ hasUpdate ? '有新版本可用' : '检查更新' }}
+            {{ hasUpdate ? '有新版本可用' : pendingUpdate ? '正在准备新版本' : '检查更新' }}
             <span v-if="hasUpdate && remoteVersion" class="row__badge">v{{ remoteVersion }}</span>
           </span>
           <span class="row__desc">{{ updateDesc }}</span>
@@ -539,7 +583,7 @@ const guideOpen = ref(false)
           class="row__value row__value--act"
           >{{ updateAction }}</span
         >
-        <span v-else-if="busy" class="row__value">
+        <span v-else-if="busy || updateAction === '准备中'" class="row__value">
           <span class="spin" aria-hidden="true"></span>
         </span>
         <span v-else class="row__value">{{ updateAction }}</span>
