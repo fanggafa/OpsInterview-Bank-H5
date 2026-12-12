@@ -180,6 +180,22 @@ const wrongStreak = computed(() => {
   if (!study.isWrong(current.value.id)) return 0
   return study.streakOf(current.value.id)
 })
+
+/**
+ * 「本题刚刚毕业」：本次作答让它连对满 3 次、移出了错题本。
+ *
+ * ## 为什么要单独记这个状态
+ *
+ * `wrongStreak` 在毕业瞬间就变成 0（`inWrong` 已是 false），题头的
+ * 「错题 2/3」胶囊会**静默消失**。用户刚答对一道错题，期待看到
+ * 「3/3，摘掉了」，结果什么都消失了 —— 看起来像题被莫名其妙弄没了。
+ *
+ * roadmap #9 的「闭环」缺的就是这一句：**移出要有个交代**。
+ *
+ * 只对刚答完的当前题有效，翻页即清空（`goTo` 里重置），
+ * 所以不会在别的题上误显示。
+ */
+const justGraduated = ref(false)
 const progressText = computed(() => `第 ${cursor.value + 1} / ${total.value} 题`)
 const answeredCount = computed(() => Object.keys(roundAnswers.value).length)
 const typeLabel = computed(() => (current.value ? TYPE_LABEL[current.value.type || 'short'] : ''))
@@ -515,6 +531,8 @@ function goTo(index) {
     cursor.value = index
     // 切题后同样按模式决定：背题模式每道都直接展开答案
     expanded.value = studyMode.value === 'memorize'
+    // 「刚刚移出错题本」只属于上一道题，切题即失效
+    justGraduated.value = false
     /**
      * 恢复这题已有的作答，而不是一律清空。
      *
@@ -752,8 +770,9 @@ function finish() {
 function mark(s) {
   const q = current.value
   if (!q) return
-  if (s === STATUS.KNOW) study.markKnow(q.id)
-  else study.markUnknown(q.id)
+  // 接住「本次是否毕业」，供下方提示使用（roadmap #9）
+  const res = s === STATUS.KNOW ? study.markKnow(q.id) : study.markUnknown(q.id)
+  justGraduated.value = !!res?.graduated
   // 简答题没有选项，selected 保持空
   roundAnswers.value = { ...roundAnswers.value, [q.id]: { status: s, selected: [] } }
 
@@ -804,8 +823,9 @@ function commitResult(isPassed) {
   expanded.value = true
 
   const s = resultToStatus(isPassed)
-  if (s === STATUS.KNOW) study.markKnow(q.id)
-  else study.markUnknown(q.id)
+  // 接住「本次是否毕业」，供下方提示使用（roadmap #9）
+  const res = s === STATUS.KNOW ? study.markKnow(q.id) : study.markUnknown(q.id)
+  justGraduated.value = !!res?.graduated
   // 连所选的键一起存：回到这题时要原样恢复「当时选了哪几个」
   roundAnswers.value = {
     ...roundAnswers.value,
@@ -1612,6 +1632,23 @@ const emptyDesc = computed(() => {
               </div>
 
               <!--
+                错题「毕业」提示（roadmap #9 闭环的最后一环）。
+
+                连对满 3 次时题头的「错题 2/3」胶囊会消失，但那是**静默**的 ——
+                用户刚答对，期待看到「3/3，摘掉了」，结果什么都没了。
+                这一行就是给那个瞬间一个交代。
+
+                文案不用「毕业」这种内部叫法：「移出错题本」是用户已知的概念
+                （练习页开头就在讲这条规则）。
+              -->
+              <div v-if="justGraduated" class="graduate" role="status">
+                <span class="graduate__icon" aria-hidden="true">✓</span>
+                <span>
+                  连对 {{ WRONG_CLEAR_STREAK }} 次，已移出错题本
+                </span>
+              </div>
+
+              <!--
                 2026-11：删掉了这里的「解析自动显示」临时分支
                 （早先是 `v-if="submitted && canRevealAnswer && current.explanation && !expanded"`）。
 
@@ -2414,6 +2451,28 @@ const emptyDesc = computed(() => {
   background: var(--c-danger-weak);
 }
 .result__icon {
+  font-weight: 700;
+}
+
+/**
+ * 错题「毕业」提示。
+ *
+ * 比 `.result`（回答正确/错误）弱一档：那行是本次判定，这行是**附加的好消息**。
+ * 所以不加底色块，改成左侧细描边 + 主色文字，避免两条同样醒目的横幅抢注意力。
+ */
+.graduate {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  padding: 7px 10px;
+  border-left: 3px solid var(--c-primary);
+  border-radius: var(--radius-sm);
+  background: var(--c-primary-weak);
+  font-size: 12.5px;
+  color: var(--c-primary);
+}
+.graduate__icon {
   font-weight: 700;
 }
 

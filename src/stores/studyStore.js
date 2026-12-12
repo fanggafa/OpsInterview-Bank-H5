@@ -343,15 +343,24 @@ export const useStudyStore = defineStore('study', () => {
    *
    * 注意移出后不再重算：已经「毕业」的题，即使后来又答对，
    * streak 继续累加但不影响任何展示（inWrong 已经是 false）。
+   *
+   * ## 返回值（2026-12，roadmap #9）
+   *
+   * 返回 `{ graduated }`，表示**本次作答恰好让这道题移出错题本**。
+   * 早先 `mark()` 没有返回值，页面无法知道「刚刚毕业了」——
+   * 结果是连对第 3 次时题头的「错题 2/3」胶囊**静默消失**，
+   * 用户不知道自己已经把这道题摘掉了，闭环缺最后一环。
+   *
+   * 只在「上一刻还在错题本、这一刻不在」时为 true，
+   * 所以毕业后继续答对不会重复提示。
    */
   function mark(id, status) {
     const key = Number(id)
-    if (!Number.isFinite(key)) return
+    if (!Number.isFinite(key)) return { graduated: false }
 
     const prev = records.value[key]
     const prevStreak = prev?.streak || 0
     const prevInWrong = !!prev?.inWrong
-
     /**
      * **错题本只收选择题**。
      *
@@ -395,14 +404,17 @@ export const useStudyStore = defineStore('study', () => {
       },
     }
     persistRecords()
+
+    // 本次作答是否让这道题「毕业」（上一刻在错题本、这一刻不在）
+    return { graduated: prevInWrong && !inWrong }
   }
 
   function markKnow(id) {
-    mark(id, STATUS.KNOW)
+    return mark(id, STATUS.KNOW)
   }
 
   function markUnknown(id) {
-    mark(id, STATUS.UNKNOWN)
+    return mark(id, STATUS.UNKNOWN)
   }
 
   /**
