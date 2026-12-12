@@ -13277,7 +13277,7 @@
     "answer": [
       "D"
     ],
-    "explanation": "**TLS 在 HAProxy 终止后，后端只看到明文 HTTP；后端若按 `$scheme`/`isSecure()` 判断协议，就会误认为用户在 HTTP 上访问，导致：① 生成 `http://` 绝对链接（混合内容被浏览器拦）；② 强制跳转 HTTPS 造成无限重定向；③ Cookie 缺 `Secure` 属性**。解法是让 LB 传 `X-Forwarded-Proto: https`（HAProxy 用 `http-request set-header` 或 `option forwardfor` 配套），后端信任并使用它。\n- B 明显错；\n- C 不影响正确性；\n- D 无稽之谈。\n\n排查链路：① `curl -vI https://域名` 看后端返回的 `Location`/资源地址是否是 `http://`；② 检查后端框架的「可信代理」配置（Spring `server.forward-headers-strategy`、Django `SECURE_PROXY_SSL_HEADER`）；③ 检查重定向次数（`curl -L -v` 看到 301 循环即命中）。案例：改造接入 HAProxy 后，登录页疯狂 302 到 https 又回 http，浏览器报「重定向次数过多」，就是后端不认 `X-Forwarded-Proto` 的典型。",
+    "explanation": "**TLS 在 HAProxy 终止后，后端只看到明文 HTTP；后端若按 `$scheme`/`isSecure()` 判断协议，就会误认为用户在 HTTP 上访问，导致：① 生成 `http://` 绝对链接（混合内容被浏览器拦）；② 强制跳转 HTTPS 造成无限重定向；③ Cookie 缺 `Secure` 属性**。解法是让 LB 传 `X-Forwarded-Proto: https`（HAProxy 用 `http-request set-header` 或 `option forwardfor` 配套），后端信任并使用它。\n- B 明显错；\n- C 不影响正确性；\n- A 无稽之谈。\n\n排查链路：① `curl -vI https://域名` 看后端返回的 `Location`/资源地址是否是 `http://`；② 检查后端框架的「可信代理」配置（Spring `server.forward-headers-strategy`、Django `SECURE_PROXY_SSL_HEADER`）；③ 检查重定向次数（`curl -L -v` 看到 301 循环即命中）。案例：改造接入 HAProxy 后，登录页疯狂 302 到 https 又回 http，浏览器报「重定向次数过多」，就是后端不认 `X-Forwarded-Proto` 的典型。",
     "tags": [
       "安全",
       "SSL卸载",
@@ -23934,7 +23934,7 @@
     "answer": [
       "B"
     ],
-    "explanation": "**堆积的本质是「进得比出得快」**：\n消费逻辑变慢（下游接口超时、慢 SQL、同步调用外部服务）、消费者实例太少、消费线程数不足，或消费者频繁 rebalance 导致反复暂停消费。A 会导致生产端写失败而不是堆积\nC 分区多反而提高并行度\nD 提交频率影响的是重复消费风险，与堆积方向无关。排查时先看生产速率和消费速率两条曲线。",
+    "explanation": "**堆积的本质是「进得比出得快」**：\n消费逻辑变慢（下游接口超时、慢 SQL、同步调用外部服务）、消费者实例太少、消费线程数不足，或消费者频繁 rebalance 导致反复暂停消费。C 会导致生产端写失败而不是堆积\nA 分区多反而提高并行度\nD 提交频率影响的是重复消费风险，与堆积方向无关。排查时先看生产速率和消费速率两条曲线。",
     "tags": [
       "排查",
       "消息队列",
@@ -24265,7 +24265,7 @@
     "answer": [
       "D"
     ],
-    "explanation": "**ISR 是「跟得上 leader」的副本集合（含 leader 自身）**：副本落后时间超过 `replica.lag.time.max.ms` 就会被踢出 ISR。leader 故障时，新 leader 只能从 ISR 中选（配合 `unclean.leader.election.enable=false` 保证不丢消息）。\n\nB 描述的是 OSR（Out-of-Sync Replicas），正好相反；正因为 ISR 可能缩到只剩 leader，才需要 `min.insync.replicas` 兜底。",
+    "explanation": "**ISR 是「跟得上 leader」的副本集合（含 leader 自身）**：副本落后时间超过 `replica.lag.time.max.ms` 就会被踢出 ISR。leader 故障时，新 leader 只能从 ISR 中选（配合 `unclean.leader.election.enable=false` 保证不丢消息）。\n\nC 描述的是 OSR（Out-of-Sync Replicas），正好相反；正因为 ISR 可能缩到只剩 leader，才需要 `min.insync.replicas` 兜底。",
     "tags": [
       "原理",
       "Kafka",
@@ -24302,7 +24302,7 @@
     "answer": [
       "C"
     ],
-    "explanation": "**「削峰」是把瞬时高并发的写请求缓冲到队列中，让后端按自己的处理能力匀速消费，从而保护数据库等下游系统**；「填谷」则是利用低峰期把积压的消息补处理掉。代价是响应变成异步，需要接受延迟并做好积压监控。\n\nA 讲的是负载均衡，C 是压缩，D 是消息保留策略，都不涉及流量整形。",
+    "explanation": "**「削峰」是把瞬时高并发的写请求缓冲到队列中，让后端按自己的处理能力匀速消费，从而保护数据库等下游系统**；「填谷」则是利用低峰期把积压的消息补处理掉。代价是响应变成异步，需要接受延迟并做好积压监控。\n\nB 讲的是负载均衡，D 是压缩，A 是消息保留策略，都不涉及流量整形。",
     "tags": [
       "原理",
       "消息队列",
@@ -31014,7 +31014,7 @@
     "answer": [
       "C"
     ],
-    "explanation": "**KVM 是 Type-1（裸金属）**：它以内核模块（`kvm.ko`）的形式直接跑在 Linux 内核里，配合 QEMU 做设备模拟。所以严格说是「Linux 内核 + KVM + QEMU」三件套。\n\nB 是 VirtualBox/VMware Workstation 那类，C 是 Docker/LXC，D 是 QEMU 纯软件模拟（不开启 KVM 加速时）。",
+    "explanation": "**KVM 是 Type-1（裸金属）**：它以内核模块（`kvm.ko`）的形式直接跑在 Linux 内核里，配合 QEMU 做设备模拟。所以严格说是「Linux 内核 + KVM + QEMU」三件套。\n\nB 是 VirtualBox/VMware Workstation 那类，A 是 Docker/LXC，D 是 QEMU 纯软件模拟（不开启 KVM 加速时）。",
     "tags": [
       "运维",
       "虚拟化",
@@ -50120,7 +50120,7 @@
     "answer": [
       "D"
     ],
-    "explanation": "**ROW 格式记录的是「哪一行的哪些列从什么值变成了什么值」**，因此不依赖 SQL 重放环境，`NOW()`、`UUID()`、随机数等不确定函数也不会让主从数据跑偏，是生产环境的首选。代价是**日志量大**（批量 UPDATE 十万行就记十万行的前后镜像），磁盘和网络开销高。\n\nA 项是 STATEMENT 格式：日志小，但不确定函数、触发器、LIMIT 无 ORDER BY 等场景容易主从不一致；MySQL 的 MIXED 会在检测到不安全语句时自动切换成 ROW。C、D 项都不成立——row 记录的是数据行的变更，不是表结构（表结构变更走 DDL 语句）。",
+    "explanation": "**ROW 格式记录的是「哪一行的哪些列从什么值变成了什么值」**，因此不依赖 SQL 重放环境，`NOW()`、`UUID()`、随机数等不确定函数也不会让主从数据跑偏，是生产环境的首选。代价是**日志量大**（批量 UPDATE 十万行就记十万行的前后镜像），磁盘和网络开销高。\n\nC 项是 STATEMENT 格式：日志小，但不确定函数、触发器、LIMIT 无 ORDER BY 等场景容易主从不一致；MySQL 的 MIXED 会在检测到不安全语句时自动切换成 ROW。A、B 项都不成立——row 记录的是数据行的变更，不是表结构（表结构变更走 DDL 语句）。",
     "tags": [
       "运维",
       "binlog",
@@ -50156,7 +50156,7 @@
     "answer": [
       "C"
     ],
-    "explanation": "**`slow_query_log = ON` 是慢查询日志的总开关**，再配合 `long_query_time`（默认 10 秒）设定阈值，超过阈值的 SQL 才会被记录；还可以开 `log_queries_not_using_indexes` 记录没走索引的语句。\n\n```sql\nSET GLOBAL slow_query_log = ON;\nSET GLOBAL long_query_time = 2;   -- 超过 2 秒才算慢\nSHOW VARIABLES LIKE 'slow_query_log_file';\n```\n\nB 项 `general_log` 记录**所有** SQL，开销极大，只在临时排查时短时开启；C 项 `log_bin` 是二进制日志（复制/恢复用，不筛慢 SQL）；D 项 `log_error` 只记错误。慢日志分析常用 `mysqldumpslow` 或 `pt-query-digest`。",
+    "explanation": "**`slow_query_log = ON` 是慢查询日志的总开关**，再配合 `long_query_time`（默认 10 秒）设定阈值，超过阈值的 SQL 才会被记录；还可以开 `log_queries_not_using_indexes` 记录没走索引的语句。\n\n```sql\nSET GLOBAL slow_query_log = ON;\nSET GLOBAL long_query_time = 2;   -- 超过 2 秒才算慢\nSHOW VARIABLES LIKE 'slow_query_log_file';\n```\n\nB 项 `general_log` 记录**所有** SQL，开销极大，只在临时排查时短时开启；A 项 `log_bin` 是二进制日志（复制/恢复用，不筛慢 SQL）；D 项 `log_error` 只记错误。慢日志分析常用 `mysqldumpslow` 或 `pt-query-digest`。",
     "tags": [
       "排查",
       "慢查询",
@@ -54333,7 +54333,7 @@
     "answer": [
       "B"
     ],
-    "explanation": "**三个概念按「数据存不存在 / 失效规模」区分：**\n\n- **穿透**：请求的数据**根本不存在**（如恶意用不存在的 id 刷接口），缓存永远命中不了，每次都落到 DB。对策：**布隆过滤器、缓存空值**、参数校验；\n- **击穿**：**单个热点 key 过期**的瞬间，海量并发同时回源。对策：**互斥锁重建**、热点 key **逻辑过期/不设过期时间**；\n- **雪崩**：**大批 key 同一时间失效**（或 Redis 整体挂掉），请求整体压到 DB。对策：**过期时间加随机值打散**、多级缓存、集群高可用、限流降级。\n\nB 项把三者的定义打乱了；D 项描述的不是这三个概念。",
+    "explanation": "**三个概念按「数据存不存在 / 失效规模」区分：**\n\n- **穿透**：请求的数据**根本不存在**（如恶意用不存在的 id 刷接口），缓存永远命中不了，每次都落到 DB。对策：**布隆过滤器、缓存空值**、参数校验；\n- **击穿**：**单个热点 key 过期**的瞬间，海量并发同时回源。对策：**互斥锁重建**、热点 key **逻辑过期/不设过期时间**；\n- **雪崩**：**大批 key 同一时间失效**（或 Redis 整体挂掉），请求整体压到 DB。对策：**过期时间加随机值打散**、多级缓存、集群高可用、限流降级。\n\nA 项把三者的定义打乱了；D 项描述的不是这三个概念。",
     "tags": [
       "选型",
       "缓存穿透",
@@ -54405,7 +54405,7 @@
     "answer": [
       "A"
     ],
-    "explanation": "**Redis 采用「惰性删除 + 定期删除」的组合：**\n\n- **惰性删除**：key 过期后不立刻删，等下次被访问时检查，过期就删并返回 nil——省 CPU，但过期 key 可能长期占内存；\n- **定期删除**：后台周期性随机抽样检查过期字典，删掉过期 key——`hz`（默认 10）控制频率，每次抽样有上限，避免卡住主线程。\n\nA 项不现实：给几千万 key 各挂一个精确定时器，CPU 和内存都扛不住；C 项会内存泄漏——**淘汰策略只在内存达到 `maxmemory` 时才触发**，不能替代过期删除；D 项 Redis 的过期由服务端负责，客户端无法感知。",
+    "explanation": "**Redis 采用「惰性删除 + 定期删除」的组合：**\n\n- **惰性删除**：key 过期后不立刻删，等下次被访问时检查，过期就删并返回 nil——省 CPU，但过期 key 可能长期占内存；\n- **定期删除**：后台周期性随机抽样检查过期字典，删掉过期 key——`hz`（默认 10）控制频率，每次抽样有上限，避免卡住主线程。\n\nC 项不现实：给几千万 key 各挂一个精确定时器，CPU 和内存都扛不住；D 项会内存泄漏——**淘汰策略只在内存达到 `maxmemory` 时才触发**，不能替代过期删除；B 项 Redis 的过期由服务端负责，客户端无法感知。",
     "tags": [
       "运维",
       "过期策略",
@@ -54441,7 +54441,7 @@
     "answer": [
       "B"
     ],
-    "explanation": "**`allkeys-lru`：从全部 key 里挑最近最少使用的淘汰**（Redis 用采样近似 LRU，不是链表精确 LRU，为了省内存）。这是纯缓存场景最常用的策略。\n\n易混项：\n\n```text\nallkeys-lru      全部 key 中按 LRU 淘汰\nvolatile-lru     只从「设置了过期时间」的 key 中按 LRU 淘汰\nallkeys-random   全部 key 中随机淘汰\nvolatile-ttl     优先淘汰快要过期的\nnoeviction       不淘汰，写操作直接报 OOM 错误（默认值）\n```\n\nB 是 volatile-lru，C 是 noeviction（默认策略，写满后写命令报错），D 没有这种策略。注意：**如果 key 都没设过期时间，volatile-* 系列会退化成「无法淘汰」而报错**，这是线上常见事故。",
+    "explanation": "**`allkeys-lru`：从全部 key 里挑最近最少使用的淘汰**（Redis 用采样近似 LRU，不是链表精确 LRU，为了省内存）。这是纯缓存场景最常用的策略。\n\n易混项：\n\n```text\nallkeys-lru      全部 key 中按 LRU 淘汰\nvolatile-lru     只从「设置了过期时间」的 key 中按 LRU 淘汰\nallkeys-random   全部 key 中随机淘汰\nvolatile-ttl     优先淘汰快要过期的\nnoeviction       不淘汰，写操作直接报 OOM 错误（默认值）\n```\n\nC 是 volatile-lru，D 是 noeviction（默认策略，写满后写命令报错），A 没有这种策略。注意：**如果 key 都没设过期时间，volatile-* 系列会退化成「无法淘汰」而报错**，这是线上常见事故。",
     "tags": [
       "运维",
       "淘汰策略",
@@ -54513,7 +54513,7 @@
     "answer": [
       "D"
     ],
-    "explanation": "**三层演进关系：**\n\n- **主从复制**：一主多从，从库同步数据、可分担读，但**主库挂了不会自动切换**，需要人工或外部脚本介入；\n- **哨兵**：监控主从，**主库故障时自动选一个从库提升为主**并通知客户端（客户端连哨兵拿新地址），解决高可用，但**数据仍在一台主库上，容量受单机内存限制**；\n- **集群（Cluster）**：**16384 个哈希槽分片**，数据分布在多个主节点上，每个主节点可带从库，**同时解决容量和可用性**，代价是跨槽的多 key 操作受限（要用 hash tag）。\n\nB 项把分片能力说反了；A 项错误——集群的每个分片本身也是一主多从；D 项忽略了前两者的能力边界。",
+    "explanation": "**三层演进关系：**\n\n- **主从复制**：一主多从，从库同步数据、可分担读，但**主库挂了不会自动切换**，需要人工或外部脚本介入；\n- **哨兵**：监控主从，**主库故障时自动选一个从库提升为主**并通知客户端（客户端连哨兵拿新地址），解决高可用，但**数据仍在一台主库上，容量受单机内存限制**；\n- **集群（Cluster）**：**16384 个哈希槽分片**，数据分布在多个主节点上，每个主节点可带从库，**同时解决容量和可用性**，代价是跨槽的多 key 操作受限（要用 hash tag）。\n\nA 项把分片能力说反了；C 项错误——集群的每个分片本身也是一主多从；B 项忽略了前两者的能力边界。",
     "tags": [
       "选型",
       "主从复制",
@@ -54621,7 +54621,7 @@
     "answer": [
       "C"
     ],
-    "explanation": "**pipeline 是客户端侧的批量优化**：把 N 条命令连续写入 socket 再统一读回复，把 N 次 RTT 压成 1 次，吞吐能提升几倍到十几倍。\n\n但要注意三点：\n\n1. **pipeline 不保证原子性**——中间命令失败不会回滚，别的客户端命令也可能插进来（要原子性得用 `MULTI/EXEC` 事务或 Lua）；\n2. **一次不能塞太多**（如分批 500~1000 条），否则服务端要缓冲大量回复，内存和阻塞风险都会上升；\n3. 它不改变「命令是串行执行」的事实，只是省了网络等待。\n\nB 项说的是事务（MULTI/EXEC）；C 项 Redis 命令是同步语义，pipeline 也还是等回复，不是后台异步；D 项是 `appendfsync always` 的持久化语义，与 pipeline 无关。",
+    "explanation": "**pipeline 是客户端侧的批量优化**：把 N 条命令连续写入 socket 再统一读回复，把 N 次 RTT 压成 1 次，吞吐能提升几倍到十几倍。\n\n但要注意三点：\n\n1. **pipeline 不保证原子性**——中间命令失败不会回滚，别的客户端命令也可能插进来（要原子性得用 `MULTI/EXEC` 事务或 Lua）；\n2. **一次不能塞太多**（如分批 500~1000 条），否则服务端要缓冲大量回复，内存和阻塞风险都会上升；\n3. 它不改变「命令是串行执行」的事实，只是省了网络等待。\n\nA 项说的是事务（MULTI/EXEC）；D 项 Redis 命令是同步语义，pipeline 也还是等回复，不是后台异步；B 项是 `appendfsync always` 的持久化语义，与 pipeline 无关。",
     "tags": [
       "原理",
       "Pipeline",
@@ -54765,7 +54765,7 @@
     "answer": [
       "A"
     ],
-    "explanation": "**zset 内部同时用两张结构：跳表负责按 score 排序和范围查询，哈希表负责 O(1) 按成员名查 score。** 跳表通过多层索引把查找做到接近 O(log N)，且实现比平衡树简单、范围遍历更高效。\n\n```bash\nZADD rank 95 tom 88 jerry\nZREVRANGE rank 0 9 WITHSCORES   # 取前 10 名\nZRANGEBYSCORE rank 80 100       # 按分数区间取\n```\n\nA 项 B+Tree 是 MySQL InnoDB 的索引结构；C 项红黑树在 Redis 里只用于少量场景（如 Stream 的 radix tree 是另一套），zset 不是红黑树；D 项数组有序插入是 O(N)，不可能支撑排行榜。**zset 是按分数排名的首选结构**（排行榜、延时队列都用它）。",
+    "explanation": "**zset 内部同时用两张结构：跳表负责按 score 排序和范围查询，哈希表负责 O(1) 按成员名查 score。** 跳表通过多层索引把查找做到接近 O(log N)，且实现比平衡树简单、范围遍历更高效。\n\n```bash\nZADD rank 95 tom 88 jerry\nZREVRANGE rank 0 9 WITHSCORES   # 取前 10 名\nZRANGEBYSCORE rank 80 100       # 按分数区间取\n```\n\nC 项 B+Tree 是 MySQL InnoDB 的索引结构；D 项红黑树在 Redis 里只用于少量场景（如 Stream 的 radix tree 是另一套），zset 不是红黑树；B 项数组有序插入是 O(N)，不可能支撑排行榜。**zset 是按分数排名的首选结构**（排行榜、延时队列都用它）。",
     "tags": [
       "运维",
       "ZSet",
@@ -63534,7 +63534,7 @@
     "answer": [
       "B"
     ],
-    "explanation": "第一行的 `#!` 叫 shebang，内核执行该文件时读到它，就用后面指定的 `/bin/bash` 来运行脚本，而不是由当前 shell 顺便解释。它不是普通注释：\n省略后会退回调用方 shell（可能是 sh/dash），数组、`[[ ]]` 等 bash 专有语法可能直接报错。D错在「可省略」\nbash 不做预编译，C 不成立\nD 是把 shebang 当类型声明，属于臆想。",
+    "explanation": "第一行的 `#!` 叫 shebang，内核执行该文件时读到它，就用后面指定的 `/bin/bash` 来运行脚本，而不是由当前 shell 顺便解释。它不是普通注释：\n省略后会退回调用方 shell（可能是 sh/dash），数组、`[[ ]]` 等 bash 专有语法可能直接报错。C错在「可省略」\nbash 不做预编译，D 不成立\nA 是把 shebang 当类型声明，属于臆想。",
     "tags": [
       "原理",
       "shebang",
@@ -63570,7 +63570,7 @@
     "answer": [
       "A"
     ],
-    "explanation": "bash 按空白分词，`name = ops` 会被拆成命令 `name` 加两个参数，shell 找不到名为 name 的命令，于是报 `command not found`。赋值必须紧贴等号：`name=ops`、`name=\"hello world\"` 都行，但等号两边不能有空格。\n\nC 是把等号误当参数；A 的只读变量要用 `readonly name=ops` 声明，与空格无关。",
+    "explanation": "bash 按空白分词，`name = ops` 会被拆成命令 `name` 加两个参数，shell 找不到名为 name 的命令，于是报 `command not found`。赋值必须紧贴等号：`name=ops`、`name=\"hello world\"` 都行，但等号两边不能有空格。\n\nD 是把等号误当参数；B 的只读变量要用 `readonly name=ops` 声明，与空格无关。",
     "tags": [
       "原理",
       "变量赋值",
