@@ -48,25 +48,32 @@ const sortedCoverage = computed(() => {
 })
 
 /**
- * 默认只显示前 5 个，其余折叠。
+ * 两块图默认都只露前 3 个，其余折叠。
  *
  * 早先固定截断 8 个 —— 问题是「8」这个数字没有依据：刷过 17 个分类时
  * 前 8 个就是半张表，卡片被撑得很长，而排在后面的 9 个直接消失，
- * 用户也不知道还有多少没看到。**折叠比截断诚实**：
- * 露 5 个够看出「我主要在练什么」，剩下的用户想看就点开。
+ * 用户也不知道还有多少没看到。**折叠比截断诚实**。
+ *
+ * 2026-12 从 5 收到 3：两张卡竖着排，「我的」页还要往下放「掌握情况」，
+ * 露 5 个时第一张卡就占掉大半屏，得滑两屏才看得到薄弱排行。
+ * 只露 3 个刚好一屏装下两块，剩下的都在下拉箭头后面。
+ *
+ * **两块共用一个常量** —— 它们上下紧挨着，预览条数不一样会显得一边
+ * 被截断得更狠，早先写死两份 5 就是埋这个坑。
  */
-const COVERAGE_PREVIEW = 5
+const PREVIEW = 3
+
 const coverageExpanded = ref(false)
 
 const coverage = computed(() =>
   coverageExpanded.value
     ? sortedCoverage.value
-    : sortedCoverage.value.slice(0, COVERAGE_PREVIEW),
+    : sortedCoverage.value.slice(0, PREVIEW),
 )
 
 /** 还有几个被折叠 —— 用于按钮文案，为 0 时按钮不渲染 */
 const hiddenCoverageCount = computed(() =>
-  Math.max(0, sortedCoverage.value.length - COVERAGE_PREVIEW),
+  Math.max(0, sortedCoverage.value.length - PREVIEW),
 )
 
 const coveredCategoryCount = computed(
@@ -79,18 +86,17 @@ const coveredCategoryCount = computed(
  * **不在组件里重算**，因为门槛逻辑（`max(3 题, 33%)` 覆盖率）有过两轮讨论，
  * 重算等于把同一套规则复制两份，迟早不一致。
  *
- * 同样默认露 5 个、其余折叠 —— 刷过的分类一多，薄弱列表也会长到十几条，
+ * 同样只露 `PREVIEW` 个、其余折叠 —— 刷过的分类一多，薄弱列表也会长到十几条，
  * 和分类覆盖率是同一个问题，所以用同一套折叠逻辑，不搞两种交互。
  */
-const WEAK_PREVIEW = 5
 const weakExpanded = ref(false)
 
 const weakAll = computed(() => study.weakCategories)
 const weak = computed(() =>
-  weakExpanded.value ? weakAll.value : weakAll.value.slice(0, WEAK_PREVIEW),
+  weakExpanded.value ? weakAll.value : weakAll.value.slice(0, PREVIEW),
 )
 const hiddenWeakCount = computed(() =>
-  Math.max(0, weakAll.value.length - WEAK_PREVIEW),
+  Math.max(0, weakAll.value.length - PREVIEW),
 )
 
 /**
@@ -141,7 +147,7 @@ const hasAnyRecord = computed(() => study.reviewedCount > 0)
 
         <!--
           折叠按钮只在「真的有被藏起来的分类」时出现。
-          刷过 3 个分类却给一个「展开」按钮，点了没反应，比不给更糟。
+          刷过的分类不足 PREVIEW 个却给一个「展开」按钮，点了没反应，比不给更糟。
         -->
         <button
           v-if="hiddenCoverageCount > 0"
