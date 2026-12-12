@@ -311,75 +311,17 @@ describe('复习赛 · 完成态', () => {
 })
 
 /**
- * 间隔复习（roadmap #10）。
+ * 间隔复习（review=due）已于 2026-12 下线，相关的 6 条用例一并删除。
  *
- * 与另外两个复习赛的关键差别，也正是这里要守住的点：
- * - 题源 = 今天到期的题，**不是随机抽**，且按逾期程度排序
- * - **不限时**：没有倒计时，不自动交卷
- * - 待复习为空时，空态说的是「今天没有要复习的题」，不是「题库空了」
+ * 该模式连同 `src/utils/spaced.js`（遗忘曲线档位）、
+ * `studyStore` 的 dueIds / dueCount / scheduledCount、
+ * 以及首页那张卡片一起移除 —— 它不是「换了个入口」，
+ * 而是整条功能线不再存在，所以没有可测的行为。
+ *
+ * 现在若有人带着 `review=due` 的旧链接进来，
+ * `reviewMeta('due')` 返回 null，页面按「不是复习赛」的普通刷题处理。
+ * 这条由 `tests/review-meta.test.js` 的「未知 kind 返回 null」守住。
  */
-describe('复习赛 · 间隔复习（due）', () => {
-  /** 把若干题的 dueAt 改成「已逾期」，让它们进入待复习 */
-  function markDue(ids, daysAgo = 1) {
-    const now = Date.now()
-    ids.forEach((id, i) => {
-      study.markUnknown(id)
-      study.records[id].dueAt = now - (daysAgo + i) * 24 * 60 * 60 * 1000
-    })
-  }
-
-  it('带 review=due 进来直接出题，顶栏标题是「间隔复习」', async () => {
-    markDue([1, 2, 3])
-    const { wrapper } = await mountPractice({ review: 'due' })
-    expect(wrapper.find('.picker').exists()).toBe(false)
-    expect(wrapper.find('.ptop__review-title').text()).toBe('间隔复习')
-  })
-
-  it('只抽到期的题，没到期的一道都不出', async () => {
-    // 1、2 逾期；3 的日程在未来
-    markDue([1, 2])
-    study.markUnknown(3)
-    const { wrapper } = await mountPractice({ review: 'due' })
-    expect(wrapper.find('.ptop__count').text()).toContain('2')
-  })
-
-  it('逾期越久排越前 —— 不打乱顺序', async () => {
-    // markDue 内部按 1 天、2 天、3 天递增逾期，所以顺序应是 3 → 2 → 1
-    markDue([1, 2, 3], 1)
-    const { wrapper } = await mountPractice({ review: 'due' })
-    const ids = wrapper.vm.queue.map((q) => q.id)
-    expect(ids).toEqual([3, 2, 1])
-  })
-
-  it('不限时：没有倒计时，也不会自动交卷', async () => {
-    markDue([1, 2])
-    const { wrapper } = await mountPractice({ review: 'due' })
-    /**
-     * 倒计时元素只有限时自测才渲染。
-     * 类名是 `ptop__countdown`（模板里 v-if="countdownActive"）——
-     * 早先这里写的是 `.ptop__timer`，那个类根本不存在，
-     * 「不存在」自然永远成立，等于什么都没测。现在写成真实类名。
-     */
-    expect(wrapper.find('.ptop__countdown').exists()).toBe(false)
-    // 顶栏不出现剩余时间文案
-    expect(wrapper.text()).not.toMatch(/剩余\s*\d+:\d+/)
-  })
-
-  it('答题中允许看答案（不是自测，不必藏着）', async () => {
-    markDue([1, 2])
-    const { wrapper } = await mountPractice({ review: 'due' })
-    // due 不在 TIMED_REVIEW_MODES 里，所以 canRevealAnswer 为 true
-    expect(wrapper.find('.answer').exists() || wrapper.text().includes('答案')).toBe(true)
-  })
-
-  it('没有到期题时，空态说「今天没有要复习的题」而不是「题库还没有题」', async () => {
-    // 题库有 20 题，但一道都没排进日程
-    const { wrapper } = await mountPractice({ review: 'due' })
-    const text = wrapper.text()
-    expect(text).toContain('今天没有要复习的题')
-    expect(text).not.toContain('题库还没有题')
-  })
-})
 
 /**
  * 薄弱项推荐（roadmap #13）。

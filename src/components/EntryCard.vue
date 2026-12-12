@@ -5,7 +5,7 @@ import { computed } from 'vue'
  * 首页入口卡片。
  *
  * 首页有 7 张同构的入口卡（每日一记 / 我的收藏 / 每日一刷 / 每日复习 /
- * 间隔复习 / 薄弱项推荐 / 错题本），每张都是「彩色图标 + 标题 + 描述 + 行尾箭头」。
+ * 每日一刷 / 每日复习 / 薄弱项推荐 / 错题本），每张都是「彩色图标 + 标题 + 描述 + 行尾箭头」。
  *
  * 抽出来之前，这套骨架在 `HomeView.vue` 里逐字重复了 7 遍 ——
  * 单是行尾那个箭头 SVG（`M9 6l6 6-6 6`）就写了 7 次，
@@ -179,16 +179,6 @@ const rootClass = computed(() => ['review', props.variant].filter(Boolean).join(
 }
 .review__icon--review {
   background: linear-gradient(135deg, #c084fc, #9333ea);
-}
-/*
- * 间隔复习：青色。
- *
- * 需要与「每日复习」的品红拉开 —— 两者名字都带「复习」，
- * 配色再像就彻底分不清了。青色在这里还承担「时钟/日程」的联想，
- * 与它的图标（表盘）一致。
- */
-.review__icon--due {
-  background: linear-gradient(135deg, #38bdf8, #0284c7);
 }
 .review__text {
   flex: 1;

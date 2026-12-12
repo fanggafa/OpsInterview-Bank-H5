@@ -292,10 +292,10 @@ function build() {
      * 每日一刷同理（它本来就是选择题自测）。
      *
      * 2026-12（roadmap #13）：这里原先判的是 `isDrill`，只覆盖了
-     * dailyDrill / wrong 两种。`due` 和 `weak` 虽然不限时，但**同样只出选择题**，
+     * dailyDrill / wrong 两种。`weak` 虽然打分、但**同样只出选择题**，
      * 却被漏在外面 —— 从带 `studyMode=memorize` 的链接进来就是空队列。
      * `REVIEW_CHOICE_ONLY` 这个常量本来就是为这件事定义的，此前一直没人用，
-     * 现在改用它，四种复习赛统一。
+     * 现在改用它，三种复习赛统一。
      */
     const effectiveStudyMode = REVIEW_CHOICE_ONLY.includes(reviewKind.value)
       ? 'practice'
@@ -336,20 +336,17 @@ function build() {
     }
 
     /**
-     * 抽题。是否保序由表里的 `ordered` 决定，不再在这里按 kind 分支：
+     * 抽题：三种复习赛都是随机抽。
      *
-     * - `due` 保序 —— `pool` 来自 `study.dueIds`，已按逾期程度降序。
-     *   打乱会把「最该先补的」冲掉；而且它与「随机抽 30 题」的语义不同：
-     *   due 是「日程里到期的都做，超 30 道才截断」，不是「从一堆里随便挑 30 个」。
-     * - 其余三种随机 —— 它们的语义就是「抽一套」，顺序没有含义。
+     * 它们的语义都是「从一堆里随便挑一套」，顺序没有含义。
+     * （`due` 曾按逾期程度保序，打乱会冲掉「最该先补的」；
+     * 该模式已于 2026-12 下线，保序分支随之删除。）
      *
      * 题量统一从 `REVIEW_SIZES` 取；题池不足时会全部给出
      * （题库里选择题最少的分类也有 30 道，所以实际不会退化）。
      */
     const size = REVIEW_SIZES[reviewKind.value]
-    queue.value = meta.value.ordered
-      ? pool.slice(0, size)
-      : pickReviewSet(pool, { size })
+    queue.value = pickReviewSet(pool, { size })
     cursor.value = 0
     resumed.value = false
     // 复习赛直接进入题卡（不显示「选择练习方式」）
