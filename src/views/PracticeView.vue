@@ -26,6 +26,7 @@ import {
   byStudyMode,
   pickReviewSet,
   resolveStartIndex,
+  sessionMatchesBuild,
   normalizeMode,
   normalizeStudyMode,
   describeProgress,
@@ -44,6 +45,7 @@ import {
 } from '@/utils/question'
 import { useStageSwipe } from '@/composables/useStageSwipe'
 import { truncate } from '@/utils/format'
+import { APP_SHA } from '@/utils/version'
 import {
   readSessionJSON,
   writeSessionJSON,
@@ -755,12 +757,17 @@ function stopCountdown() {
  *
  * 恢复条件要严格匹配：mode + studyMode + category + review 全部一致，
  * 否则宁可重抽也不串味。
+ *
+ * 另外还要校验 `build`（构建标识）：快照里的 `selected` 存的是**选项字母**，
+ * 而选项顺序会被洗牌脚本按版本重排 —— 跨版本恢复会把「A」套到另一条文本上，
+ * 显示成假的批改结果。详见 `sessionMatchesBuild()` 的注释。
  */
 function readPracticeSession() {
   const snap = readSessionJSON(STORAGE_KEYS.PRACTICE_SESSION, null, (v) => {
     return v && typeof v === 'object' && Array.isArray(v.ids) && v.ids.length > 0
   })
   if (!snap) return null
+  if (!sessionMatchesBuild(snap, APP_SHA)) return null
   if (snap.review !== reviewKind.value) return null
   if (snap.mode !== mode.value) return null
   if (snap.studyMode !== (isDrill.value ? 'practice' : studyMode.value)) return null
@@ -783,6 +790,8 @@ function savePracticeSession() {
   // 没真正开始答题（还在选择页）时不存
   if (!isReview.value && !started.value) return
   writeSessionJSON(STORAGE_KEYS.PRACTICE_SESSION, {
+    // 构建标识：读取时据此判断快照是否跨版本（跨版本丢弃，见 readPracticeSession）
+    build: APP_SHA,
     review: reviewKind.value,
     mode: mode.value,
     studyMode: isDrill.value ? 'practice' : studyMode.value,

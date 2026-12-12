@@ -217,4 +217,46 @@ describe('普通刷题 · 刷新题目不变（核心）', () => {
     const snap = readSnap()
     expect(snap.category).toBe('MySQL')
   })
+
+  /**
+   * 跨版本恢复会显示**假的批改结果**：
+   * 快照里 `selected` 存的是选项字母，而选项顺序会被洗牌脚本按题库版本重排，
+   * 旧版的「A」在新版指向另一条文本 —— 于是「我明明选对了却判错」。
+   * 所以构建标识不一致时必须丢弃快照。
+   */
+  it('构建标识不一致时丢弃快照（防止答案错位显示）', async () => {
+    const { wrapper } = await mountPractice({ mode: 'sequential' })
+    await pickPractice(wrapper)
+    expect(readSnap()).toBeTruthy()
+
+    // 模拟「上一版部署写入的快照」：把 build 改成别的值
+    const stale = readSnap()
+    sessionStorage.setItem(
+      STORAGE_KEYS.PRACTICE_SESSION,
+      JSON.stringify({ ...stale, build: 'stale-build-id', cursor: 3, selected: ['A'] })
+    )
+    unmountKeepStorage()
+
+    // 重新进入：应重抽，而不是恢复那条 cursor=3 的旧快照
+    const again = await mountPractice({ mode: 'sequential', started: '1' })
+    await flushPromises()
+    const snapAfter = readSnap()
+    expect(snapAfter.build).not.toBe('stale-build-id')
+    expect(snapAfter.cursor).toBe(0)
+  })
+
+  it('没有 build 字段的旧快照同样丢弃（字段上线前的历史数据）', async () => {
+    const { wrapper } = await mountPractice({ mode: 'sequential' })
+    await pickPractice(wrapper)
+    const snap = readSnap()
+
+    const legacy = { ...snap, cursor: 4 }
+    delete legacy.build
+    sessionStorage.setItem(STORAGE_KEYS.PRACTICE_SESSION, JSON.stringify(legacy))
+    unmountKeepStorage()
+
+    const again = await mountPractice({ mode: 'sequential', started: '1' })
+    await flushPromises()
+    expect(readSnap().cursor).toBe(0)
+  })
 })

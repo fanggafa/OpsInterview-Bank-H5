@@ -5,6 +5,7 @@ import {
   drillResult,
   normalizeMode,
   resolveStartIndex,
+  sessionMatchesBuild,
   summarizeRound,
 } from '@/utils/practice'
 
@@ -261,5 +262,43 @@ describe('drillResult · 每日一刷的分数与建议', () => {
   it('边界值落在较高一档（90 是优秀、89 是良好）', () => {
     expect(drillResult(90, 30).level).toBe('优秀')
     expect(drillResult(89, 30).level).toBe('良好')
+  })
+})
+
+describe('sessionMatchesBuild：跨版本的断点快照必须作废', () => {
+  /**
+   * 背景：快照里 `roundAnswers[id].selected` 存的是**选项字母**，
+   * 而选项顺序会被 `scripts/shuffle-bank-options.mjs` 按题库版本重排。
+   * 跨版本恢复会把旧版的「A」套到新版另一条文本上，显示成假的批改结果。
+   */
+
+  it('构建标识一致 → 可以恢复', () => {
+    expect(sessionMatchesBuild({ build: 'abc1234', ids: [1] }, 'abc1234')).toBe(true)
+  })
+
+  it('构建标识不同 → 不可恢复（核心：题库可能已重排）', () => {
+    expect(sessionMatchesBuild({ build: 'abc1234', ids: [1] }, 'def5678')).toBe(false)
+  })
+
+  it('没有 build 字段的旧快照 → 不可恢复', () => {
+    // 本字段上线前写入的快照必然来自重排前的题库，恢复它正好会显示错误答案
+    expect(sessionMatchesBuild({ ids: [1, 2], cursor: 1 }, 'abc1234')).toBe(false)
+  })
+
+  it('build 为空串 / 非字符串 → 不可恢复', () => {
+    expect(sessionMatchesBuild({ build: '' }, 'abc1234')).toBe(false)
+    expect(sessionMatchesBuild({ build: null }, 'abc1234')).toBe(false)
+    expect(sessionMatchesBuild({ build: 123 }, 'abc1234')).toBe(false)
+  })
+
+  it('当前构建标识缺失 → 不可恢复（宁可不续，也不能错判）', () => {
+    expect(sessionMatchesBuild({ build: 'abc1234' }, '')).toBe(false)
+    expect(sessionMatchesBuild({ build: 'abc1234' }, undefined)).toBe(false)
+  })
+
+  it('快照为空 / 非对象 → 不可恢复', () => {
+    expect(sessionMatchesBuild(null, 'abc1234')).toBe(false)
+    expect(sessionMatchesBuild(undefined, 'abc1234')).toBe(false)
+    expect(sessionMatchesBuild('abc', 'abc1234')).toBe(false)
   })
 })
