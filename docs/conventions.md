@@ -171,28 +171,47 @@ git checkout -b feat/你的改动
 # 3. 提交前必须验证（任一失败都不要提交）
 npm run verify
 
-# 4. 提交并推送
-git add -A
+# 4. 升版本号（提交类型决定版本位），并提交
+npm run next-version -- --write
+git add package.json 你的改动文件
 git commit -m "feat: 一句话说明改了什么"
 git push -u origin feat/你的改动
 
 # 5. 提 PR，等两个 check 变绿后 Squash and merge
 
-# 6. 同步本地
+# 6. 同步本地、打 tag、清分支
 git checkout main
 git pull
+git tag -a v1.0.0 -m "v1.0.0：一句话说明"
+git push origin v1.0.0
 git branch -d feat/你的改动
 ```
 
+> ⚠️ **不要 `git add -A`。** 按文件名逐个 add。
+>
+> 踩过一次：临时写的 `.commit-msg.txt`（存提交信息的草稿）被 `-A` 一起提交进了仓库。
+> 这个仓库还有 `public/data/questions.json` 这种由脚本生成、极易被顺手带上的大文件。
+> 每次 add 前先 `git status --short` 看一眼，只加你真改过的。
+
 ### 分支命名
 
-| 前缀 | 用于 |
-|---|---|
-| `feat/` | 新功能 |
-| `fix/` | 修 bug |
-| `docs/` | 文档 |
-| `chore/` | 工程配置、依赖升级 |
-| `content/` | 题库内容增删改 |
+完整规则（含命名格式、生命周期、为什么不用 `release/`/`hotfix/`）见
+[`docs/versioning.md`](./versioning.md) 第二节。这里只留速查表：
+
+| 前缀 | 用于 | 版本位 |
+|---|---|---|
+| `feat/` | 新功能 | MINOR |
+| `fix/` | 修 bug | PATCH |
+| `docs/` | 文档 | PATCH |
+| `chore/` | 工程配置、依赖升级、脚本 | PATCH |
+| `refactor/` | 重构，行为不变 | PATCH |
+| `style/` | 格式、样式，不改逻辑 | PATCH |
+| `perf/` | 性能优化 | PATCH |
+| `test/` | 只改测试 | PATCH |
+| `content/` | 题库内容增删改 | PATCH |
+
+格式：`<类型>/<小写连字符描述>`，**只用 ASCII**（`feat/weak-item-timed-drill` ✓，
+`feat/薄弱项` ✗）。合并后立刻删分支。
 
 ### PR 正文用模板，不要另写
 
