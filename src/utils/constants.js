@@ -383,13 +383,15 @@ export const REVIEW_MODES = ['dailyDrill', 'wrong', 'due', 'weak']
  * `due` 也是 30 题，但它是**上限**：日程里到期不足 30 题时有几道做几道，
  * 不会为了凑数去抽没到期的题 —— 抽没到期的题等于破坏复习节奏。
  *
- * `weak` 的 15 题与 `utils/recommend.js` 的 `QUESTIONS_PER_ITEM` 一致：
- * 薄弱项推荐的定位是「一次消掉一个小缺口」，15 题大约 7~8 分钟 ——
- * 比 30 题轻（不会一想到就不想开始），又比 10 题更有「练到了」的感觉：
- * 10 题里若错两三道，剩下的正确率波动太大，看不出这块到底补上没。
- * 两处数字必须相同 —— 否则「推荐说这 15 道」和「实际抽的 30 道」会对不上。
+ * `weak` 的 30 题与每日一刷对齐了（2026-12 用户确认）。
+ *
+ * 早先是 15 题：定位是「一次消掉一个小缺口」。
+ * 但改成限时自测以后，它和每日一刷 / 每日复习是同一类东西 ——
+ * 三者都是「抽一批题、限时 20 分钟、交卷给分」，
+ * 题量再不一样会让分数没法横向比（同样 20 分钟，做 15 题和 30 题不是一回事）。
+ * 题库里**选择题最少的分类也有 30 道**（平台工程），所以任何分类都凑得齐。
  */
-export const REVIEW_SIZES = { dailyDrill: 30, wrong: 30, due: 30, weak: 15 }
+export const REVIEW_SIZES = { dailyDrill: 30, wrong: 30, due: 30, weak: 30 }
 
 /**
  * 限时自测型的复习赛（走完整「倒计时 → 交卷 → 结果页」流程）。
@@ -397,9 +399,12 @@ export const REVIEW_SIZES = { dailyDrill: 30, wrong: 30, due: 30, weak: 15 }
  * 2026-11：先前只有 dailyDrill 走这套流程，wrong 是「随便练练」的普通练习。
  * 现在两者定位一致（每天限时自测一次），所以共用。
  *
+ * 2026-12：`weak` 也并进来 —— 用户要求「薄弱项做成每日一刷那种抽题考试」。
+ * 它从「不限时的推荐清单」变成了第三种自测，三者共用同一套流程。
+ *
  * **`due` 刻意不在里面**：间隔复习不限时、不打分，见 REVIEW_MODES 的说明。
  */
-export const TIMED_REVIEW_MODES = ['dailyDrill', 'wrong']
+export const TIMED_REVIEW_MODES = ['dailyDrill', 'wrong', 'weak']
 /**
  * 限时时长（秒）：20 分钟。
  *
