@@ -200,7 +200,14 @@ describe('布局回归 · 题干长串会挡住收藏星标', () => {
   })
 
   it('题目数据里确实存在会被撑爆的长串（这不是假想问题）', () => {
-    const idx = JSON.parse(read('dist/data/questions-index.json'))
+    /**
+     * 读 `public/` 而不是 `dist/`：CI 的步骤顺序是
+     * check:encoding → validate:data → **test** → build，
+     * test 跑的时候 `dist/` 还不存在，读它会让 CI 挂掉（本地却因为
+     * 手动 build 过而通过 —— 这种「只在 CI 挂」的坑最难查）。
+     * `dist/` 里的这份本来就是 build 从 `public/` 复制过去的。
+     */
+    const idx = JSON.parse(read('public/data/questions-index.json'))
     // 找出最长的不可断 ASCII 串
     let longest = ''
     for (const q of idx) {
