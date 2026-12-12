@@ -1,0 +1,434 @@
+[
+  {
+    "id": 10191,
+    "type": "single",
+    "category": "Kubernetes",
+    "difficulty": "中等",
+    "frequency": "高频",
+    "question": "团队讨论要不要把单集群拆成多集群。以下哪条对多集群动机与单集群物理上限的判断最准确？",
+    "options": [
+      {
+        "key": "A",
+        "text": "主要动机是绕开 etcd 的存储上限，换用分片 etcd 就能把单集群做到无限规模"
+      },
+      {
+        "key": "B",
+        "text": "多集群只是运维习惯问题，单集群在容量和故障域上没有上限，扩机器就足够"
+      },
+      {
+        "key": "C",
+        "text": "故障域隔离、合规地域、异构容量与混合云是主因，还有 etcd 与 API 的上限"
+      },
+      {
+        "key": "D",
+        "text": "多集群能直接降低单位算力成本，成员集群可以共享同一套控制面与镜像仓库"
+      }
+    ],
+    "answer": [
+      "C"
+    ],
+    "explanation": "## 一、多集群的四个真实动机\n\n故障隔离排第一：单集群的 etcd、API Server 与 CNI 都是共享失效域，控制面抖动会同时打到所有租户。合规地域是硬约束：数据驻留要求决定 Pod 与存储必须落在特定司法辖区，一个集群跨不过去。异构容量指边缘节点、GPU 机型、老旧内核对 CNI 和 DaemonSet 版本的要求互相打架。混合云与多云则是为了避开单一供应商锁定和单点议价。\n\n## 二、单集群的物理上限\n\n```\netcd 键空间与写入 QPS：大集群普遍在 5000 节点、15 万 Pod 量级开始吃力\nAPI Server 的 watch 连接数与 list 放大：控制器越多，list 峰值越难控住\nkube-proxy 的 iptables/ipvs 规则：随 Service 与 Endpoint 数量线性膨胀\n```\n\n这些上限不是「加机器」能解决的，而是控制面架构决定的。多集群的本质是把一个巨大的共享失效域切成若干可以独立演进、独立爆炸的小域，代价是跨域通信与统一治理成本上升。所以判断标准不是「集群多就先进」，而是共享域是否已经成为瓶颈或合规障碍。\n\n## 三、错误选项\n\n**A 错**：etcd 分片不是换个二进制就能无限扩，键空间、watch 数量与 API Server 内存仍是瓶颈，而且分片本身会引入跨片一致性治理难题。\n**B 错**：容量与故障域都有物理上限，扩机器只能推迟到达上限的时间，消除不了控制面的架构约束。\n**D 错**：多集群恰恰是成本增加项，控制面、监控、日志都要按集群各来一套，真正能共享的只有镜像仓库这类外围设施。",
+    "tags": [
+      "选型",
+      "多集群",
+      "故障域",
+      "容量规划"
+    ]
+  },
+  {
+    "id": 10192,
+    "type": "single",
+    "category": "Kubernetes",
+    "difficulty": "中等",
+    "frequency": "高频",
+    "question": "有人提议用一套 Ansible 脚本加 kubeadm 管理 40 个集群的创建与升级，另一人主张上 Cluster API。后者的核心区别是什么？",
+    "options": [
+      {
+        "key": "A",
+        "text": "Cluster 与 Machine 是 CRD，集群和节点成为被控制器持续调谐的声明式对象，不是一次性脚本"
+      },
+      {
+        "key": "B",
+        "text": "Cluster API 只是把 kubeadm 包了一层 CLI，本质仍是命令式脚本，升级时同样需要人工介入"
+      },
+      {
+        "key": "C",
+        "text": "Cluster API 管的是应用工作负载分发，集群本身的创建与升级仍需外部脚本配合完成"
+      },
+      {
+        "key": "D",
+        "text": "Cluster API 只能创建集群不能升级，版本升级必须回到 kubeadm 手工逐台执行"
+      }
+    ],
+    "answer": [
+      "A"
+    ],
+    "explanation": "## 一、声明式与命令式的分界\n\n```\napiVersion: cluster.x-k8s.io/v1beta1\nkind: Cluster\nmetadata:\n  name: prod-sh\nspec:\n  infrastructureRef:\n    apiVersion: infrastructure.cluster.x-k8s.io/v1beta1\n    kind: AWSCluster\n---\napiVersion: cluster.x-k8s.io/v1beta1\nkind: MachineDeployment\nspec:\n  replicas: 6\n```\n\nCluster API 的关键不是「用 Go 重写了 kubeadm」，而是把集群抽象成 CRD：Cluster 描述期望的集群形态，MachineDeployment 描述期望的节点池，控制器不停把现实调谐到期望。手工跑一次 kubeadm init 之后脚本就退场了，而 Cluster 对象会一直存在，被反复 reconcile。\n\n## 二、升级为什么必须声明式\n\n集群升级涉及控制面版本、节点镜像、etcd 快照、证书轮换多个步骤，任一步失败都要能重入。声明式的价值在于：升级就是把 spec.version 改掉，控制器按 MachineDeployment 滚动替换，失败的机器停在旧版本而不是整批不可用。用脚本做同一件事，就得自己实现幂等、重试、断点续跑和状态记录，等于重写一轮控制器。\n\n## 三、错误选项\n\n**B 错**：包一层 CLI 仍然是命令式，本质差别在于是否持续调谐；CAPI 的控制器会反复纠正漂移，脚本不会。\n**C 错**：把应用分发和集群生命周期搞混了，那是 Karmada 与 Argo CD 的职责，CAPI 不负责 Deployment 落在哪个集群。\n**D 错**：CAPI 完全支持版本升级，改 Cluster 与 MachineDeployment 的 version 字段即可滚动完成，不需要回到手工 kubeadm。",
+    "tags": [
+      "原理",
+      "Cluster API",
+      "声明式",
+      "生命周期"
+    ]
+  },
+  {
+    "id": 10193,
+    "type": "single",
+    "category": "Kubernetes",
+    "difficulty": "困难",
+    "frequency": "高频",
+    "question": "评审会上争论该选 Karmada 还是 Cluster API。以下哪条定位判断是对的？",
+    "options": [
+      {
+        "key": "A",
+        "text": "两者是同类竞品，Karmada 可创建成员集群，Cluster API 能分发应用"
+      },
+      {
+        "key": "B",
+        "text": "Karmada 负责集群生命周期，Cluster API 负责应用分发，与认知相反"
+      },
+      {
+        "key": "C",
+        "text": "两者都是调度器插件，差别只在 Karmada 支持多云而不限厂商"
+      },
+      {
+        "key": "D",
+        "text": "Cluster API 管集群生命周期，Karmada 管应用分发与调度决策"
+      }
+    ],
+    "answer": [
+      "D"
+    ],
+    "explanation": "## 一、两者管的对象不同\n\n```\nCluster API：Cluster / MachineDeployment / Machine\n  → 集群这个对象从哪来、节点池多大、版本多少、怎么滚动升级\nKarmada：PropagationPolicy / OverridePolicy / ResourceBinding\n  → 已有的 Deployment 复制到哪些成员集群、副本怎么分、参数怎么差异化\n```\n\n一句话：CAPI 造集群，Karmada 用集群。两者是叠加关系而非替代关系，完全可以先用 CAPI 把成员集群创建出来，再把它们注册进 Karmada 做应用分发。\n\n## 二、面试里常见的混淆\n\n把两者当竞品的人通常只看到「都能管很多集群」这一层。区别在作用对象：CAPI 的 reconcile 输入是基础设施（云 API、镜像、引导配置），Karmada 的输入是应用清单和调度约束。CAPI 里没有 PropagationPolicy，Karmada 里也不负责创建节点。判断一道题该用哪个词，先问「被管理的是集群还是工作负载」。\n\n## 三、错误选项\n\n**A 错**：Karmada 不创建成员集群，Cluster API 也不分发 Deployment，说两者可互相替代是典型的功能错位。\n**B 错**：方向说反了，集群生命周期是 CAPI 的活，应用分发是 Karmada 的活。\n**C 错**：Karmada 是独立控制面而不是调度器插件，CAPI 也不限单一云，它有多家 infrastructure provider。",
+    "tags": [
+      "选型",
+      "Karmada",
+      "Cluster API",
+      "定位"
+    ]
+  },
+  {
+    "id": 10194,
+    "type": "single",
+    "category": "Kubernetes",
+    "difficulty": "中等",
+    "frequency": "高频",
+    "question": "把一份 Deployment 分发到三个成员集群，Karmada 里最直接的做法是什么？",
+    "options": [
+      {
+        "key": "A",
+        "text": "给 Deployment 加 clusterSelector 注解，由 apiserver 准入控制器自动复制"
+      },
+      {
+        "key": "B",
+        "text": "写 PropagationPolicy 声明资源模板与目标集群的匹配规则，由控制器生成 Work"
+      },
+      {
+        "key": "C",
+        "text": "在三个成员集群各手工 kubectl apply 一次，再用标签把同名资源关联起来"
+      },
+      {
+        "key": "D",
+        "text": "使用 ResourceBinding 手工写三份 binding 对象，逐条指定目标集群与副本"
+      }
+    ],
+    "answer": [
+      "B"
+    ],
+    "explanation": "## 一、PropagationPolicy 的作用\n\n```\napiVersion: policy.karmada.io/v1alpha1\nkind: PropagationPolicy\nmetadata:\n  name: deploy-web\nspec:\n  resourceSelectors:\n    - apiVersion: apps/v1\n      kind: Deployment\n      name: web\n  placement:\n    clusterAffinity:\n      clusterNames: [sh-1, bj-1, gz-1]\n    spreadConstraints:\n      - spreadByField: cluster\n        maxGroups: 3\n```\n\n它做两件事：用 resourceSelectors 选中要分发的资源，用 placement 声明目标集群与分布约束。控制器据此生成 ResourceBinding，再由执行器在每个成员集群生成 Work 对象落地。\n\n## 二、为什么中间要多一层 binding\n\n直接往成员集群 apply 会让状态散落在各集群，回收集群时找不到痕迹。ResourceBinding 把「哪些资源送到哪里、当前是否已同步」记在控制面，删除 PropagationPolicy 时能顺着 binding 清理干净。OverridePolicy 是同一机制的差异化分支：给某个集群换镜像、调副本、改亲和性，不用分叉清单。\n\n## 三、错误选项\n\n**A 错**：Karmada 的 apiserver 不会凭注解自动复制资源，注解只是辅助信息，真正的分发靠策略对象驱动的控制器。\n**C 错**：手工 apply 出来的副本不受控制面管理，删除或回滚时无法收敛，也做不了副本分配。\n**D 错**：ResourceBinding 通常由控制器按策略自动生成，手写 binding 等于绕过策略层，维护成本极高。",
+    "tags": [
+      "原理",
+      "Karmada",
+      "PropagationPolicy",
+      "分发"
+    ]
+  },
+  {
+    "id": 10195,
+    "type": "single",
+    "category": "Kubernetes",
+    "difficulty": "中等",
+    "frequency": "中频",
+    "question": "同一个无状态 API 服务要部署到三个集群，希望每个集群都有完整可承载全量流量的副本。应选哪种调度策略？",
+    "options": [
+      {
+        "key": "A",
+        "text": "Duplicated 复制：每个集群各一份完整副本，适合容灾就近读"
+      },
+      {
+        "key": "B",
+        "text": "Divided 分裂：按权重把总副本切给各集群，各自只承载一部分"
+      },
+      {
+        "key": "C",
+        "text": "Aggregated 聚合：所有副本仍落在控制面集群，成员只做转发"
+      },
+      {
+        "key": "D",
+        "text": "Divided 分裂并把权重设为相等，各集群仍只能持有部分副本"
+      }
+    ],
+    "answer": [
+      "A"
+    ],
+    "explanation": "## 一、复制与分裂的语义\n\n```\nDuplicated（复制）：每个目标集群都拿到完整副本，总副本 = 副本数 × 集群数\nDivided（分裂）：总副本按权重切给各集群，各集群只承载一部分，总和 = 副本数\n```\n\n选择依据是「每个集群要不要能独立承接全量流量」。容灾、就近读、单元化部署选复制；全局总量固定、按容量比例分摊选分裂。策略写在 PropagationPolicy 的 replicaSchedulingStrategy 里，改一行就能切换语义，但容量规划完全不同。\n\n## 二、常见误用\n\n把容灾应用配成分裂是最典型的坑：三个集群各拿三分之一副本，主集群故障时剩下两个集群各只能扛三分之一流量，容量瞬间不足。反过来，把有状态的主从数据库配成复制，会得到两套都在写的主库，冲突只能靠人工对账。先想清楚「故障时谁能接住流量」，再决定策略。\n\n## 三、错误选项\n\n**B 错**：这是分裂，每个集群只承载一部分副本，无法独立承接全量流量，与题干要求的容灾能力不符。\n**C 错**：Karmada 没有把副本全留在控制面集群的聚合策略，成员集群也不是纯转发入口。\n**D 错**：分裂即便权重相等，也是把总副本数三等分，不会让每个集群都持有完整副本。",
+    "tags": [
+      "设计",
+      "Karmada",
+      "调度策略",
+      "容灾"
+    ]
+  },
+  {
+    "id": 10196,
+    "type": "single",
+    "category": "Kubernetes",
+    "difficulty": "中等",
+    "frequency": "中频",
+    "question": "两个集群各有一个同名的 backend Service，需要跨集群互相解析并访问对方 Pod。这属于哪类问题、用什么解决？",
+    "options": [
+      {
+        "key": "A",
+        "text": "属于镜像同步问题，用 Harbor 的 replication 规则把镜像复制到两个集群即可"
+      },
+      {
+        "key": "B",
+        "text": "属于 Ingress 配置问题，给两个集群配同一个域名证书就能解析到对方 Service"
+      },
+      {
+        "key": "C",
+        "text": "属于多集群服务发现，Submariner 打通跨集群 DNS 与数据面，MCS 提供标准对象"
+      },
+      {
+        "key": "D",
+        "text": "属于 CNI 版本不一致，统一两个集群的 Calico 版本后同名 Service 会自动互通"
+      }
+    ],
+    "answer": [
+      "C"
+    ],
+    "explanation": "## 一、MCS 与 Submariner 的分工\n\n```\nMCS API：定义 ServiceExport / ServiceImport 等标准对象，声明「哪些 Service 要跨集群导出」\nSubmariner：实现层，用 broker 交换集群信息，打通跨集群 DNS 与加密数据面（IPsec/WireGuard）\n```\n\n同名的 backend Service 在两个集群里各有一套 Endpoint，跨集群访问要解决两件事：名字怎么解析到对端、报文怎么走到对端 Pod。MCS 只给标准抽象，真正干活的是 Submariner 这类实现；只装 MCS CRD 而不装实现，ServiceImport 会一直是空壳。\n\n## 二、先判断问题类型\n\n看到「同名 Service 互相访问」「跨集群 DNS」就该归到多集群服务发现。缺的既不是镜像也不是证书，而是集群之间没有共享的服务注册表与数据面通道。排障时先 dig 一下对端名字能不能解析，再 curl 对端 ClusterIP，两步就能把 DNS 问题和路由问题分开。\n\n## 三、错误选项\n\n**A 错**：镜像复制只解决运行时从哪拉镜像，跟 Service 解析和网络可达性完全无关。\n**B 错**：证书只影响 TLS 校验，两个集群仍各自有独立的 CoreDNS 域，不会因为证书相同就互相解析。\n**D 错**：Calico 版本一致只是 CNI 兼容的前提，跨集群路由与 DNS 仍需要网关或 broker 额外打通。",
+    "tags": [
+      "原理",
+      "MCS",
+      "Submariner",
+      "服务发现"
+    ]
+  },
+  {
+    "id": 10197,
+    "type": "single",
+    "category": "Kubernetes",
+    "difficulty": "困难",
+    "frequency": "中频",
+    "question": "跨集群访问对端 Service，有 DNS 直接解析对端地址和经网关走 L7 两条路。两者怎么取舍？",
+    "options": [
+      {
+        "key": "A",
+        "text": "DNS 路线必须依赖节点本地 kube-proxy 同步，任何跨集群访问都不可能走通"
+      },
+      {
+        "key": "B",
+        "text": "网关路线性能永远优于 DNS 路线，因为它绕过了 kube-proxy 的 iptables 规则"
+      },
+      {
+        "key": "C",
+        "text": "两条路可以互换：网关路线也能让客户端直接解析到对端 Pod IP 做点对点连接"
+      },
+      {
+        "key": "D",
+        "text": "DNS 路线延迟低但要求数据面互通，网关路线解耦集群网络但要处理 TLS 与超时"
+      }
+    ],
+    "answer": [
+      "D"
+    ],
+    "explanation": "## 一、两条路的本质区别\n\n```\nDNS 路线：客户端 CoreDNS 把对端 Service 解析成对端地址，要求集群间三层或隧道互通\n网关路线：客户端访问本集群网关，网关按 Host/Path 转发到对端 Ingress，只要求 L7 可达\n```\n\nDNS 路线延迟低、语义接近本地调用，但把两个集群的网络耦合成一张大网，广播域和故障域一起放大。网关路线解耦，代价是多一跳、要自己处理 TLS 终止、超时与重试语义，还要维护路由映射表。\n\n## 二、怎么选\n\n东西向大流量、延迟敏感的内部调用适合 DNS 或数据面直连；跨云、跨信任域、跨团队的访问走网关更安全可控。混合场景也常见：数据面用 Submariner 打通核心服务，边缘接入统一走网关。判断时先问信任边界在哪，再比延迟预算。\n\n## 三、错误选项\n\n**A 错**：DNS 路线正是靠跨集群 DNS 与数据面隧道实现的，kube-proxy 只解决本集群 Service 转发，不是全链路前提。\n**B 错**：网关多一跳且要做 TLS 终止与协议解析，性能通常不优于直连，它的优势是解耦而不是更快。\n**C 错**：网关路线不暴露对端 Pod IP，客户端拿到的只是网关地址，做不了点对点 Pod 连接。",
+    "tags": [
+      "选型",
+      "DNS",
+      "网关",
+      "跨集群"
+    ]
+  },
+  {
+    "id": 10198,
+    "type": "single",
+    "category": "Kubernetes",
+    "difficulty": "中等",
+    "frequency": "中频",
+    "question": "用 Argo CD 管理 15 个集群的同一套基础组件，希望新增集群后自动纳管而不用逐一手写 Application。怎么做？",
+    "options": [
+      {
+        "key": "A",
+        "text": "为每个集群手写一个 Application，用 labels 分组，新集群复制粘贴改地址"
+      },
+      {
+        "key": "B",
+        "text": "用 ApplicationSet 的 cluster generator 按集群标签自动生成对象"
+      },
+      {
+        "key": "C",
+        "text": "用 Flux 的 Kustomize overlay 目录，为每个集群维护一份 patch 并手工追加"
+      },
+      {
+        "key": "D",
+        "text": "把 Application 放进 Helm chart，用 values 里的集群列表循环渲染多个对象"
+      }
+    ],
+    "answer": [
+      "B"
+    ],
+    "explanation": "## 一、ApplicationSet 的生成器\n\n```\napiVersion: argoproj.io/v1alpha1\nkind: ApplicationSet\nspec:\n  generators:\n    - clusters:\n        selector:\n          matchLabels:\n            env: prod\n  template:\n    metadata:\n      name: 'base-{{name}}'\n    spec:\n      destination:\n        server: '{{server}}'\n```\n\ncluster generator 读取 Argo CD 已注册的集群及其标签，为每个匹配集群渲染一个 Application。新增集群只需注册并打标签，仓库一行都不用改。除此之外还有 git generator 与 matrix generator，可以把「集群维度」和「分支维度」交叉组合。\n\n## 二、为什么不手写或 Helm 循环\n\n手写 Application 的规模一上来就退化成复制粘贴，集群地址与标签容易写错且无法审计。用 Helm 渲染多个 Application 能省一点，但集群清单仍躺在 values 里，与 GitOps 的「Git 是唯一事实来源」冲突——真正的集群注册信息不在 Git 里。ApplicationSet 把集群清单交给集群注册表，让生成逻辑和数据源分离。\n\n## 三、错误选项\n\n**A 错**：手工复制粘贴正是要消除的对象，规模增长后标签与 server 地址极易失真，新增集群必须改仓库。\n**C 错**：overlay 目录解决的是同一集群内的配置差异，集群维度仍需人工追加，做不到自动纳管新集群。\n**D 错**：这是把 Application 当模板渲染的变通做法，集群地址要人工维护在 values 中，且失去了自动发现能力。",
+    "tags": [
+      "设计",
+      "GitOps",
+      "Argo CD",
+      "ApplicationSet"
+    ]
+  },
+  {
+    "id": 10199,
+    "type": "single",
+    "category": "Kubernetes",
+    "difficulty": "困难",
+    "frequency": "高频",
+    "question": "有人说多集群天然高可用，把应用扔到三个集群就万事大吉。以下哪条判断更站得住？",
+    "options": [
+      {
+        "key": "A",
+        "text": "只要集群数达到三个以上，控制面挂掉也一定不影响成员集群上的应用运行"
+      },
+      {
+        "key": "B",
+        "text": "多集群之间没有任何耦合风险，唯一要防的是节点硬件故障与磁盘写满问题"
+      },
+      {
+        "key": "C",
+        "text": "故障域只取决于机房数量，同机房内多集群与单集群的爆炸半径完全一致"
+      },
+      {
+        "key": "D",
+        "text": "共享上游控制面、专线或同一套 etcd 快照备份，就退化为单故障域"
+      }
+    ],
+    "answer": [
+      "D"
+    ],
+    "explanation": "## 一、多集群不等于多故障域\n\n```\n真隔离：独立控制面 + 独立 etcd + 独立网络与电力 + 独立备份\n伪隔离：共享一条专线 / 共享一个对象存储放 etcd 快照 / 共享 DNS 与镜像仓库\n```\n\n「一个控制面挂全挂」指所有成员集群回连同一个上游控制面，控制面故障会让所有集群同时失去变更能力。反方向的「互相拖垮」指共享组件出问题引发连锁：共享 etcd 备份桶损坏、共享镜像仓库不可用导致所有集群都拉不到镜像。两个方向的耦合都要在设计时逐个点名。\n\n## 二、怎么验证爆炸半径\n\n演练时逐项断掉：专线、DNS、镜像仓库、备份存储、上游控制面。若掉任一项就导致所有集群同时不可用，那这套多集群只是逻辑分片，不是物理故障隔离。认真做的团队会把「成员集群能否在失联后继续按最后状态运行」当作一条验收项。\n\n## 三、错误选项\n\n**A 错**：集群数量不构成隔离，控制面仍可能被共享，而且成员集群常依赖同一套上游认证与镜像源。\n**B 错**：多集群之间有大量隐性耦合（DNS、镜像、证书、GitOps 控制面），远不止节点级故障。\n**C 错**：故障域由控制面、网络、存储与依赖链共同决定，同机房两个独立集群的爆炸半径也小于一个集群。",
+    "tags": [
+      "设计",
+      "故障域",
+      "高可用",
+      "爆炸半径"
+    ]
+  },
+  {
+    "id": 10200,
+    "type": "single",
+    "category": "Kubernetes",
+    "difficulty": "困难",
+    "frequency": "中频",
+    "question": "8 个集群各跑一套 Prometheus，要做统一看板。远端写入与联邦查询该怎么取舍？",
+    "options": [
+      {
+        "key": "A",
+        "text": "远端写入适合长周期与关联分析但存储压力大；联邦只拉聚合值，丢标签与精度"
+      },
+      {
+        "key": "B",
+        "text": "联邦查询最稳：中心按 interval 只拉聚合指标，原始指标不外传"
+      },
+      {
+        "key": "C",
+        "text": "两者没有本质差别，都只是 Prometheus 的抓取配置开关，选哪个只看团队习惯"
+      },
+      {
+        "key": "D",
+        "text": "远端写入必须关闭所有 recording rule，否则中心侧会出现重复计算的指标"
+      }
+    ],
+    "answer": [
+      "A"
+    ],
+    "explanation": "## 一、两种聚合方式\n\n```\n远端写入 remote_write：各集群 Prometheus 把原始样本推到中心（Thanos/Mimir/VictoriaMetrics）\n联邦 federation：中心按 interval 拉各集群的 /federate 端点，只取匹配到的指标序列\n```\n\n远端写入保留全部标签与精度，适合跨集群关联查询和长周期存储，但网络带宽与中心存储压力大。联邦只拉 recording rule 产出的聚合值，成本低但丢标签、丢精度，中心侧的抓取间隔就是精度上限。\n\n## 二、取舍建议\n\n排障与容量分析要原始数据，选远端写入；只要 SLO 大盘和趋势，联邦足够。常见折中是分层：远端写入保留 30 天原始样本，长期归档做下采样，既压住存储又保住下钻能力。另外注意 remote_write 的队列与重试配置，中心抖动时本地磁盘会被 WAL 撑满，这是很典型的次生故障。\n\n## 三、错误选项\n\n**B 错**：联邦只拿到聚合值，跨集群按 Pod 或实例维度下钻就断了，说它「最稳」不成立。\n**C 错**：两者是不同架构，一个推一个拉，数据粒度和成本差异很大，不是简单的抓取开关。\n**D 错**：recording rule 与远端写入并不冲突，关掉它反而丢掉预聚合指标，重复计算的说法不成立。",
+    "tags": [
+      "选型",
+      "可观测性",
+      "Prometheus",
+      "联邦"
+    ]
+  },
+  {
+    "id": 10201,
+    "type": "single",
+    "category": "Kubernetes",
+    "difficulty": "中等",
+    "frequency": "高频",
+    "question": "生产有 6 个集群要从 1.27 升到 1.29，灰度顺序和版本漂移控制该怎么定？",
+    "options": [
+      {
+        "key": "A",
+        "text": "所有集群同时升级以缩短窗口，控制面与节点一起换，出问题整体回滚即可"
+      },
+      {
+        "key": "B",
+        "text": "先控制面后节点，同一集群内不跳小版本，按集群灰度并控制版本漂移"
+      },
+      {
+        "key": "C",
+        "text": "先升全部工作节点再升控制面，让节点提前适配新版本 API，减少中断风险"
+      },
+      {
+        "key": "D",
+        "text": "先在最大的集群验证，其余集群直接跳到最新版，避免多次小版本折腾"
+      }
+    ],
+    "answer": [
+      "B"
+    ],
+    "explanation": "## 一、升级顺序与漂移控制\n\n```\nkubeadm upgrade plan\nkubectl drain node-1 --ignore-daemonsets --delete-emptydir-data\nkubeadm upgrade node\n# 控制面先升，节点池随后滚动；同一集群不允许跳小版本\n```\n\n控制面先升是保证 API 兼容：新版 API Server 能服务旧版组件，反过来新组件连旧 apiserver 常因 API 缺失直接失败。节点必须逐个 cordon 与 drain 后滚动，跳小版本会让 kubelet 与 apiserver 的版本偏移超出支持窗口，出问题时官方也不背书。\n\n## 二、灰度顺序\n\n先非生产再到生产，先小集群再大集群，同一云厂商内先一个可用区。版本漂移控制在正负一个小版本内，否则 API 弃用会让老集群的清单在新版上直接创建失败。升级前要跑一遍废弃 API 扫描（kubectl deprecations 或 pluto），把 v1beta1 之类的清单提前改掉。\n\n## 三、错误选项\n\n**A 错**：控制面与节点同时换没有回退路径，一旦新版 apiserver 与旧 kubelet 不兼容，整个集群一起不可用。\n**C 错**：顺序说反了，先升节点会遇到旧 apiserver 不认识新 kubelet 上报字段的情况，标准做法是控制面先行。\n**D 错**：跳过小版本违反 Kubernetes 的版本偏移策略，跨两个小版本升级不受支持，风险远高于多升几次。",
+    "tags": [
+      "运维",
+      "升级",
+      "版本漂移",
+      "灰度"
+    ]
+  },
+  {
+    "id": 10202,
+    "type": "single",
+    "category": "Kubernetes",
+    "difficulty": "中等",
+    "frequency": "中频",
+    "question": "从 1 个集群扩到 10 个集群后，账单涨幅远超预期。以下哪条成本分析最接近真相？",
+    "options": [
+      {
+        "key": "A",
+        "text": "成本主要来自业务 Pod，集群数量不影响固定开销，涨幅只是业务自然增长"
+      },
+      {
+        "key": "B",
+        "text": "多集群省掉大量节点，控制面开销可忽略，超支通常来自网络出流量计费"
+      },
+      {
+        "key": "C",
+        "text": "每个集群都有一套控制面、监控、日志与镜像缓存的固定开销，小集群摊不平"
+      },
+      {
+        "key": "D",
+        "text": "集群数量与成本无关，只要每个集群的节点规格一致，账单就线性可预测"
+      }
+    ],
+    "answer": [
+      "C"
+    ],
+    "explanation": "## 一、固定开销从哪来\n\n```\n每个集群：控制面 3 节点（etcd + apiserver + controller/scheduler）\n          Prometheus + 日志采集 + 镜像缓存 + CNI/DNS 等系统组件\n          证书轮换、备份、GitOps agent、告警规则各一套\n```\n\n控制面按集群计费，与业务规模无关。10 个各 5 节点的小集群，控制面与监控的开销很可能超过业务节点本身，这就是「小集群摊不平」的结构性原因。集群越小，固定成本占比越难看。\n\n## 二、怎么算这笔账\n\n按「集群数 × 单集群固定成本 + 业务总量 × 单位成本」估算，再叠加跨集群流量费与人力成本。常见优化是合并小集群、用托管的虚拟控制面（vCluster 等）摊薄控制面，或者把日志与监控收敛成一套中心化服务，而不是每个集群都配齐全套。拆分之前先算清每个新集群的固定成本，很多「为了隔离」的拆分其实是拿钱买心理安慰。\n\n## 三、错误选项\n\n**A 错**：集群数量直接决定控制面与监控的套数，固定开销随集群数增长，不是业务量自然增长能解释的。\n**B 错**：控制面开销不可忽略，小集群里它常常是主要成本，出流量只是其中一项。\n**D 错**：节点规格一致也不保证线性，控制面与监控是每集群一套的固定项，小集群单位成本更高。",
+    "tags": [
+      "成本",
+      "多集群",
+      "控制面",
+      "固定开销"
+    ]
+  }
+]

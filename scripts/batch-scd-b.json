@@ -1,0 +1,361 @@
+[
+  {
+    "id": 10647,
+    "type": "single",
+    "category": "CI/CD",
+    "difficulty": "中等",
+    "frequency": "高频",
+    "question": "流水线里用云 AK、SSH 私钥这类长期凭据做部署认证，最该优先改成什么方案？",
+    "options": [
+      {
+        "key": "A",
+        "text": "由 CI 平台签 OIDC 令牌向云 STS 换分钟级临时凭证，不再保存长期密钥"
+      },
+      {
+        "key": "B",
+        "text": "把长期 AK 加密后存进仓库的加密变量，构建时解密注入环境变量使用"
+      },
+      {
+        "key": "C",
+        "text": "把 AK 拆成两半分别放在 CI 变量和制品库里，运行时再拼装复原后调用云 API"
+      },
+      {
+        "key": "D",
+        "text": "为 CI 单独申请一对权限收窄的长期 AK，并开启操作审计和失败告警"
+      }
+    ],
+    "answer": [
+      "A"
+    ],
+    "explanation": "## 一、长期凭据在构建环境里的暴露面\n\nCI 变量里的长期 AK 一旦写进仓库设置，生命周期就和密钥轮转流程绑死，而构建环境恰恰是最难收敛的地方：runner 可能被复用，日志会被打包上传，任何一步 echo 环境变量或误开的 debug 模式都会把它摊在构建日志里；一个恶意 PR、一个被投毒的第三方 Action，都能顺手把它带走。密钥一旦进了日志或制品就等于永久泄露，只能靠轮转止血。\n\n## 二、OIDC 换票为什么更好\n\n思路是：CI 平台给 job 签发一张短期 ID Token（含仓库、分支、workflow、environment 等声明），云厂商的 trust policy 校验这些声明后，用 STS 换出有效期通常 15 分钟到 1 小时的临时凭证。\n\n```yaml\npermissions:\n  id-token: write      # 允许 job 申请 OIDC token\n  contents: read\njobs:\n  deploy:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: aws-actions/configure-aws-credentials@v4\n        with:\n          role-to-assume: arn:aws:iam::123456789012:role/ci-deploy\n          aws-region: ap-northeast-1\n```\n\ntrust policy 里必须用 sub 条件把仓库、分支、environment 限死，例如只允许 repo:org/app:ref:refs/heads/main 且 environment 为 prod，否则同组织的任意仓库都能换到这张票。临时凭证没有可回放的长期秘密：泄露窗口是分钟级，且天然带主体标识，审计日志能直接定位到是哪一次 job。\n\n## 三、错误选项\n\n**B 错**：加密变量只是把明文换成密文，构建时仍要解出明文注入环境，泄露面一点没小；而且解密权通常对所有能跑 workflow 的人开放。\n**C 错**：拆分拼装不增加任何安全性，两个半份都在同一环境里，攻击者运行一行脚本就能拿到拼好的完整值，只是多写了一层代码。\n**D 错**：权限收窄和审计只能减小影响面、加快发现，密钥仍是长期有效的静态秘密，一旦被带出环境依旧可用，根本问题没有解决。",
+    "tags": [
+      "安全",
+      "CI/CD",
+      "OIDC",
+      "凭据"
+    ]
+  },
+  {
+    "id": 10648,
+    "type": "single",
+    "category": "CI/CD",
+    "difficulty": "困难",
+    "frequency": "中频",
+    "question": "构建缓存按 key 全局共享、任意分支都能写入，最直接的投毒路径是什么？",
+    "options": [
+      {
+        "key": "A",
+        "text": "缓存命中率过高，容易让依赖版本被本地锁死，长期无法升级到更新的依赖版本"
+      },
+      {
+        "key": "B",
+        "text": "缓存体积超过配额后被整体驱逐，构建因为缺缓存变慢但结果仍正确"
+      },
+      {
+        "key": "C",
+        "text": "攻击分支写入同名 key 的恶意编译产物，主干命中后把后门带进制品"
+      },
+      {
+        "key": "D",
+        "text": "缓存服务与构建集群跨区，回源延迟升高，构建超时概率明显上升"
+      }
+    ],
+    "answer": [
+      "C"
+    ],
+    "explanation": "## 一、缓存投毒是怎么发生的\n\nCI 缓存本质是 key 到归档包的键值存储，写入方是任何能跑流水线的分支。如果 key 的组成里没带信任域（分支、环境、来源仓库），或者干脆是全局常量，那么一个打了恶意补丁的分支先写入 deps-v1，主干构建随后读出同一个 key，node_modules 里就带上了钩子脚本，编译产物自然带后门。\n\n典型写法：\n\n```yaml\n- uses: actions/cache@v4\n  with:\n    path: node_modules\n    key: deps-${{ hashFiles('package.json') }}   # 缺少分支/信任域维度\n```\n\n之后 npm run build 照常执行，产物里已经被注入额外代码，而日志里一切正常，扫描也未必报。投毒之所以危险，是因为缓存位于「信任边界内部」：后续步骤默认它是自己上次的产物。\n\n## 二、隔离策略\n\n1. key 里加入信任域维度，可信分支与 PR 分支使用不同命名空间；\n2. 只允许可信分支写入，PR 构建的缓存只读；\n3. 原则上不缓存可执行内容（依赖目录、编译中间产物），只缓存下载缓存这类不可执行物；\n4. 命中缓存后仍做完整性校验（锁文件校验、哈希清单），不盲目信任；\n5. 按前缀定期整体失效，避免恶意内容长期驻留。\n\n## 三、错误选项\n\n**A 错**：命中率高是缓存的目的而不是缺陷，问题在内容是否可信，跟命中率高低无关。\n**B 错**：配额驱逐只影响构建速度与稳定性，属于性能问题，不会造成代码执行。\n**D 错**：跨区回源是可用性与延迟问题，与内容被篡改没有因果关系。",
+    "tags": [
+      "安全",
+      "CI/CD",
+      "缓存",
+      "供应链"
+    ]
+  },
+  {
+    "id": 10649,
+    "type": "single",
+    "category": "CI/CD",
+    "difficulty": "困难",
+    "frequency": "高频",
+    "question": "来自 fork 的 PR 触发 workflow 时 secrets 全部为空，这个默认行为的安全假设是什么？",
+    "options": [
+      {
+        "key": "A",
+        "text": "fork 仓库的 workflow 文件会被平台改写，所以运行时读不到仓库级变量"
+      },
+      {
+        "key": "B",
+        "text": "PR 代码由外部作者控制，能打印任何注入的密钥，故默认不注入 secrets"
+      },
+      {
+        "key": "C",
+        "text": "fork 的 PR 只在目标仓库的只读镜像里运行，运行结束后环境整体销毁"
+      },
+      {
+        "key": "D",
+        "text": "secrets 只对同一组织的成员可见，跨组织协作时平台统一视为匿名用户"
+      }
+    ],
+    "answer": [
+      "B"
+    ],
+    "explanation": "## 一、为什么默认不注入\n\nGitHub 对来自 fork 的 PR 使用 pull_request 事件：workflow 定义取自 base 分支，但被执行的代码来自 fork。攻击者完全可以往 PR 里加一行 printenv 或把 secrets POST 到自己的地址，只要 secrets 被注入，这段代码就有权读它。因此平台默认把 secrets 置空、GITHUB_TOKEN 设为只读，本质是把不可信代码与凭据做物理隔离。\n\n## 二、pull_request_target 的陷阱\n\npull_request_target 在 base 分支上下文运行，因此能拿到 secrets 和可写 token，默认 checkout 的也是 base。危险模式是：\n\n```yaml\non: pull_request_target\njobs:\n  build:\n    steps:\n      - uses: actions/checkout@v4\n        with:\n          ref: ${{ github.event.pull_request.head.sha }}  # 检出了 PR 代码\n      - run: npm install && npm test                     # 同时拥有 secrets\n```\n\n这等于把仓库 secrets 与执行权一起交给任意 fork 作者，历史上有多次真实事故就是这样丢掉发布令牌的。安全用法必须把「能碰 secrets 的 job」与「执行 PR 代码的 job」拆成两个 workflow，中间只传构建产物，且产物按不可信输入处理。\n\n## 三、错误选项\n\n**A 错**：workflow 文件本身没有被改写，读不到变量是因为平台不注入，不是因为文件被改。\n**C 错**：运行环境并非只读镜像，runner 完全可写，问题在于凭据是否可用而不是环境是否可写。\n**D 错**：与组织成员关系无关，同组织的 fork 同样不注入，跨组织也不是判断依据。",
+    "tags": [
+      "安全",
+      "CI/CD",
+      "Actions",
+      "供应链"
+    ]
+  },
+  {
+    "id": 10650,
+    "type": "single",
+    "category": "CI/CD",
+    "difficulty": "中等",
+    "frequency": "高频",
+    "question": "安装步骤写成 curl -fsSL https://x/install.sh | bash，最该关注的风险是什么？",
+    "options": [
+      {
+        "key": "A",
+        "text": "管道会吞掉脚本的退出码，安装失败时流水线仍会显示为成功状态"
+      },
+      {
+        "key": "B",
+        "text": "curl 不支持 TLS 证书校验，中间人可以直接替换下载到的脚本内容"
+      },
+      {
+        "key": "C",
+        "text": "bash 会以子进程运行脚本，脚本里 export 的变量无法传回当前环境"
+      },
+      {
+        "key": "D",
+        "text": "脚本内容不固定且以构建身份执行，上游被改或被劫持即取得执行权"
+      }
+    ],
+    "answer": [
+      "D"
+    ],
+    "explanation": "## 一、真正的风险在哪\n\n管道安装把下载和执行合成一步，且执行发生在构建身份下：runner 上的 GITHUB_TOKEN、云凭证、源码都在脚本的可达范围里。风险分三层：上游 install.sh 随时可变、没有版本约束；传输与重定向可能被劫持或指向别的内容；脚本未经审计就被执行，日志里只留下一行 curl，事后根本追不到执行了什么。\n\n```bash\n# 不可取\ncurl -fsSL https://get.example.com/install.sh | bash\n\n# 可取：固定版本 + 先落盘校验\ncurl -fsSLo /tmp/install.sh https://get.example.com/v1.4.2/install.sh\necho \"9f2c...  /tmp/install.sh\" | sha256sum -c -\nbash /tmp/install.sh\n```\n\n更彻底的做法是使用官方镜像或包管理器里的固定版本，把工具链纳入镜像构建，避免在流水线里做在线安装。\n\n## 二、次要问题\n\n退出码被吞确实是真实副作用，用 set -o pipefail 或改用 curl -o 再 bash 就能缓解，但那是可用性问题；本选项讨论的是安全风险，重点是内容不可控且以高权限身份执行。\n\n## 三、错误选项\n\n**A 错**：这确实是该写法的一个副作用，但加 set -o pipefail 即可修复，属于可用性问题，不是核心安全风险。\n**B 错**：curl 默认校验证书，-fsSL 也不会关掉校验，问题不在这里。\n**C 错**：变量无法回传是 shell 语义问题，与是否被投毒无关，也不构成安全边界。",
+    "tags": [
+      "安全",
+      "CI/CD",
+      "脚本",
+      "供应链"
+    ]
+  },
+  {
+    "id": 10651,
+    "type": "single",
+    "category": "CI/CD",
+    "difficulty": "中等",
+    "frequency": "高频",
+    "question": "生产镜像的 FROM 该写 node:20 还是 node:20@sha256:...，怎么权衡最合理？",
+    "options": [
+      {
+        "key": "A",
+        "text": "生产固定 digest 保证可复现，升级时显式改 digest 并走一次完整回归"
+      },
+      {
+        "key": "B",
+        "text": "生产固定 tag 方便自动获得补丁，digest 只用于本地调试和离线构建"
+      },
+      {
+        "key": "C",
+        "text": "两者等价，因为 tag 在推送后不可移动，digest 只是 tag 的另一种写法"
+      },
+      {
+        "key": "D",
+        "text": "固定 digest 会禁用镜像层的复用缓存，每次构建都要全量重新下载层"
+      }
+    ],
+    "answer": [
+      "A"
+    ],
+    "explanation": "## 一、tag 与 digest 的语义差别\n\ntag 是可变指针，node:20 今天指向的镜像和下周可能完全不同；digest 是内容哈希，指向唯一一份 manifest。生产要求同一个 Dockerfile 重跑能得到同样的基础层，所以 FROM 应该写 digest。\n\n```dockerfile\nFROM node:20.11.1-bookworm@sha256:3f4e...   # 生产：可复现、可审计\n# FROM node:20                              # 开发：方便跟补丁\n```\n\n代价是补丁不会自动进来，需要靠镜像扫描或 Renovate 这类工具定期提 PR 改 digest，并走完整回归。这套流程化之后，「升级基础镜像」就变成一次可评审的变更，而不是某天构建完发现行为变了却查不到原因。\n\n## 二、为什么不是 tag 更安全\n\n上游可以重新打 tag 指向新构建，包括被入侵后推送的恶意镜像；tag 不提供任何内容保证。digest 在拉取时即完成内容校验，即使 tag 被移动也拉不到别的东西。反过来，只固定 tag 等于把基础镜像的变更权交给上游，生产不可控。\n\n## 三、错误选项\n\n**B 错**：tag 会自动漂移，等于让上游决定你的生产基础层，出问题无法复现也无法审计。\n**C 错**：tag 可被移动、digest 不可变，两者语义完全不同，不是同一件事的两种写法。\n**D 错**：固定 digest 不影响层缓存，层仍按 digest 复用，重复构建反而命中率更高。",
+    "tags": [
+      "选型",
+      "CI/CD",
+      "镜像",
+      "供应链"
+    ]
+  },
+  {
+    "id": 10652,
+    "type": "single",
+    "category": "CI/CD",
+    "difficulty": "中等",
+    "frequency": "中频",
+    "question": "同一版本在测试和生产各自跑一次构建，相比构建一次再晋级，主要问题是什么？",
+    "options": [
+      {
+        "key": "A",
+        "text": "两套构建各自消耗 runner 时间，流水线总时长和 CI 成本都会明显翻倍上涨"
+      },
+      {
+        "key": "B",
+        "text": "生产构建的依赖源通常更慢，容易在发布窗口内触发构建超时中断"
+      },
+      {
+        "key": "C",
+        "text": "两次构建的产物并不等价，验证过的镜像和最终上线镜像不是同一份"
+      },
+      {
+        "key": "D",
+        "text": "并行构建会争抢同一个镜像仓库的推送锁，导致标签互相覆盖丢失"
+      }
+    ],
+    "answer": [
+      "C"
+    ],
+    "explanation": "## 一、构建一次，处处晋级\n\npromotion 的核心是让同一份不可变制品（镜像 digest、制品哈希）从 dev 走到 prod，各环境只改变配置与凭据。这样测试环境验证过的字节和线上运行的字节完全一致，验证结论才对生产有效。\n\n## 二、每环境重建的问题\n\n1. 两次构建的输入不同：依赖源、基础镜像 tag、构建时间、编译器版本都可能漂移，产出不同字节；\n2. 测试环境的通过结论无法迁移，等于没验证；\n3. 生产构建失败会卡在发布窗口里，回滚时还得再构建一次；\n4. 审计断链，无法回答线上这版到底来自哪次构建。\n\n```yaml\n# 构建一次，产出 digest\n- run: docker build -t app:${{ github.sha }} .\n- run: docker push app:${{ github.sha }}\n- run: docker inspect -f '{{index .RepoDigests 0}}' app:${{ github.sha }} > digest.txt\n# 各环境只做晋级\n- run: kubectl set image deploy/app app=$IMAGE_DIGEST -n prod\n```\n\n代价是要额外建设制品仓库、晋级审批与环境配置管理，这部分工程投入换来的是「验证过的就是上线的」。\n\n## 三、错误选项\n\n**A 错**：成本翻倍只是次要副作用，即使不计成本，产物不等价依然让验证失效。\n**B 错**：超时是偶发的可用性问题，靠重试或扩容即可缓解，不是这套做法的根本缺陷。\n**D 错**：镜像仓库按 tag 推送是各自覆盖各自，不存在这种推送锁竞争和标签丢失。",
+    "tags": [
+      "设计",
+      "CI/CD",
+      "制品",
+      "发布"
+    ]
+  },
+  {
+    "id": 10653,
+    "type": "single",
+    "category": "CI/CD",
+    "difficulty": "中等",
+    "frequency": "中频",
+    "question": "制品从构建机传到对象存储再到线上，怎么保证拿到的就是当初那一份？",
+    "options": [
+      {
+        "key": "A",
+        "text": "在对象存储开启版本控制，保留每次覆盖前的历史版本用于事后回滚"
+      },
+      {
+        "key": "B",
+        "text": "构建时算校验和并对制品签名，分发和部署前都校验，存储侧再设为不可变"
+      },
+      {
+        "key": "C",
+        "text": "把制品打包成 tar.gz 后再上传，压缩包的 CRC 会在解压时自动校验"
+      },
+      {
+        "key": "D",
+        "text": "上传后由运维人工记录文件大小和上传时间，发布前逐项对照检查"
+      }
+    ],
+    "answer": [
+      "B"
+    ],
+    "explanation": "## 一、完整性的三个环节\n\n1. 生成时：构建产出后立即算 SHA-256 并对清单签名（cosign / sigstore），签名与制品分离存储；\n2. 传输时：分发到对象存储或镜像仓库后用同一份校验和核对，避免半截上传；\n3. 使用时：部署前校验 digest 与签名，只接受来自可信构建身份（OIDC 身份）的签名。\n\n```bash\nsha256sum app.tar.gz > app.tar.gz.sha256\ncosign sign-blob --yes app.tar.gz > app.tar.gz.sig\nsha256sum -c app.tar.gz.sha256\n```\n\n存储侧再配合对象锁或版本控制（WORM、S3 Object Lock）防止覆盖与删除，形成不可变制品库，这条链路才算闭环。\n\n## 二、为什么单靠打包不行\n\n压缩包 CRC 只防传输中的比特损坏，攻击者可以重新打包并重算 CRC；人工记录大小和时间更无法发现同尺寸替换，也无法自动化，属于不可扩展的弱控制。\n\n## 三、错误选项\n\n**A 错**：版本控制能留历史方便回滚，但回答不了「部署时拿到的这份是否被改过」，缺校验环节。\n**C 错**：CRC 只防意外损坏，不防有意篡改，攻击者重新打包就能算出新的 CRC。\n**D 错**：人工对照不可扩展，且对等长替换完全无感，无法作为完整性依据。",
+    "tags": [
+      "安全",
+      "CI/CD",
+      "制品",
+      "签名"
+    ]
+  },
+  {
+    "id": 10654,
+    "type": "single",
+    "category": "CI/CD",
+    "difficulty": "中等",
+    "frequency": "高频",
+    "question": "GitHub Actions 里把 permissions 写成 write-all，主要的安全问题是什么？",
+    "options": [
+      {
+        "key": "A",
+        "text": "write-all 会让 workflow 无法读取仓库内容，checkout 步骤直接失败"
+      },
+      {
+        "key": "B",
+        "text": "write-all 只影响手动触发，pull_request 事件下平台会忽略这个设置"
+      },
+      {
+        "key": "C",
+        "text": "write-all 会强制所有 job 串行执行，因为写权限需要独占仓库锁"
+      },
+      {
+        "key": "D",
+        "text": "GITHUB_TOKEN 拿到全写权限，任何被投毒的步骤都能改代码、发版本或删分支"
+      }
+    ],
+    "answer": [
+      "D"
+    ],
+    "explanation": "## 一、GITHUB_TOKEN 的权限模型\n\nGITHUB_TOKEN 是每个 job 自动获得的临时令牌，权限由 workflow 或 job 的 permissions 决定。不写或写 write-all 时，token 通常具备内容写权限、issue 与 PR 写权限等，任何一步被投毒（依赖安装脚本、第三方 Action、curl 管道）都能用它改代码、打 tag、发 release，而这些动作在审计里看起来完全合法。\n\n```yaml\npermissions:\n  contents: read        # workflow 级：默认收口\njobs:\n  release:\n    permissions:\n      contents: write   # 只在需要发布的 job 上开口子\n      id-token: write\n```\n\njob 级 permissions 会覆盖 workflow 级，所以把发布动作收敛到单独 job、其他 job 保持只读，是最小权限的落地方式。\n\n## 二、配套措施\n\n环境审批、保护分支、少用 pull_request_target，这几项配合才能挡住「拿到写权限就能自证合法」的链条。反过来，只收紧 permissions 而不拆分 job，发布 job 依然是高价值目标。\n\n## 三、错误选项\n\n**A 错**：write-all 只加权限不会删权限，contents 读能力仍在，checkout 完全正常。\n**B 错**：pull_request 事件同样遵守 permissions，fork PR 是降为只读而非忽略该设置。\n**C 错**：权限与 job 并发度无关，平台不存在这种独占仓库锁的机制。",
+    "tags": [
+      "安全",
+      "Actions",
+      "权限"
+    ]
+  },
+  {
+    "id": 10655,
+    "type": "single",
+    "category": "CI/CD",
+    "difficulty": "困难",
+    "frequency": "中频",
+    "question": "第三方 Action 写成 uses: owner/repo@v3，相比固定 commit SHA 差在哪里？",
+    "options": [
+      {
+        "key": "A",
+        "text": "tag 可被上游重新指向任意提交，同一份 workflow 会拉到不同代码"
+      },
+      {
+        "key": "B",
+        "text": "tag 引用在解析时会被平台拒绝，每次运行都要回退到默认分支上的最新提交"
+      },
+      {
+        "key": "C",
+        "text": "tag 引用会跳过 action.yml 的输入校验，参数会被静默地丢弃掉"
+      },
+      {
+        "key": "D",
+        "text": "tag 引用不支持私有仓库，公开仓库的 Action 也必须改成 SHA 才能使用"
+      }
+    ],
+    "answer": [
+      "A"
+    ],
+    "explanation": "## 一、tag 是可变的\n\nuses: owner/repo@v3 里的 v3 是 git tag，上游可以随时 git tag -f v3 指向任意提交。一旦上游账号被入侵或维护者本身有恶意，你的 workflow 下一次运行就会执行攻击者代码，而你的仓库里没有任何改动记录，评审也看不到。\n\n```yaml\n# 不推荐\n- uses: some/action@v3\n# 推荐：固定到 commit SHA，注释保留语义版本便于人工升级\n- uses: some/action@8f4b7c1d2e3a5b6c7d8e9f0a1b2c3d4e5f607182  # v3.4.1\n```\n\nSHA 与内容一一对应、不可变；升级需要显式改 SHA 并重新评审，配合 Dependabot 或 pin 工具能让这件事可运营而不是靠人自觉。\n\n## 二、取舍\n\n固定 SHA 的代价是升级要人工介入、会滞后于上游修复。缓解办法是只引入必要的 Action、优先选官方与可信作者、用工具批量管理和提 PR，把版本固定做成流水线的常态而不是一次性整理。\n\n## 三、错误选项\n\n**B 错**：tag 引用能被正常解析和拉取，不存在回退到默认分支最新提交的行为。\n**C 错**：参数校验由 action.yml 与 inputs 决定，与引用方式完全无关。\n**D 错**：私有仓库用 token 或 SSH 引用即可，是否固定 SHA 是另一件独立的事。",
+    "tags": [
+      "选型",
+      "Actions",
+      "供应链",
+      "版本固定"
+    ]
+  },
+  {
+    "id": 10656,
+    "type": "single",
+    "category": "CI/CD",
+    "difficulty": "困难",
+    "frequency": "低频",
+    "question": "可复现构建（相同输入产出逐字节相同的产物）最实际的价值是什么？",
+    "options": [
+      {
+        "key": "A",
+        "text": "可以省掉镜像仓库的存储开销，因为相同产物在服务端会被自动去重合并"
+      },
+      {
+        "key": "B",
+        "text": "构建速度会明显提升，编译器能复用上一次构建的全部中间对象文件"
+      },
+      {
+        "key": "C",
+        "text": "任何人能独立复算出同一份产物，从而验证发布物确实来自这份源码"
+      },
+      {
+        "key": "D",
+        "text": "能自动消除时间戳与路径差异，所以产物可以跨平台直接互相替换"
+      }
+    ],
+    "answer": [
+      "C"
+    ],
+    "explanation": "## 一、可复现构建的价值\n\n同样源码、同样工具链、同样环境，产出逐字节一致，意味着任何人都能独立重算并比对官方产物的哈希，从而验证发布物确实由这份源码构建，而不是构建机里夹带了后门。这是供应链可验证性的基础：让恶意构建无法藏在构建过程不透明后面。\n\n难点在于消除所有不确定性：时间戳（SOURCE_DATE_EPOCH）、文件遍历顺序、路径前缀、并行编译的非确定性输出、依赖解析的浮动版本。\n\n```bash\nexport SOURCE_DATE_EPOCH=1700000000\nexport TZ=UTC\nLC_ALL=C.UTF-8 make -j1\nsha256sum dist/app.tar.gz   # 两次构建结果应完全一致\n```\n\n## 二、代价与折中\n\n工程成本不低：要固定整个工具链（通常靠容器镜像）、可能要为确定性关掉部分优化或并行、还要处理语言生态里不配合的构建系统。所以实践上常取折中：至少在关键制品上做构建证明加独立复算抽检，而不是全量强求逐字节一致。\n\n## 三、错误选项\n\n**A 错**：去重是存储层特性，靠内容哈希就能做，与构建是否可复现没有关系。\n**B 错**：可复现往往要牺牲并行与增量缓存换取确定性，构建速度未必提升甚至变慢。\n**D 错**：可复现不等于跨平台可替换，不同架构与系统仍是不同产物，不能互相替换。",
+    "tags": [
+      "设计",
+      "CI/CD",
+      "可复现构建",
+      "供应链"
+    ]
+  }
+]
