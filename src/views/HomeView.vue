@@ -82,6 +82,26 @@ const dailySummary = computed(() => (daily.value ? truncate(daily.value.question
 /** 错题本数量：错题复习入口据此决定是否可用 */
 const wrongCount = computed(() => study.wrongList.length)
 
+/** 间隔复习：今天到期的题数（roadmap #10） */
+const dueCount = computed(() => study.dueCount)
+
+/**
+ * 间隔复习入口的副标题。
+ *
+ * 三种状态分开说，因为它们对用户意味着完全不同的事：
+ * - **今天有到期**：直接报数量，催他去练
+ * - **有日程但今天没到期**：说清「已在按遗忘曲线排期」，让他知道功能在生效
+ * - **一道都没排**：说明还没在新版本刷过题，而不是「今天恰好没有」
+ *
+ * 第三种最容易被误解成 bug —— 用户打开看到「0 题」会以为坏了，
+ * 所以文案要直说「刷过题后自动排期」。
+ */
+const dueDesc = computed(() => {
+  if (dueCount.value) return `今天该复习 · 按遗忘曲线排期 · 不限时`
+  if (study.scheduledCount) return `今天没有到期 · 已排期 ${study.scheduledCount} 题`
+  return '刷过题后自动排期 · 答对的题间隔越来越长'
+})
+
 /** 收藏数量（「我的题集」区块显示） */
 const favCount = computed(() => study.favorites.length)
 
@@ -356,6 +376,44 @@ function openDaily() {
       </span>
       </button>
 
+      <!--
+        间隔复习（roadmap #10）：按遗忘曲线挑「今天该复习」的题。
+        放在「每日复习」之后、「错题本」之前 ——
+        它和每日复习都是「现在就练一批」的动作，错题本是清单，先练再翻清单。
+      -->
+      <button class="review" :disabled="!dueCount" @click="startReview('due')">
+        <span class="review__icon review__icon--due" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="19" height="19">
+            <path
+              d="M12 7.5V12l3 1.8M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17z"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.7"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+          </svg>
+        </span>
+        <span class="review__text">
+          <span class="review__title">
+            间隔复习{{ dueCount ? ` ${dueCount} 题` : '' }}
+          </span>
+          <span class="review__desc">{{ dueDesc }}</span>
+        </span>
+        <span class="review__arrow" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="15" height="15">
+            <path
+              d="M9 6l6 6-6 6"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+          </svg>
+        </span>
+      </button>
+
       <!-- 错题本：清单（点了去看有哪些题），不是练习 -->
       <router-link to="/wrong" class="review">
         <span class="review__icon review__icon--wrong" aria-hidden="true">
@@ -620,6 +678,16 @@ function openDaily() {
 }
 .review__icon--review {
   background: linear-gradient(135deg, #c084fc, #9333ea);
+}
+/*
+ * 间隔复习：青色。
+ *
+ * 需要与「每日复习」的品红拉开 —— 两者名字都带「复习」，
+ * 配色再像就彻底分不清了。青色在这里还承担「时钟/日程」的联想，
+ * 与它的图标（表盘）一致。
+ */
+.review__icon--due {
+  background: linear-gradient(135deg, #38bdf8, #0284c7);
 }
 .review__text {
   flex: 1;

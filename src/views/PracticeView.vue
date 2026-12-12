@@ -267,7 +267,16 @@ function build() {
     const source =
       reviewKind.value === 'wrong'
         ? bank.questions.filter((q) => study.isWrong(q.id))
-        : bank.questions.slice()
+        : reviewKind.value === 'due'
+          ? /**
+             * 间隔复习（roadmap #10）：只取「今天该复习」的题。
+             *
+             * 这里**不能打乱**，与另外两个复习赛不同 ——
+             * `study.dueIds` 已按逾期程度排好序（逾期越久越靠前），
+             * 打乱会把「最该先补的」冲掉，复习顺序就变成了随机顺序。
+             */
+            study.dueIds.map((id) => bank.questionMap.get(id)).filter(Boolean)
+          : bank.questions.slice()
     /**
      * 两个限时自测都强制做题模式（选择题）。
      *
@@ -312,7 +321,18 @@ function build() {
       }
     }
 
-    queue.value = pickReviewSet(pool, { size: REVIEW_SIZES[reviewKind.value] })
+    /**
+     * 间隔复习（due）**保序取前 N 题**，不走 `pickReviewSet` 的随机抽取。
+     *
+     * `pool` 来自 `study.dueIds`，已按逾期程度降序 —— 逾期最久的排第一个。
+     * 打乱会把「最该先补的」冲掉，复习顺序就退化成随机顺序。
+     * 另外它与「随机抽 30 题」的语义不同：due 是「日程里到期的都做，
+     * 超 30 道才截断」，不是「从一堆里随便挑 30 个」。
+     */
+    queue.value =
+      reviewKind.value === 'due'
+        ? pool.slice(0, Math.min(pool.length, REVIEW_SIZES.due))
+        : pickReviewSet(pool, { size: REVIEW_SIZES[reviewKind.value] })
     cursor.value = 0
     resumed.value = false
     // 复习赛直接进入题卡（不显示「选择练习方式」）
@@ -1181,22 +1201,34 @@ const headerTitle = computed(() => (category.value ? category.value : '刷题'))
 /** 复习赛的顶栏标题 */
 const reviewTitle = computed(() => {
   if (reviewKind.value === 'wrong') return '每日复习'
+  if (reviewKind.value === 'due') return '间隔复习'
   return '每日一刷'
 })
 
 /** 空态文案：复习赛和普通刷题的原因不一样，提示也要分开 */
 const emptyTitle = computed(() => {
   if (isReview.value) {
-    return reviewKind.value === 'wrong' ? '错题本是空的' : '题库还没有题'
+    if (reviewKind.value === 'wrong') return '错题本是空的'
+    /**
+     * 间隔复习的空态**不能说「题库还没有题」** ——
+     * 待复习为零几乎总是因为「今天没有到期的题」，而不是题库空了。
+     * 说错了用户会以为题库加载失败。
+     */
+    if (reviewKind.value === 'due') return '今天没有要复习的题'
+    return '题库还没有题'
   }
   return mode.value === 'wrong' ? '暂无错题' : '该分类下暂无题目'
 })
 
 const emptyDesc = computed(() => {
   if (isReview.value) {
-    return reviewKind.value === 'wrong'
-      ? '答错的选择题会进入错题本，连对 3 次才移出。'
-      : '换一个分类，或到题库页浏览全部题目。'
+    if (reviewKind.value === 'wrong') {
+      return '答错的选择题会进入错题本，连对 3 次才移出。'
+    }
+    if (reviewKind.value === 'due') {
+      return '按遗忘曲线排期：答对的题间隔 1→3→7→16→35→75 天，到期才会出现在这里。'
+    }
+    return '换一个分类，或到题库页浏览全部题目。'
   }
   if (mode.value === 'wrong') {
     return `答错的选择题会自动进入错题本；之后任意方式连对 ${WRONG_CLEAR_STREAK} 次自动移出。`
