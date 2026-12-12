@@ -5,16 +5,16 @@
 
 ## 题库现状
 
-当前 **3552 题**：**1096 简答** + 2456 选择题（2203 单选 + 253 多选），分布在 **32** 个分类。
+当前 **3632 题**：**1096 简答** + 2536 选择题（2283 单选 + 253 多选），分布在 **32** 个分类。
 
 | 分类 | 选择题 | 简答 | 合计 | 分类 | 选择题 | 简答 | 合计 |
 |---|---:|---:|---:|---|---:|---:|---:|
-| Linux 基础 | 85 | 83 | 168 | CI/CD | 100 | 35 | 135 |
-| 网络基础 | 103 | 52 | 155 | 自动化与配置管理 | 102 | 31 | 133 |
+| Linux 基础 | 113 | 83 | 196 | CI/CD | 100 | 35 | 135 |
+| 网络基础 | 129 | 52 | 181 | 自动化与配置管理 | 102 | 31 | 133 |
 | 综合场景题 | 52 | 149 | 201 | 消息队列 | 83 | 42 | 125 |
 | 虚拟化 | 83 | 28 | 111 | 日志与 ELK | 82 | 30 | 112 |
-| DNS | 81 | 19 | 100 | Docker | 57 | 8 | 65 |
-| iptables/firewalld | 81 | 23 | 104 | Kubernetes | 109 | 82 | 191 |
+| DNS | 89 | 19 | 108 | Docker | 57 | 8 | 65 |
+| iptables/firewalld | 91 | 23 | 114 | Kubernetes | 109 | 82 | 191 |
 | Nginx | 87 | 36 | 123 | 存储与备份 | 85 | 32 | 117 |
 | Tomcat/JVM | 86 | 26 | 112 | 云与高可用 | 104 | 46 | 150 |
 | LVS/HAProxy | 82 | 26 | 108 | 监控告警 | 100 | 36 | 136 |
@@ -22,9 +22,27 @@
 | MySQL | 104 | 46 | 150 | SRE 与故障管理 | 36 | 15 | 51 |
 | MongoDB | 83 | 24 | 107 | 网关与服务发现 | 45 | 6 | 51 |
 | Git/GitLab | 81 | 23 | 104 | 安全与跳板机 | 81 | 32 | 113 |
-| Shell 脚本 | 102 | 45 | 147 | AI 与大模型 | 52 | 40 | 92 |
-| Python | 56 | 12 | 68 | AIOps 与智能运维 | 42 | 8 | 50 |
+| Shell 脚本 | 106 | 45 | 151 | AI 与大模型 | 52 | 40 | 92 |
+| Python | 60 | 12 | 72 | AIOps 与智能运维 | 42 | 8 | 50 |
 | Go 语言 | 45 | 8 | 53 | 平台工程 | 30 | 0 | 30 |
+
+> **2026-12-12 基础类深度重构（+80 题）**：基础类原来「广而不深」——
+> Linux 168 题里 cgroup/namespace 只 2 题、IO 调度 **0 题**、eBPF **0 题**；
+> 网络 155 题里 IPv6 9 题、HTTP/3 与 QUIC 3 题、容器网络 **1 题**。
+> 这批补的是**容器时代必备的认知空白**，不是堆量：
+>
+> | 分类 | 新增 | id 段 | 补的是什么 |
+> |---|---:|---|---|
+> | Linux 基础 | 28 | 8668–8695 | cgroup v1/v2 结构、CPU quota 的 throttle 毛刺、memory.high/max 与 OOMKilled、8 种 namespace、`nsenter` vs `docker exec`、内存回收与 page cache、memory.stat 逐字段、IO 栈分层与调度器选型、`%util`/`await` 误读、swappiness 真实语义、eBPF 验证器与 bpftrace/BCC、eBPF 的局限与开销 |
+> | 网络基础 | 26 | 9655–9680 | IPv6 压缩规则/NDP 替代 ARP/地址作用域/无 NAT 的安全边界/SLAAC 与 RA 标志/双栈选择/PMTUD 黑洞、QUIC 自建可靠传输/消除 HOL/连接迁移/Alt-Svc 回退/观测难题；容器网络 veth-bridge 路径、MASQUERADE 时机、overlay vs underlay、VXLAN 50 字节 MTU、`ndots:5`、CUBIC vs BBR 与 BBR 代价、somaxconn 与 syn_backlog |
+> | iptables/firewalld | 10 | 1604–1613 | `-t nat` 漏看、conntrack 表满、hairpin 补 SNAT、legacy/nft 双后端、规则顺序、firewalld runtime/permanent、与 docker 的冲突、自定义链、`-m state`→`-m conntrack`、DOCKER-USER |
+> | DNS | 8 | 1100–1107 | `dig +trace`、递归 vs 迭代与 `RA`、TTL 三层缓存、CNAME 限制与 apex、`NXDOMAIN` vs `NODATA`、SOA 五字段与 serial、轮询不能当 LB、ECS |
+> | Shell 脚本 | 4 | 9147–9150 | `set -e` 三大失效、`PIPESTATUS`、未加引号的通配符展开、cron 最小环境 |
+> | Python | 4 | 12568–12571 | `subprocess.run` 超时与 `shell=True` 注入、`time.sleep` 轮询 vs 限并发、requests 不设 timeout 会挂死 + Retry、venv 与 PEP 668 |
+>
+> 本批 80 题全部单选，答案分布 A23/B19/C20/D18（**最大占比 28.7%**），
+> 选项长度差最大 20 / 平均 10.0，解析 595–1294 字（平均 868），
+> 故**未走洗牌**。全库 3552 → **3632 题**。
 
 > **2026-12 新增「平台工程」分类（第 32 个）**：首批 30 题（全部单选）。
 >

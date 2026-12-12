@@ -1,0 +1,138 @@
+[
+  {
+    "id": 9147,
+    "type": "single",
+    "category": "Shell 脚本",
+    "difficulty": "中等",
+    "frequency": "中频",
+    "question": "脚本只写了 set -e：if grep -q ERROR app.log 为假没退出，migrate.sh | tee -a d.log 中间失败没退出，local cnt=$(...) 替换失败也没退出。三处的机制是什么？",
+    "options": [
+      { "key": "A", "text": "set -e 只在交互式 shell 生效，脚本里要让失败终止流程必须显式写 trap ERR 才拦得住" },
+      { "key": "B", "text": "条件判断、管道非末段、被 local 覆盖返回码的赋值，都不算 set -e 认定的简单命令失败" },
+      { "key": "C", "text": "grep 与 tee 都是外部命令，退出码不会回传父 shell，所以 set -e 看不到管道里的失败" },
+      { "key": "D", "text": "只有 set -o pipefail 才能让脚本在任何一步失败时停下，set -e 本身没有这个能力" }
+    ],
+    "answer": ["B"],
+    "explanation": "## 一、-e 的触发条件\n\n`set -e` 只在「一条简单命令直接返回非零」时退出。POSIX 明确列了豁免：`if` / `while` / `until` 的条件、`&&` / `||` 里非末条、`!` 取反、管道非末段，以及被 builtin 覆盖掉返回码的赋值。\n\n```bash\nset -e\nif grep -q ERROR app.log; then page; fi      # 返回 1 表示没匹配，条件位置不触发\nmigrate.sh | tee -a deploy.log               # 状态码取 tee 的 0，中间失败被吃掉\nreport() { local cnt=$(wc -l < miss.log); }  # local 返回 0，替换的失败被掩盖\n```\n\n## 二、三处各自的机制\n\n条件位置：`grep -q` 返回 1 表示没有匹配，这是正常分支而不是错误，shell 有意不让 `-e` 在这里退出。\n\n管道非末段：没有 `pipefail` 时管道状态取最后一条命令的状态，`tee` 写成功就是 0。\n\n子 shell 与命令替换：`$(...)` 的退出码本会变成赋值语句的退出码，但前面挂一个 `local` / `export` / `declare` 时，返回码变成 builtin 自己的（成功即 0），失败彻底消失。\n\n## 三、怎么补\n\n```bash\nset -euo pipefail\ncnt=$(wc -l < /var/log/app/deploy.log)   # 先赋值，不要用 local 包住\n```\n\n`-o pipefail` 补齐管道那一段，`local` 拆成两步补齐掩盖，条件位置的失败本来就不该让脚本退出，改成显式判断。三处补完之后 `-e` 才接近「失败即停」的直觉。\n\n## 四、错误选项\n\n**A 错**：`set -e` 在非交互脚本里同样生效，`trap ERR` 也走同一套豁免规则，补不上这个洞。\n**C 错**：外部命令的退出码会正常回传，`$?` 一直可读，问题是取的是管道末段而不是中间那段。\n**D 错**：`pipefail` 只补管道这一段，条件位置和 builtin 掩盖它管不到。",
+    "tags": ["原理", "Bash", "set -e", "健壮性"]
+  },
+  {
+    "id": 9148,
+    "type": "single",
+    "category": "Shell 脚本",
+    "difficulty": "中等",
+    "frequency": "中频",
+    "question": "巡检脚本写完 migrate.sh | tee -a run.log 后跟了一句 [ $? -ne 0 ] && exit 1，迁移失败时脚本仍报成功。这里的 $? 取到的是谁的状态？",
+    "options": [
+      { "key": "A", "text": "$? 取的是管道里第一条命令的状态码，要拿到末段得写成 $?[1] 这种下标形式才行" },
+      { "key": "B", "text": "$? 取的是管道中退出最晚那条命令的状态码，tee 退出得早就侥幸拿到了 0" },
+      { "key": "C", "text": "$? 取的是管道最末一条命令 tee 的状态码，要看每一段得读 PIPESTATUS 数组" },
+      { "key": "D", "text": "$? 在管道场景下恒为 0，因此必须在管道前加上 set -o pipefail 才能拿到真实值" }
+    ],
+    "answer": ["C"],
+    "explanation": "## 一、$? 只记最后一条\n\n管道的退出状态就是最后一条命令的退出状态。`migrate.sh | tee -a run.log` 里 tee 把内容写进日志就算成功，状态是 0，前面迁移失败完全不可见。这是 POSIX 定义的行为，不是 shell 的缺陷。\n\n## 二、PIPESTATUS 怎么用\n\nbash 在每条管道执行后把各段状态写进数组 `PIPESTATUS`（zsh 里是 `pipestatus`），下标 0 对应第一条命令。\n\n```bash\nmigrate.sh | tee -a run.log\nst=${PIPESTATUS[0]}          # 必须紧接着读，任何命令都会把它重置\necho first=$st\n\nmigrate.sh | tee -a run.log\necho ${PIPESTATUS[@]}        # 打印 0 1 0 这类逐段状态\n```\n\n两个坑：`PIPESTATUS` 会被下一条命令覆盖，连 `echo $?` 都算一次覆盖；`set -e` 也不会因为它非零而退出。\n\n## 三、工程上的两种写法\n\n```bash\nset -o pipefail                        # 管道任一段失败，整体就非零\nmigrate.sh | tee -a run.log || exit 1\n\nmigrate.sh | tee -a run.log            # 需要分辨哪一段失败时\n[ ${PIPESTATUS[0]} -eq 0 ] || exit 1\n```\n\n`pipefail` 适合在脚本开头统一开，成本最低；`PIPESTATUS` 适合少数需要区分「迁移失败」和「tee 写盘失败」的场合。两者都不改变 `$?` 的取值规则，只是让管道整体有了正确的状态码。\n\n## 四、错误选项\n\n**A 错**：`$?` 没有下标语法，`$?[1]` 会被当成字面文本，取末段本来就是 shell 的默认设计。\n**B 错**：管道状态只认最后一条命令，由位置决定，与哪条先退出无关。\n**D 错**：`$?` 不会恒为 0，只是恰好等于 tee 的 0；`pipefail` 也不是唯一解，PIPESTATUS 一样能判。",
+    "tags": ["排查", "Bash", "PIPESTATUS", "管道"]
+  },
+  {
+    "id": 9149,
+    "type": "single",
+    "category": "Shell 脚本",
+    "difficulty": "简单",
+    "frequency": "高频",
+    "question": "清理脚本里有 rm -rf $log_dir/* 这一行，某次上线把变量拼成了空值，根目录下的目录被删掉。shell 执行这一行时到底做了什么？",
+    "options": [
+      { "key": "A", "text": "空变量会被当成字面字符串保留，脚本实际执行的是删除名为 $log_dir 的那一个目录" },
+      { "key": "B", "text": "rm -rf 收到空参数时会自动退化成从根目录递归删除，这是 rm 既有的容错语义" },
+      { "key": "C", "text": "未加引号的变量只做一次分词，通配符要显式开启才生效，问题出在选项参数写错" },
+      { "key": "D", "text": "变量先按 IFS 分词，再做通配符展开，空值让 /* 命中根下全部条目被一起删掉" }
+    ],
+    "answer": ["D"],
+    "explanation": "## 一、这一行被 shell 拆了几刀\n\n`rm -rf $log_dir/*` 的执行顺序是：展开变量 → 按 IFS 分词 → 对含通配符的词做路径展开 → 交给 rm。变量没加引号，它的内容就会参与分词和通配符展开这两步，rm 只是被动收到一串路径。\n\n```bash\nlog_dir=                # 配置拼错，空值\nrm -rf $log_dir/*       # 变成 rm -rf /*，根下条目全被删\n\nlog_dir=/data/app logs  # 值里带空格\nrm -rf $log_dir/*       # 变成 rm -rf /data/app logs/*，两处一起删\n```\n\n## 二、为什么 rm -rf 放大了后果\n\n`-r` 让目录也能删，`-f` 让不存在的路径不报错、也不提问。两者叠加后参数哪怕错一点都没有刹车：无交互确认、无报错，退出码还是 0，脚本继续往下走。\n\n## 三、加护栏的三层写法\n\n```bash\nset -u                            # 未定义就退出，但空字符串仍能通过\n[ -n ${log_dir:-} ] || exit 1     # 补上非空校验\ncase $log_dir in\n  /data/app/logs|/data/app/cache) ;;\n  *) echo refuse; exit 1 ;;\nesac\nrm -rf -- ${log_dir:?}/*          # -- 挡掉以 - 开头的路径\n```\n\n变量引用一律加双引号是根本解法；这里用白名单保证路径不含空格，才可以省掉引号。`${var:?}` 防空值，`--` 防参数注入，白名单防路径写错，三层缺一层都还有洞。\n\n## 四、错误选项\n\n**A 错**：空变量展开后什么都没有，shell 不会把它当字面字符串，删除目标是通配符展开的结果。\n**B 错**：`rm` 收到空参数会直接报错退出，删到根下是因为参数被展开成了 `/*`。\n**C 错**：通配符展开是 shell 的默认行为，不需要开关，恰恰是它把 `/*` 变成了具体路径。",
+    "tags": ["安全", "Bash", "引号", "通配符"]
+  },
+  {
+    "id": 9150,
+    "type": "single",
+    "category": "Shell 脚本",
+    "difficulty": "中等",
+    "frequency": "高频",
+    "question": "同一个备份脚本手工执行一切正常，写进 crontab 后报 command not found，脚本里的相对路径也找不到文件。差异出在哪？",
+    "options": [
+      { "key": "A", "text": "cron 只给最小环境，PATH 很短且不读登录文件，脚本必须自带 PATH 与绝对路径" },
+      { "key": "B", "text": "cron 以 nobody 身份执行，权限不足才找不到命令，改一下 crontab 的属主即可" },
+      { "key": "C", "text": "cron 默认用 dash 执行，不认 bash 语法，把 shebang 改成 sh 就能正常跑起来" },
+      { "key": "D", "text": "cron 会清空全部环境变量，包括 HOME，必须用 env -i 重新注入一遍才能跑通" }
+    ],
+    "answer": ["A"],
+    "explanation": "## 一、cron 给的环境有多小\n\ncron 不启动登录 shell：不读 `/etc/profile`、`~/.bash_profile`、`~/.bashrc`，只带一份极简环境。PATH 通常就是 `/usr/bin:/bin`（各发行版略有差异），HOME 是用户家目录，工作目录也落在用户家目录，而不是脚本所在目录。\n\n```bash\n* * * * * /opt/ops/backup.sh >> /var/log/backup.log 2>&1\n* * * * * env > /tmp/cron-env.txt     # 排查第一步：把真实环境打出来\n```\n\n装在 `/usr/local/bin` 里的 `python3`、`kubectl`、`rclone`，PATH 里没有就是找不到；脚本里写 `./conf/app.yaml` 则会因为 cwd 不是脚本目录而失败。手工执行能跑，是因为你的终端里 PATH 和 cwd 都是登录 shell 精心准备好的。\n\n## 二、脚本要自带上下文\n\n```bash\n#!/usr/bin/env bash\nset -euo pipefail\nexport PATH=/usr/local/bin:/usr/bin:/bin\ncd $(dirname $0) || exit 1\n/usr/bin/python3 ./backup.py --conf ./conf/app.yaml\n```\n\n三件事：PATH 显式声明、cwd 显式切换、命令走绝对路径。写完要在 cron 环境下验一次，而不是在自己终端里验。\n\n## 三、更稳的替代\n\n```bash\n* * * * * bash -lc /opt/ops/backup.sh   # 读登录文件，但结果依赖用户配置\n```\n\n`bash -lc` 能补回 profile，代价是脚本行为被用户配置影响，换台机器就可能不一样。长期做法交给 systemd timer 或调度平台：单元文件里显式声明 `Environment=`、`WorkingDirectory=`、`User=`，环境是写下来的，不从登录 shell 继承。\n\n## 四、错误选项\n\n**B 错**：cron 以提交任务的用户身份执行，权限问题报的是 permission denied，不是 command not found。\n**C 错**：默认 shell 确实常是 dash，但本题现象是找不到命令，换 shebang 解决不了 PATH 问题。\n**D 错**：cron 不清空变量，HOME、SHELL、LOGNAME 通常都在，缺的是登录文件里追加的那部分。",
+    "tags": ["排查", "cron", "环境变量", "PATH"]
+  },
+  {
+    "id": 12568,
+    "type": "single",
+    "category": "Python",
+    "difficulty": "中等",
+    "frequency": "高频",
+    "question": "发布脚本要调用 kubectl rollout status，其中 namespace 来自用户输入。用 subprocess 怎么写才既有超时保护、又不会被命令注入？",
+    "options": [
+      { "key": "A", "text": "os.system 最简单，前面加 timeout 30 就能控制超时，返回码可以直接判断" },
+      { "key": "B", "text": "Popen 之后调用 wait(30) 既有超时又能读输出，shell=True 只是让参数拼接更省事" },
+      { "key": "C", "text": "run(..., shell=True, timeout=30) 最稳，shell 会负责回收子进程并透传信号" },
+      { "key": "D", "text": "列表传参加 shell=False 挡注入，timeout= 到点抛异常，check=True 判失败" }
+    ],
+    "answer": ["D"],
+    "explanation": "## 一、三个 API 的定位\n\n```python\nos.system('kubectl rollout status deploy/order')   # 无输出捕获、无超时、无 argv\nsubprocess.run([...], timeout=30, check=True)      # 阻塞式，默认选择\np = subprocess.Popen([...])                        # 要流式读或并发时才用\np.communicate(timeout=30)                          # Popen 的超时必须给 communicate\n```\n\n`os.system` 的返回值是 `waitpid` 风格的状态字，不是退出码，得用 `os.waitstatus_to_exitcode()` 换算；它也不给你 stdout，超时更无从谈起。\n\n## 二、超时为什么必须显式给\n\n`run()` 不带 `timeout` 就是无限等待，一条挂住的子进程能把整条 cron 任务拖到天亮。`timeout=30` 到点抛 `TimeoutExpired`，`run` 内部先 kill 再 wait，不会留僵尸。`Popen.wait(timeout=30)` 虽然接受超时参数，但它**不读管道**：子进程输出写满缓冲区就互相等死，`TimeoutExpired` 都等不到，所以 Popen 场景必须用 `communicate(timeout=...)`，并在异常里自己 `kill()` 再 `wait()`。\n\n## 三、shell=True 的注入面\n\n```python\nns = user_input          # 值可以是 order; rm -rf /tmp/x\nsubprocess.run('kubectl -n ' + ns + ' get pod', shell=True)   # 注入\nsubprocess.run(['kubectl', '-n', ns, 'get', 'pod'])           # 安全\n```\n\n列表传参时每个元素就是一个 argv，分号、反引号、`$()` 都只是普通字符。`shell=True` 把整串交给 `/bin/sh -c`，拼接即执行，多一层 shell 还让信号和退出码都要中转一次。\n\n## 四、错误选项\n\n**A 错**：`os.system` 前面加 `timeout 30` 依赖系统有 GNU timeout，返回的是状态字不是退出码，stdout 也拿不到。\n**B 错**：`Popen.wait(timeout)` 有超时，但不消费管道输出，缓冲区写满就死锁，也拿不到 stdout。\n**C 错**：`shell=True` 不解决超时收尾，注入面反而更大，信号还要多绕一层。",
+    "tags": ["选型", "Python", "subprocess", "超时"]
+  },
+  {
+    "id": 12569,
+    "type": "single",
+    "category": "Python",
+    "difficulty": "困难",
+    "frequency": "低频",
+    "question": "要重启 200 台机器上的 agent。一版脚本是 for 循环里 ssh 一台再 time.sleep(5)，跑了四十分钟；同事改成 max_workers=200 又打挂了跳板机。怎么改才对？",
+    "options": [
+      { "key": "A", "text": "固定 sleep 换成真实状态轮询，并发数按下游容量设上限，用 as_completed 收结果" },
+      { "key": "B", "text": "把 time.sleep(5) 调成 time.sleep(0.1) 就能把总耗时压下来，并发数不用限制" },
+      { "key": "C", "text": "max_workers 越大吞吐越高，先把 200 台一次性发完，失败的机器后面手工补一遍" },
+      { "key": "D", "text": "改用 ThreadPoolExecutor.map 且不传 max_workers，默认值会按 CPU 数自动限流" }
+    ],
+    "answer": ["A"],
+    "explanation": "## 一、固定 sleep 是猜测，不是等待\n\n`time.sleep(5)` 的假设是「五秒内一定就绪」。机器忙时要三十秒，就误判失败；机器闲时两秒就好了，就白等三秒。200 台串行乘起来四十分钟，而真正的动作可能只有两分钟。\n\n```python\nfor h in hosts:          # 错：串行 + 猜时间\n    ssh_restart(h)\n    time.sleep(5)\n\ndef wait_ready(h, budget=60):        # 对：查真实状态，带退避与上限\n    deadline = time.monotonic() + budget\n    while time.monotonic() < deadline:\n        if agent_healthy(h):\n            return True\n        time.sleep(2)\n    return False\n```\n\n有事件可等就等事件（队列、回调、`kubectl rollout status` 这类自带阻塞语义的接口），没有事件才退化成轮询，而且轮询查的必须是状态，不是固定时长。\n\n## 二、并发数不是越大越好\n\n200 个线程同时 ssh，等于 200 条 TCP 同时挤跳板机：fd 打满、sshd 的 `MaxStartups` 触发限流、监控探针全红。吞吐上限在**下游**，不在本地线程数。\n\n```python\nfrom concurrent.futures import ThreadPoolExecutor, as_completed\n\nbad = []\nwith ThreadPoolExecutor(max_workers=8) as pool:\n    futures = {pool.submit(restart_and_wait, h): h for h in hosts}\n    for fut in as_completed(futures):\n        host = futures[fut]\n        try:\n            fut.result(timeout=1)\n        except Exception as exc:\n            bad.append((host, exc))\n```\n\n`max_workers=8` 让总时长约为 200 除以 8 再乘单台耗时，跳板机压力可控；`as_completed` 让结果按完成顺序流出，不必等最慢那台；每个任务内部还要有自己的超时。\n\n## 三、错误选项\n\n**B 错**：sleep 调到 0.1 秒既没解决误判也没解决并发，只是把猜测变得更激进。\n**C 错**：200 个并发把跳板机和被控端一起压垮，失败面扩大，补跑成本高于限流。\n**D 错**：`ThreadPoolExecutor` 默认是 `min(32, CPU 数加 4)`，与 CPU 数只是碰巧相关，不是按 CPU 限流。",
+    "tags": ["优化", "Python", "并发", "ThreadPoolExecutor"]
+  },
+  {
+    "id": 12570,
+    "type": "single",
+    "category": "Python",
+    "difficulty": "中等",
+    "frequency": "中频",
+    "question": "对账脚本循环用 requests.get 拉 200 个接口，其中一个接口连上后迟迟不返回数据，脚本挂了六个小时没动。该怎么修？",
+    "options": [
+      { "key": "A", "text": "给脚本套一层 signal.alarm(60) 定时器，超时抛异常，不用改 requests 的参数" },
+      { "key": "B", "text": "requests 默认没有超时，必须显式传 timeout，再用 Session 加 Retry 适配器" },
+      { "key": "C", "text": "把 requests.get 换成 urllib 就有默认超时，Session 只影响速度不影响稳定性" },
+      { "key": "D", "text": "重试放在最外层 while 循环即可，Retry 只对连接错误生效，对 5xx 没有作用" }
+    ],
+    "answer": ["B"],
+    "explanation": "## 一、不传 timeout 就是无限等\n\n`requests` 默认**不设超时**，socket 会一直等下去。连接建立之后对端不回数据，读操作就永远阻塞，脚本、cron、K8s Job 全都不退出，只能靠外部 kill。\n\n```python\nrequests.get(url)                     # 可能永久挂起\nrequests.get(url, timeout=5)          # 连接与读都限 5 秒\nrequests.get(url, timeout=(3, 10))    # 连接 3 秒，读 10 秒\n```\n\n`read timeout` 是**每次 socket read 的间隔**，不是整个请求的总时长：对端每隔 9 秒吐一个字节，10 秒的读超时永远不会触发。要防这种慢速滴流，得靠总时长控制，例如外层 `signal.alarm` 或 `httpx` 的 `Timeout`。\n\n## 二、Session 与连接复用\n\n```python\nfrom requests.adapters import HTTPAdapter\nfrom urllib3.util.retry import Retry\n\nretry = Retry(total=3, backoff_factor=0.5,\n              status_forcelist=[502, 503, 504],\n              allowed_methods=['GET'])\nsession = requests.Session()\nsession.mount('https://', HTTPAdapter(max_retries=retry, pool_maxsize=32))\nresp = session.get(url, timeout=(3, 10))\n```\n\n`Session` 复用连接池与 keep-alive，省掉每次 TLS 握手，也避免大量 `TIME_WAIT`；`pool_maxsize` 要和并发数对齐，池子太小会在高并发下退化成频繁建连。`Retry` 的 `allowed_methods` 默认只含幂等方法（GET / HEAD / PUT / DELETE 等），POST 不在其中，写接口对账时要显式加上，或者自己保证幂等。\n\n## 三、错误选项\n\n**A 错**：`signal.alarm` 只能在主线程用，它只是打断调用，不解决连接复用与重试缺失。\n**C 错**：`urllib` 同样没有默认超时，换库不解决问题，Session 的收益也不只是速度。\n**D 错**：`Retry` 配上 `status_forcelist` 对 5xx 生效，放到最外层反而要自己实现退避与判定。",
+    "tags": ["运维", "Python", "requests", "重试"]
+  },
+  {
+    "id": 12571,
+    "type": "single",
+    "category": "Python",
+    "difficulty": "简单",
+    "frequency": "中频",
+    "question": "同一份运维脚本在开发机和两台生产机上跑出三种结果，同事说直接在系统 Python 上 pip install 就行。怎么才能保证可复现？",
+    "options": [
+      { "key": "A", "text": "把依赖和版本写进 README，部署时手工执行 pip install 包==版本 逐个装上即可" },
+      { "key": "B", "text": "在系统 Python 上装好一次，再 docker commit 打成镜像，跨机器就不会有差异" },
+      { "key": "C", "text": "每个脚本用独立 venv，pip freeze 锁精确版本，部署时按清单重建同一套环境" },
+      { "key": "D", "text": "用 pip install --user 装到用户目录就能隔离，版本漂移等升级时再统一处理" }
+    ],
+    "answer": ["C"],
+    "explanation": "## 一、三种结果从哪来\n\n同一份脚本在不同机器行为不同，通常是三件事之一：系统 Python 里已装的包版本不同（业务 A 要 `requests 2.28`，业务 B 装过 `2.31`）；`python` 与 `pip` 指向不同解释器，包装到了别处；PATH 里先命中的是另一个 Python。\n\n## 二、venv 与锁定粒度\n\n```bash\npython3 -m venv /opt/ops/.venv\n/opt/ops/.venv/bin/pip install -r requirements.txt\n/opt/ops/.venv/bin/python backup.py    # 直接用 venv 的解释器，不依赖 activate\n```\n\n`venv` 建出一份独立的 `site-packages`，解释器启动时 `sys.prefix` 指向它，`import` 只在该目录和标准库里找，所以同一个包的不同版本能在不同 venv 里共存。\n\n```bash\npip freeze > requirements.txt        # 锁已装版本，含间接依赖，但没有哈希\npip install -r requirements.txt      # 部署时重放\n```\n\n`pip freeze` 记录的是**当前实际装上的版本**，含间接依赖，已能挡住「requests 升级把 urllib3 带飞」这类漂移。要更强的一致性就上 `pip-compile`、`uv lock`、`poetry.lock`，它们给带哈希的锁文件，配 `--require-hashes` 还能防供应链替换。\n\n## 三、为什么不装进系统 Python\n\n系统 Python 由包管理器管着（那些 `python3-*` 的 deb），`pip install` 覆盖同名包会在 apt 升级时冲突，甚至把 apt、dnf 自己的 Python 依赖搞坏；多个脚本的依赖互相挤压，只能升一个迁就另一个。Debian 12、Ubuntu 23.04 起还会直接抛 `externally-managed-environment`（PEP 668）拒绝写入。服务器上用独立 venv 或容器镜像，是成本最低的隔离方式。\n\n## 四、错误选项\n\n**A 错**：README 靠人执行，间接依赖和传递版本都没约束，两台机器照样装出两套环境。\n**B 错**：`docker commit` 留下的是不可复现的黑盒镜像，没有构建清单，也挡不住系统 Python 被污染。\n**D 错**：`--user` 只是换安装目录，仍是同一个解释器，脚本之间照样互相覆盖。",
+    "tags": ["原理", "Python", "虚拟环境", "依赖"]
+  }
+]

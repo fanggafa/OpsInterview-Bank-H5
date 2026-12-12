@@ -1,0 +1,506 @@
+[
+  {
+    "id": 8682,
+    "type": "single",
+    "category": "Linux 基础",
+    "difficulty": "困难",
+    "frequency": "高频",
+    "question": "应用写日志偶发 200ms 卡顿，iostat 显示数据盘 %util 只有 8%、await 0.4ms。想确认卡顿落在 IO 栈哪一层，第一步该怎么做？",
+    "options": [
+      {
+        "key": "A",
+        "text": "先用 strace 量 write 的耗时，再用 bpftrace 逐层核对 VFS、文件系统与块层"
+      },
+      {
+        "key": "B",
+        "text": "先怀疑盘慢，换更高 IOPS 的云盘，再用 iostat 观察 %util 是否降下来"
+      },
+      {
+        "key": "C",
+        "text": "先调大 read_ahead_kb 与 dirty_ratio，让回写更平缓，再复测卡顿是否消失"
+      },
+      {
+        "key": "D",
+        "text": "先用 nvme-cli 查盘的健康度与温度，确认硬件无告警后按硬件故障处理"
+      }
+    ],
+    "answer": [
+      "A"
+    ],
+    "explanation": "## 一、IO 栈的五层与各自的观测点\n\n```\n应用层    read/write/fsync 的耗时      strace -T -e trace=write\nVFS       inode/dentry 缓存与路径解析   bpftrace kprobe:vfs_write\n文件系统  页缓存、块分配、日志提交       filetop、ext4slower\n块层      bio 合并、blk-mq 多队列、调度器 biolatency、/sys/block/*/queue\n设备驱动  与硬件交互、NVMe/SCSI 队列     iostat -x、nvme-cli\n```\n\n分层排查的价值在于**用最便宜的工具先划边界**：盘不忙而应用在等，问题就在块层以上，不必去碰硬件。\n\n## 二、本次现场的判断\n\n```bash\niostat -x 1 5                                    # %util 8%、await 0.4ms：设备不是瓶颈\nbpftrace -e 'kprobe:vfs_fsync { @[comm] = count(); }'\n```\n\n块层以下都很快，因此等待只可能来自三处：ext4/xfs 的日志提交（jbd2 线程）、fsync 触发的同步回写、以及目录锁等元数据竞争。这三处都是「应用在等内核」，iostat 照旧是闲的。\n\n## 三、按层选工具的口诀\n\n```bash\nstrace -T -e trace=write ./app     # 应用层：哪个调用慢\nbiolatency 10 1                    # 块层：到底下发了多少 IO\niostat -x 1                        # 设备层：盘累不累\n```\n\n判据只有一条：**上一层慢而下一层闲，瓶颈就在两层之间**。\n\n## 四、错误选项\n\n**B 错**：iostat 已证明设备不忙，换盘是把钱花在没有瓶颈的层上。\n**C 错**：read_ahead_kb 只影响顺序读预取，dirty_ratio 调大反而让回写更集中，都不解决这次等待。\n**D 错**：健康度与温度用于掉速、报错场景；await 0.4ms 说明设备响应正常。",
+    "tags": [
+      "排查",
+      "Linux",
+      "IO 栈",
+      "bpftrace"
+    ]
+  },
+  {
+    "id": 8683,
+    "type": "single",
+    "category": "Linux 基础",
+    "difficulty": "中等",
+    "frequency": "中频",
+    "question": "一套基线脚本要覆盖两类机器：全闪 NVMe 的数据库节点、机械盘的归档节点。按 blk-mq 调度器的能力该怎么配？",
+    "options": [
+      {
+        "key": "A",
+        "text": "两类都选 bfq，按 cgroup 权重分配带宽，保证数据库节点始终拿到七成 IO"
+      },
+      {
+        "key": "B",
+        "text": "两类都选 mq-deadline，它兼顾顺序合并与优先级，是最稳妥的通用默认值"
+      },
+      {
+        "key": "C",
+        "text": "NVMe 选 none 直通多队列，机械盘选 mq-deadline 或 bfq 做合并与读写优先"
+      },
+      {
+        "key": "D",
+        "text": "NVMe 选 kyber 按延迟目标调度，机械盘选 none 让设备自己处理寻道与合并"
+      }
+    ],
+    "answer": [
+      "C"
+    ],
+    "explanation": "## 一、blk-mq 下的四个调度器\n\n```\nnone         不重排不合并，bio 直接进设备队列，多队列直通\nmq-deadline  每队列一个 deadline 队列，按过期时间排序并做合并，读优先\nkyber        以读/写/同步写/丢弃四类目标的延迟为反馈，队列深度到阈值就停止投递\nbfq          按 cgroup 或进程做权重公平分配，开销最大，面向单队列与交互场景\n```\n\n## 二、NVMe 为什么常选 none\n\nNVMe 每个设备可有多条队列、单队列深度可达 1024，随机读延迟在百微秒级。内核做排序合并带来的收益，往往小于这层调度本身的开销；不重排反而让硬件并行度跑满。\n\n```bash\necho none > /sys/block/nvme0n1/queue/scheduler\ncat /sys/block/nvme0n1/queue/scheduler     # 方括号标出当前生效项\n```\n\n机械盘恰好相反：寻道是毫秒级，请求顺序决定吞吐，必须靠 mq-deadline 合并相邻扇区、并给读请求优先权，否则大批顺序写会把读饿死。多租户或桌面场景用 bfq 保证交互延迟。\n\n## 三、两个易错点\n\nnone 不等于没有限速：blk-iocost 与 cgroup v2 的 io.max 仍在块层生效，容器限速与调度器选择无关。\nkyber 是为低延迟快设备设计的轻量调度器，放到机械盘上既不做有效合并，也拿不到它想要的延迟反馈。\n\n## 四、错误选项\n\n**A 错**：bfq 在 NVMe 上引入额外排序开销，而它解决的是公平分配，不是数据库的吞吐诉求。\n**B 错**：mq-deadline 是安全兜底值，但在 NVMe 上等于多一层无收益的重排，性能不如 none。\n**D 错**：kyber 面向低延迟快设备，机械盘需要的合并与寻道优化它并不提供。",
+    "tags": [
+      "选型",
+      "Linux",
+      "IO 调度器",
+      "blk-mq"
+    ]
+  },
+  {
+    "id": 8684,
+    "type": "single",
+    "category": "Linux 基础",
+    "difficulty": "困难",
+    "frequency": "高频",
+    "question": "扩容评审上有人举证：NVMe 数据盘 %util 长期 99%，据此申请加盘。你判断这块盘其实远未饱和，依据是什么？",
+    "options": [
+      {
+        "key": "A",
+        "text": "%util 由内核采样周期决定，超过 95% 即采样失真，应改用 io_ticks 判断"
+      },
+      {
+        "key": "B",
+        "text": "%util 只反映队列非空的时间占比，深队列并行时它必然贴顶，要另看三项指标"
+      },
+      {
+        "key": "C",
+        "text": "%util 是按队列深度归一化的结果，需要乘以设备的队列数才是真实利用率"
+      },
+      {
+        "key": "D",
+        "text": "%util 只有在 RAID 卡后面才失真，直连 NVMe 的数值准确，应按它扩容"
+      }
+    ],
+    "answer": [
+      "B"
+    ],
+    "explanation": "## 一、%util 的定义\n\n```\n%util = io_ticks / 采样时间\nio_ticks 统计「该设备队列里有未完成请求」的时间\n```\n\n它衡量的是「有没有活」，而不是「活有多满」。在飞一个请求，也算整段时间都在忙。\n\n## 二、NVMe 上它为什么必然贴顶\n\nNVMe 支持多队列，单请求延迟在百微秒级。只要持续有请求，采样点几乎总能观察到队列非空，%util 就贴着 100%，而设备真实利用率可能只有两三成。\n\n真正的判据是三件事一起看：\n\n```bash\niostat -x 1 5\n# 依次看 r/s、r_await 与 w_await、aqu-sz、%util 这几列（新版还有 f/s 与 f_await）\n```\n\nr/s 是否接近设备标称 IOPS；await 是否随负载线性上升；aqu-sz 是否持续大于 1 并同步上涨。\n\n## 三、怎么拿到可信的容量结论\n\n```bash\nfio --name=base --rw=randread --bs=4k --iodepth=128 --numjobs=8 --size=8G --runtime=120 --time_based --filename=/data/fio.test\n```\n\n先用压测拿到本机 IOPS 基线，再对比线上 r/s。只看 %util 会把正常的多队列并行误判成满载。\n\n## 四、错误选项\n\n**A 错**：%util 本来就是 io_ticks 算出来的，换指标不改变口径，问题不在采样精度。\n**C 错**：%util 没有做队列深度归一化，也不存在乘以队列数的换算方式。\n**D 错**：失真根源是并行队列而非 RAID 卡，直连 NVMe 恰恰最容易出现 99%。",
+    "tags": [
+      "原理",
+      "Linux",
+      "iostat",
+      "%util"
+    ]
+  },
+  {
+    "id": 8685,
+    "type": "single",
+    "category": "Linux 基础",
+    "difficulty": "中等",
+    "frequency": "高频",
+    "question": "两台机器同一型号的盘：A 机 await 18ms、aqu-sz 0.6、IOPS 只有标称一成；B 机 await 15ms、aqu-sz 24。结论该怎么下？",
+    "options": [
+      {
+        "key": "A",
+        "text": "两机都是盘本身慢，只是 A 机请求少所以排队短，扩云盘规格都能解决"
+      },
+      {
+        "key": "B",
+        "text": "两机都是排队过多，先削峰降并发，等 await 回落到基线后再评估扩容"
+      },
+      {
+        "key": "C",
+        "text": "A 机是并发不足导致延迟偏高，B 机已饱和，两机都该先把队列深度调大"
+      },
+      {
+        "key": "D",
+        "text": "A 机是设备服务时间本身就慢，B 机是排队把等待拉长了，解法完全不同"
+      }
+    ],
+    "answer": [
+      "D"
+    ],
+    "explanation": "## 一、await 由两段组成\n\n```\nawait   = 排队时间 + 设备服务时间\nr_await  读请求的平均响应时间；w_await 写请求的平均响应时间\naqu-sz   采样周期内平均有多少请求在排队或在服务中\n```\n\n只看 await 无法区分这两段，必须配合 aqu-sz 与 IOPS 才能定性。\n\n## 二、两种典型组合\n\n```\nawait 高 + aqu-sz 低 + IOPS 远低于标称  → 设备慢\nawait 高 + aqu-sz 高 + IOPS 接近标称    → 排队多\n```\n\nA 机 aqu-sz 0.6 说明几乎没有排队，18ms 就是请求在设备里待的时间，属设备侧问题（云盘被限速、跨可用区挂载、盘的写缓存策略）。B 机 aqu-sz 24 说明请求在块层大量堆积，await 里绝大部分是排队时间。\n\n## 三、读写还要分开看\n\n```bash\niostat -x 1 5        # 盯 r_await 与 w_await 两列\n```\n\nr_await 明显高于 w_await：随机读命中率低、预读不足、页缓存被写占满。\nw_await 偏高：写缓存回刷跟不上、RAID 卡写策略、日志盘 fsync 抖动。\n一个要改查询与缓存，一个要看回写与条带，方向不同。\n\n## 四、错误选项\n\n**A 错**：B 机 aqu-sz 24 说明盘在同时处理大量请求，不是「请求少」，扩规格也不等于消除排队。\n**B 错**：A 机 IOPS 只有标称一成且没排队，削峰对它无意义，方向反了。\n**C 错**：把队列深度调大只会让 B 机排队更长、await 更高，是在掩盖饱和。",
+    "tags": [
+      "排查",
+      "Linux",
+      "iostat",
+      "await"
+    ]
+  },
+  {
+    "id": 8686,
+    "type": "single",
+    "category": "Linux 基础",
+    "difficulty": "中等",
+    "frequency": "中频",
+    "question": "MySQL 实例把 innodb_flush_method 改成 O_DIRECT 后，机器 page cache 占用明显下降。数据库偏好用 O_DIRECT 的根本原因是什么？",
+    "options": [
+      {
+        "key": "A",
+        "text": "让数据文件读写绕过 page cache，避免与 InnoDB buffer pool 形成双份缓存"
+      },
+      {
+        "key": "B",
+        "text": "让写入绕过页缓存直接落到磁盘介质，保证提交后的数据断电也不会丢"
+      },
+      {
+        "key": "C",
+        "text": "让内核跳过文件系统直接操作裸块设备，减少一次地址映射带来的开销"
+      },
+      {
+        "key": "D",
+        "text": "让数据文件的预读统一交由内核管理，改善顺序扫描时的读放大与命中"
+      }
+    ],
+    "answer": [
+      "A"
+    ],
+    "explanation": "## 一、O_DIRECT 做了什么\n\n```\nbuffered  用户内存 → page cache → 回写线程 → 块层 → 设备\nO_DIRECT  用户内存 →              块层 → 设备\n```\n\n前提是对齐：文件偏移、长度、用户缓冲区地址都要按逻辑块大小对齐（常见 512 或 4096 字节），否则返回 EINVAL。\n\n## 二、数据库为什么偏爱它\n\nInnoDB 有自己的 buffer pool，命中与否由它决定。若内核再缓存同一份数据，等于用两倍内存存一份内容，挤占本该给 buffer pool 的空间。O_DIRECT 直接消掉这份重复。\n\n其次是可控性：buffered 写的回刷时机由 dirty_ratio 决定，fsync 可能撞上一大批脏页集中回写，延迟尖刺不可预测；O_DIRECT 把刷盘节奏交回数据库自己。\n\n```ini\n[mysqld]\ninnodb_flush_method = O_DIRECT\n```\n\n## 三、三个常见误解\n\nO_DIRECT 不等于绕过块层：调度器、cgroup 限速、设备缓存照旧生效。\nO_DIRECT 也不保证持久：它只绕过页缓存，写缓存仍在，提交持久性依旧靠 fsync。\nO_DIRECT 读并不总是更快：命中时 buffered 读更快，所以通常只对数据文件开，redo 与 binlog 另有策略。\n\n## 四、错误选项\n\n**B 错**：持久性来自 fsync 与设备缓存策略，O_DIRECT 只改变缓存路径，无法保证断电不丢。\n**C 错**：O_DIRECT 仍走文件系统与块层，只是不经过页缓存，绝不等同访问裸设备。\n**D 错**：O_DIRECT 恰恰把预读从内核手里交给应用，不是让内核管得更多。",
+    "tags": [
+      "原理",
+      "Linux",
+      "O_DIRECT",
+      "page cache"
+    ]
+  },
+  {
+    "id": 8687,
+    "type": "single",
+    "category": "Linux 基础",
+    "difficulty": "中等",
+    "frequency": "中频",
+    "question": "有人按 free 输出解释：这台机器有 page cache 和 buffer cache 两套缓存，两者相加才是文件缓存总量。这个说法站得住吗？",
+    "options": [
+      {
+        "key": "A",
+        "text": "成立，page cache 缓存文件内容，buffer cache 缓存块设备数据，各自独立统计"
+      },
+      {
+        "key": "B",
+        "text": "成立，两者由不同子系统维护，free 的 buff/cache 列就是它们简单相加的结果"
+      },
+      {
+        "key": "C",
+        "text": "不成立，2.4 起已统一为 page cache，buffer_head 只负责页内块映射元数据"
+      },
+      {
+        "key": "D",
+        "text": "不成立，buffer cache 已被彻底移除，文件 IO 现在完全不经过块设备缓冲层"
+      }
+    ],
+    "answer": [
+      "C"
+    ],
+    "explanation": "## 一、两套缓存的历史\n\n```\n2.2 及以前  page cache 缓存文件页；buffer cache 以 buffer_head 缓存块设备的块\n2.4 起      统一到 page cache：文件与块设备都通过 address_space 管理页\n            buffer_head 退化为页内块映射的元数据，不再是独立缓存\n```\n\n所以今天内存里只有一份文件页缓存，不存在两套叠加。\n\n## 二、free 的列名容易误导\n\n```bash\nfree -h\ngrep -E '^Buffers|^Cached|SReclaimable|Shmem' /proc/meminfo\n```\n\nbuff/cache 是合并展示的历史遗留：Buffers 现在只剩很小一部分（部分文件系统元数据、裸设备的块 IO），主体是 Cached 与可回收的 slab。\n\n## 三、真正该分清的是这三类\n\n```\nCached    文件页缓存，可回收，丢了再读盘，属于「借来的内存」\nAnonPages 匿名页，无 swap 时不可回收，是「真占用」\nShmem     tmpfs 与 /dev/shm，不可回收，drop_caches 也清不掉\n```\n\n把 Shmem 当可回收缓存，是排查内存问题最常见的误判。\n\n## 四、错误选项\n\n**A 错**：那是 2.2 时代的结构，现代内核只有统一的 page cache，不存在两份独立缓存。\n**B 错**：buff/cache 只是格式上的合并显示，不代表内核里有两个缓存子系统在叠加。\n**D 错**：buffer cache 不是被删除而是并入 page cache，块设备 IO 依然经由它。",
+    "tags": [
+      "原理",
+      "Linux",
+      "page cache",
+      "buffer cache"
+    ]
+  },
+  {
+    "id": 8688,
+    "type": "single",
+    "category": "Linux 基础",
+    "difficulty": "困难",
+    "frequency": "中频",
+    "question": "业务 P99 每隔几分钟抖一次，同期 vmstat 的 wa 升高、CPU 的 sy 占比偏高。想确认是不是内存回收路径在捣乱，该怎么验证？",
+    "options": [
+      {
+        "key": "A",
+        "text": "看 free 的 available 是否见底，见底就能断定是直接回收，加内存即可"
+      },
+      {
+        "key": "B",
+        "text": "查 /proc/vmstat 的 pgscan_direct 与 allocstall 是否增长，再看 PSI 压力值"
+      },
+      {
+        "key": "C",
+        "text": "查 kswapd0 的 CPU 占用，它一旦跑起来就说明直接回收已在业务线程里发生"
+      },
+      {
+        "key": "D",
+        "text": "看 /proc/meminfo 的 Dirty 是否偏高，脏页多就说明 kswapd 同步回写导致卡顿"
+      }
+    ],
+    "answer": [
+      "B"
+    ],
+    "explanation": "## 一、两条回收路径\n\n```\n后台 kswapd  每个 NUMA node 一个内核线程，空闲低于 low 水位时唤醒\n             回收到 high 水位后睡眠，不占用业务线程\n直接回收     分配时若空闲低于 min 水位，分配者自己进 reclaim，同步扫描与回写\n             发生在业务线程、可能持锁、可能触发回写甚至换出\n```\n\n抖动来自第二条：业务线程被迫在分配路径上做回收，耗时从微秒级跳到毫秒甚至秒级。\n\n## 二、怎么确认\n\n```bash\ngrep -E 'pgscan_direct|pgsteal_direct|allocstall|pgscan_kswapd' /proc/vmstat\ncat /proc/pressure/memory       # some 与 full 的 avg10，最贴近用户感受\n```\n\npgscan_direct 与 allocstall 持续增长，就是直接回收在发生的直接证据；只有 pgscan_kswapd 增长说明还停在后台路径。再看回收落在哪个调用栈：\n\n```bash\nbpftrace -e 'kprobe:try_to_free_pages { @[comm, kstack] = count(); }'\n```\n\n## 三、最容易卡在直接回收的四种情况\n\n可回收页太少：大量匿名页又没有 swap，扫很久也腾不出页。\n脏页太多：回收被迫先回写，于是等 IO，wa 随之升高。\ncgroup 太紧：memory.max 贴着工作集，容器内频繁触顶。\n水位相对太低：内核水位按比例计算，机器内存越大，可回旋余量越小。\n\nmemory.high 是比 max 更好的缓冲阀：它只节流、不触发直接回收，给应用留出降速空间。\n\n## 四、错误选项\n\n**A 错**：available 见底只说明内存紧，区分不了 kswapd 与直接回收，而两者处置完全不同。\n**C 错**：kswapd0 跑起来恰恰是后台路径在工作，属正常现象，不是直接回收的证据。\n**D 错**：Dirty 高说明回写压力大，但回写也可能由 writeback 线程触发，不能直接归因。",
+    "tags": [
+      "排查",
+      "Linux",
+      "内存回收",
+      "kswapd"
+    ]
+  },
+  {
+    "id": 8689,
+    "type": "single",
+    "category": "Linux 基础",
+    "difficulty": "中等",
+    "frequency": "高频",
+    "question": "运维手册写「vm.swappiness=0 表示禁用 swap」，容器基础镜像统一这么设。这个理解哪里不对？",
+    "options": [
+      {
+        "key": "A",
+        "text": "设 0 确实禁用交换，但容器里应设 1，因为 0 会让内核在回收时直接 OOM 掉进程"
+      },
+      {
+        "key": "B",
+        "text": "它只是匿名页与文件页的回收权重配比，0 也不等于禁用，真禁用要用 swapoff"
+      },
+      {
+        "key": "C",
+        "text": "它是 swap 分区的使用上限百分比，0 表示最多用 0%，改成 1 就允许用百分之一"
+      },
+      {
+        "key": "D",
+        "text": "它是页缓存与 swap 的容量比例，设 0 会让内核完全不建立 swap 的映射表项"
+      }
+    ],
+    "answer": [
+      "B"
+    ],
+    "explanation": "## 一、它到底控制什么\n\n```\nvmscan 按权重分配两类页的扫描压力：\n  anon_prio = swappiness\n  file_prio = 200 - swappiness\n默认 60 → 匿名页与文件页的回收压力大致 60 : 140\n```\n\n所以它是一个**倾向权重**，不是开关。设 0 只是「尽量先回收 page cache」，但在文件页不足、内存持续紧张时，内核仍会换出匿名页，否则只能 OOM。\n\n## 二、想真禁用该怎么做\n\n```bash\nswapoff -a                       # 关掉 swap 设备或文件\n# cgroup v2：memory.swap.max = 0  （容器级最可靠）\n```\n\nKubernetes 默认不给节点配 swap，正是这个原因。\n\n## 三、容器里为什么常设 0 或 1\n\n容器工作集以匿名页为主，一旦被换出，下次访问就是 major fault，延迟从微秒跳到毫秒，swap 的 IO 还会与业务抢盘。\n\n更麻烦的是记账：cgroup v1 下 swap 与内存混算，容器看着没超反而被 OOM；cgroup v2 才有独立的 memory.swap.max。所以 0/1 的实质是「让 page cache 兜住，别把匿名页赶到 swap」。\n\n## 四、错误选项\n\n**A 错**：0 不会让内核直接 OOM，它只是把回收压力导向文件页；是否 OOM 取决于可回收量与水位的差距。\n**C 错**：不存在「swap 使用上限百分比」这个语义，那是 cgroup v2 的 memory.swap.max 干的事。\n**D 错**：swappiness 与容量比例无关，也不存在「不建立 swap 映射表项」这种效果。",
+    "tags": [
+      "原理",
+      "Linux",
+      "swappiness",
+      "内存回收"
+    ]
+  },
+  {
+    "id": 8690,
+    "type": "single",
+    "category": "Linux 基础",
+    "difficulty": "中等",
+    "frequency": "中频",
+    "question": "一个 Java 服务重启后头几分钟 maj_flt 很高，之后几乎不增长，但 min_flt 一直很大。这个组合说明什么？",
+    "options": [
+      {
+        "key": "A",
+        "text": "min_flt 大说明内存不足在频繁换页，应立刻扩内存或调大堆的初始容量"
+      },
+      {
+        "key": "B",
+        "text": "maj_flt 先高后平属于缺页统计的采样误差，两个值都该换算成每秒速率再看"
+      },
+      {
+        "key": "C",
+        "text": "maj_flt 集中在启动期是首次读入文件与堆页，min_flt 稳定属于正常映射行为"
+      },
+      {
+        "key": "D",
+        "text": "maj_flt 说明进程在等 swap 读回，min_flt 说明页表项被内核主动回收掉了"
+      }
+    ],
+    "answer": [
+      "C"
+    ],
+    "explanation": "## 一、两种缺页的代价差一个数量级\n\n```\nminor fault  页已在内存（page cache 或已映射），只缺页表项，建立 PTE 即可\n             典型场景：访问预读进来的页、写时复制、共享库已在内存\nmajor fault  页不在内存，必须发 IO 读入，微秒到毫秒甚至更久\n             典型场景：首次加载二进制与 jar、匿名页被换出后再次访问\n```\n\n## 二、观察手段\n\n```bash\nps -o pid,min_flt,maj_flt,cmd -p <pid>\npidstat -r -p <pid> 1 5        # 换算成每秒的 minflt/s 与 majflt/s\nsar -B 1 5                     # 系统级 fault/s 与 majflt/s\ngrep pgmajfault /proc/vmstat\nawk '{print $10, $12}' /proc/<pid>/stat       # 第 10 是 min_flt，第 12 是 maj_flt\n```\n\n## 三、本例的解读\n\n启动期 maj_flt 高，是因为可执行文件、依赖库、jar 包、堆的初始页都要从磁盘读入；工作集稳定后，新的 major fault 自然趋近于零。\n\nmin_flt 一直很大并不异常：堆扩张、新对象所在页首次被写、共享库新增代码段被访问，每次都是一次 minor fault，代价只有微秒级。判据不是绝对值，而是**是否伴随等 IO 的时间**（wa 是否上升）。\n\n若稳态期 maj_flt 仍然持续增长，才要怀疑换页或 mmap 文件被反复驱逐，此时该查 si/so 与 PSI memory。\n\n## 四、错误选项\n\n**A 错**：频繁换页的特征是 maj_flt 持续增长且 si/so 非零，本例 maj_flt 已趋平。\n**B 错**：先高后平是工作集由冷变热的正常过程，不是采样误差。\n**D 错**：major fault 多数来自首次读入文件页而非 swap，min_flt 也不是页表被回收。",
+    "tags": [
+      "排查",
+      "Linux",
+      "page fault",
+      "缺页"
+    ]
+  },
+  {
+    "id": 8691,
+    "type": "single",
+    "category": "Linux 基础",
+    "difficulty": "中等",
+    "frequency": "高频",
+    "question": "面试官追问：eBPF 能安全跑在内核里而内核模块不行，最核心的机制差异是什么？",
+    "options": [
+      {
+        "key": "A",
+        "text": "加载前要过验证器，保证有界终止与内存访问合法，且只能调受控 helper"
+      },
+      {
+        "key": "B",
+        "text": "程序运行在用户态的一个沙箱进程里，出事只会让沙箱崩溃，不影响内核"
+      },
+      {
+        "key": "C",
+        "text": "由内核社区统一签名审计，未通过签名校验的字节码在内核里无法执行"
+      },
+      {
+        "key": "D",
+        "text": "只允许挂载在 tracepoint 上，不接触内核代码路径，因此天然不会崩溃"
+      }
+    ],
+    "answer": [
+      "A"
+    ],
+    "explanation": "## 一、它不是内核模块\n\n```\n内核模块  编译进内核地址空间，可任意调内核函数、任意解引用指针，出错即 panic\neBPF      字节码 → 验证器静态检查 → JIT 成原生指令，在内核态执行\n          只能调用白名单 helper（bpf_map_lookup_elem、bpf_probe_read_kernel 等）\n          每个指针都要能证明来源合法，越界直接拒绝加载\n```\n\n验证器要证明三件事：\n\n```\n终止性    没有无界循环；5.2 把指令上限提到 100 万条，5.3 起支持有界循环（此前 4096 条）\n内存安全  所有访问都经边界检查，禁止任意内核地址读写\n调用合法  只允许调用该程序类型可用的 helper 集合\n```\n\n## 二、安全指的是「坏了也毁不掉内核」\n\n加载失败会返回错误码并给出验证器日志，业务不受影响；运行中若探针点消失，也只是 attach 失效。\n\n```bash\nbpftool prog load ./trace.o /sys/fs/bpf/trace   # 加载即过验证器\nbpftool prog show                               # 看已加载程序与运行次数\n```\n\n## 三、观测能力从哪来\n\n程序依附在 kprobe、uprobe、tracepoint、perf event、cgroup、tc/XDP、LSM 等挂载点上，事件触发时执行，结果聚合进 map，用户态定期读走。这条链路不需要停住进程，也不需要逐事件复制。\n\n## 四、错误选项\n\n**B 错**：eBPF 就运行在内核态，用户态只负责加载与读 map，不存在沙箱进程。\n**C 错**：没有内核社区签名审计这套机制，加载门槛是权限与验证器，不是签名。\n**D 错**：tracepoint 只是挂载点之一，kprobe 能挂任意内核符号，正是能力的来源。",
+    "tags": [
+      "原理",
+      "Linux",
+      "eBPF",
+      "验证器"
+    ]
+  },
+  {
+    "id": 8692,
+    "type": "single",
+    "category": "Linux 基础",
+    "difficulty": "中等",
+    "frequency": "中频",
+    "question": "生产机上有个脚本在删日志目录，排查后确认不是日志轮转干的。用 bpftrace 抓现行，下面哪条最合适？",
+    "options": [
+      {
+        "key": "A",
+        "text": "挂 kprobe:do_sys_open，按打开路径过滤，看谁在访问日志目录"
+      },
+      {
+        "key": "B",
+        "text": "挂 kprobe:vfs_unlink，按 comm 与 pid 聚合，覆盖所有走 unlink 的路径"
+      },
+      {
+        "key": "C",
+        "text": "挂 kprobe:sys_unlink，抓系统调用入口，名字与用户态调用一一对应"
+      },
+      {
+        "key": "D",
+        "text": "挂 kprobe:vfs_rmdir，抓目录删除入口，可覆盖 rmdir 与删目录下文件"
+      }
+    ],
+    "answer": [
+      "B"
+    ],
+    "explanation": "## 一、为什么挂在 vfs_unlink\n\nunlink 的系统调用有多个入口（unlink、unlinkat），但最终都落到 VFS 的 vfs_unlink。挂它一次即可覆盖全部删除路径，也不会被 glibc 的封装层绕开。\n\n```bash\nbpftrace -e 'kprobe:vfs_unlink { @[comm, pid] = count(); }'\n```\n\n用 map 聚合而不是逐条 printf：输出自带换行与排序压力小，挂一晚上也不会把终端刷爆。每秒全量打印用 -e 里加 interval:s:1 也可以，但生产上优先聚合。\n\n## 二、要文件名怎么办\n\nkprobe 的入参布局随内核版本变化（较新的 vfs_unlink 多了 user_namespace 参数，arg 序号整体后移），直接按 arg 取 dentry 容易踩坑。更稳的做法是走系统调用 tracepoint：\n\n```bash\nbpftrace -e 'tracepoint:syscalls:sys_enter_unlinkat { @[comm, str(args->pathname)] = count(); }'\n```\n\ntracepoint 的字段名是相对稳定的 ABI，比手算内核结构体偏移可靠。若必须用 kprobe 取路径，就用 kfunc 配合 BTF 做结构体访问，让 CO-RE 处理偏移。\n\n## 三、定位之后要做的两件事\n\n确认 comm 之后，用 ps 找到进程与它的父进程、启动参数，再结合 crontab、systemd timer、CI agent 的任务清单定位调度来源。同时给关键目录加审计规则，避免下次再从零开始查。\n\n## 四、错误选项\n\n**A 错**：do_sys_open 那条路只能看到「谁在访问」，看不到删除动作。\n**C 错**：跨架构并不存在稳定的 sys_unlink 符号，x86_64 上是 __x64_sys_unlink 这类包装，名字不可依赖。\n**D 错**：rmdir 只处理空目录删除，删文件不走 vfs_rmdir，覆盖不到本例场景。",
+    "tags": [
+      "排查",
+      "Linux",
+      "eBPF",
+      "bpftrace"
+    ]
+  },
+  {
+    "id": 8693,
+    "type": "single",
+    "category": "Linux 基础",
+    "difficulty": "简单",
+    "frequency": "低频",
+    "question": "给新人配一个排障工具包，要覆盖四类场景：短命进程、文件打开路径、块 IO 延迟分布、主动外连。对应 BCC 哪组工具？",
+    "options": [
+      {
+        "key": "A",
+        "text": "pidstat、lsof、iostat、ss 这四件套更通用，覆盖的场景也最全最稳定"
+      },
+      {
+        "key": "B",
+        "text": "strace、inotifywait、fio、tcpdump 四个组合起来，能覆盖完全相同的场景"
+      },
+      {
+        "key": "C",
+        "text": "top、find、blktrace、netstat 这些老牌工具脚本化之后，更适合批量下发"
+      },
+      {
+        "key": "D",
+        "text": "execsnoop、opensnoop、biolatency、tcpconnect 四个工具按场景一一对应"
+      }
+    ],
+    "answer": [
+      "D"
+    ],
+    "explanation": "## 一、四个工具各管一件事\n\n```\nexecsnoop    追 execve，抓「谁启动了哪个进程」，短命进程与脚本风暴首选\nopensnoop    追 open/openat，回答「谁打开了哪个文件」，配置路径与 fd 泄漏\nbiolatency   块 IO 延迟直方图，按设备或进程看分布，不做逐条打印\ntcpconnect   追主动 connect，看谁连出去、连不上的目标是谁（被动侧用 tcpaccept）\n```\n\n## 二、放到一次现场里怎么用\n\n```bash\nexecsnoop                           # 先确认短命进程是谁拉起来的\nopensnoop -p 1234                   # 只看该进程的文件打开，失败时返回值为 -1\nbiolatency 10 1                     # 10 秒一档直方图，看 P99 与长尾\ntcpconnect -c                       # 按源与目标聚合，找连不上的下游\n```\n\n连不上的耗时归 tcpconnlat 管（它给出 connect 完成用了多久），tcpconnect 只回答「谁连谁」。\n\nUbuntu 的包给工具名加了 -bpfcc 后缀，CentOS 上通常是原名，脚本里最好两边都探测一下。全部工具都在 /usr/share/bcc/tools 下。\n\n## 三、为什么不拿 strace 硬顶\n\nstrace 走 ptrace，每次系统调用都要停住进程两次，在被观测进程上开销可达数倍，只能短时用。上面四个工具用 eBPF 在内核里聚合，开销通常在个位数百分比，适合长期挂着看。\n\n## 四、错误选项\n\n**A 错**：pidstat 与 iostat 是采样快照，抓不到瞬间退出的进程，也给不出延迟直方图。\n**B 错**：inotifywait 只能盯固定目录的事件，fio 是压测工具，tcpdump 抓到的是包而非调用者。\n**C 错**：top 与 netstat 是快照，blktrace 输出量巨大且需离线解析，答不了「谁干的」。",
+    "tags": [
+      "选型",
+      "Linux",
+      "eBPF",
+      "BCC"
+    ]
+  },
+  {
+    "id": 8694,
+    "type": "single",
+    "category": "Linux 基础",
+    "difficulty": "中等",
+    "frequency": "低频",
+    "question": "要把一套观测手段常驻在生产节点上跑几个月，候选有 strace、perf 采样、eBPF 探针。从开销与可持续性看怎么选？",
+    "options": [
+      {
+        "key": "A",
+        "text": "strace 最直观，给关键进程加上 -f 常驻，系统调用数据最完整可信"
+      },
+      {
+        "key": "B",
+        "text": "perf 采样开销最低，把频率调到 99Hz 常驻，能覆盖全部内核路径与长尾"
+      },
+      {
+        "key": "C",
+        "text": "三者开销差不多，选哪个取决于运维熟悉度，包装成脚本都能长期挂线上"
+      },
+      {
+        "key": "D",
+        "text": "eBPF 事件驱动且在内核内聚合，不用停进程也不逐条上报，适合长期常驻"
+      }
+    ],
+    "answer": [
+      "D"
+    ],
+    "explanation": "## 一、三者的实现路径不同\n\n```\nstrace  基于 ptrace：每次系统调用停住目标进程两次（进入与退出）\n        还要做用户态往返，开销随 syscall 频率线性放大\nperf    基于 PMU 与软件事件采样：定期中断取样本，开销可控但会漏掉样本之间的事件\neBPF    事件触发执行内核内程序，聚合结果放 map，用户态只读汇总值\n```\n\n关键差别是**数据在哪里算完**：strace 把每个事件搬到用户态再打印，eBPF 在内核里就聚合完，用户态只拿一行结果。\n\n## 二、经验量级\n\n```\nstrace -c -p <pid>   高频 syscall 进程上常造成数倍吞吐下降\nperf record -F 99    开销通常 1%~5%，但单次 IO 延迟这类短事件采不到\neBPF kprobe + map    通常 1%~5%；每包、每 syscall 级别的高频探针可到两位数\n```\n\n判断标准应是「探针触发次数乘每次处理成本」，而不是工具名本身。\n\n## 三、常驻还要盯三件事\n\n```bash\nbpftool prog show          # 已加载程序与运行次数，确认没有失控增长\ncat /proc/pressure/cpu     # 常驻探针是否引入了额外压力\nsystemctl status <agent>   # 采集端断了要有告警，别让探针白跑\n```\n\n探针数量要收敛：几十个 kprobe 会推高每个事件的处理成本；能用 tracepoint 就别用 kprobe，前者更便宜也更稳定。\n\n## 四、错误选项\n\n**A 错**：ptrace 的停等开销在高频调用下不可接受，-f 还会放大到全部线程，不能常驻。\n**B 错**：采样会漏掉短事件，长尾问题恰恰采不到，而且它答不了「谁调用了什么」。\n**C 错**：三者开销差一到两个数量级，选型不能只看熟悉度。",
+    "tags": [
+      "优化",
+      "Linux",
+      "eBPF",
+      "性能开销"
+    ]
+  },
+  {
+    "id": 8695,
+    "type": "single",
+    "category": "Linux 基础",
+    "difficulty": "困难",
+    "frequency": "低频",
+    "question": "团队在 5.10 节点上用 kprobe 挂 vfs_unlink 做删除审计，内核小版本升级后脚本不再输出，节点还偶发变慢。风险该怎么认识？",
+    "options": [
+      {
+        "key": "A",
+        "text": "kprobe 依赖内核函数名与参数签名，内核升级后可能被内联或改名，探针就失效了"
+      },
+      {
+        "key": "B",
+        "text": "eBPF 程序会被固化进 initramfs，内核升级之后必须重新编译一遍整个工具链"
+      },
+      {
+        "key": "C",
+        "text": "kprobe 只能挂到 tracepoint 上，vfs_unlink 不是稳定 ABI，本身就不可用"
+      },
+      {
+        "key": "D",
+        "text": "失效是验证器收紧了指令数上限，把脚本拆成多个小探针分别加载即可恢复"
+      }
+    ],
+    "answer": [
+      "A"
+    ],
+    "explanation": "## 一、三类风险，按发生概率排序\n\n```\n探针失效（最常见）\n  kprobe 依赖符号名与参数布局：被内联、改名、签名变化都会失效\n  较新的 vfs_unlink 多了 user_namespace 参数，arg 序号整体后移\n  表现有两种：attach 直接失败；或 attach 成功但取错字段（静默出错，更危险）\n版本门槛\n  常用 bpftrace 能力要 4.9+；BTF 与 CO-RE 要 5.2+；有界循环与百万指令上限要 5.3+\n  3.10、4.4 这类老内核上，多数工具直接不可用\n开销失控\n  每 syscall、每网络包级别的高频 kprobe 会明显拖慢系统，也会放大回收与调度延迟\n```\n\n## 二、把风险压下去的三条做法\n\n```bash\nbpftrace -l 'kprobe:vfs_unlink'     # 上线前确认探针点存在\nbpftrace --info                     # 确认 BTF、kfunc 与内核能力可用\nbpftool prog show                   # 常驻后定期核对程序状态与运行次数\n```\n\n优先选 tracepoint 与 kfunc/BTF，取字段用 CO-RE 的成员访问让脚本跨版本可移植。监控上必须给「探针无数据」单独告警——静默失效比报错危险得多。\n\n## 三、还有权限与安全成本\n\n加载 eBPF 需要 CAP_BPF（5.8 起）或 CAP_SYS_ADMIN，等于内核级权限，审计类探针只能放在受控 agent 上。历史上验证器也出过绕过漏洞，内核需持续跟进补丁。\n\n## 四、错误选项\n\n**B 错**：eBPF 程序由用户态工具在运行时加载，不固化进 initramfs，重编译工具链的说法不成立。\n**C 错**：kprobe 本来就能挂任意内核符号，「只能挂 tracepoint」把 attach 机制说反了。\n**D 错**：5.x 是在放宽指令上限（4096 → 100 万），且静默失效与指令数无关，方向完全错了。",
+    "tags": [
+      "原理",
+      "Linux",
+      "eBPF",
+      "风险"
+    ]
+  }
+]

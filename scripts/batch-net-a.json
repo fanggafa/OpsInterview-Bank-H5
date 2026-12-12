@@ -1,0 +1,470 @@
+[
+  {
+    "id": 9655,
+    "type": "single",
+    "category": "网络基础",
+    "difficulty": "中等",
+    "frequency": "中频",
+    "question": "配置项要求 IPv6 地址写成最简格式。2001:0db8:0000:0000:0001:0000:0000:0001 按 RFC 5952 该怎么压？",
+    "options": [
+      {
+        "key": "A",
+        "text": "压最长连续零段、等长取最左：2001:db8::1:0:0:1 是规范写法"
+      },
+      {
+        "key": "B",
+        "text": "两段连续零可以各压一次：2001:db8::1::1 合法，解析器按顺序还原"
+      },
+      {
+        "key": "C",
+        "text": "后一段零可省、前一段必须保留：2001:db8:0:0:1::1 才算最简"
+      },
+      {
+        "key": "D",
+        "text": "前导零和双冒号可同时任意使用：2001:0db8::1:0:0:1 也算最简"
+      }
+    ],
+    "answer": [
+      "A"
+    ],
+    "explanation": "## 一、压缩的三条硬规则\n\n```\n1. 每组前导零必须去掉：0db8 写成 db8，0001 写成 1\n2. 连续的全零组可用 :: 压缩，但整串地址里只能出现一次\n3. 有多段连续零时压最长的一段；长度相同取最靠左的一段（RFC 5952）\n```\n\n把地址展开成八组：2001、0db8、0000、0000、0001、0000、0000、0001，去掉前导零是 2001:db8:0:0:1:0:0:1。零段有两处，各两组，长度相同，按规则压最左那段，得到 2001:db8::1:0:0:1。\n\n## 二、为什么 :: 只能出现一次\n\n```\n2001:db8::1::1    非法，两个 :: 无法判断各代表几组零\n2001:db8::1       合法，:: 代表五组零，补齐到八组\n::                合法，全零地址\n::1               合法，回环地址\n```\n\n解析器靠「总组数必须是八组」来还原 ::，出现两次就无解，所以多数配置工具会直接拒绝。反过来，官方文档前缀 2001:db8::/32 与 2001:db8:0:0:1::1 这种写法都能被解析，只是前者才符合最简要求。\n\n## 三、现场校验\n\n```\nip -6 addr show              内核打印的就是规范形式，可直接对照\nip -6 route get 2001:db8::1  确认能正确选路\ngetent ahostsv6 example.com  看解析结果写法\n```\n\n不规范写法解析器一律接受，但审计、diff 与自动化模板比对会持续报格式不一致，所以做统一模板时按规范形式落盘。\n\n## 四、错误选项\n\n**B 错**：两个 :: 同时出现时组数无法还原，解析器判非法，这是唯一的硬性禁止。\n**C 错**：该写法能解析，但等长零段应取最左，它不是 RFC 5952 规定的最简形式。\n**D 错**：规范要求去掉每个组的前导零，带 0db8 的写法仍属可用而非最简。",
+    "tags": [
+      "原理",
+      "IPv6",
+      "地址格式",
+      "压缩"
+    ]
+  },
+  {
+    "id": 9656,
+    "type": "single",
+    "category": "网络基础",
+    "difficulty": "中等",
+    "frequency": "高频",
+    "question": "抓包发现 IPv6 邻居解析走 ICMPv6 而不是 ARP。133、134、135、136 这四个类型号分别对应什么？",
+    "options": [
+      {
+        "key": "A",
+        "text": "133 邻居请求、134 邻居通告、135 路由请求、136 路由通告，与 ARP 正好对调"
+      },
+      {
+        "key": "B",
+        "text": "133 路由请求、134 路由通告、135 邻居请求、136 邻居通告，135 与 136 取代 ARP"
+      },
+      {
+        "key": "C",
+        "text": "133 邻居请求、134 邻居通告、135 路由通告、136 路由请求，与 RA 的 M 位配套下发"
+      },
+      {
+        "key": "D",
+        "text": "135 邻居请求、136 邻居通告、137 重定向、138 路由重编号，ARP 由 137 承担"
+      }
+    ],
+    "answer": [
+      "B"
+    ],
+    "explanation": "## 一、NDP 用 ICMPv6 承担了 v4 里 ARP 加 ICMP 的全部工作\n\n```\n133  Router Solicitation   主机启动时问：这条链路上有路由器吗\n134  Router Advertisement  路由器周期或应答通告前缀、标志位、跳数\n135  Neighbor Solicitation 问某地址对应的链路层地址，DAD 也用它\n136  Neighbor Advertisement 应答，携带目标链路层地址\n137  Redirect              告知主机存在更优的下一跳\n```\n\n## 二、和 ARP 的实质差别\n\n```\nARP  链路层广播请求，广播域越大噪声越高，且只能承载 IPv4\nNDP  发往请求节点组播 ff02::1:ffXX:XXXX，只打扰真正相关的主机\n     不依赖链路层广播，天然适配无广播链路与点到点链路\n```\n\n邻居缓存用 ip -6 neigh 查看，状态有 REACHABLE、STALE、DELAY、PROBE，比 v4 的 arp -n 多了可达性确认。DAD（重复地址检测）就是拿未指定地址做源、向请求节点组播发 NS，收到 NA 就说明冲突，对应 ip -6 addr show 里的 tentative 或 dadfailed。\n\n## 三、排查提示\n\n```\nip -6 neigh show dev eth0\ntcpdump -ni eth0 icmp6 and ip6[40] == 135\nsysctl net.ipv6.neigh.eth0.gc_stale_time\n```\n\nRA 的 hop limit 与前缀有效期都由 134 下发，抓不到 RA 时主机就算有地址也没有默认路由，这是「IPv6 配了却上不了网」最常见的原因，先确认这条再怀疑防火墙。\n\n## 四、错误选项\n\n**A 错**：133 与 134 是路由请求与路由通告，135 与 136 才是邻居请求与通告，顺序说反了。\n**C 错**：把邻居与路由两组类型号对调了，实际 133 是 RS、134 是 RA，M 位只出现在 RA 的选项里。\n**D 错**：137 是重定向，NDP 里没有 138 这个邻居类型，取代 ARP 的正是 135 与 136。",
+    "tags": [
+      "原理",
+      "IPv6",
+      "NDP",
+      "ICMPv6"
+    ]
+  },
+  {
+    "id": 9657,
+    "type": "single",
+    "category": "网络基础",
+    "difficulty": "简单",
+    "frequency": "中频",
+    "question": "审计要求说明每条 IPv6 地址的用途。2001:db8::、fe80::1、fd00::1、ff02::1 分别属于哪类、作用域多大？",
+    "options": [
+      {
+        "key": "A",
+        "text": "2001: 全球单播、fe80: 唯一本地、fd00: 链路本地、ff02: 组播，作用域依次收敛"
+      },
+      {
+        "key": "B",
+        "text": "fe80 与 fd00 都是唯一本地地址，区别只在 fd00 可路由出公网，ff02 是任播"
+      },
+      {
+        "key": "C",
+        "text": "2001: 全球单播、fe80: 链路本地且仅本链路、fd00: 唯一本地、ff02: 链路本地组播"
+      },
+      {
+        "key": "D",
+        "text": "2001: 全球单播、fe80: 站点本地、fd00: 链路本地、ff02: 接口本地组播，无全局"
+      }
+    ],
+    "answer": [
+      "C"
+    ],
+    "explanation": "## 一、前缀决定用途\n\n```\n2000::/3   全球单播，公网地址全在这里；2001:db8::/32 是文档专用前缀\nfe80::/10  链路本地，仅本链路有效，路由器不转发，实际按 fe80::/64 使用\nfc00::/7   唯一本地 ULA；fc00::/8 保留，fd00::/8 由本地自行分配，可内部路由\nff00::/8   组播，IPv6 没有广播概念\n```\n\n组播常用地址：ff02::1 本链路全节点、ff02::2 本链路全路由器、ff02::1:ffXX:XXXX 请求节点组播，后者专供 NDP 使用。\n\n## 二、作用域要看第二个字节的低四位\n\n```\nff01::   接口本地      ff02::   链路本地\nff05::   站点本地      ff0e::   全球\n```\n\n链路本地地址只在一台主机的每块网卡上各自存在，前缀相同、接口标识不同，所以同一个 fe80::1 可能同时出现在多块网卡所连的链路上，命令行上必须靠 zone 消歧。\n\n## 三、规划与核对\n\n```\nip -6 addr show        同时看全局地址与链路本地地址\nip -6 route show       fe80::/64 直连路由与默认路由\nping6 fe80::1%eth0     链路本地探测必须带作用域\n```\n\n建议每台主机同时配全局地址与 ULA：ULA 用于内网互访，运营商更换前缀时内网地址不漂移；全局地址再按防火墙策略收敛暴露面。\n\n## 四、错误选项\n\n**A 错**：fe80 是链路本地不是唯一本地，fd00 才是唯一本地，作用域排序也说反了。\n**B 错**：fe80 与 fd00 不是同类地址，fd00 本身不进公网，ff02 是链路本地组播而非任播。\n**D 错**：fe80 不是站点本地，fd00 也不是链路本地，ff02 是链路本地组播而不是接口本地组播。",
+    "tags": [
+      "原理",
+      "IPv6",
+      "地址类型",
+      "作用域"
+    ]
+  },
+  {
+    "id": 9658,
+    "type": "single",
+    "category": "网络基础",
+    "difficulty": "困难",
+    "frequency": "中频",
+    "question": "IPv6 把公网地址直接配到每台主机，不再做 NAT。原来 NAT 顺带给人的「内网安全」靠什么补上？",
+    "options": [
+      {
+        "key": "A",
+        "text": "IPv6 用 IPsec 强制加密，NAT 的安全作用由加密替代，因此无需边界防火墙"
+      },
+      {
+        "key": "B",
+        "text": "让主机只用 fe80 链路本地地址对外通信，链路本地天生不可路由即安全"
+      },
+      {
+        "key": "C",
+        "text": "NAT 从不提供任何隔离，去掉后无需新增措施，内核默认就会拒绝入站"
+      },
+      {
+        "key": "D",
+        "text": "边界防火墙默认拒绝并按主机逐条放行，安全边界从地址转换移到显式策略"
+      }
+    ],
+    "answer": [
+      "D"
+    ],
+    "explanation": "## 一、NAT 不是安全机制\n\n```\nNAT 的实际效果   外部无法主动发起入站，看起来像防护\n真实原因         没有映射就没有入口，是「不可寻址」而不是「被策略拒绝」\n副作用           破坏端到端，需要 ALG 与端口预测，日志割裂\n```\n\n有状态防火墙同样能做到默认拒绝入站，而且策略显式、可审计、可回溯，这正是 IPv6 环境应取的做法。把 NAT 当成安全边界，本身就是用副作用替代设计。\n\n## 二、无 NAT 后边界怎么建\n\n```\n边界防火墙   默认拒绝入站，按主机与端口逐条放行，只放已建立连接的回程\n主机防火墙   nftables 或 firewalld 再落一层，拦住内网横向移动\n云安全组     安全组本身就是有状态 ACL，IPv6 规则要单独加，不能只配 v4\n隐私地址     RFC 4941 临时地址用于出站，降低前缀加接口标识被长期跟踪的风险\n```\n\n核心认知是把边界从「地址是否可路由」换成「谁可以被访问」：一个全局地址暴露在公网并不等于可被访问，前提是策略确实存在且生效。\n\n## 三、上 IPv6 最容易出的事故\n\n```\n只配了 v4 安全组，v6 默认放通     服务直接裸奔，扫段就能命中\n日志与审计                       不再有转换表，靠真实地址加五元组直接定位\n前缀变更                         运营商换前缀，策略里的地址要跟着改，用域名或前缀组维护\nNAT66 不是答案                   只复刻了不可寻址，运维复杂度反而更高\n```\n\n## 四、错误选项\n\n**A 错**：IPsec 并非强制，加密也不替代访问控制，入站策略仍然必须显式配置。\n**B 错**：链路本地不可跨链路转发，业务无法对外提供服务，这不构成可用方案。\n**C 错**：NAT 确实提供不了策略级隔离，但默认拒绝需要显式配置，不会自动生效。",
+    "tags": [
+      "安全",
+      "IPv6",
+      "NAT",
+      "边界防护"
+    ]
+  },
+  {
+    "id": 9659,
+    "type": "single",
+    "category": "网络基础",
+    "difficulty": "中等",
+    "frequency": "高频",
+    "question": "抓到两个 RA：一台 M=1、O=1，另一台 M=0、O=0。主机在这两种情况下分别该怎么拿地址和 DNS？",
+    "options": [
+      {
+        "key": "A",
+        "text": "M=1 走 DHCPv6 拿地址与其它参数，M=0 O=0 时只用 RA 前缀做 SLAAC"
+      },
+      {
+        "key": "B",
+        "text": "M=1 表示只用 SLAAC，O=1 表示还要额外下发 DNS，地址始终由 RA 前缀生成"
+      },
+      {
+        "key": "C",
+        "text": "M 与 O 只影响 IPv4 的 DHCP 行为，IPv6 地址一律由 RA 前缀自动生成"
+      },
+      {
+        "key": "D",
+        "text": "M=1 与 O=1 都表示禁用 SLAAC，必须同时跑 DHCPv4 才能拿到可用地址"
+      }
+    ],
+    "answer": [
+      "A"
+    ],
+    "explanation": "## 一、RA 里各标志位的职责\n\n```\nM 位  Managed Address Configuration，置 1 表示请用 DHCPv6 取地址\nO 位  Other Configuration，置 1 表示请用 DHCPv6 取其它参数（DNS、域名等）\nA 位  在 Prefix Information Option 内，置 1 表示该前缀可用于 SLAAC\nL 位  同选项内，置 1 表示该前缀在链路上直连\n```\n\nM=1 要求主机运行 DHCPv6 客户端；O=1 常与 SLAAC 搭配，地址仍由前缀自动生成，只是 DNS 之类参数走 DHCPv6。\n\n## 二、常见组合\n\n```\nM=0 O=0   纯 SLAAC，DNS 靠 RA 携带的 RDNSS 选项（RFC 8106）\nM=1 O=1   地址与其它参数都走 DHCPv6，A 位通常仍置 1 以便回退 M=0 O=1   地址用 SLAAC，DNS 等参数走 DHCPv6\n```\n\n一个必须记住的点：DHCPv6 不下发默认路由，路由只来自 RA。所以无论 M、O 怎么配，RA 都不能停，停了主机有地址也上不了网。\n\n## 三、现场核对\n\n```\nrdisc6 eth0                            打印 RA 与各标志位真实取值\ntcpdump -ni eth0 icmp6 and ip6[40] == 134\ndhclient -6 -1 eth0                    有状态 DHCPv6 客户端resolvectl status                      确认 DNS 是否真的从 RA 或 DHCPv6 生效\n```\n\n面向移动端的网络要留意：Android 至今不支持有状态 DHCPv6，只认 SLAAC 加 RDNSS，只开 M=1 会让手机连上却拿不到 IPv6 DNS。\n\n## 四、错误选项\n\n**B 错**：M=1 指向 DHCPv6 而非 SLAAC，O 位管的是其它参数，不是「额外下发 DNS」这一层意思。\n**C 错**：M 与 O 是 IPv6 的 RA 标志位，与 IPv4 DHCP 的选项字段没有关系。\n**D 错**：M=1 不禁用 SLAAC（取决于 A 位），也不需要 DHCPv4 参与。",
+    "tags": [
+      "原理",
+      "IPv6",
+      "SLAAC",
+      "RA"
+    ]
+  },
+  {
+    "id": 9660,
+    "type": "single",
+    "category": "网络基础",
+    "difficulty": "困难",
+    "frequency": "低频",
+    "question": "双栈机器访问同时有 A 和 AAAA 记录的域名，总走 IPv4。要让它优先 IPv6，先改哪里？",
+    "options": [
+      {
+        "key": "A",
+        "text": "改 /etc/resolv.conf 的 options single-request，让解析器先查 AAAA 再查 A"
+      },
+      {
+        "key": "B",
+        "text": "查 /etc/gai.conf 是否把 IPv4 的 precedence 抬高，并确认 prefer_ipv4 为 0"
+      },
+      {
+        "key": "C",
+        "text": "在 /etc/hosts 里把该域名只保留 AAAA 记录，解析器就会放弃 IPv4 分支"
+      },
+      {
+        "key": "D",
+        "text": "关闭 net.ipv6.bindv6only，让监听 IPv6 的套接字同时接受 IPv4 连接"
+      }
+    ],
+    "answer": [
+      "B"
+    ],
+    "explanation": "## 一、地址选择来自 RFC 6724 排序\n\n```\ngetaddrinfo 取回 A 与 AAAA 后按规则排序，connect 按排序结果依次尝试\n排序依据：地址作用域、目的与源是否同前缀、precedence 表、最长前缀匹配\nglibc 用 /etc/gai.conf 覆盖内建的 precedence 表\n```\n\n所以「总走 v4」多数是排序结果，而不是解析没拿到 AAAA。先用 getent ahosts 看返回顺序，比对着 dig 猜要快。\n\n## 二、两个可调点\n\n```\n/etc/gai.conf\n  precedence  ::ffff:0:0/96  100     把 IPv4 映射地址抬到最高，等价优先 v4\n  删掉该行或把数值改小，v6 就会排到前面\n\nnet.ipv6.conf.all.prefer_ipv4 = 0    全局提示，glibc 读取该内核开关\n```\n\n这两处都会改变排序，改完用 curl -v 看实际连接的是哪个族，不要只看解析输出。\n\n## 三、先确认链路本身通\n\n```\nip -6 addr show dev eth0           有没有全局地址\nip -6 route show default           有没有默认路由\ncurl -6 -sv https://example.com    强制 v6 能不能通\n```\n\n如果 curl -6 直接不通，问题在路由或防火墙，与排序无关，改 gai.conf 只会掩盖问题。另外 Happy Eyeballs（RFC 8305）会让客户端并发尝试两个族，浏览器体感正常但日志仍以 v4 为主时，多半也是排序而非连通性问题。\n\n## 四、错误选项\n\n**A 错**：single-request 只改变 A 与 AAAA 查询的并发方式，不影响返回结果的排序。\n**C 错**：删掉 A 记录会让不支持 v6 的客户端直接不可用，也不是排序问题的解法。\n**D 错**：bindv6only 只影响双栈监听套接字的接受范围，与出站地址选择无关。",
+    "tags": [
+      "排查",
+      "IPv6",
+      "双栈",
+      "gai.conf"
+    ]
+  },
+  {
+    "id": 9661,
+    "type": "single",
+    "category": "网络基础",
+    "difficulty": "困难",
+    "frequency": "中频",
+    "question": "隧道封装后链路 MTU 只剩 1400，IPv6 业务偶发连不上、小包却正常。为什么 IPv6 更易暴露这类问题？",
+    "options": [
+      {
+        "key": "A",
+        "text": "IPv6 固定 40 字节头更大，路由器遇到超长包会按 1280 自动分片补齐"
+      },
+      {
+        "key": "B",
+        "text": "IPv6 的 PMTUD 由交换机承担，主机侧已关闭，出错时不会有任何回执"
+      },
+      {
+        "key": "C",
+        "text": "中间路由器不分片，超 MTU 直接丢并回 ICMPv6 类型 2，被过滤即成黑洞"
+      },
+      {
+        "key": "D",
+        "text": "IPv6 最小链路 MTU 是 1500，小于它的链路必须由主机主动降到 1280"
+      }
+    ],
+    "answer": [
+      "C"
+    ],
+    "explanation": "## 一、IPv6 的分片规则和 v4 不同\n\n```\nIPv4  中间路由器可以分片，超 MTU 的包被切开继续转发\nIPv6  中间路由器一律不分片，只有源端可分片\n      超过出接口 MTU 直接丢弃，并回 ICMPv6 Packet Too Big（类型 2）\n```\n\nIPv6 要求链路 MTU 至少 1280，低于这个值只能靠链路层分片兜底，而很多隧道与虚拟化链路恰好卡在 1400 到 1450。\n\n## 二、为什么 v6 更容易踩黑洞\n\n```\nv4 时代 MTU 问题被路由器分片掩盖，最多是大包慢一点\nv6 时代链路 MTU 不一致（隧道 1400、PPPoE 1492、VXLAN 1450）直接丢包\nICMPv6 被安全策略一刀切禁掉时，源端收不到类型 2，PMTUD 失效\n```\n\n典型现象是小包通、大包卡：握手成功，一传大响应就挂住，超时重试偶尔又成功。\n\n## 三、现场定位与处置\n\n```\nping6 -s 1400 -M do <目标>          逐步试探实际可通 MTU\ntracepath6 <目标>                   直接打印路径 MTU\nip -6 route show cache              看缓存的 pmtu\nsysctl net.ipv6.route.mtu_expires   PMTU 缓存过期时间\n```\n\n处置上通常两条路：把隧道两端接口 MTU 调一致，或对 TCP 做 MSS 钳制（ip6tables mangle 的 TCPMSS 目标）。同时必须放行 ICMPv6 类型 1、2、3、4，并把 net.ipv6.icmp.ratelimit 调大，否则高频 PTB 会被限速在内核里丢掉。\n\n## 四、错误选项\n\n**A 错**：IPv6 中间路由器不分片，遇超长包是丢弃而不是按 1280 自动补齐。\n**B 错**：PMTUD 由主机侧执行，交换机不参与，出问题恰恰是回执被中间策略丢掉。\n**D 错**：IPv6 最小链路 MTU 是 1280 不是 1500，主机也不会整体降到 1280 以下。",
+    "tags": [
+      "运维",
+      "IPv6",
+      "MTU",
+      "PMTUD"
+    ]
+  },
+  {
+    "id": 9662,
+    "type": "single",
+    "category": "网络基础",
+    "difficulty": "简单",
+    "frequency": "低频",
+    "question": "A 机上 ping6 fe80::1 报 Invalid argument，改成 ping6 fe80::1%eth0 就通了。原因是什么？",
+    "options": [
+      {
+        "key": "A",
+        "text": "fe80 地址要先完成 DAD，未完成前内核拒绝发包，加 % 只是重新触发一次"
+      },
+      {
+        "key": "B",
+        "text": "ping6 默认走 IPv4 栈，加 %eth0 才会切到 IPv6 协议族并重新解析地址"
+      },
+      {
+        "key": "C",
+        "text": "% 后面必须是 zone 数字编号，写网卡名不合法，所以带名字才会报错"
+      },
+      {
+        "key": "D",
+        "text": "fe80 可在同一主机的多个接口重复，必须带 zone 指明出口否则无法选路"
+      }
+    ],
+    "answer": [
+      "D"
+    ],
+    "explanation": "## 一、fe80 的作用域只有一条链路\n\n```\nfe80::/10 只在单条链路上有效，路由器不转发\n每块网卡各自持有一个 fe80 地址，前缀相同、接口标识不同\n于是目的地址 fe80::1 可能同时存在于多块网卡所连链路上，内核无法判断出口\n```\n\nsockaddr_in6 里有一个 sin6_scope_id 字段专门用于消歧，命令行上用 % 表示，这就是 zone 索引。\n\n## 二、带作用域的正确写法\n\n```\nping6 fe80::1%eth0\nping -6 -I eth0 fe80::1\nssh fe80::1%eth0\ncurl -g \"http://[fe80::1%25eth0]/\"     URL 里 % 要写成 %25（RFC 6874）\n```\n\n% 后面写网卡名或 ip link 里显示的序号都可以。只给地址时 getaddrinfo 拿不到 scope，内核直接返回 EINVAL，表现就是 Invalid argument 或 Network is unreachable。\n\n## 三、容易与它混淆的三种情况\n\n```\n地址没错但选路失败   缺 zone，补 %网卡即可\n地址冲突             DAD 失败，ip -6 addr show 显示 tentative 或 dadfailed\n邻居表过期           ip -6 neigh 看状态，必要时 ip -6 neigh flush dev eth0 重学\n```\n\n批量探活脚本里务必显式带 -I 或 %，否则在多网卡机器上结果不可复现，同一个脚本换台机器结论就变。\n\n## 四、错误选项\n\n**A 错**：DAD 未完成只影响该地址是否可用，报错来自协议族作用域缺失，不是重试能解决的。\n**B 错**：ping6 本身就是 IPv6 工具，不存在切换到 IPv6 协议族这一过程。\n**C 错**：% 后面网卡名与数字序号都合法，缺 zone 的纯地址写法才会报错。",
+    "tags": [
+      "排查",
+      "IPv6",
+      "链路本地",
+      "作用域"
+    ]
+  },
+  {
+    "id": 9663,
+    "type": "single",
+    "category": "网络基础",
+    "difficulty": "中等",
+    "frequency": "高频",
+    "question": "面试官问 QUIC 既然跑在 UDP 上，可靠性从哪来。下面哪组机制是 QUIC 自己在用户态实现的？",
+    "options": [
+      {
+        "key": "A",
+        "text": "丢包重传与 ACK、拥塞控制、TLS 1.3 握手集成、流级多路复用，都在用户态实现"
+      },
+      {
+        "key": "B",
+        "text": "重传交给内核 UDP 完成，QUIC 只加连接 ID 与加密头，其余复用 TCP 机制"
+      },
+      {
+        "key": "C",
+        "text": "QUIC 复用 TCP 的重传与拥塞控制，只是把 TLS 挪到 UDP 上跑以省握手"
+      },
+      {
+        "key": "D",
+        "text": "QUIC 靠 IPsec 保证可靠，应用层只做多路复用与连接迁移，重传仍在内核"
+      }
+    ],
+    "answer": [
+      "A"
+    ],
+    "explanation": "## 一、QUIC 在 UDP 之上重建了整个传输层\n\n```\n可靠性    包号加 ACK 帧加重传，语义近似 TCP，但由用户态实现\n拥塞控制  默认 NewReno，可切换 CUBIC、BBR，跑在 QUIC 栈内部\n安全      自带 TLS 1.3，传输参数与握手一起协商，没有明文升级通道\n多路复用  流是一等公民，流内有序、流与流之间独立\n```\n\nUDP 只提供数据报与校验和，不排序、不重传、不控速；这些责任全部落在 QUIC 实现里，好处是换算法不用改内核。\n\n## 二、和 TCP 加 TLS 的对照\n\n```\n握手   TCP 三次握手加 TLS 一到两次往返；QUIC 首次 1-RTT，恢复可 0-RTT\n队头   TCP 是单字节流，补一个洞要等；QUIC 每流独立重组\n迁移   四元组变了 TCP 连接就废；QUIC 用连接 ID 继续复用上下文\n```\n\n代价是全在用户态：单核成本更高，依赖 GSO 与 GRO 以及 UDP 多队列收包。\n\n## 三、运维要点\n\n```\nsysctl net.core.rmem_max / wmem_max     UDP 缓冲，QUIC 服务端必调\nip -s link 与 ss -uanp                   看 UDP 丢包与收发缓冲溢出\ntcpdump -ni eth0 udp port 443 -c 20      确认流量真的走 UDP\n安全组与防火墙                           放行 UDP 443，很多环境只开了 TCP 443\n```\n\n缓冲区太小会表现为随机超时而非明确报错，这是上线 QUIC 最常见的配置坑。\n\n## 四、错误选项\n\n**B 错**：内核 UDP 不做重传也不排序，QUIC 也没有复用 TCP 的任何机制。\n**C 错**：QUIC 不依赖 TCP，重传与拥塞控制都是自己实现，不是复用。\n**D 错**：QUIC 不依赖 IPsec，加密由 TLS 1.3 在传输层内完成，重传也不在内核。",
+    "tags": [
+      "原理",
+      "QUIC",
+      "UDP",
+      "传输层"
+    ]
+  },
+  {
+    "id": 9664,
+    "type": "single",
+    "category": "网络基础",
+    "difficulty": "中等",
+    "frequency": "高频",
+    "question": "HTTP/2 在单条 TCP 上多路复用，丢一个包整条连接都卡住。HTTP/3 为什么不会这样？",
+    "options": [
+      {
+        "key": "A",
+        "text": "HTTP/3 仍然跑在 TCP 上，只是把流切得更细，丢包只影响所在的那一条流"
+      },
+      {
+        "key": "B",
+        "text": "QUIC 的流各自独立排序，一个流丢包只阻塞该流，其它流照常交付"
+      },
+      {
+        "key": "C",
+        "text": "换成 UDP 之后不再需要重传，丢包直接丢弃，所以不存在等待与阻塞"
+      },
+      {
+        "key": "D",
+        "text": "每条流单独建一条 TCP 连接，用连接隔离替代流隔离，避开队头阻塞"
+      }
+    ],
+    "answer": [
+      "B"
+    ],
+    "explanation": "## 一、HTTP/2 的队头阻塞来自 TCP 本身\n\n```\nHTTP/2 把多个请求拆成帧，在同一条字节流上交错发送\nTCP 要求按字节顺序交付，丢失的段没到时后续字节全压在内核与接收缓冲\n应用看到的现象不是「某一流缺数据」，而是「整条连接读不出内容」\n```\n\n所以流的复用只解决了应用层阻塞，TCP 层的丢包仍会卡住全部流。丢包率高的移动网络里，HTTP/2 甚至不如多条 TCP 连接的 HTTP/1.1。\n\n## 二、QUIC 把顺序责任下放到流\n\n```\n每个 stream 有独立偏移与重组缓冲\n某个包丢了，只有该包里承载数据的那几条流需要等\n其它流数据已完整，可以立刻交给应用层\nACK 与丢包检测在包级别，包号由加密层统一分配\n```\n\n代价是接收端要为每条流单独维护缓冲，流数量上去后内存开销明显，实现里都有并发流上限。\n\n## 三、验证与调优\n\n```\ncurl --http2 -v        看是否真的复用了同一条连接\nWireshark 配密钥日志   可看 QUIC 的包号与流帧\n服务端参数             initial_max_data、initial_max_stream_data_*、max_concurrent_streams\n```\n\n把并发流上限调大能缓解小文件场景，但连接级带宽预算不放开，各流仍会互相挤占，丢包恢复也依旧按包进行。\n\n## 四、错误选项\n\n**A 错**：HTTP/3 跑在 QUIC 而不是 TCP 上，流之间不共享一条有序字节流。\n**C 错**：QUIC 仍然重传，只是按包重传、按流交付，丢包不意味着放弃数据。\n**D 错**：按流建连接会退化回多连接模型，握手与拥塞控制成本极高，不是 HTTP/3 的做法。",
+    "tags": [
+      "原理",
+      "HTTP/3",
+      "QUIC",
+      "队头阻塞"
+    ]
+  },
+  {
+    "id": 9665,
+    "type": "single",
+    "category": "网络基础",
+    "difficulty": "中等",
+    "frequency": "低频",
+    "question": "手机从 Wi-Fi 切到 4G，基于 TCP 的长连接全断，HTTP/3 的连接却还能继续用。关键机制是什么？",
+    "options": [
+      {
+        "key": "A",
+        "text": "切网时自动重建连接并恢复会话，靠 0-RTT 重放全部未完成的请求"
+      },
+      {
+        "key": "B",
+        "text": "QUIC 用 IP 地址做连接标识，切网后由服务端改写成新地址，会话照旧"
+      },
+      {
+        "key": "C",
+        "text": "连接由 Connection ID 标识而非四元组，换 IP 与端口后上下文继续有效"
+      },
+      {
+        "key": "D",
+        "text": "客户端同时持有两个地址，切网时双发到旧路径超时才丢弃旧地址"
+      }
+    ],
+    "answer": [
+      "C"
+    ],
+    "explanation": "## 一、TCP 连接的身份是四元组\n\n```\n源 IP、源端口、目的 IP、目的端口\n手机切到 4G 后源 IP 变了，四元组不再匹配任何既有连接\n内核找不到可用的连接上下文，旧连接只能丢弃重来，TLS 也要重新握手\n```\n\n这就是移动端长连接频繁断开重连的根本原因，应用层只能靠心跳探测加幂等重试兜底。\n\n## 二、QUIC 用 Connection ID 解耦\n\n```\n包头上带 Destination Connection ID，服务端按它查找连接上下文\n迁移时客户端换源地址，先发 PATH_CHALLENGE 验证新路径可达\n服务端回 PATH_RESPONSE，验证通过后切换\n新路径上的拥塞控制与 RTT 重新起算，不继承旧路径的估值\n```\n\n效果是切网不掉线，视频与长连接业务最直接受益；NAT 重绑定导致端口被改写时同样能自动恢复。\n\n## 三、运维视角要注意\n\n```\n负载均衡     必须按连接 ID 做一致性路由（QUIC-LB），否则迁移后的包会落到别的节点\n隐私         CID 可被用于跟踪，实现会随路径更换新 CID 并 retire 旧 CID\n禁用迁移     disable_active_migration 传输参数可明确禁止迁移\n放大限制     未验证路径上有 3 倍放大上限，客户端主动迁移更容易通过验证\n```\n\n## 四、错误选项\n\n**A 错**：0-RTT 只是恢复握手省一趟往返，不能重放「全部未完成请求」，请求重放还有幂等风险。\n**B 错**：QUIC 恰恰不用 IP 地址做连接标识，用 IP 做标识就回到 TCP 的老问题。\n**D 错**：迁移不是长期双发，而是路径验证通过后切换，旧路径随即放弃。",
+    "tags": [
+      "设计",
+      "QUIC",
+      "连接迁移",
+      "HTTP/3"
+    ]
+  },
+  {
+    "id": 9666,
+    "type": "single",
+    "category": "网络基础",
+    "difficulty": "中等",
+    "frequency": "高频",
+    "question": "服务端已开 HTTP/3，浏览器很少用上，curl 加 --http3 却能通。第一步该查什么？",
+    "options": [
+      {
+        "key": "A",
+        "text": "换成支持 QUIC 的证书类型，HTTP/3 要求独立的 ECDSA 证书才能协商"
+      },
+      {
+        "key": "B",
+        "text": "检查 DNS 的 HTTPS 记录是否返回 ipv4hint，没有 hint 就不会尝试 h3"
+      },
+      {
+        "key": "C",
+        "text": "确认服务端开了 TCP 443 的回退监听，没有回退时浏览器直接放弃 h3"
+      },
+      {
+        "key": "D",
+        "text": "先看响应头 Alt-Svc 是否带 h3 与 max-age，再验 UDP 443 是否被拦"
+      }
+    ],
+    "answer": [
+      "D"
+    ],
+    "explanation": "## 一、HTTP/3 的发现靠 Alt-Svc\n\n```\nHTTP/2 响应里带上：Alt-Svc: h3=\":443\"; ma=86400\n浏览器缓存这个映射，后续访问才尝试 QUIC；跨域需要 persist=1\nDNS 侧也可用 HTTPS 记录（类型 65）的 alpn=h3 直接通告\n```\n\n所以第一次访问一定走 TCP，第二次开始才可能走 h3，这是最容易误判的地方。curl --http3 能通恰恰说明协议栈与服务端没问题，问题在发现链路或 UDP 可达性。\n\n## 二、常见失败原因\n\n```\nUDP 443 被安全组或防火墙拦     客户端竞速失败后回退，并可能把该域标记为不可用\n中间设备不支持                  企业代理、老旧 LB 会直接丢 UDP\nmax-age 太短或没带             缓存立刻过期，永远走 TCP\nALPN 或证书链不匹配            服务端协商不出 h3，自动退回 h2\n```\n\n## 三、排查手段\n\n```\ncurl -sI https://example.com | grep -i alt-svc\ncurl --http3 -sv https://example.com     强制走 h3\ncurl --http2 -sv https://example.com     验证 h2 侧正常\nss -uanp | grep 443                       服务端有没有在 UDP 上监听\ntcpdump -ni eth0 udp port 443 -c 20        客户端有没有真的发出 QUIC 包\n```\n\n浏览器侧可用 net-export 抓取连接事件，能看到放弃 h3 的具体原因；服务端侧确认 UDP 监听与 ALPN 配置都在，两头一对就能定位。\n\n## 四、错误选项\n\n**A 错**：HTTP/3 复用与 HTTP/2 相同的证书体系，不要求单独签一张 ECDSA 证书。\n**B 错**：ipv4hint 只影响连接地址提示，没有 hint 也不妨碍按 Alt-Svc 尝试 h3。\n**C 错**：回退发生在客户端，靠的是 TCP 重试，服务端无需额外开一个回退监听。",
+    "tags": [
+      "选型",
+      "HTTP/3",
+      "Alt-Svc",
+      "回退"
+    ]
+  },
+  {
+    "id": 9667,
+    "type": "single",
+    "category": "网络基础",
+    "difficulty": "困难",
+    "frequency": "中频",
+    "question": "接入 HTTP/3 后，原来基于明文头部的抓包与域名统计大面积失效。运维该怎么补观测？",
+    "options": [
+      {
+        "key": "A",
+        "text": "UDP 443 只有加密载荷，需靠 qlog 与密钥日志在端点侧还原，并补服务端指标"
+      },
+      {
+        "key": "B",
+        "text": "在交换机做端口镜像即可解密 QUIC，因为它只加密载荷不加密头部字段"
+      },
+      {
+        "key": "C",
+        "text": "关掉 HTTP/3 再用 tcpdump 抓 TCP 443 的明文头，其余观测链路无需调整"
+      },
+      {
+        "key": "D",
+        "text": "靠 SNI 与 ALPN 做统计即可，QUIC 的 SNI 与 HTTP 头都以明文传输可读"
+      }
+    ],
+    "answer": [
+      "A"
+    ],
+    "explanation": "## 一、QUIC 加密得比 TLS over TCP 更彻底\n\n```\nTCP 加 TLS   头部明文，SNI 在 ClientHello 里可见，抓包能按域名统计\nQUIC         除少量头部标志位外全部加密，SNI 也在加密的 ClientHello 里\n             头部保护还把包号与部分标志位打散，镜像到的基本是随机字节\n```\n\n所以基于 SNI、Host 头、请求行的那套统计口径在 HTTP/3 上全部失效，不是抓包工具坏了。\n\n## 二、可用的替代观测手段\n\n```\n端点侧 qlog       QUIC 实现输出的 JSON 事件流，含包、流、丢包、恢复细节\n密钥日志          SSLKEYLOGFILE，Wireshark 能解密并解析 QUIC 与 HTTP/3\n服务端指标        请求数、0-RTT 接受与拒绝、连接关闭错误码、流上限拒绝\neBPF 与内核计数   UDP 丢包、socket 缓冲溢出、conntrack 老化\n```\n\n应用日志里补 request-id 与状态码，比在网络侧死磕加密流量更现实，也更容易长期维护。\n\n## 三、排障时的坑\n\n```\nconntrack   UDP 映射老化时间远短于 TCP，让 NAT 会话在静默期被清掉\n缓冲        net.core.rmem_max 太小导致内核丢包，表现为随机超时而非报错\n限速        以 UDP 为对象的限速或 QoS 容易把 h3 打成次等流量\n```\n\n排查时先分清是「网络层丢包」还是「服务端拒绝」，前者看内核 counters 与 conntrack，后者看 QUIC 连接关闭错误码，两者混在一起会让结论完全跑偏。\n\n## 四、错误选项\n\n**B 错**：QUIC 做头部保护，标志位与包号同样被封，端口镜像解不出内容。\n**C 错**：关掉 h3 等于放弃协议收益，而且抓 TCP 也只拿得到加密后的 TLS 记录。\n**D 错**：QUIC 的 SNI 与 HTTP 头都在加密层内，不存在明文可读的 SNI 或头部字段。",
+    "tags": [
+      "排查",
+      "HTTP/3",
+      "QUIC",
+      "可观测性"
+    ]
+  }
+]
