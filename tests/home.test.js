@@ -294,7 +294,7 @@ describe('首页 · 复习入口', () => {
     /**
      * 2026-11 区块重排：`.reviews` 现在只有两组 ——
      * ① 背一背题（每日一记 + 我的收藏，2 张）
-     * ② 刷一刷题（每日一刷 30 题 + 每日复习 30 题 + 间隔复习 + 薄弱项推荐 + 错题本，5 张）
+     * ② 刷一刷题（每日一刷 30 题 + 每日复习 30 题 + 薄弱项推荐 + 错题本，4 张）
      *
      * 早先「每日一刷」和「复习组」各用一个 `.reviews`，两个容器相邻却没有外边距，
      * 结果它们之间是 0px、组内其它卡是 8px —— 看着就是「间距不对」。
@@ -305,12 +305,15 @@ describe('首页 · 复习入口', () => {
      *
      * 2026-12（roadmap #10）：「间隔复习」卡加入，回到 4 张。
      * 2026-12（roadmap #13）：「薄弱项推荐」卡加入，5 张。
-     * 注意它**常驻**（刷题量不够时置灰），所以这里不随记录数变化。
+     * 2026-12（roadmap #10 撤回）：**「间隔复习」整卡删除** ——
+     * 它与错题本部分重叠且文案误导（「到点提醒」从未实现），
+     * 用户 2026-12 确认「删了吧，没用」。回到 4 张。
+     * 「薄弱项推荐」**常驻**（刷题量不够时置灰），所以不随记录数变化。
      */
-    expect(wrapper.findAll('.reviews .review')).toHaveLength(7)
+    expect(wrapper.findAll('.reviews .review')).toHaveLength(6)
     const groups = wrapper.findAll('.reviews')
     expect(groups).toHaveLength(2)
-    expect(groups[1].findAll('.review')).toHaveLength(5)
+    expect(groups[1].findAll('.review')).toHaveLength(4)
   })
 
   it('首页分成「背一背题」「刷一刷题」两个区块', async () => {
@@ -332,7 +335,7 @@ describe('首页 · 复习入口', () => {
     expect(wrapper.findAll('.section-sub')).toHaveLength(0)
   })
 
-  it('刷一刷题区按「每日一刷 30 题 → 每日复习 30 题 → 间隔复习 → 错题本」排列', async () => {
+  it('刷一刷题区按「每日一刷 30 题 → 每日复习 30 题 → 薄弱项推荐 → 错题本」排列', async () => {
     const { wrapper } = await mountHome()
     // 取最后一个 .reviews（刷一刷题区，4 张卡）
     const groups = wrapper.findAll('.reviews')
@@ -345,19 +348,17 @@ describe('首页 · 复习入口', () => {
      *
      * 2026-11 后续：原本排第四的「分类熟练度」已移除，该区固定 3 张。
      *
-     * 2026-12（roadmap #10）：**间隔复习排在每日复习之后、错题本之前** ——
-     * 它和每日复习都是「现在就练一批」，错题本仍是清单，所以插在两者中间。
-     *
-     * 2026-12（roadmap #13）：薄弱项推荐插在「间隔复习」与「错题本」之间。
+     * 2026-12（roadmap #13）：薄弱项推荐插在「每日复习」与「错题本」之间。
      * 这张卡**常驻**：本夹具里没有任何刷题记录，它置灰显示
      * 「再刷 N 题就有推荐」，位置仍然占着 —— 卡片忽隐忽现比置灰更让人困惑。
+     *
+     * 2026-12：「间隔复习」删除，它的位置随之消失（不是把薄弱项往前挪）。
      */
-    expect(items).toHaveLength(5)
+    expect(items).toHaveLength(4)
     expect(items[0].text()).toContain('每日一刷 30 题')
     expect(items[1].text()).toContain('每日复习 30 题')
-    expect(items[2].text()).toContain('间隔复习')
-    expect(items[3].text()).toContain('薄弱项推荐')
-    expect(items[4].text()).toContain('错题本')
+    expect(items[2].text()).toContain('薄弱项推荐')
+    expect(items[3].text()).toContain('错题本')
   })
 
   it('每日一刷显示题量、限时与产出', async () => {
@@ -674,96 +675,69 @@ describe('首页 · 薄弱项推荐卡（roadmap #13）', () => {
     expect(router.currentRoute.value.query.category).toBe('监控告警')
   })
 
-  it('排在「间隔复习」之后、「错题本」之前', async () => {
+  it('排在「每日复习」之后、「错题本」之前', async () => {
     withWeakCategory()
     const { wrapper } = await mountHome()
     const groups = wrapper.findAll('.reviews')
     const last = groups[groups.length - 1]
     const titles = last.findAll('.review').map((c) => c.find('.review__title').text())
     const weakIdx = titles.findIndex((t) => t.includes('薄弱项推荐'))
-    const dueIdx = titles.findIndex((t) => t.includes('间隔复习'))
+    const reviewIdx = titles.findIndex((t) => t.includes('每日复习'))
     const wrongIdx = titles.findIndex((t) => t === '错题本')
-    expect(weakIdx).toBeGreaterThan(dueIdx)
+    expect(weakIdx).toBeGreaterThan(reviewIdx)
     expect(weakIdx).toBeLessThan(wrongIdx)
   })
 })
 
 /**
- * 间隔复习的副标题（2026-12 用户反馈「看着太糟糕」后重写）。
+ * 间隔复习已于 2026-12 下线（用户：「删了吧，没用」）。
  *
- * 原文「今天没有到期 · 已排期 1 题」两处都别扭：
- * 「今天没有到期」不成句（到期说的是题，不是今天），
- * 「已排期」是排课系统的后台说法。
+ * 这里从「测它的文案」改成「测它确实没了」：
+ * 之前的三种状态文案测试全部删除，但**卡片不得复活**这件事要守住 ——
+ * 否则哪天有人照着旧文档把卡片加回来，会连带复活那句
+ * 从未实现的「到点提醒」和部分重叠的题池。
  *
- * **格式不变**：仍与同区块其它卡一致（`动作 · 细节 · 结果`，三段「·」分隔），
- * 只把措辞改顺。
+ * 功能本身（遗忘曲线档位、dueAt 排期）已连根删除：
+ * `src/utils/spaced.js` 不再存在，`studyStore` 也不再有 dueIds / dueCount。
  */
-describe('首页 · 间隔复习副标题的三种状态', () => {
-  it('不说「已排期」「今天没有到期」这类后台腔', async () => {
-    study.markKnow(4)
+describe('首页 · 间隔复习已下线', () => {
+  it('不再渲染「间隔复习」卡片', async () => {
     const { wrapper } = await mountHome()
-    const card = wrapper.findAll('.review').find((c) => c.text().includes('间隔复习'))
-    expect(card.text()).not.toContain('已排期')
-    expect(card.text()).not.toContain('今天没有到期')
-    expect(card.text()).not.toContain('按遗忘曲线排期')
+    const titles = wrapper.findAll('.review__title').map((n) => n.text())
+    expect(titles.some((t) => t.includes('间隔复习'))).toBe(false)
   })
 
-  it('一道都没排：说明会自动排期，而不是让用户以为坏了', async () => {
-    const { wrapper } = await mountHome()
-    const card = wrapper.findAll('.review').find((c) => c.text().includes('间隔复习'))
-    expect(card.text()).toContain('刷过题自动排期')
-  })
-
-  it('沿用同区块的「·」三段式，不写成单独一句话', async () => {
-    study.markKnow(4)
-    const { wrapper } = await mountHome()
-    const desc = wrapper
-      .findAll('.review')
-      .find((c) => c.text().includes('间隔复习'))
-      .find('.review__desc')
-      .text()
-    expect(desc.split('·')).toHaveLength(3)
-  })
-
-  it('有题排着时：说「今天不到期」并给出数量', async () => {
-    study.markKnow(4)
-    const { wrapper } = await mountHome()
-    const card = wrapper.findAll('.review').find((c) => c.text().includes('间隔复习'))
-    if (study.dueCount) {
-      expect(card.text()).toContain(`今天到期 ${study.dueCount} 题`)
-    } else {
-      expect(card.text()).toContain(`另有 ${study.scheduledCount} 题排着`)
-    }
-  })
-
-  it('三种状态都保持「·」三段式，不写成一句话', async () => {
+  it('刷过题之后也不会冒出「间隔复习」卡片', async () => {
     /**
-     * 这条守的是**版式**而非措辞：间隔复习卡的副标题曾是
-     * 「刷过的题会自动排进来，越熟隔得越久」这种一句话，
-     * 夹在「随机抽取 30 选择题 · 限时 20 分钟 · 给评测建议」中间
-     * 明显不是一类东西。三种状态都必须是三段。
+     * 这条比上一条更关键：卡片当初是「刷过题才亮起来」的，
+     * 只在空记录下断言「没有这张卡」挡不住「读不到记录所以不显示」这种假阴性。
      */
-    // ① 一道都没排
-    {
-      const { wrapper } = await mountHome()
-      const desc = wrapper
-        .findAll('.review')
-        .find((c) => c.text().includes('间隔复习'))
-        .find('.review__desc')
-        .text()
-      expect(desc.split('·')).toHaveLength(3)
-    }
+    study.markKnow(4)
+    study.markUnknown(5)
+    const { wrapper } = await mountHome()
+    const titles = wrapper.findAll('.review__title').map((n) => n.text())
+    expect(titles.some((t) => t.includes('间隔复习'))).toBe(false)
+  })
 
-    // ② 有题排着（markKnow 会排进遗忘曲线）
-    {
-      study.markKnow(4)
-      const { wrapper } = await mountHome()
-      const desc = wrapper
-        .findAll('.review')
-        .find((c) => c.text().includes('间隔复习'))
-        .find('.review__desc')
-        .text()
-      expect(desc.split('·')).toHaveLength(3)
-    }
+  it('studyStore 不再暴露 dueIds / dueCount / scheduledCount', () => {
+    /**
+     * 页面上把卡片删掉不算删干净：如果 store 还留着这三个 getter，
+     * 下一个想「用一下到期数」的人会把整套逻辑再长回来。
+     * 断成 undefined 是为了让「又加回来」必须显式改这条测试。
+     */
+    expect(study.dueIds).toBeUndefined()
+    expect(study.dueCount).toBeUndefined()
+    expect(study.scheduledCount).toBeUndefined()
+  })
+
+  it('normalizeRecord 丢弃旧的 level / dueAt 字段', () => {
+    /**
+     * 老用户 localStorage 里还存着这两个字段。它们现在不参与任何计算，
+     * 读取时也不该被带进内存 —— 记录形状里只留仍在用的四个字段。
+     */
+    const raw = { status: 'know', times: 2, lastReviewed: Date.now(), streak: 1, inWrong: false }
+    expect(Object.keys(study.recordOf(4) || {})).not.toContain('dueAt')
+    expect(Object.keys(study.recordOf(4) || {})).not.toContain('level')
+    expect(raw.dueAt).toBeUndefined()
   })
 })

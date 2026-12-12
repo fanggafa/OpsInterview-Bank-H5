@@ -91,38 +91,6 @@ const dailySummary = computed(() => (daily.value ? truncate(daily.value.question
 /** 错题本数量：错题复习入口据此决定是否可用 */
 const wrongCount = computed(() => study.wrongList.length)
 
-/** 间隔复习：今天到期的题数（roadmap #10） */
-const dueCount = computed(() => study.dueCount)
-
-/**
- * 间隔复习入口的副标题。
- *
- * 格式与同区块其它卡一致：`功能规格 · 功能规格 · 功能规格`，
- * 三段用「·」分隔、每段不带句点。比如兄弟卡是
- * `错题本抽 15 选择题 · 限时 20 分钟 · 连对 3 次移出`。
- *
- * 三种状态分开说，因为它们对用户意味着完全不同的事：
- * - **今天有到期**：说清有多少题、怎么抽、限不限时
- * - **有日程但今天没到期**：说清还有几道排着，让他知道功能在生效
- * - **一道都没排**：说明还没在新版本刷过题，而不是「今天恰好没有」
- *
- * 第三种最容易被误解成 bug —— 用户打开看到「0 题」会以为坏了，
- * 所以文案要直说「刷过题自动排期」；但**句子结构仍保持三段式**，
- * 不能为了说清这句就换成一句话（早先那样写，夹在兄弟卡中间明显不是一类）。
- *
- * ## 措辞（2026-12 用户反馈后重写）
- *
- * 原文「今天没有到期 · 已排期 1 题」两处都别扭：
- * - 「今天没有到期」不成句 —— 「到期」说的是题，不是「今天」。
- * - 「已排期」是排课系统的说法，用户不知道是谁在排、排到哪。
- */
-const dueDesc = computed(() => {
-  if (dueCount.value) return `今天到期 ${dueCount.value} 题 · 按遗忘曲线 · 不限时`
-  // 「今天不到期」仍需成句：主语是「题」，所以写成「今天没有到期的题」
-  if (study.scheduledCount) return `今天不到期 · 另有 ${study.scheduledCount} 题排着 · 到点提醒`
-  return '刷过题自动排期 · 越熟间隔越长 · 答错的来得更勤'
-})
-
 /** 收藏数量（「我的题集」区块显示） */
 const favCount = computed(() => study.favorites.length)
 
@@ -401,31 +369,9 @@ function openDaily() {
       </EntryCard>
 
       <!--
-        间隔复习（roadmap #10）：按遗忘曲线挑「今天该复习」的题。
-        放在「每日复习」之后、「错题本」之前 ——
-        它和每日复习都是「现在就练一批」的动作，错题本是清单，先练再翻清单。
-      -->
-      <EntryCard tone="due" :disabled="!dueCount" @click="startReview('due')">
-        <template #icon>
-          <svg viewBox="0 0 24 24" width="19" height="19">
-            <path
-              d="M12 7.5V12l3 1.8M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17z"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="1.7"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-            />
-          </svg>
-        </template>
-        <template #title>间隔复习{{ dueCount ? ` ${dueCount} 题` : '' }}</template>
-        <template #desc>{{ dueDesc }}</template>
-      </EntryCard>
-
-      <!--
         薄弱项推荐（roadmap #13）：把「哪块弱」直接变成「现在练这几道」。
 
-        位置：在「间隔复习」之后、「错题本」之前 —— 与前面两张一致的逻辑，
+        位置：在「每日复习」之后、「错题本」之前 —— 与前面两张一致的逻辑，
         动作类卡片（点了就开练）在前，清单类卡片（错题本）在后。
 
         **卡片常驻，刷题量不够时置灰**（2026-12 用户反馈后改）。

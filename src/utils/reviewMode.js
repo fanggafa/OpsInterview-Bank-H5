@@ -1,5 +1,5 @@
 /**
- * 复习赛的「元数据表」—— 每种复习赛（每日一刷 / 每日复习 / 间隔复习 / 薄弱项自测）
+ * 复习赛的「元数据表」—— 每种复习赛（每日一刷 / 每日复习 / 薄弱项自测）
  * 的全部差异都集中在这一张表里。
  *
  * ## 为什么要有这张表
@@ -8,7 +8,6 @@
  *
  * ```js
  * if (reviewKind.value === 'wrong') return '每日复习'
- * if (reviewKind.value === 'due') return '间隔复习'
  * if (reviewKind.value === 'weak') return ...
  * ```
  *
@@ -30,18 +29,17 @@
  *   说错了用户会以为题库加载失败。
  * - `collect(ctx)`：题源。接收存好的上下文（而不是在页面里直接闭包引用），
  *   这样这段筛选逻辑可以脱离组件单测。
- * - `ordered`：抽题时**是否保持原有顺序**。
- *   只有 `due` 是 true —— `dueIds` 已按逾期程度排好序（逾期越久越靠前），
- *   打乱会把「最该先补的」冲掉。其余三种都是随机的，
- *   因为它们的语义是「从一堆里随便挑 30 个」，顺序没有含义。
  *
- * 注意 `ordered` 只影响**抽题**，不影响题量：都从 `REVIEW_SIZES` 取。
+ * 抽题一律随机：`due` 下线前它是唯一保序的模式（题池按逾期程度排好序，
+ * 打乱会冲掉「最该先补的」）。现在三种模式的语义都是「从一堆里随便挑 30 个」，
+ * 顺序没有含义，所以不再有 `ordered` 字段 —— 留一个恒为 false 的开关
+ * 只会让人以为还存在保序模式。
  */
 
 /**
  * @typedef {Object} ReviewContext
  * @property {Object} bank 题库 store（用到 `questions` / `questionMap`）
- * @property {Object} study 学习记录 store（用到 `isWrong` / `dueIds`）
+ * @property {Object} study 学习记录 store（用到 `isWrong`）
  * @property {string} category 当前分类名（可能为空串）
  */
 
@@ -52,7 +50,6 @@ export const REVIEW_META = {
     emptyDesc: '换一个分类，或到题库页浏览全部题目。',
     /** 全库随机 —— 每日一刷要的是「今天抽一套代表样本」 */
     collect: ({ bank }) => bank.questions.slice(),
-    ordered: false,
   },
 
   wrong: {
@@ -60,22 +57,6 @@ export const REVIEW_META = {
     emptyTitle: '错题本是空的',
     emptyDesc: '答错的选择题会进入错题本，连对 3 次才移出。',
     collect: ({ bank, study }) => bank.questions.filter((q) => study.isWrong(q.id)),
-    ordered: false,
-  },
-
-  due: {
-    title: () => '间隔复习',
-    emptyTitle: '今天没有要复习的题',
-    emptyDesc: '按遗忘曲线排期：答对的题间隔 1→3→7→16→35→75 天，到期才会出现在这里。',
-    /**
-     * 只取「今天该复习」的题。
-     *
-     * 这里**不能打乱**（`ordered: true`）—— `study.dueIds` 已按逾期程度排好序，
-     * 打乱会把最该先补的题冲掉。
-     */
-    collect: ({ bank, study }) =>
-      study.dueIds.map((id) => bank.questionMap.get(id)).filter(Boolean),
-    ordered: true,
   },
 
   weak: {
@@ -96,12 +77,11 @@ export const REVIEW_META = {
      * 多一个参数只会让 URL 和解析逻辑各多一处分支。
      *
      * 2026-12 改版：题源从「`pickWeakQuestions` 排好的固定清单」换成
-     * 「整个分类的选择题」，抽题改随机（`ordered: false`）——
+     * 「整个分类的选择题」，抽题改随机 ——
      * 它现在是限时自测，每次进来都该是新的一套。
      */
     collect: ({ bank, category }) =>
       bank.questions.filter((q) => q.category === category && q.type !== 'short'),
-    ordered: false,
   },
 }
 

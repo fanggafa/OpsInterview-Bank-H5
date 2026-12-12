@@ -6,7 +6,7 @@ const mk = (i) => ({ id: i, category: 'A', question: `q${i}`, answer: `a${i}` })
 const POOL = Array.from({ length: 60 }, (_, i) => mk(i + 1))
 
 /**
- * 复习赛抽题（每日一刷 / 每日复习 / 间隔复习，都是 30 题）。
+ * 复习赛抽题（每日一刷 / 每日复习 / 薄弱项自测，都是 30 题）。
  *
  * 与「连续刷」的 buildQueue 不同：它是一次性题组，每次进入重新抽，
  * 抽完即止，不记断点。

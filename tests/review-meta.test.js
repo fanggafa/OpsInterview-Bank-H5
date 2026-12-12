@@ -27,7 +27,6 @@ const CONTEXT = {
   },
   study: {
     isWrong: (id) => id === 1,
-    dueIds: [3],
   },
   category: 'Nginx',
 }
@@ -55,12 +54,11 @@ describe('REVIEW_META · 登记完整性', () => {
     })
   })
 
-  it('每隔模式都有可调用的 collect 与布尔型 ordered', () => {
+  it('每隔模式都有可调用的 collect', () => {
     REVIEW_MODES.forEach((mode) => {
       const m = REVIEW_META[mode]
       expect(typeof m.collect, `${mode}.collect 应为函数`).toBe('function')
       expect(Array.isArray(m.collect(CONTEXT)), `${mode}.collect 应返回数组`).toBe(true)
-      expect(typeof m.ordered, `${mode}.ordered 应为布尔值`).toBe('boolean')
     })
   })
 
@@ -74,30 +72,13 @@ describe('REVIEW_META · 登记完整性', () => {
 describe('REVIEW_META · 各模式的差异是真实的', () => {
   it('每日一刷：全库随机，标题固定', () => {
     expect(REVIEW_META.dailyDrill.title(CONTEXT)).toBe('每日一刷')
-    expect(REVIEW_META.dailyDrill.ordered).toBe(false)
     expect(REVIEW_META.dailyDrill.collect(CONTEXT)).toHaveLength(4)
   })
 
   it('每日复习：只取错题本里的题', () => {
     expect(REVIEW_META.wrong.title(CONTEXT)).toBe('每日复习')
-    expect(REVIEW_META.wrong.ordered).toBe(false)
     const got = REVIEW_META.wrong.collect(CONTEXT)
     expect(got.map((q) => q.id)).toEqual([1])
-  })
-
-  /**
-   * `due` 是唯一 `ordered: true` 的模式。
-   *
-   * 这条守的是一个具体后果：`dueIds` 已按逾期程度排好序（逾期最久在前），
-   * 抽题时若被打乱，「最该先补的」就被冲掉了。
-   */
-  it('间隔复习：按到期顺序取题，且是唯一保序的模式', () => {
-    expect(REVIEW_META.due.title(CONTEXT)).toBe('间隔复习')
-    expect(REVIEW_META.due.ordered).toBe(true)
-    expect(REVIEW_META.due.collect(CONTEXT).map((q) => q.id)).toEqual([3])
-
-    const ordered = REVIEW_MODES.filter((m) => REVIEW_META[m].ordered)
-    expect(ordered, 'only due preserves order').toEqual(['due'])
   })
 
   it('薄弱项：只取该分类的选择题（排除简答题与其他分类）', () => {
@@ -105,7 +86,6 @@ describe('REVIEW_META · 各模式的差异是真实的', () => {
     expect(got.map((q) => q.id)).toEqual([1, 4])
     expect(got.every((q) => q.category === 'Nginx')).toBe(true)
     expect(got.every((q) => q.type !== 'short')).toBe(true)
-    expect(REVIEW_META.weak.ordered).toBe(false)
   })
 
   /**
@@ -122,7 +102,6 @@ describe('REVIEW_META · 各模式的差异是真实的', () => {
    * 各模式空态**必须互不相同**。
    *
    * 「错题本是空的」和「题库还没有题」是完全不同的意思：
-   * 间隔复习待复习为零几乎总是「今天没有到期的题」，而不是题库空了 ——
    * 说错了用户会以为题库加载失败。
    * 若哪天有人图省事把空态统一成一句，这条会红。
    */
