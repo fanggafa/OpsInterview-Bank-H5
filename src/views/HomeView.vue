@@ -10,6 +10,8 @@ import EntryCard from '@/components/EntryCard.vue'
  * 用户不会主动去设置页看版本，所以提醒必须放在首页首屏。
  */
 import UpdateBanner from '@/components/UpdateBanner.vue'
+import AppLogo from '@/components/AppLogo.vue'
+import VersionBadge from '@/components/VersionBadge.vue'
 import { useBankStore } from '@/stores/bankStore'
 import { useStudyStore } from '@/stores/studyStore'
 import { useSettingsStore } from '@/stores/settingsStore'
@@ -185,7 +187,12 @@ function openDaily() {
       <div class="hero__glow" aria-hidden="true" />
       <div class="hero__top">
         <div>
-          <h1 class="hero__title">运维面试题库</h1>
+          <h1 class="hero__title">
+            <!-- 图标 + 文字 + 版本徽标，横向一组（参考 DeepSeek 的 logo + HARNESS 布局） -->
+            <AppLogo />
+            <span class="hero__name">运维面试题库</span>
+            <VersionBadge />
+          </h1>
           <!--
             日期放在标题下方：早先它挂在「每日一记」卡片右上角，
             但那个位置属于「每日一记」这个区块，日期其实是「今天」的属性，
@@ -473,6 +480,38 @@ function openDaily() {
   font-size: 20px;
   font-weight: 700;
   letter-spacing: 0.2px;
+  /**
+   * 图标 + 文字 + 版本徽标横向一组（参考 DeepSeek 的 logo + HARNESS 布局）。
+   *
+   * ## 对齐用 bottom（2026-12 定稿）
+   *
+   * 试过三版，过程记下来免得再走一遍：
+   *
+   * 1. 图标 center + 徽标 `align-self: baseline` —— 两者**都明显偏上**
+   *    （375px、3 倍放大截图：徽标顶边与 20px 标题顶边齐平，字号却只有一半，
+   *    视觉中线浮在文字上方）。原因是 flex 一行的基线由最高子项决定，
+   *    混入 baseline 会让 center 的基准跟着乱。
+   * 2. 全部 center —— 中线对上了，但小字号徽标仍是「浮在中间」，
+   *    和标题底部不平齐，看着像没坐实。
+   * 3. **全部 bottom** —— 图标、文字、徽标的底边落在同一条线上。
+   *
+   * 底边对齐是这一组元素的自然基准：图标是方块、文字有明确的字底、
+   * 徽标是方框，三者「坐」在同一条线上最稳。中文标题的视觉重心本就偏低，
+   * 底对齐比中线对齐更贴合观感。
+   */
+  display: flex;
+  align-items: flex-end;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+/**
+ * 标题文字本身。
+ *
+ * 显式给行高：flex 容器里文字的行盒高度决定它的底边位置，
+ * 不写行高时继承 body 的默认值，会导致底对齐差几像素对不齐。
+ */
+.hero__name {
+  line-height: 1.25;
 }
 .hero__sub {
   margin: 5px 0 0;
