@@ -274,21 +274,17 @@ describe('布局回归 · 星标不能在题干行（简答/单选右边缘要�
     expect(icon, '图标要防止被 flex 压窄').toMatch(/flex:\s*none/)
   })
 
-  it('选择题要有等宽占位，否则「未刷」不对齐', () => {
+  it('两种题型都渲染星标，不再有「选择题占位」那套补丁', () => {
+    /**
+     * 2026-12：用户要求「题库选择题怎么没有收藏星星」，
+     * 收藏对两种题型开放。原来选择题没有星标、靠一个等宽占位
+     * 假装对齐（`.qcard__star-slot`），现在两类都有真星标，占位应删除。
+     */
     const src = cardSrc()
-    // 模板里必须有占位分支
-    expect(src, '选择题缺少星标占位').toContain('qcard__star-slot')
-
-    // 占位的尺寸/外边距必须与星标一致，否则「未刷」还是错位
-    const slot = styleBlock(src, '.qcard__star-slot')
-    const star = styleBlock(src, '.qcard__star')
-    expect(slot, '缺少 .qcard__star-slot 样式').toBeTruthy()
-
-    const pick = (block, prop) => block.match(new RegExp(`${prop}:\\s*([^;]+);`))?.[1]?.trim()
-    for (const prop of ['width', 'height']) {
-      expect(pick(slot, prop), `占位与星标的 ${prop} 必须一致`).toBe(pick(star, prop))
-    }
-    // margin 整体比对（负外边距也要一样，否则行高会差）
-    expect(pick(slot, 'margin'), '占位与星标的外边距必须一致').toBe(pick(star, 'margin'))
+    expect(src, '占位已随「只收简答题」规则一并删除').not.toContain('qcard__star-slot')
+    // 星标不能再被题型条件挡住
+    expect(src, '星标不该再有 v-if 题型分支').not.toMatch(
+      /v-if="[^"]*isChoice[^"]*"\s+class="qcard__star"/,
+    )
   })
 })

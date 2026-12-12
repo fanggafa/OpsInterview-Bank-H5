@@ -256,7 +256,8 @@ function openDaily() {
       不用「简答题 / 选择题」当标题 —— 那是题型名，读起来像目录、很生硬；
       「背题 / 刷题」是 App 里本来就在用的说法（背题模式 / 刷题），用户熟悉。
 
-      背题 = 每日一记（每天读一道、记一个知识点）+ 我的收藏（收藏只收简答题）。
+      背题 = 每日一记（每天读一道、记一个知识点）+ 我的收藏
+      （2026-12 起收藏两种题型都收，不再只限简答题）。
     -->
     <h2 class="section-title">背一背题</h2>
 
@@ -315,7 +316,7 @@ function openDaily() {
           </svg>
         </template>
         <template #title>我的收藏</template>
-        <template #desc>已收藏 {{ favCount }} 题 · 简答题点星标即可收藏</template>
+        <template #desc>已收藏 {{ favCount }} 题 · 点星标即可收藏</template>
       </EntryCard>
     </div>
 

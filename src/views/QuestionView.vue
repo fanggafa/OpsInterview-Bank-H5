@@ -338,9 +338,8 @@ const statusText = computed(() => {
       <article class="card detail">
         <div class="detail__meta">
           <QuestionMeta :question="question" />
-          <!-- 只有简答题可收藏（选择题的价值在选项里，收进收藏页无意义） -->
+          <!-- 收藏星标：选择题、简答题都有（2026-12 起不再只限简答题） -->
           <button
-            v-if="short"
             class="detail__star"
             :class="{ 'detail__star--on': favorite }"
             :aria-label="favorite ? '取消收藏' : '收藏这道题'"

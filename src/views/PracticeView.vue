@@ -1656,12 +1656,10 @@ const emptyDesc = computed(() => {
               错题 {{ wrongStreak }} / {{ WRONG_CLEAR_STREAK }}
             </span>
             <!--
-              收藏：只有简答题（背题模式）显示。
-              选择题的价值在选项里，单独收进收藏页意义不大。
+              收藏星标：选择题、简答题都有（2026-12 起不再只限简答题）。
               放在题目自己这一行，与「顶部导航」无关。
             -->
             <button
-              v-if="short"
               class="qcard-p__fav"
               :class="{ 'qcard-p__fav--on': favorite }"
               :aria-label="favorite ? '取消收藏' : '收藏这道题'"
