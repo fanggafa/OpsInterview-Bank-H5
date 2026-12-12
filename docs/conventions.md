@@ -272,7 +272,7 @@ node scripts/pr-url.mjs --title "docs: 修 xxx" --desc "一句话说明"
 所以改动或新增选择题时要单独跑：
 
 ```bash
-node scripts/audit-option-length.mjs --strict   # 极端档必须为 0
+node scripts/audit-option-length.mjs --strict-tierA   # 极端档与 A 档必须都为 0
 ```
 
 判据与写法见 [出题规范 · 选项长度不能泄露答案](question-authoring.md)。
