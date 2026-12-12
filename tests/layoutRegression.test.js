@@ -87,3 +87,128 @@ describe('布局回归 · 题号宽度自适应', () => {
     expect(block).toMatch(/min-width:/)
   })
 })
+
+describe('布局回归 · 题库顶部两条栏等高对齐', () => {
+  /**
+   * 用户反馈：「这图标和文字都对齐一下，应该是一样高的边框吧，
+   * 那就文字图标大小也统一」。
+   *
+   * 早先搜索框 38px、筛选栏 34px，两条紧贴的栏差 4px；
+   * 图标一个 18px、一个 14px（还是内联 width 写死的）。
+   * 摆在一起像两块没对齐的拼图。
+   */
+  const bank = () => read('src/views/BankView.vue')
+
+  it('搜索框与筛选摘要**等高**', () => {
+    const src = bank()
+    const search = styleBlock(src, '.search')
+    const filters = styleBlock(src, '.bank-filters__summary')
+    expect(search, '缺少 .search 样式').toBeTruthy()
+    expect(filters, '缺少 .bank-filters__summary 样式').toBeTruthy()
+
+    const hOf = (block) => {
+      const m = block.match(/height:\s*(\d+)px/)
+      return m ? Number(m[1]) : null
+    }
+    expect(hOf(search), '搜索框没有显式高度').not.toBeNull()
+    expect(hOf(filters), '筛选摘要没有显式高度').not.toBeNull()
+    expect(hOf(filters), '两条栏高度必须一致').toBe(hOf(search))
+  })
+
+  it('两栏图标同为 16px，且尺寸只由 CSS 决定', () => {
+    const src = bank()
+    const searchIcon = styleBlock(src, '.search__icon')
+    expect(searchIcon).toMatch(/width:\s*16px/)
+    expect(searchIcon).toMatch(/height:\s*16px/)
+
+    // 筛选图标没有独立类样式，尺寸挂在父级的 svg 选择器上
+    expect(src).toMatch(/\.bank-filters__icon svg\s*\{[^}]*width:\s*16px/)
+    expect(src).toMatch(/\.bank-filters__icon svg\s*\{[^}]*height:\s*16px/)
+
+    // 箭头也统一到 16px，避免第三个尺寸
+    const chev = styleBlock(src, '.bank-filters__chev')
+    expect(chev).toMatch(/width:\s*16px/)
+  })
+
+  it('两条栏的图标不在 HTML 里写死尺寸（改 CSS 一处即可）', () => {
+    const src = bank()
+    /**
+     * 只约束本次改动的三个图标：搜索图标、筛选图标、筛选箭头。
+     * 页面里还有别的 svg（清空按钮、面板内各组的小图标），
+     * 它们各有各的尺寸语境，不在本回归的范围内。
+     */
+    const iconTags = src.match(/<svg[^>]*class="[^"]*(?:search__icon|bank-filters__chev)[^"]*"[^>]*>/g) || []
+    expect(iconTags.length, '没找到带 class 的栏内图标').toBeGreaterThan(0)
+    for (const t of iconTags) {
+      // (?<![-\w]) 排除 stroke-width 这类带前缀的属性
+      expect(t, `图标写死了尺寸，CSS 就管不到它了：${t}`).not.toMatch(/(?<![-\w])width="\d+"/)
+      expect(t, `图标写死了尺寸，CSS 就管不到它了：${t}`).not.toMatch(/(?<![-\w])height="\d+"/)
+    }
+
+    // 筛选图标是父级 span 包 svg 的结构，同样不能写死
+    const filterIconBlock = src.match(/<span class="bank-filters__icon"[\s\S]{0,300}?<\/span>/)?.[0]
+    expect(filterIconBlock, '没找到 .bank-filters__icon 结构').toBeTruthy()
+    expect(filterIconBlock, '筛选图标写死了尺寸').not.toMatch(/(?<![-\w])width="\d+"/)
+  })
+
+  it('图标用 display:block 消掉 SVG 基线间隙，才能与文字真正居中', () => {
+    const src = bank()
+    expect(styleBlock(src, '.search__icon')).toMatch(/display:\s*block/)
+    expect(styleBlock(src, '.bank-filters__chev')).toMatch(/display:\s*block/)
+    expect(src).toMatch(/\.bank-filters__icon svg\s*\{[^}]*display:\s*block/)
+  })
+})
+
+describe('布局回归 · 题干长串会挡住收藏星标', () => {
+  /**
+   * 用户反馈：「文字到右侧都挡住收藏的星星了，普遍存在」。
+   *
+   * ## 根因不是间距不够，是 flex 项拒绝收缩
+   *
+   * `.qcard__summary` 是 `.qcard__top`（flex）的子项，默认 `min-width: auto`
+   * ——**不能窄于内容的 min-content 宽度**。
+   *
+   * 中文长句每字可断，没问题；但题库里有**无法断行的长 ASCII 串**：
+   *
+   * ```
+   * HAProxy 的 frontend/backend/listen/global/defaults 五个配置段分别管什么？
+   * ```
+   *
+   * `frontend/backend/listen/global/defaults` 共 39 字符，14px 字号下
+   * min-content ≈ 281px，已超过 320px 屏上题干的可用宽度（≈276px）。
+   * 于是题干盒子**拒绝收缩**、被撑到内容宽度，把右侧 28px 的星标挤到卡片外，
+   * 而卡片是 `overflow: hidden` —— 星标就这样被裁掉了。
+   *
+   * 实测（playwright，注入 60 个 A）：修复前题干盒宽被撑到 591px，
+   * 星标被完全挤出；修复后盒宽收敛到 278px，星标稳定可见。
+   */
+  const card = () => read('src/components/QuestionCard.vue')
+
+  it('题干必须 min-width: 0（否则长串会把星标挤出去）', () => {
+    const block = styleBlock(card(), '.qcard__summary')
+    expect(block, '缺少 .qcard__summary 样式').toBeTruthy()
+    expect(block, 'flex 子项缺 min-width:0 会拒绝收缩到内容宽度以下').toMatch(/min-width:\s*0/)
+  })
+
+  it('超长不可断串要能硬断行', () => {
+    const block = styleBlock(card(), '.qcard__summary')
+    expect(block, '长 token 需要 overflow-wrap 才能断行').toMatch(/overflow-wrap:\s*anywhere/)
+    // 不能用 break-all：会把正常英文单词也切开
+    expect(block, '不要用 word-break: break-all（会拆断正常单词）').not.toMatch(
+      /word-break:\s*break-all/,
+    )
+  })
+
+  it('题目数据里确实存在会被撑爆的长串（这不是假想问题）', () => {
+    const idx = JSON.parse(read('dist/data/questions-index.json'))
+    // 找出最长的不可断 ASCII 串
+    let longest = ''
+    for (const q of idx) {
+      for (const t of q.q.match(/[A-Za-z0-9_\-./:]{8,}/g) || []) {
+        if (t.length > longest.length) longest = t
+      }
+    }
+    // 39 字符 × 约 7.2px ≈ 281px，已超过 320px 屏的题干可用宽度
+    expect(longest.length, `最长不可断串太短？实测为 "${longest}"`).toBeGreaterThanOrEqual(30)
+  })
+})

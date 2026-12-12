@@ -182,13 +182,41 @@ function toggleFavorite(e) {
   white-space: nowrap;
 }
 
+/**
+ * 题干摘要。
+ *
+ * ## ⚠️ `min-width: 0` 不能删（2026-12 用户反馈「文字挡住收藏星星」）
+ *
+ * flex 项默认 `min-width: auto`，意思是**不能窄于内容的 min-content 宽度**。
+ * 对中文长句没影响（每个字都能断），但题干里会出现**无法断行的长 ASCII 串**：
+ *
+ * ```
+ * HAProxy 的 frontend/backend/listen/global/defaults 五个配置段分别管什么？
+ * ```
+ *
+ * `frontend/backend/listen/global/defaults` 是 39 个字符且没有空格，
+ * min-content 宽度 ≈ 281px（14px 字号下）。在 320px 屏上这已经超过
+ * 题干可用宽度（约 276px），于是 flex 项**拒绝收缩**、被撑到内容宽度，
+ * 把右侧的收藏星标整个挤出卡片 —— 而卡片是 `overflow: hidden`，
+ * 星星就这样被裁掉了。用户看到的就是「文字到右侧都把星星挡住了」。
+ *
+ * `min-width: 0` 解除这个限制，让盒子老老实实待在 flex 分配到的宽度里；
+ * 再配合 `overflow-wrap: anywhere` 让超长串在必要时从中间断开。
+ */
 .qcard__summary {
   flex: 1;
+  min-width: 0;
   margin: 0;
   font-size: 14px;
   line-height: 1.45;
   color: var(--c-text);
   font-weight: 500;
+  /**
+   * 长串断行：优先在空格处断（`normal`），实在没有空格才从任意位置断。
+   * 不用 `word-break: break-all` —— 那会把正常英文单词也拆开，
+   * 中文题干里夹的 `nginx`、`iptables` 会被切成 `ngi|nx`，很难读。
+   */
+  overflow-wrap: anywhere;
 }
 
 /**
