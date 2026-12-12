@@ -5,7 +5,7 @@ import StudyAnalysis from '@/components/StudyAnalysis.vue'
 import { useStudyStore } from '@/stores/studyStore'
 import { useBankStore } from '@/stores/bankStore'
 import { formatPercent } from '@/utils/format'
-import { VERSION_LABEL } from '@/utils/version'
+import { APP_VERSION } from '@/utils/version'
 
 /**
  * 「我的」页：只做「看我自己的数据 + 快速进入错题/收藏」。
@@ -160,13 +160,14 @@ const summary = computed(() => [
       版本标识：用户反馈「手机上的题库停在 2892 题，不知道自己是哪个版本」。
       放在「我的」页最底部，一眼能看到当前版本，点进去是设置页（有检查更新与构建时间）。
 
-      **只显示「版本 · sha」，不显示构建日期**：
-      早先是 `v1.0.0 · ae245d1 · 2026-11-27 14:22`，那个日期很容易被误读成
-      「当前时间」（它长得就像右上角的时钟），而且 sha 已经能定位到具体提交，
-      日期是冗余信息 —— 真要看构建时间，进设置页有完整展示。
+      **只显示 `v1.42.0`，不带 sha、不带构建日期**：
+      早先是 `v1.0.0 · ae245d1 · 2026-11-27 14:22`，
+      日期容易被误读成「当前时间」（它长得就像右上角的时钟）；
+      而 sha 在每次发版后都会变，对用户毫无意义，属于**噪声**。
+      要精确信息时进设置页 —— 那里点版本行可一键复制「版本 + sha + 构建时间」。
     -->
     <router-link to="/settings" class="version">
-      <span class="version__label">{{ VERSION_LABEL }}</span>
+      <span class="version__label">v{{ APP_VERSION }}</span>
     </router-link>
 
   </div>

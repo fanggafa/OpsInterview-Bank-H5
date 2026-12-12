@@ -40,34 +40,46 @@ describe('版本标识 · 不能硬编码', () => {
   it('SettingsView 从 version 工具读取版本', () => {
     const src = read('src/views/SettingsView.vue')
     expect(src).toContain("@/utils/version")
-    expect(src).toContain('VERSION_LABEL')
+    expect(src).toContain('APP_VERSION')
   })
 
   it('「我的」页底部也展示版本', () => {
     const src = read('src/views/MeView.vue')
     expect(src).toContain("@/utils/version")
-    expect(src).toContain('VERSION_LABEL')
+    expect(src).toContain('APP_VERSION')
     // 有对应的模板节点
     expect(src).toMatch(/class="version"/)
   })
 
-  it('「我的」页版本条只显示版本+sha，不显示构建日期', () => {
+  it('「我的」页版本条只显 `vX.Y.Z`，不带 sha 和构建日期', () => {
     /**
-     * 早先这里是 `v1.0.0 · ae245d1 · 2026-11-27 14:22`。
-     * 那个日期长得就像右上角的时钟，容易被误读成「当前时间」；
-     * 而 sha 已能定位到具体提交，日期属冗余。
-     * 真要看构建时间，设置页「关于」里有带「构建于」前缀的完整展示。
+     * 两轮演进，别退回去：
+     *
+     * ① 最早是 `v1.0.0 · ae245d1 · 2026-11-27 14:22` —— 日期长得像右上角的时钟，
+     *    会被误读成「当前时间」。
+     * ② 之后改成 `v1.0.0 · ae245d1` —— 但版本号现在每个 PR 都动，
+     *    sha 每次都变，对用户就是纯噪声：他只需要知道「我这是 v1.42.0」。
+     *
+     * 精确信息没有消失，只是挪到了需要它的地方：设置页点版本行可一键复制
+     * 「版本 + sha + 构建时间」。
      */
     const src = read('src/views/MeView.vue')
 
-    // 模板里不能再用构建时间
-    const tpl = src.slice(src.indexOf('<template>'), src.indexOf('</template>', src.indexOf('<template>')))
+    /**
+     * 取模板区间要用**最后一个** `</template>`：SPA 里常有
+     * `<template #right>` 这类具名插槽，第一个 `</template>` 是它的闭合标签，
+     * 按第一个切会把整个页面主体都切掉，测试变成永远通过的空断言。
+     */
+    const tpl = src.slice(src.indexOf('<template>'), src.lastIndexOf('</template>'))
+    // 模板里不能出现 sha / 构建时间
     expect(tpl).not.toContain('builtAtText')
     expect(tpl).not.toContain('formatBuiltAt')
-
-    // 也不该再引入这个函数
-    expect(src).not.toContain('formatBuiltAt')
+    expect(tpl).not.toContain('APP_SHA')
+    expect(tpl).not.toContain('VERSION_LABEL')
     expect(src).not.toContain('version__time')
+
+    // 就显版本号本身
+    expect(tpl).toContain('v{{ APP_VERSION }}')
   })
 })
 

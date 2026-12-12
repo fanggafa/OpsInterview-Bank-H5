@@ -107,16 +107,19 @@ describe('预缓存 · revision 必须随内容变化（2026-11 事故）', () =
 
 describe('版本探针 · 前端比对逻辑', () => {
   it('用 sha 而不是 version 判断新旧', () => {
-    const src = read('src/composables/useVersionCheck.js')
+    const src = read('src/composables/useAppUpdate.js')
     /**
-     * 版本号人工维护，改 bug 不升版本 —— 同一版本号下会有多个 sha。
-     * 只有 sha 能精确判断「是否同一次构建」。
+     * 必须用 sha，不能用 version：
+     *
+     * ① 版本号是**构建期**注入的，同一个构建产物 sha 一定相同；
+     * ② `sha` 是「这一次构建」的唯一标识，而 version 在开发环境是 `0.0.0`、
+     *    在失败的构建里可能是 `unknown` —— 拿它比对会天天误报有新版本。
      */
     expect(src).toContain('info.sha === APP_SHA')
   })
 
   it('拿不到版本文件时静默（不能误报有新版本）', () => {
-    const src = read('src/composables/useVersionCheck.js')
+    const src = read('src/composables/useAppUpdate.js')
     // 三态：latest / stale / unknown，只有 stale 才提示
     expect(src).toContain("'unknown'")
     expect(src).toContain("'stale'")
@@ -126,18 +129,15 @@ describe('版本探针 · 前端比对逻辑', () => {
   })
 
   it('本地开发（sha=dev）不做判断，避免永远提示有新版本', () => {
-    const src = read('src/composables/useVersionCheck.js')
+    const src = read('src/composables/useAppUpdate.js')
     expect(src).toContain("APP_SHA === 'dev'")
   })
 
   it('检查间隔是 5 分钟（不是旧的一小时）', () => {
-    const vc = read('src/composables/useVersionCheck.js')
-    expect(vc).toMatch(/CHECK_INTERVAL\s*=\s*5\s*\*\s*60\s*\*\s*1000/)
-
-    // SW 的 registration.update() 也同步加快了
-    const pwa = read('src/composables/usePwaUpdate.js')
-    expect(pwa).toMatch(/5\s*\*\s*60\s*\*\s*1000/)
-    expect(pwa).not.toMatch(/60\s*\*\s*60\s*\*\s*1000/)
+    const src = read('src/composables/useAppUpdate.js')
+    expect(src).toMatch(/CHECK_INTERVAL\s*=\s*5\s*\*\s*60\s*\*\s*1000/)
+    // 不能退回到一小时
+    expect(src).not.toMatch(/60\s*\*\s*60\s*\*\s*1000/)
   })
 })
 
@@ -169,7 +169,7 @@ describe('新版本提示 · 只在设置页，不做首页横幅', () => {
     const s = read('src/views/SettingsView.vue')
     // 组合判定：SW 就绪 或 远端 sha 不一致
     expect(s).toContain('hasUpdate')
-    expect(s).toMatch(/pwa\.needRefresh\.value\s*\|\|/)
+    expect(s).toMatch(/needRefresh\.value\s*\|\|/)
     expect(s).toContain("remoteState.value === 'stale'")
     // 同一行切换语义：检查 ↔ 更新
     expect(s).toContain('onApplyUpdate')
@@ -188,20 +188,33 @@ describe('新版本提示 · 只在设置页，不做首页横幅', () => {
     expect(s).not.toContain('row--action')
   })
 
-  it('更新动作兼容「SW 未就绪」的情况', () => {
+  it('更新动作兼容「SW 未就绪」的情况，且没有第二条重载路径', () => {
+    /**
+     * 2026-12 修掉的真实缺陷：这里早先是分叉的 ——
+     * 就绪走 `pwa.applyUpdate()`，未就绪走裸 `window.location.reload()`。
+     * 后者没有加载层，用户点完只看到闪一下、版本还是旧的，
+     * 根本分不清「在更新」还是「失败了」。
+     *
+     * 现在只有一条路：`applyUpdate()` 内部先亮加载层，
+     * 拿不到更新器时才在加载层之下退化为裸重载。
+     */
     const s = read('src/views/SettingsView.vue')
-    expect(s).toContain('pwa.applyUpdate()')
-    expect(s).toContain('window.location.reload()')
+    expect(s).toContain('upd.applyUpdate()')
+    expect(s).not.toContain('window.location.reload()')
   })
 
   it('检查更新会先主动探测远端，再催 SW', () => {
-    const s = read('src/views/SettingsView.vue')
-    const fn = s.slice(s.indexOf('async function onCheckUpdate'), s.indexOf('function onApplyUpdate'))
     /**
      * 顺序不能反：只问 SW 时，若远端 sha 已变但新 SW 还没装好，
      * 会得到「已是最新」的错误结论。
+     *
+     * 合并成 `useAppUpdate` 之后这个顺序由 `checkUpdate()` 内部保证，
+     * 所以直接校验那边：`probe()` 必须出现在 `checkViaSW(` 之前。
      */
-    expect(fn.indexOf('probe()')).toBeLessThan(fn.indexOf('pwa.checkUpdate()'))
+    const src = read('src/composables/useAppUpdate.js')
+    const fn = src.slice(src.indexOf('async function checkUpdate'), src.indexOf('async function checkViaSW'))
+    expect(fn.indexOf('await probe()')).toBeGreaterThan(-1)
+    expect(fn.indexOf('await probe()')).toBeLessThan(fn.indexOf('checkViaSW('))
   })
 
   it('视觉沿用主题色，不用橙色警示色', () => {
@@ -215,7 +228,7 @@ describe('新版本提示 · 只在设置页，不做首页横幅', () => {
 
   it('探针在 main.js 启动', () => {
     const main = read('src/main.js')
-    expect(main).toContain('useVersionCheck')
+    expect(main).toContain('useAppUpdate')
     expect(main).toContain('startWatching()')
   })
 })
