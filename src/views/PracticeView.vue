@@ -577,8 +577,15 @@ function goTo(index) {
 
   schedule(() => {
     cursor.value = index
-    // 切题后同样按模式决定：背题模式每道都直接展开答案
-    expanded.value = studyMode.value === 'memorize'
+    /**
+     * 切题后的答案展开状态，三种场景：
+     * - **回顾态**（从结果页点进来逐题看）：一律展开。
+     *   用户在这一屏就是**专门看解析**的，滑到哪一题都该直接看到答案；
+     *   早先这里按 studyMode 走，于是「第一题展开了、滑到第二题又收起」。
+     * - 背题模式：每道都直接展开。
+     * - 其余（做题中）：收起，先自己答。
+     */
+    expanded.value = reviewing.value || studyMode.value === 'memorize'
     // 「刚刚移出错题本」只属于上一道题，切题即失效
     justGraduated.value = false
     /**
@@ -932,12 +939,20 @@ function markClassOf(q) {
  * 此时 finished 已经是 true，但要看解析必须回到题卡状态 ——
  * 所以先退出结果态，再把 cursor 定位到该题。
  * 不重做整轮（roundAnswers 保留），用户看完可以再回结果页按钮。
+ *
+ * **答案区默认展开**（2026-12 修复）：
+ * 入口文案写的就是「逐题回顾（点任意题查看解析）」——
+ * 用户点进来是为了**看解析**，结果落地后还要再点一次「看答案」，
+ * 等于把刚承诺的动作又收回去一次（用户明确反馈过）。
+ *
+ * 这也和 `commitResult()` 的约定一致：那里的注释写着
+ * 「答完就展开答案区」，回顾是答题的延续，不该反过来折叠。
  */
 function goToFromResult(index) {
   finished.value = false
   reviewing.value = true
   cursor.value = index
-  expanded.value = false
+  expanded.value = true
   restoreChoice(queue.value[index])
 }
 

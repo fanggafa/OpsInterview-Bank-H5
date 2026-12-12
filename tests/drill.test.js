@@ -255,4 +255,50 @@ describe('每日一刷 · 交卷后的成绩单', () => {
 
     expect(wrapper.findAll('.score__cell')).toHaveLength(3)
   })
+
+  /**
+   * 2026-12 用户反馈：结果页写着「逐题回顾（点任意题查看解析）」，
+   * 点进去却是**折叠**的，还要再点一次「看答案」。
+   *
+   * 承诺的动作和落地状态不一致 —— 点进来就是为了看解析。
+   * 这也违反了 `commitResult()` 的约定（那里的注释写着「答完就展开答案区」）。
+   */
+  it('点进逐题回顾时答案默认展开，不需要再点一次', async () => {
+    const { wrapper } = await mountDrill()
+    await finishAll(wrapper)
+
+    await wrapper.findAll('.rl__row')[0].trigger('click')
+    await flushPromises()
+    await wrapper.vm.$nextTick()
+
+    // `.answer--open` 才是真正展开态；只存在 `.qcard-p__toggle` 不算
+    const answer = wrapper.find('.answer')
+    expect(answer.exists()).toBe(true)
+    expect(answer.classes()).toContain('answer--open')
+    // 按钮文案也应同步为「收起答案」
+    expect(wrapper.find('.qcard-p__toggle').text()).toContain('收起答案')
+  })
+
+  /**
+   * 只看第一题是不够的：回顾态下滑动/方向键切到第二题时，
+   * 早先 `goTo()` 按 `studyMode` 重算 `expanded`，答案又收起来了。
+   */
+  it('回顾态下切换到另一题，答案依然保持展开', async () => {
+    const { wrapper } = await mountDrill()
+    await finishAll(wrapper)
+
+    await wrapper.findAll('.rl__row')[0].trigger('click')
+    await flushPromises()
+    await wrapper.vm.$nextTick()
+    expect(wrapper.find('.answer').classes()).toContain('answer--open')
+
+    // 滑到下一题（回顾态仍是只读）
+    await wrapper.find('.qcard-p').trigger('touchstart', { touches: [{ clientX: 200, clientY: 300 }] })
+    await wrapper.find('.qcard-p').trigger('touchend', { changedTouches: [{ clientX: 60, clientY: 300 }] })
+    await new Promise((r) => setTimeout(r, 320))
+    await flushPromises()
+    await wrapper.vm.$nextTick()
+
+    expect(wrapper.find('.answer').classes()).toContain('answer--open')
+  })
 })
