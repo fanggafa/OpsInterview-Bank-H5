@@ -285,6 +285,68 @@ describe('更新入口 · 只有一条路径（设置页与弹窗共用）', () 
     // 有可见的进行中反馈（转圈），不能只靠文字
     expect(s).toContain('class="spin"')
   })
+
+  /**
+   * 2026-12 线上「手动更新没反应」的核心 bug。
+   *
+   * `busy` 原本是 `checking || downloading`，`disabled` 直接绑它。
+   * 但 `checkPhase` 停在 `downloading` 后**没有任何路径能复位**，
+   * 于是按钮永久禁用 —— 点击事件根本派发不出去。
+   */
+  it('busy 只认 checking，不能把 downloading 也算进去', () => {
+    const s = read('src/views/SettingsView.vue')
+    const i = s.indexOf('const busy = computed(')
+    expect(i).toBeGreaterThan(-1)
+    // 取到该表达式结束（下一个空行前），不能按第一个 ')' 切 —— 那是 computed(
+    const body = s.slice(i, s.indexOf('\n\n', i))
+    expect(body).toContain('checking')
+    expect(body, 'downloading 被算进 busy 会让按钮永久禁用').not.toContain('downloading')
+  })
+
+  it('downloading 状态下仍显示可点的「更新」，不能是「…」', () => {
+    const s = read('src/views/SettingsView.vue')
+    const i = s.indexOf('const updateAction = computed(')
+    expect(i).toBeGreaterThan(-1)
+    const body = s.slice(i, s.indexOf('\n})', i))
+    // downloading 分支不得返回省略号
+    const dl = body.match(/downloading'\)\s*return\s*'([^']*)'/)
+    if (dl) expect(dl[1]).not.toBe('…')
+    // 且要真的给出「更新」
+    expect(body).toMatch(/downloading'[^\n]*return '更新'|hasUpdate\.value \|\|[^\n]*downloading/)
+  })
+
+  /**
+   * `downloading` 点下去必须**直接强制刷新**，不能又排一轮
+   * `reg.update()` + 25 秒等待 —— 那份安装已经证明装不完，
+   * 让用户把刚等过的再等一遍是最坏的体验。
+   */
+  it('downloading 点击走 forceReload，不再排第二轮安装等待', () => {
+    const s = read('src/views/SettingsView.vue')
+    const i = s.indexOf('function onUpdateRowClick(')
+    expect(i).toBeGreaterThan(-1)
+    const body = s.slice(i, s.indexOf('\n}', i))
+    // 取出 downloading 那个 if 分支的内容（到它自己的收尾 } 为止）
+    const m = body.match(/checkPhase\.value === 'downloading'\)\s*\{([\s\S]*?)\n {2}\}/)
+    expect(m, '找不到 downloading 分支').toBeTruthy()
+    expect(m[1]).toContain('forceReload')
+    expect(m[1], 'downloading 分支不该再调 applyUpdate').not.toContain('applyUpdate')
+  })
+
+  it('forceReload 先亮加载层，再硬重置 + 重载', () => {
+    const src = read('src/composables/useAppUpdate.js')
+    const i = src.indexOf('async function forceReload(')
+    expect(i).toBeGreaterThan(-1)
+    const body = src.slice(i, src.indexOf('\n  }\n', i))
+    expect(body).toContain('updating.value = true')
+    expect(body).toContain('armUpdatingTimeout')
+    expect(body).toContain('hardReset()')
+    expect(body).toMatch(/location\.reload\(\)/)
+  })
+
+  it('forceReload 暴露在共享对象上', () => {
+    const src = read('src/composables/useAppUpdate.js')
+    expect(src).toMatch(/shared\s*=\s*\{[\s\S]*?forceReload/)
+  })
 })
 
 describe('版本行 · 只显版本号，点击复制完整信息', () => {
@@ -378,13 +440,63 @@ describe('点更新必须真的下载（2026-12「假转圈」回归）', () => 
     expect(body).toMatch(/hardReset\(\)/)
   })
 
-  it('点更新后的安装等待比「检查更新」更短', () => {
+  /**
+   * 2026-12 修正：两个超时的关系**反过来了**。
+   *
+   * 早先的假设是「点更新时用户已经盯着转圈，应该等得更短」。
+   * 但真实故障证明这个假设是错的 —— 8 秒装不完 8.2 MB 的 precache，
+   * 超时就 `hardReset()` 打死安装，用户永远更新不了。
+   *
+   * 现在的语义：
+   * - `SW_INSTALL_TIMEOUT`（20s）：后台/检查用，用户没在等，够用即可
+   * - `APPLY_INSTALL_TIMEOUT`（25s）：用户点了「更新」且看到全屏加载层，
+   *   意图明确、值得多等；**不能比检查时更短**，否则就是在用户最期待的
+   *   时刻提前放弃
+   */
+  it('点更新的安装等待不得短于检查更新（用户已明确表达意图）', () => {
     const src = read('src/composables/useAppUpdate.js')
     expect(src).toMatch(/APPLY_INSTALL_TIMEOUT\s*=\s*\d{4,}/)
-    // 具体值必须真的比 SW_INSTALL_TIMEOUT 小
     const sw = Number(src.match(/SW_INSTALL_TIMEOUT\s*=\s*(\d+)/)[1])
     const apply = Number(src.match(/APPLY_INSTALL_TIMEOUT\s*=\s*(\d+)/)[1])
-    expect(apply).toBeLessThan(sw)
+    expect(apply).toBeGreaterThanOrEqual(sw)
+  })
+
+  /**
+   * 2026-12 线上事故：`APPLY_INSTALL_TIMEOUT` 原来是 8000，
+   * 而线上 precache 有 425 个条目 / 约 8.2 MB，手机根本装不完。
+   * 8 秒一到就走 `hardReset()`，把正在进行的安装直接打死，
+   * 于是「转圈 → 回原页面 → 版本没变」。
+   *
+   * 这里锁住下限，防止以后又被人「优化」回几秒。
+   */
+  it('安装超时不能短于真实 precache 的安装耗时（≥20s）', () => {
+    const src = read('src/composables/useAppUpdate.js')
+    const apply = Number(src.match(/APPLY_INSTALL_TIMEOUT\s*=\s*(\d+)/)[1])
+    expect(apply, '8.2 MB 的 precache 在手机上装不完 8 秒').toBeGreaterThanOrEqual(20000)
+  })
+
+  /**
+   * 加载层超时必须比安装超时**长**，否则「还在装」时加载层先消失，
+   * 用户看到的就是「转圈消失、版本没变」。
+   */
+  it('加载层上限必须大于安装上限', () => {
+    const src = read('src/composables/useAppUpdate.js')
+    const max = Number(src.match(/MAX_SHOW_MS\s*=\s*(\d+)/)[1])
+    const apply = Number(src.match(/APPLY_INSTALL_TIMEOUT\s*=\s*(\d+)/)[1])
+    expect(max).toBeGreaterThan(apply)
+  })
+
+  /**
+   * 硬重置必须是「注销 + 清缓存」两件事都做。
+   * 只清缓存的话 SW 还在拦截导航，reload 仍会拿到旧外壳。
+   */
+  it('hardReset 注销注册且清空缓存（缺一不可）', () => {
+    const src = read('src/composables/useAppUpdate.js')
+    const i = src.indexOf('async function hardReset(')
+    expect(i).toBeGreaterThan(-1)
+    const body = src.slice(i, src.indexOf('\n  }\n', i))
+    expect(body).toContain('unregister')
+    expect(body).toContain('caches.delete')
   })
 
   it('waitForInstall 的超时可传入（两处场景差异不能被写死）', () => {

@@ -74,23 +74,40 @@ export const SW_INSTALL_TIMEOUT = 20000
 
 /** 加载层最短展示时长：太短会闪一下，反而显得卡 */
 const MIN_SHOW_MS = 900
-/** 加载层最长展示时长：兜底，避免异常时永远转圈 */
-const MAX_SHOW_MS = 12000
+/**
+ * 加载层最长展示时长：兜底，避免异常时永远转圈。
+ *
+ * ⚠️ 必须**大于** `APPLY_INSTALL_TIMEOUT`，否则「还在装」的时候
+ * 加载层就先超时消失了，用户会看到「转圈 → 消失 → 版本没变」。
+ * 线上 precache 8.2 MB，手机装完普遍 15~30 秒，所以给了 35 秒
+ * （比 25 秒的安装上限还多 10 秒余量，留给接管与重载）。
+ */
+const MAX_SHOW_MS = 35000
 
 /**
  * 「点更新」后等新 SW 装好的上限。
  *
- * 比 `SW_INSTALL_TIMEOUT`（20 秒）短得多，因为两者的场景不同：
- * - `SW_INSTALL_TIMEOUT` 是**检查更新**时用的，用户在看「发现新版本，正在下载…」，
- *   耐心长一些，值得等满
- * - 这个常量是**点更新之后**用的，用户已经看到全屏加载层了，
- *   超过它就该结束等待、直接刷新兜底 —— 而不是让用户盯着一动不动的转圈
+ * 比 `SW_INSTALL_TIMEOUT`（20 秒）短，因为用户已经盯着全屏加载层了，
+ * 不该无限等；但**不能短到装不完**。
  *
- * 真实发版时 `sw.js` 会变（precache manifest 里有内容哈希），
- * `reg.update()` 几秒内就能发现并装好；等满 8 秒通常意味着
- * 「远端 sha 变了但其实没有新 SW」（例如只改了数据、外壳没动）。
+ * ## 2026-12 线上事故：原来是 8000，太短了
+ *
+ * 原来这个值是按「外壳约 1.6 MB」估的。但实际 precache 是
+ * **425 个条目 / 约 8.2 MB**（含题库索引、图标、CSS 等），
+ * 手机 4G 下装完普遍要 15~30 秒。于是：
+ *
+ * 1. 8 秒一到 → `waitForInstall` 返回 `'timeout'`
+ * 2. 走兜底 `hardReset()` → 注销 SW + 清空缓存
+ * 3. **正在进行的安装被直接打死**，reload 后版本当然没变
+ *
+ * 用户的现象就是「点了更新，转一会儿回到原页面，版本没变」。
+ * 现在给 25 秒（略低于 `SW_INSTALL_TIMEOUT`，点更新反而更宽松 ——
+ * 因为此时用户已经明确表达了「我要更新」的意图，值得多等）。
+ *
+ * 注意 `waitForInstall` 会复用**已经存在**的 `reg.installing`，
+ * 不会因为这次重试而重启下载；等待的只是「同一份安装装完」。
  */
-export const APPLY_INSTALL_TIMEOUT = 8000
+export const APPLY_INSTALL_TIMEOUT = 25000
 
 const UPDATING_KEY = 'oi_pwa_updating'
 
@@ -653,6 +670,32 @@ export function useAppUpdate() {
     window.location.reload()
   }
 
+  /**
+   * 强制刷新：不等 SW，直接注销 + 清缓存 + 重载。
+   *
+   * 给「下载早就超时了，用户又点了一次更新」这种情况用 ——
+   * 此时再排一次 `reg.update()` + 等待毫无意义（那份安装已经证明装不完），
+   * 用户想要的是「换个新版本」，最快达成的方式就是硬重置后重新拉一次外壳。
+   *
+   * 依然**先亮加载层**，否则用户点了只看到页面闪一下。
+   *
+   * @returns {Promise<void>}
+   */
+  async function forceReload() {
+    updatingSince = Date.now()
+    updating.value = true
+    if (typeof sessionStorage !== 'undefined') {
+      try {
+        sessionStorage.setItem(UPDATING_KEY, String(updatingSince))
+      } catch {
+        /* 存储不可用时忽略 */
+      }
+    }
+    armUpdatingTimeout()
+    await hardReset().catch(() => {})
+    window.location.reload()
+  }
+
   /** 稍后再说 */
   function dismiss() {
     dismissed.value = true
@@ -758,6 +801,7 @@ export function useAppUpdate() {
     promptVisible,
     register,
     applyUpdate,
+    forceReload,
     dismiss,
     checkUpdate,
     checkPhase,

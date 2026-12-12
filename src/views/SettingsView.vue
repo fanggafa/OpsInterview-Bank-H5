@@ -106,10 +106,17 @@ const hasUpdate = computed(
 /** 远端版本号（有新版本时用于展示「vX.Y.Z」） */
 const remoteVersion = computed(() => upd.remoteInfo.value?.version || '')
 
-/** 检查更新这一行是否处于「忙」的状态（禁用点击） */
-const busy = computed(
-  () => upd.checkPhase.value === 'checking' || upd.checkPhase.value === 'downloading',
-)
+/**
+ * 这一行是否处于「不可点」的状态。
+ *
+ * ⚠️ **只有 `checking` 算忙**。`downloading` 曾经也算，结果是死锁
+ * （见 `onUpdateRowClick` 的注释）：`checkPhase` 停在 `downloading`
+ * 后没有任何路径复位它，而 `disabled` 又让点击根本派发不出去，
+ * 用户看到的就是「点更新毫无反应」。
+ *
+ * 下载中允许点击是**正确的语义**：用户此时点它，意思是「别等了」。
+ */
+const busy = computed(() => upd.checkPhase.value === 'checking')
 
 /**
  * 检查更新行的副标题文案 —— **一个阶段一句话**。
@@ -123,7 +130,9 @@ const updateDesc = computed(() => {
     case 'checking':
       return '正在检查…'
     case 'downloading':
-      return '发现新版本，正在下载…'
+      // 不能只说「正在下载…」：那会让用户以为只能干等，
+      // 而这一行此刻是可点的，点下去就会立刻强制更新。
+      return '发现新版本，正在下载…点这里立即更新'
     case 'ready':
       return '新版本已就绪，点击更新'
     case 'unsupported':
@@ -140,19 +149,45 @@ const updateDesc = computed(() => {
 /** 右侧的动作文字 */
 const updateAction = computed(() => {
   if (upd.checkPhase.value === 'checking') return '…'
-  if (upd.checkPhase.value === 'downloading') return '…'
   if (upd.checkPhase.value === 'failed') return '重试'
-  if (hasUpdate.value) return '更新'
+  // 下载中也显示「更新」：此时点它 = 立刻更新（不再等下载等下去）
+  if (hasUpdate.value || upd.checkPhase.value === 'downloading') return '更新'
   return '›'
 })
 
 /**
  * 点这一行要做什么。
  *
- * 三种情况：还在忙 → 什么都不做；有新版本 → 更新；否则 → 检查。
+ * ## 为什么 `downloading` 不能拦点击（2026-12 线上「手动更新没反应」）
+ *
+ * 早先这里只看 `busy`（`checking || downloading`），第一行就 `return`。
+ * 但 `checkPhase` 一旦被置成 `'downloading'`，**没有任何路径会把它复位**：
+ * 复位只发生在 `dismiss()` 和下一次 `checkUpdate()` 开头，
+ * 而进入这两条路的点击都被这行 `return` 挡掉了。
+ *
+ * 于是卡死：检查更新等到 `waitForInstall` 超时 → `'downloading'` →
+ * 界面停在「发现新版本，正在下载…」、右侧显示「…」→
+ * 用户再点多少次都毫无反应。用户的原话正是「手动更新就是没反应，
+ * 还得等自动弹出的」—— 弹窗走 `needRefresh` → `applyUpdate()`，
+ * 不经过 `busy`，所以那条路是通的。
+ *
+ * 现在只把 `checking` 当作真正的独占态（探针还在飞，重复点没意义）；
+ * `downloading` 允许点击，并且**直接去更新** ——
+ * 用户此时点这一行，本意就是「别等了，现在就更新」。
  */
 function onUpdateRowClick() {
-  if (busy.value) return
+  // 只有「正在检查」是真正不能再点的：探针在飞，重复触发只会叠加请求
+  if (upd.checkPhase.value === 'checking') return
+  /**
+   * `downloading`：用户已经等过一轮下载了（上一轮 `waitForInstall` 超时），
+   * 此刻点这一行的意思是「别等了，现在就换上去」。
+   * 所以直接走强制刷新，不再排一次 `reg.update()` + 25 秒等待 ——
+   * 那等于让用户把刚才等过的又等一遍。
+   */
+  if (upd.checkPhase.value === 'downloading') {
+    upd.forceReload()
+    return
+  }
   if (hasUpdate.value) onApplyUpdate()
   else onCheckUpdate()
 }
