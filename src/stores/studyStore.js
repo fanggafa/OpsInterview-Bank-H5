@@ -464,22 +464,20 @@ export const useStudyStore = defineStore('study', () => {
   /**
    * 收藏 / 取消收藏。
    *
-   * **收藏只收简答题**：收藏的定位是「留一道值得反复看的题」——
-   * 简答题自带完整答案可读，适合反复看；选择题的价值在选项里，
-   * 单独收进来脱离作答场景意义不大，因此选择题的收藏按钮已从三个页面移除。
+   * ## 选择题也能收藏（2026-12 用户要求推翻旧规则）
    *
-   * 这里在源头再拦一道：选择题即使被调用也不会写进 favorites，
-   * 免得以后某个页面漏删按钮又把选择题塞进来。
+   * 早先限定「只收简答题」，理由是「选择题的价值在选项里」。
+   * 但用户明确要求「题库选择题怎么没有收藏星星，刷题和考试页面也没有」——
+   * 实际使用中，收藏是一个**待办标记**：看到一道值得回头再做的选择题，
+   * 想留个记号，跟它有没有完整答案无关。旧规则把这个记号禁掉了。
+   *
+   * 现在两种题型都能收藏，路径完全一致。
    */
   function toggleFavorite(id) {
     const key = Number(id)
     if (!Number.isFinite(key)) return
 
-    const q = bank.questionMap.get(key)
-    // 已取消收藏时不拦：允许把历史误收的选择题清出去
     const favorited = favorites.value.includes(key)
-    if (!favorited && q && !isShort(q)) return
-
     if (favorited) {
       favorites.value = favorites.value.filter((f) => f !== key)
     } else {

@@ -264,14 +264,14 @@ describe('刷题页 · 进入后的紧凑顶栏', () => {
     expect(src).toMatch(/\.practice__mode-btn--memorize/)
   })
 
-  it('收藏按钮只在简答题（背题模式）出现，做题模式没有', async () => {
+  it('收藏按钮做题模式和背题模式都有（2026-12 起不再只限简答题）', async () => {
     /**
-     * 2026-11 规则：**收藏只收简答题**，所以选择题不再有收藏按钮。
-     * 做题模式只出选择题 → 题头不该有星标；背题模式是简答题 → 有星标。
+     * 旧规则是「收藏只收简答题」，所以做题模式（选择题）没有星标。
+     * 2026-12 用户要求「刷题和考试页面的也没有星星」→ 两种模式都显示。
      */
     const practice = await mountPractice()
     await pick(practice.wrapper, '做题模式')
-    expect(practice.wrapper.find('.qcard-p__fav').exists()).toBe(false)
+    expect(practice.wrapper.find('.qcard-p__meta .qcard-p__fav').exists()).toBe(true)
 
     const memorize = await mountPractice()
     await pick(memorize.wrapper, '背题模式')

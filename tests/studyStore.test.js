@@ -197,9 +197,10 @@ describe('错题本派生', () => {
 
 describe('收藏', () => {
   /**
-   * 收藏的 fixture 要用**简答题**：2026-11 起「收藏只收简答题」，
-   * 选择题即使调 toggleFavorite 也不会写进去。
-   * 这里单独重设题库，不影响上面错题本那些用选择题的用例。
+   * 收藏的 fixture 用简答题。
+   *
+   * 2026-12 起**两种题型都能收藏**（用户要求「选择题怎么没有收藏星星」），
+   * 所以这里不再需要为了绕过限制而特意挑题型 —— 简答题只是历史沿用。
    */
   beforeEach(() => {
     bank.questions = [
@@ -218,14 +219,17 @@ describe('收藏', () => {
     expect(study.isFavorite(1)).toBe(false)
   })
 
-  it('选择题不会被写进收藏（收藏只收简答题）', () => {
+  it('选择题也能收藏（2026-12 推翻「只收简答题」旧规则）', () => {
     bank.questions = [
       { id: 7, type: 'single', category: 'A', difficulty: '简单', question: 'c1', answer: ['A'], tags: ['t'], frequency: '高频' },
     ]
     study.favorites = []
     study.toggleFavorite(7)
+    expect(study.isFavorite(7)).toBe(true)
+    expect(study.favorites).toEqual([7])
+    // 再点一次能取消
+    study.toggleFavorite(7)
     expect(study.isFavorite(7)).toBe(false)
-    expect(study.favorites).toEqual([])
   })
 
   it('收藏列表按收藏时间倒序', () => {
