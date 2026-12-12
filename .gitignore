@@ -13,6 +13,8 @@ shot-*.png
 # 临时验证脚本（playwright 实测等），跑完即删，不提交
 scripts/.*.mjs
 scripts/.shot-*.png
+# 提交信息草稿：每次 `git commit -F` 前临时写，不该进版本库
+scripts/.msg.txt
 
 # 编辑器与系统
 .idea/

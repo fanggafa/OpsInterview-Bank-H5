@@ -5,6 +5,7 @@ import { STATUS, STORAGE_KEYS, WRONG_CLEAR_STREAK, CATEGORIES } from '@/utils/co
 import { readJSON, writeJSON, writeJSONThrottled } from '@/utils/storage'
 import { isToday, ratio } from '@/utils/format'
 import { nextSchedule, isDue, pickDueIds, DAY_MS } from '@/utils/spaced'
+import { recommendWeakItems, pickWeakQuestions, weakRecommendGate } from '@/utils/recommend'
 
 /**
  * 学习记录 / 收藏 / 刷题进度。
@@ -316,6 +317,43 @@ export const useStudyStore = defineStore('study', () => {
   /** 薄弱环节里错误率最高的那个分类（首页卡片用它显示摘要） */
   const weakestCategory = computed(() => weakCategories.value[0] || null)
 
+  /**
+   * 薄弱项推荐（roadmap #13）：从「哪几个分类弱」走到「今天该练这几道」。
+   *
+   * 与 `weakCategories` 的分工：
+   * - `weakCategories` 是**清单**，回答「哪些分类值得看一眼」，按错误率排
+   * - `recommendations` 是**行动**，回答「现在打开刷哪几道」，按混合权重排
+   *
+   * 两者不共用一个排序，因为「值得看一眼」和「值得花半小时」不是一回事：
+   * 一个刷了 3 题错 3 题的分类错误率 100%、最值得看，
+   * 但推荐它去刷并不合理（样本太少，可能只是运气）。详见 `utils/recommend.js`。
+   */
+  const recommendations = computed(() => {
+    return recommendWeakItems(bank.questions, records.value)
+  })
+
+  /** 首页摘要用：推荐清单里的第一个分类，没有则为 null */
+  const topRecommendation = computed(() => recommendations.value[0] || null)
+
+  /**
+   * 「还差多少题才够推荐」—— 首页置灰卡片用。
+   *
+   * 2026-12 用户反馈「看不到薄弱项卡片了」：一张卡悄无声息地不显示，
+   * 用户无法区分「功能没做好」「坏了」和「还没解锁」。
+   * 现在卡片常驻，不够门槛时置灰并写明还差几题。
+   */
+  const weakGate = computed(() => weakRecommendGate(bank.questions, records.value))
+
+  /**
+   * 取某个推荐分类「现在该做的题」。
+   *
+   * 用函数而不是 computed：推荐项最多 3 个，各自要取 10 题，
+   * 全部预先算出来是 30 次过滤 —— 而用户通常只会点开其中一个。
+   */
+  function weakQuestionsOf(category, size) {
+    return pickWeakQuestions(bank.questions, category, records.value, { size })
+  }
+
   /** 某题是否在错题本 */
   function isWrong(id) {
     const r = records.value[Number(id)]
@@ -605,6 +643,9 @@ export const useStudyStore = defineStore('study', () => {
     wrongList,
     weakCategories,
     weakestCategory,
+    recommendations,
+    topRecommendation,
+    weakGate,
     favoriteList,
     dueIds,
     dueCount,
@@ -618,6 +659,7 @@ export const useStudyStore = defineStore('study', () => {
     dueAtOf,
     isDueToday,
     getMastery,
+    weakQuestionsOf,
     // actions
     markKnow,
     markUnknown,

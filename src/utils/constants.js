@@ -351,21 +351,27 @@ export const PRACTICE_MODES = ['sequential', 'random', 'wrong']
 /**
  * 复习赛（从首页直接进入的一次性题组）。
  *
- * - dailyDrill：每日一刷，从全库随机抽 30 题**选择题**，限时 20 分钟，刷完给分数与建议
+ * - dailyDrill：每日一练，从全库随机抽 30 题**选择题**，限时 20 分钟，刷完给分数与建议
  * - wrong：每日复习，从错题本里随机抽 30 题**选择题**，同样限时 20 分钟、刷完给分数
  * - due：间隔复习（roadmap #10），按遗忘曲线挑「今天该复习」的题，**不限时**
+ * - weak：薄弱项推荐（roadmap #13），只做某个薄弱分类里指定的那几道，**不限时、不打分**
  *
  * 前两个都是「抽固定题量 → 限时作答 → 交卷打分」的一次性自测，
  * 所以**共用同一套答题流程**（倒计时、交卷、结果页、离开提醒）。
- * 区别只在题来源：每日一刷从全库抽，每日复习从错题本抽。
+ * 区别只在题来源：每日一练从全库抽，每日复习从错题本抽。
  *
  * `due` 与前两者的区别不止题源：它**不打分、不限时**。
  * 间隔复习的目的是「把该记的记住」，不是「测出今天的分数」——
  * 加上倒计时会逼人快速点选，反而损害记忆效果。
  *
+ * `weak` 同理不打分、不限时，理由更直接：它的题是**挑出来的**（错题优先、
+ * 其次刷过没掌握的、最后没碰过的），不是随机抽样的代表样本，
+ * 拿这批题算正确率既会虚高（大量简单题）也会虚低（全是错题），
+ * 得出来的分数没有意义，只会误导。
+ *
  * 与 PRACTICE_MODES 分开：那三个是「连续刷」的队列来源，没有题量与时限。
  */
-export const REVIEW_MODES = ['dailyDrill', 'wrong', 'due']
+export const REVIEW_MODES = ['dailyDrill', 'wrong', 'due', 'weak']
 
 /**
  * 复习赛题量。
@@ -376,8 +382,14 @@ export const REVIEW_MODES = ['dailyDrill', 'wrong', 'due']
  *
  * `due` 也是 30 题，但它是**上限**：日程里到期不足 30 题时有几道做几道，
  * 不会为了凑数去抽没到期的题 —— 抽没到期的题等于破坏复习节奏。
+ *
+ * `weak` 的 15 题与 `utils/recommend.js` 的 `QUESTIONS_PER_ITEM` 一致：
+ * 薄弱项推荐的定位是「一次消掉一个小缺口」，15 题大约 7~8 分钟 ——
+ * 比 30 题轻（不会一想到就不想开始），又比 10 题更有「练到了」的感觉：
+ * 10 题里若错两三道，剩下的正确率波动太大，看不出这块到底补上没。
+ * 两处数字必须相同 —— 否则「推荐说这 15 道」和「实际抽的 30 道」会对不上。
  */
-export const REVIEW_SIZES = { dailyDrill: 30, wrong: 30, due: 30 }
+export const REVIEW_SIZES = { dailyDrill: 30, wrong: 30, due: 30, weak: 15 }
 
 /**
  * 限时自测型的复习赛（走完整「倒计时 → 交卷 → 结果页」流程）。
@@ -388,7 +400,6 @@ export const REVIEW_SIZES = { dailyDrill: 30, wrong: 30, due: 30 }
  * **`due` 刻意不在里面**：间隔复习不限时、不打分，见 REVIEW_MODES 的说明。
  */
 export const TIMED_REVIEW_MODES = ['dailyDrill', 'wrong']
-
 /**
  * 限时时长（秒）：20 分钟。
  *
@@ -408,8 +419,9 @@ export const DAILY_DRILL_LIMIT_SEC = 20 * 60
  * 所以它们不跟随 URL 里的 studyMode，强制用做题模式。
  *
  * `due` 同样只出选择题（间隔重复只对选择题排日程，见 `studyStore.mark()`）。
+ * `weak` 也只看选择题 —— 错误率统计本来就排除简答题，推荐自然同口径。
  */
-export const REVIEW_CHOICE_ONLY = ['dailyDrill', 'wrong', 'due']
+export const REVIEW_CHOICE_ONLY = ['dailyDrill', 'wrong', 'due', 'weak']
 
 /**
  * 错题本的「毕业」门槛：连续/累计答对满 3 次即自动移出。

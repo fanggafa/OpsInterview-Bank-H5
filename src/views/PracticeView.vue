@@ -15,6 +15,7 @@ import {
   TYPE_LABEL,
   REVIEW_MODES,
   REVIEW_SIZES,
+  REVIEW_CHOICE_ONLY,
   TIMED_REVIEW_MODES,
   DAILY_DRILL_LIMIT_SEC,
   WRONG_CLEAR_STREAK,
@@ -41,7 +42,7 @@ import {
   optionState,
   resultToStatus,
 } from '@/utils/question'
-import { attachSwipe } from '@/utils/gestures'
+import { useStageSwipe } from '@/composables/useStageSwipe'
 import { truncate } from '@/utils/format'
 import {
   readSessionJSON,
@@ -276,16 +277,38 @@ function build() {
              * 打乱会把「最该先补的」冲掉，复习顺序就变成了随机顺序。
              */
             study.dueIds.map((id) => bank.questionMap.get(id)).filter(Boolean)
-          : bank.questions.slice()
+          : reviewKind.value === 'weak'
+            ? /**
+               * 薄弱项推荐（roadmap #13）：只做推荐给这个分类挑出的那几道。
+               *
+               * 分类从 URL 的 `category` 来 —— 复用已有的分类参数，
+               * 不再新增一个 `weakCategory` 之类的参数名：
+               * 两者语义完全一样（「这个练习轮次针对哪个分类」），
+               * 多一个参数只会让 URL 和解析逻辑各多一处分支。
+               *
+               * 取题顺序由 `pickWeakQuestions` 决定（错题 → 刷过的 → 没碰过的），
+               * 这里**不再打乱** —— 推荐清单的承诺是「就这几道」，
+               * 每次打开顺序都该一样，否则用户无法对照「上次推的做完了没」。
+               */
+              study.weakQuestionsOf(category.value, REVIEW_SIZES.weak)
+            : bank.questions.slice()
     /**
-     * 两个限时自测都强制做题模式（选择题）。
+     * 只出选择题的复习赛强制用做题模式。
      *
      * 错题本只收选择题（2026-11 规则），所以从它抽出来的必然是选择题；
      * 若还跟随 URL 的 `studyMode=memorize`，`byStudyMode` 会把这批选择题
      * 再按「只要简答题」筛一遍 —— 结果永远是空队列。
      * 每日一刷同理（它本来就是选择题自测）。
+     *
+     * 2026-12（roadmap #13）：这里原先判的是 `isDrill`，只覆盖了
+     * dailyDrill / wrong 两种。`due` 和 `weak` 虽然不限时，但**同样只出选择题**，
+     * 却被漏在外面 —— 从带 `studyMode=memorize` 的链接进来就是空队列。
+     * `REVIEW_CHOICE_ONLY` 这个常量本来就是为这件事定义的，此前一直没人用，
+     * 现在改用它，四种复习赛统一。
      */
-    const effectiveStudyMode = isDrill.value ? 'practice' : studyMode.value
+    const effectiveStudyMode = REVIEW_CHOICE_ONLY.includes(reviewKind.value)
+      ? 'practice'
+      : studyMode.value
     const pool = byStudyMode(source, effectiveStudyMode)
 
     /**
@@ -328,11 +351,16 @@ function build() {
      * 打乱会把「最该先补的」冲掉，复习顺序就退化成随机顺序。
      * 另外它与「随机抽 30 题」的语义不同：due 是「日程里到期的都做，
      * 超 30 道才截断」，不是「从一堆里随便挑 30 个」。
+     *
+     * **`weak` 同样保序**，而且它连截断都不需要 —— `weakQuestionsOf`
+     * 已经按 `REVIEW_SIZES.weak` 取好了，这里直接用。
+     * 打乱会破坏「错题优先」的挑选结果，那正是推荐的核心价值。
      */
-    queue.value =
-      reviewKind.value === 'due'
-        ? pool.slice(0, Math.min(pool.length, REVIEW_SIZES.due))
-        : pickReviewSet(pool, { size: REVIEW_SIZES[reviewKind.value] })
+    if (reviewKind.value === 'due' || reviewKind.value === 'weak') {
+      queue.value = pool.slice(0, reviewKind.value === 'weak' ? pool.length : REVIEW_SIZES.due)
+    } else {
+      queue.value = pickReviewSet(pool, { size: REVIEW_SIZES[reviewKind.value] })
+    }
     cursor.value = 0
     resumed.value = false
     // 复习赛直接进入题卡（不显示「选择练习方式」）
@@ -1019,38 +1047,21 @@ function onKeydown(e) {
 // ---------- 滑动手势 ----------
 
 const stageRef = ref(null)
-let detachSwipe = () => {}
 
-function bindSwipe() {
-  detachSwipe()
-  detachSwipe = () => {}
-  if (!stageRef.value || finished.value || !current.value) return
-  detachSwipe = attachSwipe(stageRef.value, {
-    onLeft: () => {
-      if (finished.value) return
-      next()
-    },
-    onRight: () => {
-      if (finished.value) return
-      prev()
-    },
-  })
-}
-
-watch(
-  stageRef,
-  (el) => {
-    if (el) bindSwipe()
-    else {
-      detachSwipe()
-      detachSwipe = () => {}
-    }
-  },
-  { flush: 'post' }
-)
-
-watch([queue, finished], () => {
-  if (stageRef.value) bindSwipe()
+/**
+ * 左右滑动切题。
+ *
+ * 绑定的骨架（watch 舞台元素 / 变更后重绑 / 卸载解绑）抽在 `useStageSwipe` 里，
+ * 与详情页共用同一份 —— 早先两边各写一遍，只有回调内容不同。
+ *
+ * `sources` 传 `queue` 和 `finished`：换一批题（切模式 / 重开）时舞台元素没变，
+ * 只靠 stageRef 的 watch 触发不到重绑；`finished` 则要保证答完后手势立即失效。
+ */
+useStageSwipe(stageRef, {
+  ready: () => !finished.value && !!current.value,
+  onLeft: () => next(),
+  onRight: () => prev(),
+  sources: [queue, finished],
 })
 
 onMounted(() => {
@@ -1059,7 +1070,6 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   window.removeEventListener('keydown', onKeydown)
-  detachSwipe()
   clearTimers()
   // 倒计时是 interval，必须显式清理，否则组件卸载后仍在跑
   stopCountdown()
@@ -1202,6 +1212,14 @@ const headerTitle = computed(() => (category.value ? category.value : '刷题'))
 const reviewTitle = computed(() => {
   if (reviewKind.value === 'wrong') return '每日复习'
   if (reviewKind.value === 'due') return '间隔复习'
+  /**
+   * 薄弱推荐带上分类名 —— 这是它和另外几种复习赛最需要区分的点：
+   * 用户点的是「监控告警」这一项，顶栏就该写着「薄弱 · 监控告警」，
+   * 否则做完一轮都不知道自己在补哪一块。
+   */
+  if (reviewKind.value === 'weak') {
+    return category.value ? `薄弱 · ${category.value}` : '薄弱推荐'
+  }
   return '每日一刷'
 })
 
@@ -1215,6 +1233,11 @@ const emptyTitle = computed(() => {
      * 说错了用户会以为题库加载失败。
      */
     if (reviewKind.value === 'due') return '今天没有要复习的题'
+    /**
+     * 薄弱推荐为空几乎总是「这个分类已经刷完了且没有错题」，
+     * 是好事，不该说成「没有题」。
+     */
+    if (reviewKind.value === 'weak') return '这个分类已经没什么可补了'
     return '题库还没有题'
   }
   return mode.value === 'wrong' ? '暂无错题' : '该分类下暂无题目'
@@ -1227,6 +1250,9 @@ const emptyDesc = computed(() => {
     }
     if (reviewKind.value === 'due') {
       return '按遗忘曲线排期：答对的题间隔 1→3→7→16→35→75 天，到期才会出现在这里。'
+    }
+    if (reviewKind.value === 'weak') {
+      return '推荐会优先挑错题和没碰过的题；这个分类没有可推荐的题，说明已经练得比较透。'
     }
     return '换一个分类，或到题库页浏览全部题目。'
   }

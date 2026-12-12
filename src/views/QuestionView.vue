@@ -12,7 +12,7 @@ import { useBankStore } from '@/stores/bankStore'
 import { buildRetryHint } from '@/utils/retryHint'
 import { useStudyStore } from '@/stores/studyStore'
 import { STATUS, TYPE_LABEL } from '@/utils/constants'
-import { attachSwipe } from '@/utils/gestures'
+import { useStageSwipe } from '@/composables/useStageSwipe'
 import {
   isShort,
   isMultiple,
@@ -142,7 +142,6 @@ const nextQuestion = computed(() =>
  * 否则移动端横向手势会被浏览器的纵向滚动吞掉（这个坑踩过一次）。
  */
 const stageRef = ref(null)
-let detachSwipe = () => {}
 
 /**
  * 边界提示：划到第一题 / 最后一题还继续滑时，**屏幕中间弹一个轻量提示**。
@@ -159,25 +158,15 @@ function flashBoundaryHint() {
   else flashLast()
 }
 
-function bindSwipe() {
-  detachSwipe()
-  detachSwipe = () => {}
-  if (!stageRef.value || !question.value) return
-  detachSwipe = attachSwipe(stageRef.value, {
-    onLeft: () => go(nextQuestion.value),
-    onRight: () => go(prevQuestion.value),
-  })
-}
-
-watch(stageRef, (el) => {
-  if (el) bindSwipe()
-  else {
-    detachSwipe()
-    detachSwipe = () => {}
-  }
-}, { flush: 'post' })
-
-onBeforeUnmount(() => detachSwipe())
+/**
+ * 绑定骨架（watch 舞台元素 / 卸载解绑）抽在 `useStageSwipe` 里，
+ * 与刷题页共用同一份 —— 早先两边各写一遍，只有回调内容不同。
+ */
+useStageSwipe(stageRef, {
+  ready: () => !!question.value,
+  onLeft: () => go(nextQuestion.value),
+  onRight: () => go(prevQuestion.value),
+})
 
 onMounted(async () => {
   // 从收藏进来 → 答案默认展开（收藏是「反复看」的场景，不该再点一次）

@@ -7,7 +7,7 @@ import BankView from '@/views/BankView.vue'
 import { useBankStore } from '@/stores/bankStore'
 import { useStudyStore } from '@/stores/studyStore'
 import { pickDailyQuestion } from '@/utils/daily'
-import { STATUS } from '@/utils/constants'
+import { STATUS, REVIEW_SIZES } from '@/utils/constants'
 
 const FIXTURE = [
   { id: 1, type: 'short', category: 'Linux 基础', difficulty: '简单', question: 'q1', answer: 'a1', tags: ['t'], frequency: '高频' },
@@ -289,12 +289,12 @@ describe('首页 · 不再承载「继续上次」', () => {
 })
 
 describe('首页 · 复习入口', () => {
-  it('刷一刷题区共 4 张卡，同一容器内间距一致', async () => {
+  it('刷一刷题区共 5 张卡，同一容器内间距一致', async () => {
     const { wrapper } = await mountHome()
     /**
      * 2026-11 区块重排：`.reviews` 现在只有两组 ——
      * ① 背一背题（每日一记 + 我的收藏，2 张）
-     * ② 刷一刷题（每日一刷 30 题 + 每日复习 30 题 + 间隔复习 + 错题本，4 张）
+     * ② 刷一刷题（每日一刷 30 题 + 每日复习 30 题 + 间隔复习 + 薄弱项推荐 + 错题本，5 张）
      *
      * 早先「每日一刷」和「复习组」各用一个 `.reviews`，两个容器相邻却没有外边距，
      * 结果它们之间是 0px、组内其它卡是 8px —— 看着就是「间距不对」。
@@ -303,12 +303,14 @@ describe('首页 · 复习入口', () => {
      * 2026-11 后续：「分类熟练度」卡与 `/weak` 页一并移除（纯展示、无操作，
      * 且与「我的」页四宫格信息重复），刷一刷题区从 4 张减为 3 张。
      *
-     * 2026-12（roadmap #10）：「间隔复习」卡加入，刷一刷题区回到 4 张。
+     * 2026-12（roadmap #10）：「间隔复习」卡加入，回到 4 张。
+     * 2026-12（roadmap #13）：「薄弱项推荐」卡加入，5 张。
+     * 注意它**常驻**（刷题量不够时置灰），所以这里不随记录数变化。
      */
-    expect(wrapper.findAll('.reviews .review')).toHaveLength(6)
+    expect(wrapper.findAll('.reviews .review')).toHaveLength(7)
     const groups = wrapper.findAll('.reviews')
     expect(groups).toHaveLength(2)
-    expect(groups[1].findAll('.review')).toHaveLength(4)
+    expect(groups[1].findAll('.review')).toHaveLength(5)
   })
 
   it('首页分成「背一背题」「刷一刷题」两个区块', async () => {
@@ -345,12 +347,17 @@ describe('首页 · 复习入口', () => {
      *
      * 2026-12（roadmap #10）：**间隔复习排在每日复习之后、错题本之前** ——
      * 它和每日复习都是「现在就练一批」，错题本仍是清单，所以插在两者中间。
+     *
+     * 2026-12（roadmap #13）：薄弱项推荐插在「间隔复习」与「错题本」之间。
+     * 这张卡**常驻**：本夹具里没有任何刷题记录，它置灰显示
+     * 「再刷 N 题就有推荐」，位置仍然占着 —— 卡片忽隐忽现比置灰更让人困惑。
      */
-    expect(items).toHaveLength(4)
+    expect(items).toHaveLength(5)
     expect(items[0].text()).toContain('每日一刷 30 题')
     expect(items[1].text()).toContain('每日复习 30 题')
     expect(items[2].text()).toContain('间隔复习')
-    expect(items[3].text()).toContain('错题本')
+    expect(items[3].text()).toContain('薄弱项推荐')
+    expect(items[4].text()).toContain('错题本')
   })
 
   it('每日一刷显示题量、限时与产出', async () => {
@@ -478,5 +485,275 @@ describe('首页 · 我的收藏文案', () => {
     expect(text).toContain('已收藏')
     expect(text).toContain('题')
     expect(text).toContain('简答题点星标即可收藏')
+  })
+})
+
+describe('首页 · 薄弱项推荐卡（roadmap #13）', () => {
+  /**
+   * 造一个「够格产生推荐」的题库 + 刷题记录。
+   *
+   * 两个门槛都要过：
+   * 1. **整体刷题量 ≥ 30**（`MIN_OVERALL_REVIEWED`）——
+   *    「一题没刷」不叫薄弱，所以必须先垫一批已刷记录
+   * 2. 目标分类自己够格 —— 这里让它完全没碰过（UNTOUCHED 档）
+   *
+   * 垫量用 `__filler__` 分类的题：全部标成「刷过且答对、没进错题本」，
+   * 覆盖率 100%、错误率 0，三个 reason 分支都不命中，
+   * 所以它只负责垫样本，不会自己挤上推荐位。
+   */
+  function withWeakCategory(count = 20, category = '监控告警') {
+    const extra = Array.from({ length: count }, (_, i) => ({
+      id: 1000 + i,
+      type: 'single',
+      category,
+      difficulty: '中等',
+      question: `weak-${i}`,
+      options: [
+        { key: 'A', text: 'a' },
+        { key: 'B', text: 'b' },
+      ],
+      answer: ['A'],
+      explanation: '解析内容足够长，便于通过校验。',
+      tags: ['t'],
+      frequency: '高频',
+    }))
+    bank.questions = [...FIXTURE, ...extra]
+
+    // 垫整体样本：40 道「已刷全对」的填充题
+    const filler = Array.from({ length: 40 }, (_, i) => ({
+      id: 900000 + i,
+      type: 'single',
+      category: '__filler__',
+      difficulty: '简单',
+      question: `filler-${i}`,
+      options: [
+        { key: 'A', text: 'a' },
+        { key: 'B', text: 'b' },
+      ],
+      answer: ['A'],
+      explanation: '解析内容足够长，便于通过校验。',
+      tags: ['t'],
+      frequency: '高频',
+    }))
+    bank.questions = [...bank.questions, ...filler]
+    filler.forEach((q) => study.markKnow(q.id))
+
+    return extra
+  }
+
+  it('整体刷得太少时置灰、不推荐（全新用户不该被说「薄弱」）', async () => {
+    /**
+     * 只补题目、不补刷题记录 —— 整体刷题量不足 30，
+     * 即使某些分类 0 覆盖也不推荐。
+     *
+     * 但**卡片仍然在**（2026-12 改）：早先整卡不渲染，用户无法区分
+     * 「还没解锁」和「功能坏了」，实测被问过一次。现在灰着并写明还差几题。
+     */
+    const extra = Array.from({ length: 20 }, (_, i) => ({
+      id: 1000 + i,
+      type: 'single',
+      category: '监控告警',
+      difficulty: '中等',
+      question: `weak-${i}`,
+      options: [
+        { key: 'A', text: 'a' },
+        { key: 'B', text: 'b' },
+      ],
+      answer: ['A'],
+      explanation: '解析内容足够长，便于通过校验。',
+      tags: ['t'],
+      frequency: '高频',
+    }))
+    bank.questions = [...FIXTURE, ...extra]
+    const { wrapper } = await mountHome()
+    const card = wrapper
+      .findAll('.review')
+      .find((c) => c.find('.review__title').text().includes('薄弱项推荐'))
+    expect(card).toBeDefined()
+    // 置灰不可点
+    expect(card.attributes('disabled')).toBeDefined()
+    // 不给出任何分类名（没有推荐，不能说某块薄弱）
+    expect(card.find('.review__cat').exists()).toBe(false)
+    // 说明解锁条件，而不是留一张不知所以的灰卡
+    expect(card.text()).toContain('再刷')
+  })
+
+  it('有推荐时显示一张卡片，标题带分类名', async () => {
+    withWeakCategory()
+    const { wrapper } = await mountHome()
+    const card = wrapper
+      .findAll('.review')
+      .find((c) => c.find('.review__title').text().includes('薄弱项推荐'))
+    expect(card).toBeDefined()
+    expect(card.text()).toContain('薄弱项推荐')
+    expect(card.text()).toContain('监控告警')
+  })
+
+  it('没有足够记录时卡片仍在但置灰，并写明还差几题', async () => {
+    // 默认夹具的选择题只有 1 道，未覆盖 < 5，不产生推荐
+    const { wrapper } = await mountHome()
+    const card = wrapper
+      .findAll('.review')
+      .find((c) => c.find('.review__title').text().includes('薄弱项推荐'))
+    expect(card).toBeDefined()
+    expect(card.attributes('disabled')).toBeDefined()
+    /**
+     * 文案要能自解释：`再刷 N 题就有推荐 · 现在 M 题`。
+     * 光一张灰卡等于把「为什么点不了」留给用户猜。
+     */
+    expect(card.text()).toMatch(/再刷 \d+ 题就有推荐/)
+  })
+
+  it('解锁后置灰解除，恢复成可点的推荐卡', async () => {
+    withWeakCategory()
+    const { wrapper } = await mountHome()
+    const card = wrapper
+      .findAll('.review')
+      .find((c) => c.find('.review__title').text().includes('薄弱项推荐'))
+    expect(card.attributes('disabled')).toBeUndefined()
+    expect(card.text()).not.toContain('再刷')
+  })
+
+  it('副标题与兄弟卡同一套写法，不说「你缺什么」', async () => {
+    withWeakCategory()
+    const { wrapper } = await mountHome()
+    const card = wrapper
+      .findAll('.review')
+      .find((c) => c.find('.review__title').text().includes('薄弱项推荐'))
+    const text = card.text()
+    /**
+     * 语体对齐（2026-12 第三版）：兄弟卡都是 `功能规格 · 功能规格 · 功能规格`，
+     * 例如 `错题本抽 15 选择题 · 限时 20 分钟 · 连对 3 次移出`。
+     * 推荐卡前两版写的是 `共 85 题 · 一道没刷`、`练过 30 题 · 错了 15 题`——
+     * 主语是「你」，内容是「你没做到什么」，夹在中间明显不是一类东西。
+     *
+     * 现在：`从 85 题里抽 15 道 · 按顺序刷 · 不限时`
+     */
+    expect(text).toContain('不限时')
+    expect(text).toMatch(/抽 \d+ 道|共 \d+ 题/)
+    // 不再复述用户进度
+    expect(text).not.toMatch(/一道没刷|只刷过|没怎么碰过|还剩|错了 \d/)
+    expect(text).not.toContain('错误率')
+    // 三段式，与同区块其它卡对齐
+    expect(text.split('·').length).toBe(3)
+  })
+
+  it('分类名用该分类自己的色相上色', async () => {
+    withWeakCategory()
+    const { wrapper } = await mountHome()
+    const cat = wrapper.find('.review__cat')
+    expect(cat.exists()).toBe(true)
+    expect(cat.text()).toBe('监控告警')
+    /**
+     * 颜色由 `categoryColor()` 按分类下标取色相，
+     * 断言它确实被设成了 `--hue-*`，而不是漏了内联 style 后继承正文色。
+     */
+    expect(cat.attributes('style')).toContain('--hue-')
+  })
+
+  it('点卡片跳到 review=weak 并带上分类', async () => {
+    withWeakCategory()
+    const { wrapper, router } = await mountHome()
+    const card = wrapper
+      .findAll('.review')
+      .find((c) => c.find('.review__title').text().includes('薄弱项推荐'))
+    await card.trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value.path).toBe('/practice')
+    expect(router.currentRoute.value.query.review).toBe('weak')
+    expect(router.currentRoute.value.query.category).toBe('监控告警')
+  })
+
+  it('排在「间隔复习」之后、「错题本」之前', async () => {
+    withWeakCategory()
+    const { wrapper } = await mountHome()
+    const groups = wrapper.findAll('.reviews')
+    const last = groups[groups.length - 1]
+    const titles = last.findAll('.review').map((c) => c.find('.review__title').text())
+    const weakIdx = titles.findIndex((t) => t.includes('薄弱项推荐'))
+    const dueIdx = titles.findIndex((t) => t.includes('间隔复习'))
+    const wrongIdx = titles.findIndex((t) => t === '错题本')
+    expect(weakIdx).toBeGreaterThan(dueIdx)
+    expect(weakIdx).toBeLessThan(wrongIdx)
+  })
+})
+
+/**
+ * 间隔复习的副标题（2026-12 用户反馈「看着太糟糕」后重写）。
+ *
+ * 原文「今天没有到期 · 已排期 1 题」两处都别扭：
+ * 「今天没有到期」不成句（到期说的是题，不是今天），
+ * 「已排期」是排课系统的后台说法。
+ *
+ * **格式不变**：仍与同区块其它卡一致（`动作 · 细节 · 结果`，三段「·」分隔），
+ * 只把措辞改顺。
+ */
+describe('首页 · 间隔复习副标题的三种状态', () => {
+  it('不说「已排期」「今天没有到期」这类后台腔', async () => {
+    study.markKnow(4)
+    const { wrapper } = await mountHome()
+    const card = wrapper.findAll('.review').find((c) => c.text().includes('间隔复习'))
+    expect(card.text()).not.toContain('已排期')
+    expect(card.text()).not.toContain('今天没有到期')
+    expect(card.text()).not.toContain('按遗忘曲线排期')
+  })
+
+  it('一道都没排：说明会自动排期，而不是让用户以为坏了', async () => {
+    const { wrapper } = await mountHome()
+    const card = wrapper.findAll('.review').find((c) => c.text().includes('间隔复习'))
+    expect(card.text()).toContain('刷过题自动排期')
+  })
+
+  it('沿用同区块的「·」三段式，不写成单独一句话', async () => {
+    study.markKnow(4)
+    const { wrapper } = await mountHome()
+    const desc = wrapper
+      .findAll('.review')
+      .find((c) => c.text().includes('间隔复习'))
+      .find('.review__desc')
+      .text()
+    expect(desc.split('·')).toHaveLength(3)
+  })
+
+  it('有题排着时：说「今天不到期」并给出数量', async () => {
+    study.markKnow(4)
+    const { wrapper } = await mountHome()
+    const card = wrapper.findAll('.review').find((c) => c.text().includes('间隔复习'))
+    if (study.dueCount) {
+      expect(card.text()).toContain(`今天到期 ${study.dueCount} 题`)
+    } else {
+      expect(card.text()).toContain(`另有 ${study.scheduledCount} 题排着`)
+    }
+  })
+
+  it('三种状态都保持「·」三段式，不写成一句话', async () => {
+    /**
+     * 这条守的是**版式**而非措辞：间隔复习卡的副标题曾是
+     * 「刷过的题会自动排进来，越熟隔得越久」这种一句话，
+     * 夹在「随机抽取 30 选择题 · 限时 20 分钟 · 给评测建议」中间
+     * 明显不是一类东西。三种状态都必须是三段。
+     */
+    // ① 一道都没排
+    {
+      const { wrapper } = await mountHome()
+      const desc = wrapper
+        .findAll('.review')
+        .find((c) => c.text().includes('间隔复习'))
+        .find('.review__desc')
+        .text()
+      expect(desc.split('·')).toHaveLength(3)
+    }
+
+    // ② 有题排着（markKnow 会排进遗忘曲线）
+    {
+      study.markKnow(4)
+      const { wrapper } = await mountHome()
+      const desc = wrapper
+        .findAll('.review')
+        .find((c) => c.text().includes('间隔复习'))
+        .find('.review__desc')
+        .text()
+      expect(desc.split('·')).toHaveLength(3)
+    }
   })
 })

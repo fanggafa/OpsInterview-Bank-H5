@@ -375,3 +375,89 @@ describe('复习赛 · 间隔复习（due）', () => {
     expect(text).not.toContain('题库还没有题')
   })
 })
+
+/**
+ * 薄弱项推荐（roadmap #13）。
+ *
+ * 与另外三种复习赛的关键差别：
+ * - 题不是随机抽的，而是 `pickWeakQuestions` 挑出来的（错题 → 刷过的 → 没碰过的）
+ * - 题量 10，且**保序**（打乱会破坏「错题优先」这个核心承诺）
+ * - 不限时、不打分
+ */
+describe('复习赛 · 薄弱项推荐（weak）', () => {
+  it('带 review=weak + category 进来直接出题，不显示「选择练习方式」', async () => {
+    const { wrapper } = await mountPractice({ review: 'weak', category: 'Linux 基础' })
+    expect(wrapper.find('.picker').exists()).toBe(false)
+    expect(wrapper.find('.qcard-p').exists()).toBe(true)
+  })
+
+  it(`只出 ${REVIEW_SIZES.weak} 题`, async () => {
+    const { wrapper } = await mountPractice({ review: 'weak', category: 'Linux 基础' })
+    expect(wrapper.vm.queue).toHaveLength(REVIEW_SIZES.weak)
+    expect(wrapper.find('.ptop__count').text()).toContain(`${REVIEW_SIZES.weak}`)
+  })
+
+  it('顶栏标题带分类名（用户要知道自己在补哪块）', async () => {
+    const { wrapper } = await mountPractice({ review: 'weak', category: 'Linux 基础' })
+    expect(wrapper.find('.ptop__review-title').text()).toBe('薄弱 · Linux 基础')
+  })
+
+  it('错题排在前面 —— 保序，不打乱', async () => {
+    /**
+     * 把 id 5 标成错题。`pickWeakQuestions` 的承诺是
+     * 「错题 → 刷过的 → 没碰过的」，所以 id 5 必须排在第一位。
+     * 若实现里误用了 `pickReviewSet`（会打乱），这条会失败。
+     */
+    study.markUnknown(5)
+    const { wrapper } = await mountPractice({ review: 'weak', category: 'Linux 基础' })
+    expect(wrapper.vm.queue[0].id).toBe(5)
+  })
+
+  it('同一份记录反复进入，题序完全一致（清单要能「说了就算」）', async () => {
+    study.markUnknown(5)
+    const a = await mountPractice({ review: 'weak', category: 'Linux 基础' })
+    const idsA = a.wrapper.vm.queue.map((q) => q.id)
+    // 清掉会话快照，模拟「重新进入」
+    sessionStorage.clear()
+    const b = await mountPractice({ review: 'weak', category: 'Linux 基础' })
+    const idsB = b.wrapper.vm.queue.map((q) => q.id)
+    expect(idsA).toEqual(idsB)
+  })
+
+  it('不限时：没有倒计时（推荐是「补缺口」，不是考试）', async () => {
+    const { wrapper } = await mountPractice({ review: 'weak', category: 'Linux 基础' })
+    expect(wrapper.find('.ptop__timer').exists()).toBe(false)
+    expect(wrapper.text()).not.toMatch(/剩余\s*\d+:\d+/)
+  })
+
+  it('不打分：完成的页面不出现成绩单三栏', async () => {
+    const { wrapper } = await mountPractice({ review: 'weak', category: 'Linux 基础' })
+    expect(wrapper.find('.score').exists()).toBe(false)
+  })
+
+  /**
+   * 空态：分类下没有可推荐的题（这里用一个题库里不存在的分类）。
+   */
+  it('没有可推荐题时，空态说「已经没什么可补了」而不是「题库还没有题」', async () => {
+    const { wrapper } = await mountPractice({ review: 'weak', category: '不存在的分类' })
+    expect(wrapper.text()).toContain('已经没什么可补了')
+    expect(wrapper.text()).not.toContain('题库还没有题')
+  })
+
+  /**
+   * 回归：`REVIEW_CHOICE_ONLY` 的修复。
+   *
+   * 改动前 PracticeView 只对 `TIMED_REVIEW_MODES`（dailyDrill/wrong）强制做题模式，
+   * `due` 与 `weak` 会跟随 URL 的 `studyMode` —— 带 `studyMode=memorize` 进来，
+   * `byStudyMode` 会把已筛出的选择题再按「只要简答题」过滤，得到空队列。
+   */
+  it('即使传了 memorize 也强制出选择题（不被筛成空队列）', async () => {
+    const { wrapper } = await mountPractice({
+      review: 'weak',
+      category: 'Linux 基础',
+      studyMode: 'memorize',
+    })
+    expect(wrapper.vm.queue.length).toBeGreaterThan(0)
+    expect(wrapper.vm.queue.every((q) => q.type !== 'short')).toBe(true)
+  })
+})
