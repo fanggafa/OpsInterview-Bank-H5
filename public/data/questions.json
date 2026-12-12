@@ -35065,7 +35065,7 @@
       "C",
       "D"
     ],
-    "explanation": "D 是**合理做法**（副本 1 是日志场景的推荐值），不是成本失控原因——除非设成 2 个以上副本才值得优化。三项正确选项都是真实的高频浪费：\n①**DEBUG 日志占 80% 的量**，先关掉它是最大收益；\n②**没有 ILM** → 索引无限堆积，磁盘很快满；\n③**高基数 keyword 字段** → 倒排索引爆炸（每个不同的 user_id 都是一个 term），这是「索引比原始日志大 5-10 倍」的典型原因。补充：\n⑤日志采集了但没人查（要做使用率统计）；\n⑥同一个日志被多个 pipeline 重复采。",
+    "explanation": "B 是**合理做法**（副本 1 是日志场景的推荐值），不是成本失控原因——除非设成 2 个以上副本才值得优化。三项正确选项都是真实的高频浪费：\n①**DEBUG 日志占 80% 的量**，先关掉它是最大收益；\n②**没有 ILM** → 索引无限堆积，磁盘很快满；\n③**高基数 keyword 字段** → 倒排索引爆炸（每个不同的 user_id 都是一个 term），这是「索引比原始日志大 5-10 倍」的典型原因。补充：\n⑤日志采集了但没人查（要做使用率统计）；\n⑥同一个日志被多个 pipeline 重复采。",
     "tags": [
       "成本",
       "ELK",
@@ -35116,7 +35116,7 @@
     "answer": [
       "D"
     ],
-    "explanation": "**这是 ES 建模最核心的一个区分**。`text` 会经过分词器（中文还要装 IK 分词器）拆成词项，适合「搜内容」；`keyword` 原样存储，适合「精确值过滤、聚合、排序」（如 level、service、status、IP）。\n\n**混合场景用 multi-field**：`\"message\": {\"type\": \"text\", \"fields\": {\"keyword\": {\"type\": \"keyword\"}}}` —— 既能全文搜，也能精确聚合。B/C/D 都不对。",
+    "explanation": "**这是 ES 建模最核心的一个区分**。`text` 会经过分词器（中文还要装 IK 分词器）拆成词项，适合「搜内容」；`keyword` 原样存储，适合「精确值过滤、聚合、排序」（如 level、service、status、IP）。\n\n**混合场景用 multi-field**：`\"message\": {\"type\": \"text\", \"fields\": {\"keyword\": {\"type\": \"keyword\"}}}` —— 既能全文搜，也能精确聚合。A/B/C 都不对。",
     "tags": [
       "选型",
       "日志",
@@ -35247,7 +35247,7 @@
     "answer": [
       "D"
     ],
-    "explanation": "**直接 Filebeat → ES 的最大风险是「背压传导」**：ES 抖动时 Filebeat 内部队列满就开始丢数据。加 Kafka 后，Filebeat 只负责快速写入 Kafka（吞吐高、非常稳），Logstash 从 Kafka 按自己的节奏消费——**生产者与消费者解耦，任一环节抖动都不会丢数据**。\n\nB/C/D 都不对：Kafka 不加速查询、不压缩日志、也不做解析（解析仍是 Logstash 的活）。附加价值：**可以多消费者**（一份日志同时进 ES 和实时计算）。",
+    "explanation": "**直接 Filebeat → ES 的最大风险是「背压传导」**：ES 抖动时 Filebeat 内部队列满就开始丢数据。加 Kafka 后，Filebeat 只负责快速写入 Kafka（吞吐高、非常稳），Logstash 从 Kafka 按自己的节奏消费——**生产者与消费者解耦，任一环节抖动都不会丢数据**。\n\nA/B/C 都不对：Kafka 不加速查询、不压缩日志、也不做解析（解析仍是 Logstash 的活）。附加价值：**可以多消费者**（一份日志同时进 ES 和实时计算）。",
     "tags": [
       "原理",
       "ELK",
@@ -35357,7 +35357,7 @@
     "answer": [
       "C"
     ],
-    "explanation": "`range` 是典型的「只需筛选、不需算分」条件，放进 `filter` 后：\n①**不参与 TF-IDF 算分**（省 CPU）；\n②**结果位图进 filter cache**，同一时间范围的重复查询直接命中。B/C/D 都不对——放哪都查得到同样的数据，排序要靠 `sort`，mapping 与查询上下文无关。**日志检索的正确姿势：`range` + `term` 全放 filter，只有 `match`（全文检索）放 must。**",
+    "explanation": "`range` 是典型的「只需筛选、不需算分」条件，放进 `filter` 后：\n①**不参与 TF-IDF 算分**（省 CPU）；\n②**结果位图进 filter cache**，同一时间范围的重复查询直接命中。A/B/D 都不对——放哪都查得到同样的数据，排序要靠 `sort`，mapping 与查询上下文无关。**日志检索的正确姿势：`range` + `term` 全放 filter，只有 `match`（全文检索）放 must。**",
     "tags": [
       "运维",
       "检索",
@@ -35394,7 +35394,7 @@
       "C",
       "D"
     ],
-    "explanation": "D 是危险的误解：**节点过少会同时限制「写入吞吐」和「查询并发」**，而且副本无处分配（yellow）、恢复时一个节点挂了影响面过大。三项正确因素都是容量估算的核心：\n①**索引放大系数**最容易低估——带分词和多个 keyword 字段时，索引可能是原文的 2-3 倍；\n②副本让存储直接翻倍；\n③**段合并需要临时空间**，磁盘接近满时合并会失败，进而让写入变慢。补充：\n④还要算 **堆内存与分片数**（单节点分片上限约 20/GB 堆）。",
+    "explanation": "B 是危险的误解：**节点过少会同时限制「写入吞吐」和「查询并发」**，而且副本无处分配（yellow）、恢复时一个节点挂了影响面过大。三项正确因素都是容量估算的核心：\n①**索引放大系数**最容易低估——带分词和多个 keyword 字段时，索引可能是原文的 2-3 倍；\n②副本让存储直接翻倍；\n③**段合并需要临时空间**，磁盘接近满时合并会失败，进而让写入变慢。补充：\n④还要算 **堆内存与分片数**（单节点分片上限约 20/GB 堆）。",
     "tags": [
       "运维",
       "ELK",
@@ -35459,7 +35459,7 @@
     "answer": [
       "B"
     ],
-    "explanation": "**refresh 是「让新写入的数据变得可搜索」的动作，它会产生新 segment**。每秒 refresh 意味着每秒生成一个 segment → segment 数量暴涨 → merge 压力大 → 写入变慢。\n\n调到 30s 后 segment 生成频率降低 30 倍，写入吞吐明显提升，代价是「最近 30 秒的日志查不到」。**日志场景完全可接受这个延迟**（排障看的是几分钟前的事），所以这是日志索引最有效的单项优化。\n\nB/C/D 都不对——refresh 不影响查询本身的性能、不影响数据持久化（那是 translog 的事）。",
+    "explanation": "**refresh 是「让新写入的数据变得可搜索」的动作，它会产生新 segment**。每秒 refresh 意味着每秒生成一个 segment → segment 数量暴涨 → merge 压力大 → 写入变慢。\n\n调到 30s 后 segment 生成频率降低 30 倍，写入吞吐明显提升，代价是「最近 30 秒的日志查不到」。**日志场景完全可接受这个延迟**（排障看的是几分钟前的事），所以这是日志索引最有效的单项优化。\n\nA/C/D 都不对——refresh 不影响查询本身的性能、不影响数据持久化（那是 translog 的事）。",
     "tags": [
       "运维",
       "日志",
@@ -35590,7 +35590,7 @@
     "answer": [
       "B"
     ],
-    "explanation": "**这是 ES 建模最基本的判断**：\n`level` 是枚举值（ERROR/WARN/INFO），要做 `term` 精确过滤与 `terms` 聚合，必须用 `keyword`\n`message` 是要「搜内容」的，需要分词后建倒排索引，用 `text`。B/C/D 都不对——`keyword` 因为不分词反而更适合精确值但不等价于「占空间小」（它其实要额外存原始值）\n`text` 查询因为要做分词匹配，通常比 `term` 慢。最佳实践是 **multi-field**：`message` 同时有 `text` 和 `message.keyword`（用于聚合），一个字段两种用途。",
+    "explanation": "**这是 ES 建模最基本的判断**：\n`level` 是枚举值（ERROR/WARN/INFO），要做 `term` 精确过滤与 `terms` 聚合，必须用 `keyword`\n`message` 是要「搜内容」的，需要分词后建倒排索引，用 `text`。A/C/D 都不对——`keyword` 因为不分词反而更适合精确值但不等价于「占空间小」（它其实要额外存原始值）\n`text` 查询因为要做分词匹配，通常比 `term` 慢。最佳实践是 **multi-field**：`message` 同时有 `text` 和 `message.keyword`（用于聚合），一个字段两种用途。",
     "tags": [
       "运维",
       "ELK",
@@ -35709,7 +35709,7 @@
     "answer": [
       "D"
     ],
-    "explanation": "**这是日志平台最隐蔽的故障**：磁盘到 95% 时 ES 给所有索引打上 `index.blocks.read_only_allow_delete`，**写入静默失败**——应用侧看不到任何报错，只是日志平台「突然没有新日志了」。B 完全错；C 不会自动删（ILM 才会，且有延迟）；D 更不会。**处置**：\n①先清磁盘或加容量；\n②解除只读 `PUT _all/_settings {\"index.blocks.read_only_allow_delete\": null}`。**预防**：磁盘水位 85% 就告警，别等到 95%。",
+    "explanation": "**这是日志平台最隐蔽的故障**：磁盘到 95% 时 ES 给所有索引打上 `index.blocks.read_only_allow_delete`，**写入静默失败**——应用侧看不到任何报错，只是日志平台「突然没有新日志了」。B 完全错；A 不会自动删（ILM 才会，且有延迟）；C 错（写入确实全失败了，不止是「只是告警」）。**处置**：\n①先清磁盘或加容量；\n②解除只读 `PUT _all/_settings {\"index.blocks.read_only_allow_delete\": null}`。**预防**：磁盘水位 85% 就告警，别等到 95%。",
     "tags": [
       "运维",
       "Logstash",
@@ -35760,7 +35760,7 @@
       "C",
       "D"
     ],
-    "explanation": "D 违反 ES 的升级规则：**ES 支持「从上一个主版本」直接升级（如 7.x 任意版本 → 8.x），但 6.x 不能直接跳 8.x**（要先到 7.x）。同时 8.x 有个硬限制：**只能用「索引兼容版本」读取**（7.x 创建的索引在 8.x 上需要 `index.version.created` 在兼容范围内，否则要先 reindex）。三项正确做法都是必做项。补充：\n⑤**升级前用 Upgrade Assistant**（Kibana 里有）扫一遍废弃 API 与不兼容索引；\n⑥**滚动升级**（rolling upgrade）保持集群可用；\n⑦升级顺序是「Kibana → ES 节点（逐个）→ 客户端」。",
+    "explanation": "B 违反 ES 的升级规则：**ES 支持「从上一个主版本」直接升级（如 7.x 任意版本 → 8.x），但 6.x 不能直接跳 8.x**（要先到 7.x）。同时 8.x 有个硬限制：**只能用「索引兼容版本」读取**（7.x 创建的索引在 8.x 上需要 `index.version.created` 在兼容范围内，否则要先 reindex）。三项正确做法都是必做项。补充：\n⑤**升级前用 Upgrade Assistant**（Kibana 里有）扫一遍废弃 API 与不兼容索引；\n⑥**滚动升级**（rolling upgrade）保持集群可用；\n⑦升级顺序是「Kibana → ES 节点（逐个）→ 客户端」。",
     "tags": [
       "运维",
       "ELK",
@@ -35810,7 +35810,7 @@
     "answer": [
       "A"
     ],
-    "explanation": "**coordinating（协调）节点既不存数据也不参与选举，它把客户端请求打到相关分片、再把各分片结果合并返回**，相当于「查询的前端」。它的价值在于：\n大集群里由它承担 fan-out/fan-in 的 CPU 与内存开销，保护 data 节点\n同时避免客户端直连 data 节点造成负载不均。**B 是 master-eligible 节点**（`node.master: true`）\n**C 是 data 节点**（`node.data: true`）\n**D 是 snapshot 由任意能访问仓库的节点执行，不是角色定义**。注意：每个节点都天然具备 coordinating 能力，把 `node.master/node.data` 都设为 false 才是「专用协调节点」。",
+    "explanation": "**coordinating（协调）节点既不存数据也不参与选举，它把客户端请求打到相关分片、再把各分片结果合并返回**，相当于「查询的前端」。它的价值在于：\n大集群里由它承担 fan-out/fan-in 的 CPU 与内存开销，保护 data 节点\n同时避免客户端直连 data 节点造成负载不均。**D 是 master-eligible 节点**（`node.master: true`）\n**B 是 data 节点**（`node.data: true`）\n**C 是 snapshot 由任意能访问仓库的节点执行，不是角色定义**。注意：每个节点都天然具备 coordinating 能力，把 `node.master/node.data` 都设为 false 才是「专用协调节点」。",
     "tags": [
       "原理",
       "ES",
@@ -35846,7 +35846,7 @@
     "answer": [
       "A"
     ],
-    "explanation": "**`pri` 前缀统一表示「主分片（primary）」，不带前缀的是「主+副本合计」**。所以 `pri.store.size` 是这份数据的真实体量，`store.size` 是它在集群里的总磁盘占用\n若 `number_of_replicas=1`，两者近似 2 倍关系。容量规划要按 `store.size` 算（副本也占盘），按 `pri.store.size` 算会低估一半。配合 `docs.count`、`pri`、`rep`、`health`、`status` 列一起看，能一眼发现「某个索引副本缺失导致 yellow」。**D错**\n**C 混淆内存与磁盘**\n**D 无此含义**（压缩是 `codec: best_compression`，不是这一列）。",
+    "explanation": "**`pri` 前缀统一表示「主分片（primary）」，不带前缀的是「主+副本合计」**。所以 `pri.store.size` 是这份数据的真实体量，`store.size` 是它在集群里的总磁盘占用\n若 `number_of_replicas=1`，两者近似 2 倍关系。容量规划要按 `store.size` 算（副本也占盘），按 `pri.store.size` 算会低估一半。配合 `docs.count`、`pri`、`rep`、`health`、`status` 列一起看，能一眼发现「某个索引副本缺失导致 yellow」。**D错**\n**B 混淆内存与磁盘**\n**C 无此含义**（压缩是 `codec: best_compression`，不是这一列）。",
     "tags": [
       "选型",
       "_cat/indices",
@@ -35882,7 +35882,7 @@
     "answer": [
       "A"
     ],
-    "explanation": "**三色语义是面试高频点**：\n`green` = 所有主分片和副本都分配好了\n`yellow` = **主分片都在，但有副本未分配**（数据可用、无冗余，单节点集群天然 yellow）\n`red` = **至少有一个主分片未分配，这部分数据查不到也写不进**。排查顺序永远是 **先 red 后 yellow**：red 用 `GET _cluster/allocation/explain` 逐索引问「为什么没分配」。**B 正是 yellow 的定义**\n**C 空集群通常是 green**（没有分片要分配）\n**D 与状态色无关**。健康检查还要看 `number_of_pending_tasks` 与 `unassigned_shards`，光看颜色会漏掉「正在恢复中」。",
+    "explanation": "**三色语义是面试高频点**：\n`green` = 所有主分片和副本都分配好了\n`yellow` = **主分片都在，但有副本未分配**（数据可用、无冗余，单节点集群天然 yellow）\n`red` = **至少有一个主分片未分配，这部分数据查不到也写不进**。排查顺序永远是 **先 red 后 yellow**：red 用 `GET _cluster/allocation/explain` 逐索引问「为什么没分配」。**D 正是 yellow 的定义**\n**C 空集群通常是 green**（没有分片要分配）\n**B 与状态色无关**。健康检查还要看 `number_of_pending_tasks` 与 `unassigned_shards`，光看颜色会漏掉「正在恢复中」。",
     "tags": [
       "运维",
       "cluster-health",
@@ -36061,7 +36061,7 @@
     "answer": [
       "D"
     ],
-    "explanation": "**写入链路要分清「可见性」与「持久性」两件事**：\n文档先进内存 buffer 与 translog\n**`refresh` 把 buffer 刷成新的 segment 并打开搜索（默认 1s），这才「查得到」**\n**`flush` 把文件系统缓存 fsync 到磁盘并清空 translog（默认 30s 或 translog 满）**，这才是「掉电不丢」。所以日志场景常把 `refresh_interval` 调到 30s 换取写入吞吐（代价是「刚写的日志 30s 后才可见」），而 flush 不建议手动频繁调。**B 正好颠倒**\n**C错**，flush 不是清缓存而是持久化\n**D 是 reindex**。另外 `_forcemerge` 会顺带 flush，但那是合并 segment 的操作。",
+    "explanation": "**写入链路要分清「可见性」与「持久性」两件事**：\n文档先进内存 buffer 与 translog\n**`refresh` 把 buffer 刷成新的 segment 并打开搜索（默认 1s），这才「查得到」**\n**`flush` 把文件系统缓存 fsync 到磁盘并清空 translog（默认 30s 或 translog 满）**，这才是「掉电不丢」。所以日志场景常把 `refresh_interval` 调到 30s 换取写入吞吐（代价是「刚写的日志 30s 后才可见」），而 flush 不建议手动频繁调。**A 正好颠倒**\n**C错**，flush 不是清缓存而是持久化\n**B 混淆了「重建索引」与「refresh」**。另外 `_forcemerge` 会顺带 flush，但那是合并 segment 的操作。",
     "tags": [
       "运维",
       "refresh",
@@ -36169,7 +36169,7 @@
     "answer": [
       "B"
     ],
-    "explanation": "**ES 有一条硬规则：同一索引的主分片与其副本不能放在同一个节点上**（否则副本就失去容灾意义）。单节点集群只有一台机器，副本无处可放 → 主分片全绿、副本全 unassigned → 集群 `yellow`。这是**架构性 yellow，不是故障**。两种处理：\n① 该场景本就无冗余需求，把 `number_of_replicas` 设为 0（`PUT logs-*/_settings`）；\n② 加节点后副本会自动分配并转绿。**D错**，命名不影响分配；**A错**，有无 ILM 与颜色无关；**D 磁盘不足会是 red/yellow 的另一种原因**（分片因水位无法分配），需用 `_cluster/allocation/explain` 区分。",
+    "explanation": "**ES 有一条硬规则：同一索引的主分片与其副本不能放在同一个节点上**（否则副本就失去容灾意义）。单节点集群只有一台机器，副本无处可放 → 主分片全绿、副本全 unassigned → 集群 `yellow`。这是**架构性 yellow，不是故障**。两种处理：\n① 该场景本就无冗余需求，把 `number_of_replicas` 设为 0（`PUT logs-*/_settings`）；\n② 加节点后副本会自动分配并转绿。**A错**，命名不影响分配；**C错**，有无 ILM 与颜色无关；**D 磁盘不足会是 red/yellow 的另一种原因**（分片因水位无法分配），需用 `_cluster/allocation/explain` 区分。",
     "tags": [
       "原理",
       "副本",
@@ -36205,7 +36205,7 @@
     "answer": [
       "C"
     ],
-    "explanation": "**深分页的成本是「每个分片都要取出 from+size 条再全局排序」**，页码越深越贵，所以 ES 默认 `max_result_window=10000` 兜底。正确方案：\n① **`search_after`**：拿上一页最后一条的排序值作为下一页起点，每页成本恒定，适合「往下翻」；\n② **`scroll`/PIT（point in time）**：一次取一批快照游标，适合「全量导出/遍历」；\n③ 只做「前 N 页 + 更精确的过滤条件」也是工程解。**B 是最常见的错误答案**——调大窗口只是把炸弹引线变长，深页会打爆堆内存；**C 不解决深分页**；**D 副本不参与分页成本**。",
+    "explanation": "**深分页的成本是「每个分片都要取出 from+size 条再全局排序」**，页码越深越贵，所以 ES 默认 `max_result_window=10000` 兜底。正确方案：\n① **`search_after`**：拿上一页最后一条的排序值作为下一页起点，每页成本恒定，适合「往下翻」；\n② **`scroll`/PIT（point in time）**：一次取一批快照游标，适合「全量导出/遍历」；\n③ 只做「前 N 页 + 更精确的过滤条件」也是工程解。**A 是最常见的错误答案**——调大窗口只是把炸弹引线变长，深页会打爆堆内存；**D 不解决深分页**；**B 副本不参与分页成本**。",
     "tags": [
       "排查",
       "深分页",
@@ -36241,7 +36241,7 @@
     "answer": [
       "D"
     ],
-    "explanation": "**`_source` 是「原文存档」，检索命中时返回给你看的就是它**，也是 `_reindex`、`_update`、重建索引的数据来源；它与倒排索引（用于「找得到」）是两套东西。工程要点：\n① 日志场景 `_source` 很占空间，可用 `\"_source\": {\"includes\": [...]}` 只留必要字段，或关闭（但会失去 reindex 能力）；\n② `_source` 默认压缩存储，`index.codec: best_compression` 更省但更耗 CPU；\n③ `_source` 里的字段类型与 mapping 不一致时（如字符串被推断成 date）会导致写入失败。**B 是倒排索引/POSTINGS**；**C 是 routing**；**D 是 cluster state**。",
+    "explanation": "**`_source` 是「原文存档」，检索命中时返回给你看的就是它**，也是 `_reindex`、`_update`、重建索引的数据来源；它与倒排索引（用于「找得到」）是两套东西。工程要点：\n① 日志场景 `_source` 很占空间，可用 `\"_source\": {\"includes\": [...]}` 只留必要字段，或关闭（但会失去 reindex 能力）；\n② `_source` 默认压缩存储，`index.codec: best_compression` 更省但更耗 CPU；\n③ `_source` 里的字段类型与 mapping 不一致时（如字符串被推断成 date）会导致写入失败。**B 是倒排索引/POSTINGS**；**C 是 routing**；**A 是 cluster state**。",
     "tags": [
       "原理",
       "_source",
@@ -36277,7 +36277,7 @@
     "answer": [
       "B"
     ],
-    "explanation": "**registry 是 Filebeat 的「阅读进度存档」：记录 inode/路径与已消费的 offset，进程重启后从该位置继续**，这是「不重复、不丢数据」的基础。相关坑：\n① **registry 被删或损坏 → 从头重读，产生大量重复日志**（这也是「Kibana 里同一时间出现两份相同日志」的常见原因）；\n② 容器/滚动日志的 inode 复用可能让 registry 误判（`clean_inactive`/`clean_removed` 配置不当）；\n③ 磁盘上的 `registry` 目录要保留且不能随意清理。**B 在 `filebeat.yml` 的 `output`**；**C 是内存队列/`queue.spool`**；**D 无关**。",
+    "explanation": "**registry 是 Filebeat 的「阅读进度存档」：记录 inode/路径与已消费的 offset，进程重启后从该位置继续**，这是「不重复、不丢数据」的基础。相关坑：\n① **registry 被删或损坏 → 从头重读，产生大量重复日志**（这也是「Kibana 里同一时间出现两份相同日志」的常见原因）；\n② 容器/滚动日志的 inode 复用可能让 registry 误判（`clean_inactive`/`clean_removed` 配置不当）；\n③ 磁盘上的 `registry` 目录要保留且不能随意清理。**C 在 `filebeat.yml` 的 `output`**；**A 是内存队列/`queue.spool`**；**D 无关**。",
     "tags": [
       "原理",
       "Filebeat",
@@ -36313,7 +36313,7 @@
     "answer": [
       "A"
     ],
-    "explanation": "**grok 匹配失败不会中断 pipeline：Logstash 给事件打上 `_grokparsefailure` tag，然后继续走后面的 filter 与 output**。这既是优点（不丢数据），也是隐患（**大量解析失败会悄悄沉积成脏数据，字段全空但事件还在**）。运维做法：\n① 在 Kibana 里按 `tags: _grokparsefailure` 做看板与告警；\n② 用 `grok` 调试器（Kibana Dev Tools 的 Grok Debugger）逐条验证 pattern；\n③ 关键字段用 `%{...}` 命名捕获，`remove_field` 掉原始 message 节省空间；\n④ 给 filter 加 `if [type] == ...` 限定范围，避免互相污染。**B/C 都错**（进程不崩、也不静默丢弃）；**C错**，mapping 不会因此改变。",
+    "explanation": "**grok 匹配失败不会中断 pipeline：Logstash 给事件打上 `_grokparsefailure` tag，然后继续走后面的 filter 与 output**。这既是优点（不丢数据），也是隐患（**大量解析失败会悄悄沉积成脏数据，字段全空但事件还在**）。运维做法：\n① 在 Kibana 里按 `tags: _grokparsefailure` 做看板与告警；\n② 用 `grok` 调试器（Kibana Dev Tools 的 Grok Debugger）逐条验证 pattern；\n③ 关键字段用 `%{...}` 命名捕获，`remove_field` 掉原始 message 节省空间；\n④ 给 filter 加 `if [type] == ...` 限定范围，避免互相污染。**B/D 都错**（进程不崩、也不静默丢弃）；**C错**，mapping 不会因此改变。",
     "tags": [
       "排查",
       "grok",
@@ -36349,7 +36349,7 @@
     "answer": [
       "A"
     ],
-    "explanation": "**Kibana 自己的配置（Data View/索引模式、可视化、Dashboard、Saved Search、告警规则）都存在 `.kibana` 索引里，统称 saved objects**。这带来两个运维要点：\n① **迁移环境时要导出/导入 saved objects**（Stack Management → Saved Objects → Export），否则重建的 Kibana 里一个看板都没有；\n② **`.kibana` 索引也要被快照覆盖**，否则「ES 数据恢复了、看板全丢」。**B 是业务索引里的文档**；**C 在 Filebeat 侧**；**D 是 snapshot 的概念**。\n\n补充：多人协作时 saved objects 有版本冲突问题，导入前先备份现有对象。",
+    "explanation": "**Kibana 自己的配置（Data View/索引模式、可视化、Dashboard、Saved Search、告警规则）都存在 `.kibana` 索引里，统称 saved objects**。这带来两个运维要点：\n① **迁移环境时要导出/导入 saved objects**（Stack Management → Saved Objects → Export），否则重建的 Kibana 里一个看板都没有；\n② **`.kibana` 索引也要被快照覆盖**，否则「ES 数据恢复了、看板全丢」。**D 是业务索引里的文档**；**C 在 Filebeat 侧**；**B 是 snapshot 的概念**。\n\n补充：多人协作时 saved objects 有版本冲突问题，导入前先备份现有对象。",
     "tags": [
       "运维",
       "Kibana",
@@ -36385,7 +36385,7 @@
     "answer": [
       "C"
     ],
-    "explanation": "**别名是「逻辑名 → 一个或多个真实索引」的指针**，日志场景有两个刚需：\n① **写入别名**：应用/Filebeat 永远写 `logs-app`，ILM 每天新建 `logs-app-2026.10.30` 并原子切换 `is_write_index`，应用侧零改动；\n② **查询别名**：`logs-app` 同时指向最近 N 天索引，查询自动覆盖时间窗。切换必须原子，用 `POST _aliases` 一次请求里 `remove`+`add`，否则会出现「新旧都不在」的查询空窗。**A错**，mapping 由模板约束；**C/B错**，别名不产生也不复制数据。",
+    "explanation": "**别名是「逻辑名 → 一个或多个真实索引」的指针**，日志场景有两个刚需：\n① **写入别名**：应用/Filebeat 永远写 `logs-app`，ILM 每天新建 `logs-app-2026.10.30` 并原子切换 `is_write_index`，应用侧零改动；\n② **查询别名**：`logs-app` 同时指向最近 N 天索引，查询自动覆盖时间窗。切换必须原子，用 `POST _aliases` 一次请求里 `remove`+`add`，否则会出现「新旧都不在」的查询空窗。**B错**，mapping 由模板约束；**A/D错**，别名不产生也不复制数据。",
     "tags": [
       "运维",
       "alias",
@@ -36421,7 +36421,7 @@
     "answer": [
       "C"
     ],
-    "explanation": "**堆栈每行都是独立日志行，采集端不合并就会变成几十条碎片事件，Kibana 里完全没法读**。Filebeat 的 `multiline`（filestream input 里是 `parsers: - multiline:`）用 `pattern` + `negate` + `match` 定义「哪些行是新事件的开始」：Java 常用 `pattern: '^\\s'` + `negate: true` + `match: after`，含义是「不以空白开头的行开始新事件，其余行接到上一条」。要点：\n① **规则写反是最常见错误**（negate/match 组合不同，效果相反）；\n② multiline 会延迟发送（要等下一行来判断），`multiline.timeout` 控制最长等待；\n③ 多个 input 时不要在全局配 multiline（Filebeat 7+ 只允许在 input 级）。**B 碎片化**；**C 只对本来就是 JSON 的日志有效**；**D 会丢掉最有价值的排查信息**。",
+    "explanation": "**堆栈每行都是独立日志行，采集端不合并就会变成几十条碎片事件，Kibana 里完全没法读**。Filebeat 的 `multiline`（filestream input 里是 `parsers: - multiline:`）用 `pattern` + `negate` + `match` 定义「哪些行是新事件的开始」：Java 常用 `pattern: '^\\s'` + `negate: true` + `match: after`，含义是「不以空白开头的行开始新事件，其余行接到上一条」。要点：\n① **规则写反是最常见错误**（negate/match 组合不同，效果相反）；\n② multiline 会延迟发送（要等下一行来判断），`multiline.timeout` 控制最长等待；\n③ 多个 input 时不要在全局配 multiline（Filebeat 7+ 只允许在 input 级）。**D 碎片化**；**A 只对本来就是 JSON 的日志有效**；**B 会丢掉最有价值的排查信息**。",
     "tags": [
       "排查",
       "Filebeat",
@@ -36457,7 +36457,7 @@
     "answer": [
       "B"
     ],
-    "explanation": "**不要在 `text` 字段上做 range/排序/聚合**：`text` 走倒排索引，范围与聚合需要把词元加载成 `fielddata`（堆内结构），数据量大时直接触发 `circuit_breaking_exception` 或 OOM。**时间、数值、状态码这类要范围过滤的字段一律用 `keyword`/`date`/`numeric`（走 doc_values，磁盘上的列式结构）**。另外两个性能点：\n① 范围查询放 `filter` 里能吃到 query cache（filter 不计算打分）；\n② 时间范围尽量对齐索引的滚动粒度，让 ES 能整段跳过索引。**B/C/D 都是错误归因**：范围查询照样分片、不会重建索引，filter 上下文才缓存。",
+    "explanation": "**不要在 `text` 字段上做 range/排序/聚合**：`text` 走倒排索引，范围与聚合需要把词元加载成 `fielddata`（堆内结构），数据量大时直接触发 `circuit_breaking_exception` 或 OOM。**时间、数值、状态码这类要范围过滤的字段一律用 `keyword`/`date`/`numeric`（走 doc_values，磁盘上的列式结构）**。另外两个性能点：\n① 范围查询放 `filter` 里能吃到 query cache（filter 不计算打分）；\n② 时间范围尽量对齐索引的滚动粒度，让 ES 能整段跳过索引。**A/C/D 都是错误归因**：范围查询照样分片、不会重建索引，filter 上下文才缓存。",
     "tags": [
       "原理",
       "range",
@@ -36565,7 +36565,7 @@
     "answer": [
       "D"
     ],
-    "explanation": "**写入调优有明确顺序**：\n① **bulk 批量**：每批 5-15MB 或几千条，太小则请求开销占主导，太大则单请求延迟与堆压力高；建议先用压测找拐点；\n② **减少 refresh**（`refresh_interval: 30s`）、写入期 `number_of_replicas: 0` 后补回；\n③ 用多线程/多客户端并发，让多个分片并行写；\n④ 避免 `_id` 手动指定带来的版本检查开销，日志场景可用自动 ID。诊断入口：`GET _nodes/stats/indices/indexing` 看 `index_total` 与 `index_time_in_millis`，`GET _cat/thread_pool/write?v` 看 `rejected` 与 `queue`，`_bulk` 响应里逐条看 `errors`。**B 会让查询更差**；**C 分片过多反而拖慢写入**（每分片独立开销）；**D 破坏持久性且无效**。",
+    "explanation": "**写入调优有明确顺序**：\n① **bulk 批量**：每批 5-15MB 或几千条，太小则请求开销占主导，太大则单请求延迟与堆压力高；建议先用压测找拐点；\n② **减少 refresh**（`refresh_interval: 30s`）、写入期 `number_of_replicas: 0` 后补回；\n③ 用多线程/多客户端并发，让多个分片并行写；\n④ 避免 `_id` 手动指定带来的版本检查开销，日志场景可用自动 ID。诊断入口：`GET _nodes/stats/indices/indexing` 看 `index_total` 与 `index_time_in_millis`，`GET _cat/thread_pool/write?v` 看 `rejected` 与 `queue`，`_bulk` 响应里逐条看 `errors`。**A 会让查询更差**；**C 分片过多反而拖慢写入**（每分片独立开销）；**B 破坏持久性且无效**。",
     "tags": [
       "运维",
       "写入性能",
@@ -36709,7 +36709,7 @@
     "answer": [
       "D"
     ],
-    "explanation": "**两者是「静态定义」与「生命周期策略」的配合**：\n`index template`（或新版 `index template` / `component template`）规定新建索引的 mapping、`number_of_shards`、`refresh_interval`、别名与 `lifecycle` 设置\n`ILM policy` 按 hot→warm→cold→delete 的热度阶段执行 rollover、迁移、forcemerge、删除。**ILM 的 rollover 依赖别名 + 模板**（模板里要指向 `lifecycle.name` 并配 `rollover_alias`），缺一环就「不滚动」——典型现象是索引一直变大到几百 GB，或者 `_ilm/explain` 显示 `ERROR`。**C错**，职责不同\n**C 颠倒**\n**B错**，两者都能用 API、Kibana 或模板管理。验证工具：`GET <index>/_ilm/explain` 看当前阶段与错误原因。",
+    "explanation": "**两者是「静态定义」与「生命周期策略」的配合**：\n`index template`（或新版 `index template` / `component template`）规定新建索引的 mapping、`number_of_shards`、`refresh_interval`、别名与 `lifecycle` 设置\n`ILM policy` 按 hot→warm→cold→delete 的热度阶段执行 rollover、迁移、forcemerge、删除。**ILM 的 rollover 依赖别名 + 模板**（模板里要指向 `lifecycle.name` 并配 `rollover_alias`），缺一环就「不滚动」——典型现象是索引一直变大到几百 GB，或者 `_ilm/explain` 显示 `ERROR`。**C错**，职责不同\n**A 颠倒**\n**B错**，两者都能用 API、Kibana 或模板管理。验证工具：`GET <index>/_ilm/explain` 看当前阶段与错误原因。",
     "tags": [
       "运维",
       "ILM",
@@ -36852,7 +36852,7 @@
     "answer": [
       "C"
     ],
-    "explanation": "**Filebeat 的 CPU 花在四处**：\n① 文件扫描（`scan_frequency` 太频繁、path 匹配太宽）→ 收敛 glob、调大扫描间隔；\n② **multiline 合并**（每行都要做正则匹配与等待）→ 能改成单行 JSON 就不要 multiline；\n③ processor 链（`decode_json_fields`、`drop_fields`、正则 `dissect`/`grok` 在 Beats 里跑很贵）→ 把重解析下沉到 Logstash；\n④ 输出与压缩（`bulk_max_size`、`compression_level`）。诊断：`filebeat monitor` 或 `GET _nodes/stats` 看 `beat` 指标，宿主 `top -H` 看线程。**B 是反优化**（Logstash 内存占用高一个量级）；**C 丧失实时检索**；**D 与采集端无关**。",
+    "explanation": "**Filebeat 的 CPU 花在四处**：\n① 文件扫描（`scan_frequency` 太频繁、path 匹配太宽）→ 收敛 glob、调大扫描间隔；\n② **multiline 合并**（每行都要做正则匹配与等待）→ 能改成单行 JSON 就不要 multiline；\n③ processor 链（`decode_json_fields`、`drop_fields`、正则 `dissect`/`grok` 在 Beats 里跑很贵）→ 把重解析下沉到 Logstash；\n④ 输出与压缩（`bulk_max_size`、`compression_level`）。诊断：`filebeat monitor` 或 `GET _nodes/stats` 看 `beat` 指标，宿主 `top -H` 看线程。**A 是反优化**（Logstash 内存占用高一个量级）；**B 丧失实时检索**；**D 与采集端无关**。",
     "tags": [
       "优化",
       "Filebeat",
@@ -36924,7 +36924,7 @@
     "answer": [
       "C"
     ],
-    "explanation": "**丢数据必须「分段对账」，否则永远在猜**：\n① 应用侧：日志真的写到文件/stdout 了吗（`wc -l` 与业务 QPS 比对）；\n② 采集端：Filebeat `filebeat monitor` 或日志里的 `Harvester started`、registry 偏移是否跟进；\n③ 缓冲：Kafka `kafka-consumer-groups --describe` 看 LAG，Logstash `_node/stats` 看 `events.in/out/filtered`；\n④ 写入：`_bulk` 响应里的 `errors`、ES 的 `indexing` 指标与 `rejected` 线程池计数。**关键点：`_bulk` 部分失败时 HTTP 仍是 200，只看状态码会误判成功**——必须逐条检查 `errors:true`。**B 是拿结果当原因**；**C 只覆盖最后一段**；**D 无助于定位**。",
+    "explanation": "**丢数据必须「分段对账」，否则永远在猜**：\n① 应用侧：日志真的写到文件/stdout 了吗（`wc -l` 与业务 QPS 比对）；\n② 采集端：Filebeat `filebeat monitor` 或日志里的 `Harvester started`、registry 偏移是否跟进；\n③ 缓冲：Kafka `kafka-consumer-groups --describe` 看 LAG，Logstash `_node/stats` 看 `events.in/out/filtered`；\n④ 写入：`_bulk` 响应里的 `errors`、ES 的 `indexing` 指标与 `rejected` 线程池计数。**关键点：`_bulk` 部分失败时 HTTP 仍是 200，只看状态码会误判成功**——必须逐条检查 `errors:true`。**B 是拿结果当原因**；**A 只覆盖最后一段**；**D 无助于定位**。",
     "tags": [
       "排查",
       "链路追踪",
@@ -37246,7 +37246,7 @@
     "answer": [
       "A"
     ],
-    "explanation": "**跨机房方案要同时解决「带宽、时延、可用性」三件事**：\n① **就近采集 + 本地 Kafka 缓冲**（断网时可续传，DataCenter 侧 Filebeat 写本地 Kafka，再由 MirrorMaker/跨机房同步到中心）；\n② **批量与压缩**：`compression_level`、bulk 批量、避免逐条 HTTP；\n③ **写入用一个机房的 ES 集群 + 别名**，另一机房只做采集转发，查询走中心；\n④ **注意 `cluster.routing.allocation.awareness`**：若两机房各有 ES 节点且副本跨机房，**跨机房复制会有高延迟**（可能触发 `node not connected` 与分片重分配风暴），通常要求「同机房内满足副本」而不是跨机房；\n⑤ 时钟同步与时区统一（否则排查顺序全乱）。**B 无缓冲，断网即丢且时延敏感**；**C 放弃全局检索**；**D 单机房 ES 若断网则全站日志不可查**，需评估 RTO 后决定是否双活。",
+    "explanation": "**跨机房方案要同时解决「带宽、时延、可用性」三件事**：\n① **就近采集 + 本地 Kafka 缓冲**（断网时可续传，DataCenter 侧 Filebeat 写本地 Kafka，再由 MirrorMaker/跨机房同步到中心）；\n② **批量与压缩**：`compression_level`、bulk 批量、避免逐条 HTTP；\n③ **写入用一个机房的 ES 集群 + 别名**，另一机房只做采集转发，查询走中心；\n④ **注意 `cluster.routing.allocation.awareness`**：若两机房各有 ES 节点且副本跨机房，**跨机房复制会有高延迟**（可能触发 `node not connected` 与分片重分配风暴），通常要求「同机房内满足副本」而不是跨机房；\n⑤ 时钟同步与时区统一（否则排查顺序全乱）。**B 无缓冲，断网即丢且时延敏感**；**C 单机房 ES 若断网则全站日志不可查**；**D 放弃全局检索**，需评估 RTO 后决定是否双活。",
     "tags": [
       "设计",
       "跨机房",
@@ -37282,7 +37282,7 @@
     "answer": [
       "C"
     ],
-    "explanation": "**降本要按「单位日志的成本构成」拆：量 × 单条体积 × 保留时长 × 副本数**。可落地组合：\n① **分级保留**：热（7 天，SSD、可查可聚合）→ 温（30 天，HDD、只读）→ 冷（对象存储/Searchable Snapshot，按需检索）→ 删除；\n② **降噪**：INFO 采样、健康检查/心跳日志丢弃、`drop_event` 过滤重复异常；\n③ **瘦身**：`mutate`/`remove_field` 去掉无用字段（大字段如完整请求体要脱敏后裁剪）、`_source` 只留必要字段、`best_compression`；\n④ **架构**：Kafka 缓冲削峰、避免重复写入（Filebeat registry 重置导致的重读会翻倍数据量）；\n⑤ **治理**：按服务配额（谁能写多少 GB/天），超配额告警。**B 是拍脑袋，牺牲可观测性**；**B错**，text 反而多存倒排词元；**D 增加成本**。落地前先做「日志盘点」：哪个服务占了多少、有没有人查过（可看 Kibana 的访问日志）。",
+    "explanation": "**降本要按「单位日志的成本构成」拆：量 × 单条体积 × 保留时长 × 副本数**。可落地组合：\n① **分级保留**：热（7 天，SSD、可查可聚合）→ 温（30 天，HDD、只读）→ 冷（对象存储/Searchable Snapshot，按需检索）→ 删除；\n② **降噪**：INFO 采样、健康检查/心跳日志丢弃、`drop_event` 过滤重复异常；\n③ **瘦身**：`mutate`/`remove_field` 去掉无用字段（大字段如完整请求体要脱敏后裁剪）、`_source` 只留必要字段、`best_compression`；\n④ **架构**：Kafka 缓冲削峰、避免重复写入（Filebeat registry 重置导致的重读会翻倍数据量）；\n⑤ **治理**：按服务配额（谁能写多少 GB/天），超配额告警。**D 是拍脑袋，牺牲可观测性**；**A错**，text 反而多存倒排词元；**B 增加成本**。落地前先做「日志盘点」：哪个服务占了多少、有没有人查过（可看 Kibana 的访问日志）。",
     "tags": [
       "成本",
       "ILM",
@@ -37317,7 +37317,7 @@
     "answer": [
       "C"
     ],
-    "explanation": "**ES 8 默认 `xpack.security.enabled: true`：\nHTTP 层强制 TLS，且要求认证，匿名 curl 必然 401（http 访问会直接连不上）**。正确用法：`curl -k -u elastic:<password> https://localhost:9200`（`-k` 只是跳过自签证书校验，**不等于跳过认证**），生产更推荐 **API Key**（`Authorization: ApiKey <base64>`）或服务账号 + 证书，并按最小权限分配角色。**B 是最危险选项**：关掉安全后集群裸奔，任何人可删索引\n**C 改端口无效**\n**D 混淆了「证书校验」与「身份认证」两件事**。配套：`elasticsearch-reset-password -u elastic` 重置初始密码、`elasticsearch-croneval`/`elasticsearch-certutil` 生成证书、Kibana 与服务端都要配 `ca.crt` 与凭证。",
+    "explanation": "**ES 8 默认 `xpack.security.enabled: true`：\nHTTP 层强制 TLS，且要求认证，匿名 curl 必然 401（http 访问会直接连不上）**。正确用法：`curl -k -u elastic:<password> https://localhost:9200`（`-k` 只是跳过自签证书校验，**不等于跳过认证**），生产更推荐 **API Key**（`Authorization: ApiKey <base64>`）或服务账号 + 证书，并按最小权限分配角色。**A 是最危险选项**：关掉安全后集群裸奔，任何人可删索引\n**D 改端口无效**\n**B 混淆了「证书校验」与「身份认证」两件事**。配套：`elasticsearch-reset-password -u elastic` 重置初始密码、`elasticsearch-croneval`/`elasticsearch-certutil` 生成证书、Kibana 与服务端都要配 `ca.crt` 与凭证。",
     "tags": [
       "安全",
       "ES8",
@@ -37388,7 +37388,7 @@
     "answer": [
       "A"
     ],
-    "explanation": "**快照「创建成功」只代表 segment 被写进仓库，不代表「能恢复出可用数据」**——常见失败点：仓库路径某节点不可写（部分分片没进快照，`state` 里会有 `FAILED` 分片）、跨版本恢复不兼容、恢复时索引名冲突、以及 `.kibana`/模板/ILM 策略没被覆盖导致「数据回来了但看板没了」。**验证必须是「真恢复 + 真核对」**：\n① 在隔离集群（或临时命名空间）`POST _snapshot/repo/snap/_restore` 带 `rename_pattern`；\n② 核对 `_cat/indices` 的 `docs.count` 与源端一致、抽查若干时间点的文档内容；\n③ 检查模板/别名/ILM 是否随快照恢复（快照包含 `global` metadata 时才带）；\n④ 记录恢复耗时（这是 RTO 的真实值）。**B 只看到异步受理**；**C 只证明有字节写入**；**D 与备份有效性无关**。演练要写进运维日历（如每季度一次），并留「恢复报告」。",
+    "explanation": "**快照「创建成功」只代表 segment 被写进仓库，不代表「能恢复出可用数据」**——常见失败点：仓库路径某节点不可写（部分分片没进快照，`state` 里会有 `FAILED` 分片）、跨版本恢复不兼容、恢复时索引名冲突、以及 `.kibana`/模板/ILM 策略没被覆盖导致「数据回来了但看板没了」。**验证必须是「真恢复 + 真核对」**：\n① 在隔离集群（或临时命名空间）`POST _snapshot/repo/snap/_restore` 带 `rename_pattern`；\n② 核对 `_cat/indices` 的 `docs.count` 与源端一致、抽查若干时间点的文档内容；\n③ 检查模板/别名/ILM 是否随快照恢复（快照包含 `global` metadata 时才带）；\n④ 记录恢复耗时（这是 RTO 的真实值）。**C 只看到异步受理**；**D 只证明有字节写入**；**B 与备份有效性无关**。演练要写进运维日历（如每季度一次），并留「恢复报告」。",
     "tags": [
       "运维",
       "快照",
@@ -81664,7 +81664,7 @@
       "B",
       "D"
     ],
-    "explanation": "C说反了：**pull 模型恰恰最擅长发现目标挂了**——抓不到就是 `up == 0`，立刻知道。Push 模型反而需要额外的心跳机制来检测「没推数据」的情况。\n\nC 是 Pushgateway 最大的坑：它就是一个「指标暂存器」，推上去的指标会一直保留直到被删除，导致**已下线的任务还在产生指标**。所以批量任务用完必须 `curl -X DELETE`，且要用 `job`/`instance` 精确指定。\n\n补充：**能用 pull 就别用 push**，Pushgateway 只适合 cron job 这类短命任务。",
+    "explanation": "C说反了：**pull 模型恰恰最擅长发现目标挂了**——抓不到就是 `up == 0`，立刻知道。Push 模型反而需要额外的心跳机制来检测「没推数据」的情况。\n\nB 是 Pushgateway 最大的坑：它就是一个「指标暂存器」，推上去的指标会一直保留直到被删除，导致**已下线的任务还在产生指标**。所以批量任务用完必须 `curl -X DELETE`，且要用 `job`/`instance` 精确指定。\n\n补充：**能用 pull 就别用 push**，Pushgateway 只适合 cron job 这类短命任务。",
     "tags": [
       "运维",
       "Pushgateway",
@@ -81767,7 +81767,7 @@
       "B",
       "D"
     ],
-    "explanation": "D 是典型的告警噪声：CPU 本来就会正常波动（编译、GC、定时任务），每次波动都告警会让人关掉通知。**告警的判断标准是「收到后能采取行动」**——CPU 波动 60%，你要做什么？什么都做不了；而「磁盘剩余 10%」意味着「要扩容了」，是可行动的。补充原则：\n⑤告警要有明确的**处理方案**（Runbook）；\n⑥阈值要留出「处理时间」（磁盘 10% 而非 1%）；\n⑦**趋势类告警**（如 `predict_linear < 0`）比瞬时阈值更有预警价值。",
+    "explanation": "C 是典型的告警噪声：CPU 本来就会正常波动（编译、GC、定时任务），每次波动都告警会让人关掉通知。**告警的判断标准是「收到后能采取行动」**——CPU 波动 60%，你要做什么？什么都做不了；而「磁盘剩余 10%」意味着「要扩容了」，是可行动的。补充原则：\n⑤告警要有明确的**处理方案**（Runbook）；\n⑥阈值要留出「处理时间」（磁盘 10% 而非 1%）；\n⑦**趋势类告警**（如 `predict_linear < 0`）比瞬时阈值更有预警价值。",
     "tags": [
       "运维",
       "告警选择",
@@ -81919,7 +81919,7 @@
       "C",
       "D"
     ],
-    "explanation": "B是错的：时序数据库**一律用 UTC 时间戳**（Unix 秒），时区只影响展示层。C 是实际问题：抓取时用的是**目标服务器返回的时间**（或 Prometheus 本机时间，取决于实现），时钟偏差会导致乱序写入。\n\n补一个常见困惑：**告警通知里的时间是本地时区**，而 Grafana 图上是按设定时区显示，排查时要注意对齐。还有一个坑：**`@timestamp` 解析失败**（日志里的时间格式不规范）会导致日志时间错乱，采集端要配正确的 `time_key` 和格式。",
+    "explanation": "B是错的：时序数据库**一律用 UTC 时间戳**（Unix 秒），时区只影响展示层。A 是实际问题：抓取时用的是**目标服务器返回的时间**（或 Prometheus 本机时间，取决于实现），时钟偏差会导致乱序写入。\n\n补一个常见困惑：**告警通知里的时间是本地时区**，而 Grafana 图上是按设定时区显示，排查时要注意对齐。还有一个坑：**`@timestamp` 解析失败**（日志里的时间格式不规范）会导致日志时间错乱，采集端要配正确的 `time_key` 和格式。",
     "tags": [
       "运维",
       "时间戳",
@@ -82093,7 +82093,7 @@
     "answer": [
       "C"
     ],
-    "explanation": "**四种类型各有明确用途：**\n\n| 类型 | 特点 | 典型用途 |\n|---|---|---|\n| **Counter** | **只增不减**（重启归零） | 请求总数、错误总数、字节数 |\n| **Gauge** | 可增可减 | 温度、队列长度、并发数、内存占用 |\n| **Histogram** | 分桶计数（`_bucket`）+ 总和 + 数量 | 延迟分布，可算分位数 |\n| **Summary** | 客户端计算分位数 | 延迟分位数（但**不能跨实例聚合**） |\n\n所以「只增不减」用 Counter；B 用来表示瞬时值；C/D 用于分布。\n\n**关键坑（面试常考）**：\n1. **Counter 要用 `rate()`/`increase()`**，直接看原值是「自启动以来的累计」，没有意义；\n2. **Counter 重启会归零** → `rate()` 能处理（它会处理重置），但 `increase()` 跨重启可能不准；\n3. **Histogram 的分位数要用 `histogram_quantile()`**，且**必须按 `le` 标签聚合**（`histogram_quantile(0.99, rate(http_duration_bucket[5m]))`）；\n4. **Summary 的分位数不能聚合**（各实例 P99 无法算出全局 P99），所以集群级分位数要用 Histogram。\n\n案例：某团队用 Summary 存延迟分位数，做集群视图时把各实例 P99 取平均，得到「无意义的数字」；改用 Histogram 后集群 P99 才准确。",
+    "explanation": "**四种类型各有明确用途：**\n\n| 类型 | 特点 | 典型用途 |\n|---|---|---|\n| **Counter** | **只增不减**（重启归零） | 请求总数、错误总数、字节数 |\n| **Gauge** | 可增可减 | 温度、队列长度、并发数、内存占用 |\n| **Histogram** | 分桶计数（`_bucket`）+ 总和 + 数量 | 延迟分布，可算分位数 |\n| **Summary** | 客户端计算分位数 | 延迟分位数（但**不能跨实例聚合**） |\n\n所以「只增不减」用 Counter；D 用来表示瞬时值；A/B 用于分布。\n\n**关键坑（面试常考）**：\n1. **Counter 要用 `rate()`/`increase()`**，直接看原值是「自启动以来的累计」，没有意义；\n2. **Counter 重启会归零** → `rate()` 能处理（它会处理重置），但 `increase()` 跨重启可能不准；\n3. **Histogram 的分位数要用 `histogram_quantile()`**，且**必须按 `le` 标签聚合**（`histogram_quantile(0.99, rate(http_duration_bucket[5m]))`）；\n4. **Summary 的分位数不能聚合**（各实例 P99 无法算出全局 P99），所以集群级分位数要用 Histogram。\n\n案例：某团队用 Summary 存延迟分位数，做集群视图时把各实例 P99 取平均，得到「无意义的数字」；改用 Histogram 后集群 P99 才准确。",
     "tags": [
       "运维",
       "Counter",
@@ -82165,7 +82165,7 @@
     "answer": [
       "D"
     ],
-    "explanation": "**`for` 是「持续时间（pending → firing 的等待）」：表达式为真后先进入 `pending`，持续 `for` 指定的时长仍为真才变成 `firing` 并发出告警。**\n\n它解决的是「抖动误报」：\n- 单次 GC 停顿、瞬时流量尖峰、网络抖动都会让表达式短暂为真；\n- 有 `for` 就能把它们过滤掉（这正是「告警要少而准」的关键手段）。\n\nA 是 `evaluation_interval`（Prometheus 多久评估一次规则，默认 15s）；C/D 都不是它的语义（恢复由表达式变假自动触发，不是固定 5 分钟）。\n\n配置要点：\n1. **`for` 要大于「正常波动周期」**：如 CPU 抖动的告警 `for: 10m`，瞬时故障 `for: 1m`；\n2. **紧急告警 `for` 要短**（如服务不可用，1m 内就要报）；\n3. **`for` 会延迟发现真实故障**：`for: 30m` 意味着故障 30 分钟后才通知，要权衡；\n4. 与 `evaluation_interval` 配合：`for` 应 ≥ `evaluation_interval` 的若干倍，否则可能因采样间隔「跳过」持续状态。\n\n案例：某 CPU 告警没设 `for`，每天被瞬时峰值触发 50+ 次，值班人麻木后忽略了真正的持续高负载；加 `for: 10m` 后误报降到每天 2 次，且真实问题未漏。",
+    "explanation": "**`for` 是「持续时间（pending → firing 的等待）」：表达式为真后先进入 `pending`，持续 `for` 指定的时长仍为真才变成 `firing` 并发出告警。**\n\n它解决的是「抖动误报」：\n- 单次 GC 停顿、瞬时流量尖峰、网络抖动都会让表达式短暂为真；\n- 有 `for` 就能把它们过滤掉（这正是「告警要少而准」的关键手段）。\n\nA 是 `evaluation_interval`（Prometheus 多久评估一次规则，默认 15s）；B/C 都不是它的语义（恢复由表达式变假自动触发，不是固定 5 分钟）。\n\n配置要点：\n1. **`for` 要大于「正常波动周期」**：如 CPU 抖动的告警 `for: 10m`，瞬时故障 `for: 1m`；\n2. **紧急告警 `for` 要短**（如服务不可用，1m 内就要报）；\n3. **`for` 会延迟发现真实故障**：`for: 30m` 意味着故障 30 分钟后才通知，要权衡；\n4. 与 `evaluation_interval` 配合：`for` 应 ≥ `evaluation_interval` 的若干倍，否则可能因采样间隔「跳过」持续状态。\n\n案例：某 CPU 告警没设 `for`，每天被瞬时峰值触发 50+ 次，值班人麻木后忽略了真正的持续高负载；加 `for: 10m` 后误报降到每天 2 次，且真实问题未漏。",
     "tags": [
       "原理",
       "for",
@@ -82237,7 +82237,7 @@
     "answer": [
       "A"
     ],
-    "explanation": "**`histogram_quantile` 要求输入「按 `le` 分桶的累计计数」，所以必须先聚合到 `le` 维度：**\n\n正确写法：\n```promql\nhistogram_quantile(0.99, sum by (le) (rate(http_duration_bucket[5m])))\n```\n\n错误的写法与后果：\n- **不做聚合** → 每个序列单独算分位数（得到「各实例的 P99」而非全局 P99）；\n- **按实例算再平均** → **数学上错误**（分位数不可平均），会严重偏离真实 P99；\n- 忘记先 `rate` → 用累计计数算分位数，结果无意义（累计值随时间增长）。\n\nB 是典型错误；B错（`le` 是分桶边界，缺了它无法计算）；D错（`irate` 也可用但会放大抖动，不必须）。\n\n其他要点：\n1. **分桶边界要覆盖业务范围**（如 `[1,5,10,25,50,100,250,500,1000]ms`），边界太粗会让 P99 失真（落在 `+Inf` 桶时结果≈上界）；\n2. 分位数是「插值估算」，桶太少会不准；\n3. 想同时看多个分位数，分别写多条表达式；\n4. 若需要「每个接口的 P99」，可以 `sum by (le, path)`。\n\n案例：某团队直接用各实例 P99 求平均得出「全局 P99 = 120ms」，实际 `histogram_quantile` 算出来是 380ms（长尾集中在少数实例），排障方向因此完全走偏。",
+    "explanation": "**`histogram_quantile` 要求输入「按 `le` 分桶的累计计数」，所以必须先聚合到 `le` 维度：**\n\n正确写法：\n```promql\nhistogram_quantile(0.99, sum by (le) (rate(http_duration_bucket[5m])))\n```\n\n错误的写法与后果：\n- **不做聚合** → 每个序列单独算分位数（得到「各实例的 P99」而非全局 P99）；\n- **按实例算再平均** → **数学上错误**（分位数不可平均），会严重偏离真实 P99；\n- 忘记先 `rate` → 用累计计数算分位数，结果无意义（累计值随时间增长）。\n\nB 是典型错误（`le` 是分桶边界，缺了它无法计算）；C错（按实例算再平均，分位数不可平均）；D错（`irate` 也可用但会放大抖动，不必须）。\n\n其他要点：\n1. **分桶边界要覆盖业务范围**（如 `[1,5,10,25,50,100,250,500,1000]ms`），边界太粗会让 P99 失真（落在 `+Inf` 桶时结果≈上界）；\n2. 分位数是「插值估算」，桶太少会不准；\n3. 想同时看多个分位数，分别写多条表达式；\n4. 若需要「每个接口的 P99」，可以 `sum by (le, path)`。\n\n案例：某团队直接用各实例 P99 求平均得出「全局 P99 = 120ms」，实际 `histogram_quantile` 算出来是 380ms（长尾集中在少数实例），排障方向因此完全走偏。",
     "tags": [
       "运维",
       "histogram_quantile",
@@ -82920,7 +82920,7 @@
     "answer": [
       "D"
     ],
-    "explanation": "**「资源指标」是手段，「用户体验」才是目的 —— CPU 高可能完全无害：**\n\n正常的高 CPU 场景：\n- 批处理/离线任务（跑满 CPU 是设计目标）；\n- 压缩/加密/计算密集服务（CPU 就是它的产出）；\n- 短时突发（流量高峰，且延迟正常）。\n\n真正值得告警的形态：\n1. **CPU 高 + 延迟上升**（说明算力成为瓶颈）；\n2. **CPU 高 + 饱和度指标恶化**（如 runqueue 长度增长、load 持续 > 核数）；\n3. **CPU 突然从 20% 跳到 95% 并持续**（异常信号，如死循环、正则回溯）；\n4. **CPU 低但延迟高**（说明在等 IO/锁/下游，反而更值得查）。\n\nA 是最常见的「阈值式误报」；C/D 又走到另一个极端（CPU 仍是重要信号）。\n\n更好的做法：\n- 用 **`for` 持续时间**过滤瞬时峰值；\n- 结合 **load/runqueue** 与 **P99 延迟**一起判断；\n- 对「批处理服务」用**不同阈值或干脆不告警**（改监控看板）；\n- 关注**饱和度**：「CPU 使用率 90% 且有 200 个任务排队」比「90% 但 runqueue=1」严重得多。\n\n案例：某数据服务 CPU 常年 95%（压缩任务），每天被报警数十次；改判据为「CPU > 80% 且 P99 延迟 > 5s 持续 10 分钟」后误报归零。",
+    "explanation": "**「资源指标」是手段，「用户体验」才是目的 —— CPU 高可能完全无害：**\n\n正常的高 CPU 场景：\n- 批处理/离线任务（跑满 CPU 是设计目标）；\n- 压缩/加密/计算密集服务（CPU 就是它的产出）；\n- 短时突发（流量高峰，且延迟正常）。\n\n真正值得告警的形态：\n1. **CPU 高 + 延迟上升**（说明算力成为瓶颈）；\n2. **CPU 高 + 饱和度指标恶化**（如 runqueue 长度增长、load 持续 > 核数）；\n3. **CPU 突然从 20% 跳到 95% 并持续**（异常信号，如死循环、正则回溯）；\n4. **CPU 低但延迟高**（说明在等 IO/锁/下游，反而更值得查）。\n\nA 是最常见的「阈值式误报」；B/C 又走到另一个极端（CPU 仍是重要信号）。\n\n更好的做法：\n- 用 **`for` 持续时间**过滤瞬时峰值；\n- 结合 **load/runqueue** 与 **P99 延迟**一起判断；\n- 对「批处理服务」用**不同阈值或干脆不告警**（改监控看板）；\n- 关注**饱和度**：「CPU 使用率 90% 且有 200 个任务排队」比「90% 但 runqueue=1」严重得多。\n\n案例：某数据服务 CPU 常年 95%（压缩任务），每天被报警数十次；改判据为「CPU > 80% 且 P99 延迟 > 5s 持续 10 分钟」后误报归零。",
     "tags": [
       "运维",
       "CPU告警",
@@ -82992,7 +82992,7 @@
     "answer": [
       "A"
     ],
-    "explanation": "**通知链路本身也会故障，只依赖一条通道等于把「发现故障」寄托在它身上：**\n\n常见单点：\n- IM（Slack/企业微信/钉钉）**掉线、限流、机器人被禁**；\n- 短信网关**限流或欠费**；\n- 邮件进垃圾箱/延迟；\n- 电话外呼服务故障。\n\n所以关键告警（P0/P1）要**多路并发**（电话 + 短信 + IM），任一路成功即可触达。\n\nB 不是理由；B错（多路的价值就是冗余，重复是可接受的代价）；D 部分正确（低级别可只用一路），但「关键告警必须多路」是核心。\n\n**分级路由**（合理设计）：\n| 级别 | 通道 |\n|---|---|\n| P0 | 电话 + 短信 + IM + 值班群 |\n| P1 | 短信 + IM |\n| P2 | IM / 工单 |\n| P3 | 日报/看板 |\n\n配套：\n- **通知成功率监控**（发送失败要能知道）；\n- **升级策略**：N 分钟未确认自动升级到上级/二线；\n- **静默与限流**避免多路造成「加倍刷屏」；\n- 定期**演练通知链路**（模拟发送，验证能收到）。\n\n案例：某次 IM 平台故障 2 小时，期间线上 DB 故障的告警只走了 IM，值班完全不知情；加电话外呼后，同类事件 3 分钟内被叫醒。",
+    "explanation": "**通知链路本身也会故障，只依赖一条通道等于把「发现故障」寄托在它身上：**\n\n常见单点：\n- IM（Slack/企业微信/钉钉）**掉线、限流、机器人被禁**；\n- 短信网关**限流或欠费**；\n- 邮件进垃圾箱/延迟；\n- 电话外呼服务故障。\n\n所以关键告警（P0/P1）要**多路并发**（电话 + 短信 + IM），任一路成功即可触达。\n\nB 不是理由（多路的价值就是冗余，重复是可接受的代价）；C 部分正确（低级别可只用一路），但「关键告警必须多路」是核心；D错（多路不是为了好看）。\n\n**分级路由**（合理设计）：\n| 级别 | 通道 |\n|---|---|\n| P0 | 电话 + 短信 + IM + 值班群 |\n| P1 | 短信 + IM |\n| P2 | IM / 工单 |\n| P3 | 日报/看板 |\n\n配套：\n- **通知成功率监控**（发送失败要能知道）；\n- **升级策略**：N 分钟未确认自动升级到上级/二线；\n- **静默与限流**避免多路造成「加倍刷屏」；\n- 定期**演练通知链路**（模拟发送，验证能收到）。\n\n案例：某次 IM 平台故障 2 小时，期间线上 DB 故障的告警只走了 IM，值班完全不知情；加电话外呼后，同类事件 3 分钟内被叫醒。",
     "tags": [
       "原理",
       "多路通知",
@@ -83388,7 +83388,7 @@
     "answer": [
       "D"
     ],
-    "explanation": "**「发布」在生产事故中占比很高（业界统计可达 40%+），所以监控必须能回答「是不是这次发布导致的」。**\n\n做法：\n1. 给指标带上**低基数版本标签**（如 `version=1.4.2`、`git_sha` 短哈希，**不要**用完整 build id 或时间戳）；\n2. 对比新旧版本的错误率/延迟（灰度期间尤其重要）；\n3. **在通知里附「最近发布记录」**（值班人第一眼就知道方向）；\n4. 结合「发布标记」在仪表盘上画垂直线，直接看曲线拐点。\n\nB 不是理由；C 部分正确（高基数版本会涨基数，所以要用**少量版本**或按窗口清理）；B错。\n\n配套设计：\n- 灰度发布时按版本分组看指标（`sum by (version)`）；\n- 告警规则可加「异常是否伴随发布」判断（降低误报或加速定位）；\n- 保留「最近 3 个版本」的对比能力，不必保留全部历史。\n\n案例：某次发布后错误率升高，值班人花 20 分钟排查依赖；因为指标没有版本维度，最后靠猜。加上版本标签后，同一次故障 2 分钟确认是「新版本引入」，直接回滚。",
+    "explanation": "**「发布」在生产事故中占比很高（业界统计可达 40%+），所以监控必须能回答「是不是这次发布导致的」。**\n\n做法：\n1. 给指标带上**低基数版本标签**（如 `version=1.4.2`、`git_sha` 短哈希，**不要**用完整 build id 或时间戳）；\n2. 对比新旧版本的错误率/延迟（灰度期间尤其重要）；\n3. **在通知里附「最近发布记录」**（值班人第一眼就知道方向）；\n4. 结合「发布标记」在仪表盘上画垂直线，直接看曲线拐点。\n\nB 不是理由；C 部分正确（高基数版本会涨基数，所以要用**少量版本**或按窗口清理）；A错。\n\n配套设计：\n- 灰度发布时按版本分组看指标（`sum by (version)`）；\n- 告警规则可加「异常是否伴随发布」判断（降低误报或加速定位）；\n- 保留「最近 3 个版本」的对比能力，不必保留全部历史。\n\n案例：某次发布后错误率升高，值班人花 20 分钟排查依赖；因为指标没有版本维度，最后靠猜。加上版本标签后，同一次故障 2 分钟确认是「新版本引入」，直接回滚。",
     "tags": [
       "选型",
       "版本标签",
@@ -91920,7 +91920,7 @@
     "answer": [
       "C"
     ],
-    "explanation": "**`OOMKilled`（退出码 137）= 容器内存超过 limits 被内核杀掉**。**必须先区分两种情况**：\n①**limits 设得太小**（应用本来就需要更多内存，如 JVM 堆配置与 limits 不匹配）→ 合理调大；\n②**应用内存泄漏或突增**（如一次性加载大文件）→ 调大只是推迟爆炸。**B 掩盖问题**（可能把节点压垮）；**C 容器内无法关（由 cgroup 控制）**；**A 与内存无关**。注意：**Java 应用要配 `-XX:MaxRAMPercentage`，让它感知 limits**，否则 JVM 会按宿主内存算堆。",
+    "explanation": "**`OOMKilled`（退出码 137）= 容器内存超过 limits 被内核杀掉**。**必须先区分两种情况**：\n①**limits 设得太小**（应用本来就需要更多内存，如 JVM 堆配置与 limits 不匹配）→ 合理调大；\n②**应用内存泄漏或突增**（如一次性加载大文件）→ 调大只是推迟爆炸。**D 掩盖问题**（可能把节点压垮）；**B 容器内无法关（由 cgroup 控制）**；**A 与内存无关**。注意：**Java 应用要配 `-XX:MaxRAMPercentage`，让它感知 limits**，否则 JVM 会按宿主内存算堆。",
     "tags": [
       "排查",
       "Kubernetes",
