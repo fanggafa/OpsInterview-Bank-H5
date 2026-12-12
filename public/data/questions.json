@@ -25291,7 +25291,7 @@
     "answer": [
       "A"
     ],
-    "explanation": "**`--link-dest` 的机制**：未变化的文件用**硬链接**指向上一份备份（不占新空间），变化的才真复制。所以**每份看起来都是完整快照（可直接使用），实际只占增量空间**。B 是没用 `--link-dest` 的情况；C 不准确（取决于变化量）。**这个方案的价值**：\n①空间高效（比 tar 全量省得多）；\n②恢复简单（直接拷那份，不像 tar 增量要按顺序）；\n③可以看到历史任何一天的完整状态。**注意**：硬链接跨文件系统无效，`--link-dest` 的目录必须与被备份目录在同一文件系统。",
+    "explanation": "**`--link-dest` 的机制**：未变化的文件用**硬链接**指向上一份备份（不占新空间），变化的才真复制。所以**每份看起来都是完整快照（可直接使用），实际只占增量空间**。D 是没用 `--link-dest` 的情况；C 不准确（取决于变化量）。**这个方案的价值**：\n①空间高效（比 tar 全量省得多）；\n②恢复简单（直接拷那份，不像 tar 增量要按顺序）；\n③可以看到历史任何一天的完整状态。**注意**：硬链接跨文件系统无效，`--link-dest` 的目录必须与被备份目录在同一文件系统。",
     "tags": [
       "运维",
       "link-dest",
@@ -31790,7 +31790,7 @@
       "C",
       "D"
     ],
-    "explanation": "D 完全无害。三项正确风险都是真实高频：A 是最常见的——**即使后来删除了文件，历史里仍然存在**（必须清洗历史或轮换密钥）；B 常因「临时公开给外部看」忘记改回；C 是「CI 变量没勾 Protected」的直接后果。补充：\n⑤**fork 出去的仓库**（员工 fork 到个人账号，权限收不回）；\n⑥**webhook 泄露**（webhook URL 常带 token）。**核查命令**：`gitleaks detect --source . --log-opts=\"--all\"` 能扫出历史里的密钥。",
+    "explanation": "B 完全无害。三项正确风险都是真实高频：D 是最常见的——**即使后来删除了文件，历史里仍然存在**（必须清洗历史或轮换密钥）；A 常因「临时公开给外部看」忘记改回；C 是「CI 变量没勾 Protected」的直接后果。补充：\n⑤**fork 出去的仓库**（员工 fork 到个人账号，权限收不回）；\n⑥**webhook 泄露**（webhook URL 常带 token）。**核查命令**：`gitleaks detect --source . --log-opts=\"--all\"` 能扫出历史里的密钥。",
     "tags": [
       "安全",
       "仓库安全",
@@ -31855,7 +31855,7 @@
       "B",
       "D"
     ],
-    "explanation": "D 等于**把宿主机 root 权限交给流水线**——`privileged` 容器可以挂载宿主机文件系统、访问所有设备；`docker.sock` 能让流水线控制宿主机上的所有容器。**如果 PR 的流水线能改代码，攻击者就能通过 PR 拿到宿主机 root**。替代方案：\n①用 **Kaniko**（用户态构建镜像，不需要 daemon）；\n②用 **BuildKit rootless**；\n③用「Docker-in-Docker」但也需要 privileged（比挂 socket 稍安全但仍有风险）。A 的原因：共享 Runner 会被所有项目（包括外部 PR）使用，如果它持有生产凭据，等于所有人都有生产权限。",
+    "explanation": "C 等于**把宿主机 root 权限交给流水线**——`privileged` 容器可以挂载宿主机文件系统、访问所有设备；`docker.sock` 能让流水线控制宿主机上的所有容器。**如果 PR 的流水线能改代码，攻击者就能通过 PR 拿到宿主机 root**。替代方案：\n①用 **Kaniko**（用户态构建镜像，不需要 daemon）；\n②用 **BuildKit rootless**；\n③用「Docker-in-Docker」但也需要 privileged（比挂 socket 稍安全但仍有风险）。A 的原因：共享 Runner 会被所有项目（包括外部 PR）使用，如果它持有生产凭据，等于所有人都有生产权限。",
     "tags": [
       "安全",
       "Runner",
@@ -31995,7 +31995,7 @@
       "C",
       "D"
     ],
-    "explanation": "D 完全违背 review 的意义——**自动化能查的（格式/语法/漏洞）交给机器，人只专注「设计是否合理、逻辑是否有坑」**。补充：\n⑤**review 要覆盖「测试」**（有没有测试？边界情况测了吗）；\n⑥**review 要覆盖「运维影响」**（要不要改配置？要不要迁移？）；\n⑦**小 MR 是效率的关键**——1000 行的 MR 没人能认真看完。**顶级实践**：把「review 意见」分为「必须改（blocker）」和「建议（nit）」，避免所有意见都变成阻塞。",
+    "explanation": "B 完全违背 review 的意义——**自动化能查的（格式/语法/漏洞）交给机器，人只专注「设计是否合理、逻辑是否有坑」**。补充：\n⑤**review 要覆盖「测试」**（有没有测试？边界情况测了吗）；\n⑥**review 要覆盖「运维影响」**（要不要改配置？要不要迁移？）；\n⑦**小 MR 是效率的关键**——1000 行的 MR 没人能认真看完。**顶级实践**：把「review 意见」分为「必须改（blocker）」和「建议（nit）」，避免所有意见都变成阻塞。",
     "tags": [
       "运维",
       "code review",
@@ -32191,7 +32191,7 @@
     "answer": [
       "C"
     ],
-    "explanation": "**`cherry-pick` 用于「把一个提交的改动搬到另一个分支」**，典型场景：\n把 hotfix 从 release 分支挑回 main、或把某个修复挑到多个维护分支。注意：它**生成新的 commit（hash 不同）**，不是「移动」\n如果该提交依赖前面的改动，可能会冲突或引入不完整代码。B 用 `git revert`/`reset`\nC 用 `git diff`/`log`\nD 用 `merge`/`rebase`。**实践建议**：能用「完整合并」就别用 cherry-pick——后者容易造成「同一改动在多处重复、日后合并冲突」。",
+    "explanation": "**`cherry-pick` 用于「把一个提交的改动搬到另一个分支」**，典型场景：\n把 hotfix 从 release 分支挑回 main、或把某个修复挑到多个维护分支。注意：它**生成新的 commit（hash 不同）**，不是「移动」\n如果该提交依赖前面的改动，可能会冲突或引入不完整代码。B 用 `git revert`/`reset`\nA 用 `git diff`/`log`\nD 用 `merge`/`rebase`。**实践建议**：能用「完整合并」就别用 cherry-pick——后者容易造成「同一改动在多处重复、日后合并冲突」。",
     "tags": [
       "运维",
       "cherry-pick",
@@ -32345,7 +32345,7 @@
     "answer": [
       "A"
     ],
-    "explanation": "**`pull = fetch + merge`（或 rebase），但合并前你没有机会检查**。分开执行的价值是：\n①**看差异**（`git log HEAD..origin/main`、`git diff HEAD origin/main`）；\n②**确认是否要换策略**（有时会想 rebase 而不是 merge）；\n③**发现冲突时更从容**。C错（pull 会立即合并）；B错（pull 默认就是 merge，会产生 merge 提交，除非配 `pull.rebase=true`）；D错（fetch 不合并）。**团队协作时推荐「先 fetch 看差异，再决定 merge 还是 rebase」。**",
+    "explanation": "**`pull = fetch + merge`（或 rebase），但合并前你没有机会检查**。分开执行的价值是：\n①**看差异**（`git log HEAD..origin/main`、`git diff HEAD origin/main`）；\n②**确认是否要换策略**（有时会想 rebase 而不是 merge）；\n③**发现冲突时更从容**。C错（pull 默认就是 merge，会产生 merge 提交，除非配 `pull.rebase=true`）；B错（fetch 只更新引用、不会合并）；D错（fetch 不合并）。**团队协作时推荐「先 fetch 看差异，再决定 merge 还是 rebase」。**",
     "tags": [
       "选型",
       "GitLab",
@@ -32398,7 +32398,7 @@
       "B",
       "D"
     ],
-    "explanation": "D 是最常见但最有害的习惯：**「update」「fix bug」在三个月后完全无用**——排障时要靠 `git log` 找「哪次提交引入了问题」，模糊的提交信息等于让自己多花一小时。三项正确做法是提交规范的基石：\n①**Conventional Commits** 让 `feat:`/`fix:` 能被工具解析（自动生成 CHANGELOG、语义化版本）；\n②**commitlint** 自动拦截（比靠自觉可靠）；\n③**一次一事**（便于 cherry-pick、revert、review）。补充：\n④**提交信息要写「为什么」**（代码本身说明了「是什么」）。",
+    "explanation": "C 是最常见但最有害的习惯：**「update」「fix bug」在三个月后完全无用**——排障时要靠 `git log` 找「哪次提交引入了问题」，模糊的提交信息等于让自己多花一小时。三项正确做法是提交规范的基石：\n①**Conventional Commits** 让 `feat:`/`fix:` 能被工具解析（自动生成 CHANGELOG、语义化版本）；\n②**commitlint** 自动拦截（比靠自觉可靠）；\n③**一次一事**（便于 cherry-pick、revert、review）。补充：\n④**提交信息要写「为什么」**（代码本身说明了「是什么」）。",
     "tags": [
       "运维",
       "版本控制",
@@ -32485,7 +32485,7 @@
     "answer": [
       "D"
     ],
-    "explanation": "**记住三个位置的三角关系：\nHEAD（最新提交）— 暂存区（index）— 工作区**。`git diff` 看「改了但还没 add」的内容\n`git diff --cached`（等价 `--staged`）看「已 add、即将写进提交」的内容，**code review 前最该看的就是它**\n`git diff HEAD` 是两者合并起来的「自上次提交以来的全部改动」。另有 `git diff main...feature`（三点）看「feature 相对分叉点做了什么」，是 MR 里最常用的写法。**C错**（三者范围不同）\n**C 是与远端比较，需 `git diff origin/main`**\n**D 是 `git log -p`**。",
+    "explanation": "**记住三个位置的三角关系：\nHEAD（最新提交）— 暂存区（index）— 工作区**。`git diff` 看「改了但还没 add」的内容\n`git diff --cached`（等价 `--staged`）看「已 add、即将写进提交」的内容，**code review 前最该看的就是它**\n`git diff HEAD` 是两者合并起来的「自上次提交以来的全部改动」。另有 `git diff main...feature`（三点）看「feature 相对分叉点做了什么」，是 MR 里最常用的写法。**C错**（三者范围不同）\n**A 是与远端比较，需 `git diff origin/main`**\n**B 是 `git log -p`**。",
     "tags": [
       "运维",
       "git-diff",
@@ -32556,7 +32556,7 @@
     "answer": [
       "C"
     ],
-    "explanation": "`git blame` 逐行标注**「这行最后一次被谁、在哪个提交、什么时候改的」**，格式是 `<sha> (<作者> <日期> <行号>) 内容`。排查线上 bug 时先 blame 找出可疑行，再 `git show <sha>` 看那次提交的完整改动与提交说明，能快速理解「为什么这么写」。\n\n局限：它只认最后一次修改，**重构/格式化（大范围重排）会让 blame 信息失真**，这时用 `git blame -w`（忽略空白）或 `-C`（检测跨文件移动）改善。**B/C/D 都不是它的输出**。",
+    "explanation": "`git blame` 逐行标注**「这行最后一次被谁、在哪个提交、什么时候改的」**，格式是 `<sha> (<作者> <日期> <行号>) 内容`。排查线上 bug 时先 blame 找出可疑行，再 `git show <sha>` 看那次提交的完整改动与提交说明，能快速理解「为什么这么写」。\n\n局限：它只认最后一次修改，**重构/格式化（大范围重排）会让 blame 信息失真**，这时用 `git blame -w`（忽略空白）或 `-C`（检测跨文件移动）改善。**A/B/D 都不是它的输出**。",
     "tags": [
       "原理",
       "git-blame",
@@ -32628,7 +32628,7 @@
     "answer": [
       "B"
     ],
-    "explanation": "**同一个 remote（如 `origin`）可以配两个 URL**：\n`fetch` 用于拉取，`push` 用于推送。\n\n典型场景：从公共仓库匿名拉取、往自己的 fork 推送（`git remote set-url --push origin git@...`），或者走不同的网络通道。查看用 `git remote -v`\n改 URL 用 `git remote set-url origin <url>`，只改推送用 `--push`。**A错**，允许不同且是常见做法\n**C 混淆了 URL 与引用**\n**C错**：两个 URL 仍是同一个 remote 名下的配置。补充：`git remote show origin` 能看到更细的信息（跟踪分支、是否过期）。",
+    "explanation": "**同一个 remote（如 `origin`）可以配两个 URL**：\n`fetch` 用于拉取，`push` 用于推送。\n\n典型场景：从公共仓库匿名拉取、往自己的 fork 推送（`git remote set-url --push origin git@...`），或者走不同的网络通道。查看用 `git remote -v`\n改 URL 用 `git remote set-url origin <url>`，只改推送用 `--push`。**A错**，允许不同且是常见做法\n**D 混淆了 URL 与引用**\n**C错**：两个 URL 仍是同一个 remote 名下的配置。补充：`git remote show origin` 能看到更细的信息（跟踪分支、是否过期）。",
     "tags": [
       "运维",
       "remote",
@@ -32736,7 +32736,7 @@
     "answer": [
       "B"
     ],
-    "explanation": "**`git restore <file>` 把工作区文件恢复成暂存区（或 `--source` 指定的版本）的样子**，未 add 的改动会被丢弃\n旧命令 `git checkout -- <file>` 等价。**关键前提：\n这会永久丢掉未提交内容，没有 reflog 兜底**（reflog 只记录提交与引用移动），所以先想清楚，必要时 `git stash` 备份。想连暂存区一起回退用 `git restore --staged --worktree file`\n想看会丢什么先 `git diff file`。**B `git log <file>` 只是查该文件的历史提交**，不改变工作区。另外注意新版 Git 把 checkout 的「切分支」和「丢改动」两种语义拆成了 `switch` 与 `restore`，就是为了避免误用。",
+    "explanation": "**`git restore <file>` 把工作区文件恢复成暂存区（或 `--source` 指定的版本）的样子**，未 add 的改动会被丢弃\n旧命令 `git checkout -- <file>` 等价。**关键前提：\n这会永久丢掉未提交内容，没有 reflog 兜底**（reflog 只记录提交与引用移动），所以先想清楚，必要时 `git stash` 备份。想连暂存区一起回退用 `git restore --staged --worktree file`\n想看会丢什么先 `git diff file`。**C `git log <file>` 只是查该文件的历史提交**，不改变工作区。另外注意新版 Git 把 checkout 的「切分支」和「丢改动」两种语义拆成了 `switch` 与 `restore`，就是为了避免误用。",
     "tags": [
       "运维",
       "git-restore",
@@ -32772,7 +32772,7 @@
     "answer": [
       "C"
     ],
-    "explanation": "**`git clean` 删的是「未被 Git 跟踪」的东西**：\n`-f` 强制（不加它不删）、`-d` 连目录一起、`-x` 连 `.gitignore` 忽略的也删（**最危险，会删掉 .env、本地配置、构建产物**）。这些文件**不在任何提交里，删了无法用 reflog 找回**。安全习惯：先 `git clean -nd`（dry run）看清要删什么，再执行\n重要未跟踪文件先挪走。**B 是 `git reset`/`filter-repo` 的事**\n**C 是 `git push --delete` 或 `git remote prune`**\n**D 是 `git gc --prune`**。",
+    "explanation": "**`git clean` 删的是「未被 Git 跟踪」的东西**：\n`-f` 强制（不加它不删）、`-d` 连目录一起、`-x` 连 `.gitignore` 忽略的也删（**最危险，会删掉 .env、本地配置、构建产物**）。这些文件**不在任何提交里，删了无法用 reflog 找回**。安全习惯：先 `git clean -nd`（dry run）看清要删什么，再执行\n重要未跟踪文件先挪走。**A 是 `git reset`/`filter-repo` 的事**\n**D 是 `git push --delete` 或 `git remote prune`**\n**B 是 `git gc --prune`**。",
     "tags": [
       "原理",
       "git-clean",
@@ -32879,7 +32879,7 @@
     "answer": [
       "D"
     ],
-    "explanation": "冲突标记是**「上半段 = 你所在分支（ours），下半段 = 被合进来的分支（theirs）」**，`=======` 是分界。要做的不是「选一边」，而是理解两边意图后写成正确结果，然后 `git add <file>` 标记为已解决。\n\n**注意 rebase 时 ours/theirs 的含义是反的**——rebase 把你放在「theirs」位置，这是最容易搞反的点，用 `git checkout --ours/--theirs` 前务必确认当前是 merge 还是 rebase。工具上 `git mergetool` 或编辑器的三方合并视图更直观。\n\n解决完用 `git diff --check` 确认没有残留 `<<<<<<<`，再 `git commit`。**B/C/D 都是错解**。",
+    "explanation": "冲突标记是**「上半段 = 你所在分支（ours），下半段 = 被合进来的分支（theirs）」**，`=======` 是分界。要做的不是「选一边」，而是理解两边意图后写成正确结果，然后 `git add <file>` 标记为已解决。\n\n**注意 rebase 时 ours/theirs 的含义是反的**——rebase 把你放在「theirs」位置，这是最容易搞反的点，用 `git checkout --ours/--theirs` 前务必确认当前是 merge 还是 rebase。工具上 `git mergetool` 或编辑器的三方合并视图更直观。\n\n解决完用 `git diff --check` 确认没有残留 `<<<<<<<`，再 `git commit`。**A/B/C 都是错解**。",
     "tags": [
       "运维",
       "冲突",
@@ -32915,7 +32915,7 @@
     "answer": [
       "D"
     ],
-    "explanation": "`git show` 是**「看单个对象的细节」**：\n给 commit 时输出提交头（作者、日期、message）与相对父提交的 diff\n给 tag 时输出标签信息\n给 blob 时直接打印内容。常用变体：`git show --stat <sha>` 只看改了哪些文件与行数，`git show <sha>:path/to/file` 直接看那个版本的文件内容（不必切分支）。**B 是 `git log <sha>..HEAD`**\n**C 是 `git ls-tree -r <sha>`**\n**D 是 `git diff`**。排查「这次提交到底改了什么」时，`git show --stat` 是成本最低的第一步。",
+    "explanation": "`git show` 是**「看单个对象的细节」**：\n给 commit 时输出提交头（作者、日期、message）与相对父提交的 diff\n给 tag 时输出标签信息\n给 blob 时直接打印内容。常用变体：`git show --stat <sha>` 只看改了哪些文件与行数，`git show <sha>:path/to/file` 直接看那个版本的文件内容（不必切分支）。**C 是 `git log <sha>..HEAD`**\n**A 是 `git ls-tree -r <sha>`**\n**B 是 `git diff`**。排查「这次提交到底改了什么」时，`git show --stat` 是成本最低的第一步。",
     "tags": [
       "运维",
       "git-show",
@@ -33023,7 +33023,7 @@
     "answer": [
       "C"
     ],
-    "explanation": "**`git push` 只推「当前分支及其上级提交」，标签（tag）是独立引用，默认不跟着走**。发布后忘了推标签是很常见的坑：CI 里靠 tag 触发发布，结果远端根本没有这个 tag，流水线不启动。\n\n正确做法：`git push origin v1.2.3`（单个）或 `git push --tags`（全部，注意会推所有本地标签）。核对用 `git ls-remote --tags origin` 看远端到底有哪些。\n\n**B/A错**，push 的本职就是推提交与分支；**B错**，远端地址是配置不是内容。补一个配套习惯：`push.followTags=true` 可让推送提交时自动带上指向的标签。",
+    "explanation": "**`git push` 只推「当前分支及其上级提交」，标签（tag）是独立引用，默认不跟着走**。发布后忘了推标签是很常见的坑：CI 里靠 tag 触发发布，结果远端根本没有这个 tag，流水线不启动。\n\n正确做法：`git push origin v1.2.3`（单个）或 `git push --tags`（全部，注意会推所有本地标签）。核对用 `git ls-remote --tags origin` 看远端到底有哪些。\n\n**A/D错**，push 的本职就是推提交与分支；**B错**，远端地址是配置不是内容。补一个配套习惯：`push.followTags=true` 可让推送提交时自动带上指向的标签。",
     "tags": [
       "运维",
       "push",
@@ -33095,7 +33095,7 @@
     "answer": [
       "C"
     ],
-    "explanation": "**默认流水线是「按 stage 串行」：\n上一 stage 全部完成，下一 stage 才开始**。`needs`（DAG）允许 job **不等整个 stage，只等它真正依赖的那几个 job**，从而并行提前跑，显著缩短总时长。写法：`needs: [\"build-app\"]`\n跨项目依赖用 `needs:project`。注意：用了 `needs` 后该 job 的 stage 仍需存在，且**被 needs 的 job 必须在更早的 stage**。**B 是 `tags`**\n**C 是 `dependencies`/artifacts**\n**B错**，`needs` 不替代 stages，只是放宽等待关系。",
+    "explanation": "**默认流水线是「按 stage 串行」：\n上一 stage 全部完成，下一 stage 才开始**。`needs`（DAG）允许 job **不等整个 stage，只等它真正依赖的那几个 job**，从而并行提前跑，显著缩短总时长。写法：`needs: [\"build-app\"]`\n跨项目依赖用 `needs:project`。注意：用了 `needs` 后该 job 的 stage 仍需存在，且**被 needs 的 job 必须在更早的 stage**。**D 是 `tags`**\n**A 是 `dependencies`/artifacts**\n**B错**，`needs` 不替代 stages，只是放宽等待关系。",
     "tags": [
       "运维",
       "GitLab CI",
@@ -33275,7 +33275,7 @@
     "answer": [
       "A"
     ],
-    "explanation": "**删分支只删了「引用」，提交对象还在对象库，而 reflog 记录了 HEAD 的每一次移动（默认保留 90 天）**。步骤：\n① `git reflog`（或 `git reflog show <branch>`）找到「checkout: moving from xxx to main」前的那条，拿到 SHA；\n② `git branch <name> <sha>` 重建；\n③ `git log --oneline <name>` 核对内容对不对。若是连 reflog 都没了（超出保留期或仓库被 gc），才用 `git fsck --lost-found` 找 dangling commit，再 `git cat-file -p` 确认。**C错**，fsck 是兜底不是重装；**C 只在「已推送到远端」时有效，本地未推的提交远端没有**；**B错**，reset 只移动当前分支指针，不会造出新分支。",
+    "explanation": "**删分支只删了「引用」，提交对象还在对象库，而 reflog 记录了 HEAD 的每一次移动（默认保留 90 天）**。步骤：\n① `git reflog`（或 `git reflog show <branch>`）找到「checkout: moving from xxx to main」前的那条，拿到 SHA；\n② `git branch <name> <sha>` 重建；\n③ `git log --oneline <name>` 核对内容对不对。若是连 reflog 都没了（超出保留期或仓库被 gc），才用 `git fsck --lost-found` 找 dangling commit，再 `git cat-file -p` 确认。**D错**，fsck 是兜底不是重装；**C 只在「已推送到远端」时有效，本地未推的提交远端没有**；**B错**，reset 只移动当前分支指针，不会造出新分支。",
     "tags": [
       "运维",
       "reflog",
@@ -33311,7 +33311,7 @@
     "answer": [
       "C"
     ],
-    "explanation": "**bisect 是「二分查找历史」**：\n`git bisect start` → `git bisect bad`（当前坏）→ `git bisect good v1.0`（已知好的提交），Git 自动 checkout 中间提交让你验证\n每次 `git bisect good/bad` 都会砍掉一半范围，**1000 个提交约 10 次就能定位**。收尾务必 `git bisect reset` 回到原分支。工程上更硬核的是 `git bisect run ./test.sh`：脚本退出 0 记 good、1 记 bad，全自动跑完。**B 是线性暴力，代价大 10 倍以上**\n**C 是「谁改的」不是「哪次引入的」**\n**D 只在 bug 恰好由最新一次提交引入时成立**。注意：测试环境要能稳定复现，否则二分结果不可信。",
+    "explanation": "**bisect 是「二分查找历史」**：\n`git bisect start` → `git bisect bad`（当前坏）→ `git bisect good v1.0`（已知好的提交），Git 自动 checkout 中间提交让你验证\n每次 `git bisect good/bad` 都会砍掉一半范围，**1000 个提交约 10 次就能定位**。收尾务必 `git bisect reset` 回到原分支。工程上更硬核的是 `git bisect run ./test.sh`：脚本退出 0 记 good、1 记 bad，全自动跑完。**D 是线性暴力，代价大 10 倍以上**\n**A 是「谁改的」不是「哪次引入的」**\n**B 只在 bug 恰好由最新一次提交引入时成立**。注意：测试环境要能稳定复现，否则二分结果不可信。",
     "tags": [
       "排查",
       "bisect"
@@ -33381,7 +33381,7 @@
     "answer": [
       "A"
     ],
-    "explanation": "**Git 把对象存成松散文件，`git gc` 会做「打包（repack）+ 合并重复 + 清理不可达对象 + 压缩 reflog」**，通常由自动触发（`gc.auto`）在后台跑，也可以手动 `git gc --aggressive --prune=now` 做彻底整理（更慢）。`git prune` 更直接：删掉「没有任何引用、且超过过期时间（默认 2 周）」的松散对象，**危险点在于它不看 reflog 保留策略的友好期**。\n\n要点：**gc 不会删历史提交**，历史体积只能靠 `filter-repo`/BFG 改历史后 `reflog expire --expire=now --all && gc --prune=now` 才真正缩小。**B 是 `git clean` 与 `git fetch --prune`**；**C/D 都错**。",
+    "explanation": "**Git 把对象存成松散文件，`git gc` 会做「打包（repack）+ 合并重复 + 清理不可达对象 + 压缩 reflog」**，通常由自动触发（`gc.auto`）在后台跑，也可以手动 `git gc --aggressive --prune=now` 做彻底整理（更慢）。`git prune` 更直接：删掉「没有任何引用、且超过过期时间（默认 2 周）」的松散对象，**危险点在于它不看 reflog 保留策略的友好期**。\n\n要点：**gc 不会删历史提交**，历史体积只能靠 `filter-repo`/BFG 改历史后 `reflog expire --expire=now --all && gc --prune=now` 才真正缩小。**C 是 `git clean` 与 `git fetch --prune`**；**B/D 都错**。",
     "tags": [
       "运维",
       "GC",
@@ -33453,7 +33453,7 @@
     "answer": [
       "C"
     ],
-    "explanation": "**`git rm` 只是新增一次「删除」提交，旧的 blob 仍在历史里，clone 依然要下 500MB**。必须改写历史：\n① `git filter-repo --path bigfile --invert-paths`（官方推荐的继任者，比 `filter-branch` 快且安全）；\n② `git reflog expire --expire=now --all && git gc --prune=now --aggressive` 让它真正消失；\n③ **强推所有受影响分支与标签**，并在 GitLab 上让项目缓存/派生仓库失效；\n④ **通知所有协作者重新 clone**（他们本地还有旧对象，继续 push 会把它们带回来）。**B 是最大误区**；**C 不改变历史内容**；**D 会让所有人历史全丢**。清理前务必 `git clone --mirror` 备份一份。",
+    "explanation": "**`git rm` 只是新增一次「删除」提交，旧的 blob 仍在历史里，clone 依然要下 500MB**。必须改写历史：\n① `git filter-repo --path bigfile --invert-paths`（官方推荐的继任者，比 `filter-branch` 快且安全）；\n② `git reflog expire --expire=now --all && git gc --prune=now --aggressive` 让它真正消失；\n③ **强推所有受影响分支与标签**，并在 GitLab 上让项目缓存/派生仓库失效；\n④ **通知所有协作者重新 clone**（他们本地还有旧对象，继续 push 会把它们带回来）。**D 是最大误区**；**B 不改变历史内容**；**A 会让所有人历史全丢**。清理前务必 `git clone --mirror` 备份一份。",
     "tags": [
       "运维",
       "filter-repo",
@@ -33632,7 +33632,7 @@
     "answer": [
       "B"
     ],
-    "explanation": "**fork pipeline 的代码来自外部贡献者，若注入 protected 变量（部署密钥、云凭证），对方只要在 `script` 里 `echo $TOKEN` 就能拿到**。所以 GitLab 的策略是：fork MR 的 pipeline 只注入非 protected 变量，且默认跑在非 protected Runner 上；需要跑可信流水线则要维护者手动触发、或改成项目内分支 MR。**B/C/D 都错**。工程上还有两个同类风险要防：\n① `CI_JOB_TOKEN` 权限过大（能推代码/读包），要限制 scope；\n② 在 `.gitlab-ci.yml` 里 `echo` 敏感变量到日志，**日志长期留存等于泄漏**。治理手段：变量设为 masked + protected，CI 里用 `set +x` 关掉命令回显。",
+    "explanation": "**fork pipeline 的代码来自外部贡献者，若注入 protected 变量（部署密钥、云凭证），对方只要在 `script` 里 `echo $TOKEN` 就能拿到**。所以 GitLab 的策略是：fork MR 的 pipeline 只注入非 protected 变量，且默认跑在非 protected Runner 上；需要跑可信流水线则要维护者手动触发、或改成项目内分支 MR。**A/C/D 都错**。工程上还有两个同类风险要防：\n① `CI_JOB_TOKEN` 权限过大（能推代码/读包），要限制 scope；\n② 在 `.gitlab-ci.yml` 里 `echo` 敏感变量到日志，**日志长期留存等于泄漏**。治理手段：变量设为 masked + protected，CI 里用 `set +x` 关掉命令回显。",
     "tags": [
       "安全",
       "MR",
@@ -33703,7 +33703,7 @@
     "answer": [
       "A"
     ],
-    "explanation": "**push 拒绝有四大类，报错文本直接指明了方向**：\n① `non-fast-forward`/`fetch first` → 远端有你没有的提交，先 `git pull --rebase` 或 `git fetch && git rebase origin/main`，处理冲突后再推；\n② `pre-receive hook declined` → 服务端规则（push rules 禁大文件、禁未签名、提交信息不合规、保护分支禁直推），按提示改；\n③ `Permission denied (publickey)` → 密钥/权限问题，`ssh -T git@host` 验证；\n④ `deny updating a hidden ref` → 别碰 `refs/keep-around/*` 这类内部引用。**B 是最危险选项**：对共享分支强推会覆盖别人提交，还会被保护分支拦下；**C 循坏成本高且丢本地工作**；**D 改协议与报错类型无关**。补充技巧：`GIT_TRACE=1 GIT_CURL_VERBOSE=1 git push` 能看到实际请求与 HTTP 状态码，定位是网络层还是权限层。",
+    "explanation": "**push 拒绝有四大类，报错文本直接指明了方向**：\n① `non-fast-forward`/`fetch first` → 远端有你没有的提交，先 `git pull --rebase` 或 `git fetch && git rebase origin/main`，处理冲突后再推；\n② `pre-receive hook declined` → 服务端规则（push rules 禁大文件、禁未签名、提交信息不合规、保护分支禁直推），按提示改；\n③ `Permission denied (publickey)` → 密钥/权限问题，`ssh -T git@host` 验证；\n④ `deny updating a hidden ref` → 别碰 `refs/keep-around/*` 这类内部引用。**C 是最危险选项**：对共享分支强推会覆盖别人提交，还会被保护分支拦下；**B 循坏成本高且丢本地工作**；**D 改协议与报错类型无关**。补充技巧：`GIT_TRACE=1 GIT_CURL_VERBOSE=1 git push` 能看到实际请求与 HTTP 状态码，定位是网络层还是权限层。",
     "tags": [
       "排查",
       "push",
@@ -33774,7 +33774,7 @@
     "answer": [
       "A"
     ],
-    "explanation": "**rebase 重写了 SHA，本地与远端不共享历史，普通 push 必然报 non-fast-forward**；但**这个分支是你个人的 feature 分支、别人没基于它开发**，所以强推是允许且常规的——**用 `--force-with-lease`**：它会在推送前核对远端 ref 是否仍是你上次看到的值，**若别人抢先推了新提交就拒绝**，避免无意识覆盖。判断「能不能强推」的三种信号：\n① 分支是否 protected；\n② MR 页面是否显示「有人 checkout/基于此分支」；\n③ 团队约定（有些团队 feature 分支也共享协作就不许强推，改用 merge）。**B 是「怕出事就放弃 rebase 收益」**，merge 会把 main 的历史揉进来，MR diff 变脏；**C 丢掉本地未推的提交（要 reflog 找回）**；**D 灾难性**：直接把 main 的历史换掉，影响所有人且大概率被保护分支拒绝。",
+    "explanation": "**rebase 重写了 SHA，本地与远端不共享历史，普通 push 必然报 non-fast-forward**；但**这个分支是你个人的 feature 分支、别人没基于它开发**，所以强推是允许且常规的——**用 `--force-with-lease`**：它会在推送前核对远端 ref 是否仍是你上次看到的值，**若别人抢先推了新提交就拒绝**，避免无意识覆盖。判断「能不能强推」的三种信号：\n① 分支是否 protected；\n② MR 页面是否显示「有人 checkout/基于此分支」；\n③ 团队约定（有些团队 feature 分支也共享协作就不许强推，改用 merge）。**D 是「怕出事就放弃 rebase 收益」**，merge 会把 main 的历史揉进来，MR diff 变脏；**B 丢掉本地未推的提交（要 reflog 找回）**；**C 灾难性**：直接把 main 的历史换掉，影响所有人且大概率被保护分支拒绝。",
     "tags": [
       "运维",
       "rebase",
@@ -33810,7 +33810,7 @@
     "answer": [
       "A"
     ],
-    "explanation": "**拆仓的核心诉求是「保留该子目录的 blame 与提交历史」，只有改写历史类工具能做到**：\n`git filter-repo --path <subdir>` 会**只保留该路径的提交**并剥离其余文件（自动处理重命名与合并），产出一个干净的仓库\n再加 `git remote add origin <new>` 推送。可选 `--path-rename` 调整顶层目录。**B 是最常见做法但丢了历史**（blame 全指向「初始提交」，故障定位与审计都失效）\n**C 只删文件不搬历史**\n**D 的 `subtree split/push` 能保留**，但它把每条提交都重算一次、速度慢，且双向同步易出错——作为「长期共存」的同步手段可以，纯拆仓不如 filter-repo 干净。**收尾必做**：拆完通知全员重新 clone（原 monorepo 历史并未改变，两者会持续分叉，需明确谁是新权威源）。",
+    "explanation": "**拆仓的核心诉求是「保留该子目录的 blame 与提交历史」，只有改写历史类工具能做到**：\n`git filter-repo --path <subdir>` 会**只保留该路径的提交**并剥离其余文件（自动处理重命名与合并），产出一个干净的仓库\n再加 `git remote add origin <new>` 推送。可选 `--path-rename` 调整顶层目录。**C 是最常见做法但丢了历史**（blame 全指向「初始提交」，故障定位与审计都失效）\n**B 只删文件不搬历史**\n**D 的 `subtree split/push` 能保留**，但它把每条提交都重算一次、速度慢，且双向同步易出错——作为「长期共存」的同步手段可以，纯拆仓不如 filter-repo 干净。**收尾必做**：拆完通知全员重新 clone（原 monorepo 历史并未改变，两者会持续分叉，需明确谁是新权威源）。",
     "tags": [
       "运维",
       "filter-repo",
@@ -33918,7 +33918,7 @@
     "answer": [
       "A"
     ],
-    "explanation": "**凭证泄漏的第一原则是「先止损再查因」**：\n① **立即轮换/吊销 AK**（云控制台 disabled key，再发新 key），因为日志可能已被多人看过、被 webhook 转发、被备份带走；\n② 清风险面：删流水线 job 日志（GitLab 可 `Clear job log`）、移除/改名为受保护变量、检查 `CI_JOB_TOKEN` 与部署密钥；\n③ **查是否已被使用**：云侧审计日志（调用来源 IP、时间、API）、GitLab audit events（谁看过该 job）、webhook/机器人转发记录；\n④ 复盘根因：`echo $VAR` 回显、`set -x` 未关、`git config` 打印、第三方脚本 dump 环境变量；\n⑤ 加防护：变量设 masked+protected、脚本里 `set +x`、CI 加 secret 扫描（gitleaks）。**B 删记录不等于止损**（日志可能已被拉走）；**C 拖延放大风险**；**D 改名不清历史，等于没处理**。",
+    "explanation": "**凭证泄漏的第一原则是「先止损再查因」**：\n① **立即轮换/吊销 AK**（云控制台 disabled key，再发新 key），因为日志可能已被多人看过、被 webhook 转发、被备份带走；\n② 清风险面：删流水线 job 日志（GitLab 可 `Clear job log`）、移除/改名为受保护变量、检查 `CI_JOB_TOKEN` 与部署密钥；\n③ **查是否已被使用**：云侧审计日志（调用来源 IP、时间、API）、GitLab audit events（谁看过该 job）、webhook/机器人转发记录；\n④ 复盘根因：`echo $VAR` 回显、`set -x` 未关、`git config` 打印、第三方脚本 dump 环境变量；\n⑤ 加防护：变量设 masked+protected、脚本里 `set +x`、CI 加 secret 扫描（gitleaks）。**B 删记录不等于止损**（日志可能已被拉走）；**D 拖延放大风险**；**C 改名不清历史，等于没处理**。",
     "tags": [
       "运维",
       "凭证泄漏",
@@ -33954,7 +33954,7 @@
     "answer": [
       "A"
     ],
-    "explanation": "**这是「按需取对象」的组合技**：\n`git clone --filter=blob:none --no-checkout <url>` 先不下载任何文件内容（只取 tree/commit），再 `git sparse-checkout set <subdir>` + `git checkout`，**只把目标目录的 blob 拉下来**，其余文件按需才取。\n\n对比：`--depth 1` 只截断历史，**仍然会 checkout 全部文件**（大仓库几万文件照样慢）\n`git archive <remote-url> <path>` 只有部分服务端支持（GitLab 不通用）。CI 里落地：GitLab 用 `GIT_STRATEGY: none` + 自定义 clone 脚本，或 `variables: GIT_DEPTH` 配合 sparse-checkout 手动执行。**D错**（浅克隆不减文件数）\n**C 是反面教材**（下载量最大）\n**D 不可靠**。注意 sparse-checkout 对「跨目录依赖」的项目不友好，要确认构建脚本不需要目录外文件。",
+    "explanation": "**这是「按需取对象」的组合技**：\n`git clone --filter=blob:none --no-checkout <url>` 先不下载任何文件内容（只取 tree/commit），再 `git sparse-checkout set <subdir>` + `git checkout`，**只把目标目录的 blob 拉下来**，其余文件按需才取。\n\n对比：`--depth 1` 只截断历史，**仍然会 checkout 全部文件**（大仓库几万文件照样慢）\n`git archive <remote-url> <path>` 只有部分服务端支持（GitLab 不通用）。CI 里落地：GitLab 用 `GIT_STRATEGY: none` + 自定义 clone 脚本，或 `variables: GIT_DEPTH` 配合 sparse-checkout 手动执行。**D错**（浅克隆不减文件数）\n**B 是反面教材**（下载量最大）\n**C 不可靠**。注意 sparse-checkout 对「跨目录依赖」的项目不友好，要确认构建脚本不需要目录外文件。",
     "tags": [
       "运维",
       "partial-clone",
@@ -65646,7 +65646,7 @@
       "C",
       "D"
     ],
-    "explanation": "TIME_WAIT 只会出现在**主动关闭方**。D 进程崩溃是被动断开，反而会产生 FIN_WAIT 或直接 RST，不产生 TIME_WAIT。\n\n三个正确项的本质都是「本机作为主动关闭方 + 连接多」：短连接（A）和连接复用缺失（C）都制造大量连接，B 决定是谁留 TIME_WAIT。**核心解法是改成长连接/连接池**，而不是调内核参数——`tcp_tw_reuse` 只在客户端侧有效，服务端 TIME_WAIT 多说明架构上有问题。",
+    "explanation": "TIME_WAIT 只会出现在**主动关闭方**。A 进程崩溃是被动断开，反而会产生 FIN_WAIT 或直接 RST，不产生 TIME_WAIT。\n\n三个正确项的本质都是「本机作为主动关闭方 + 连接多」：短连接（D）和连接复用缺失（C）都制造大量连接，B 决定是谁留 TIME_WAIT。**核心解法是改成长连接/连接池**，而不是调内核参数——`tcp_tw_reuse` 只在客户端侧有效，服务端 TIME_WAIT 多说明架构上有问题。",
     "tags": [
       "排查",
       "TIME_WAIT",
@@ -65758,7 +65758,7 @@
       "C",
       "D"
     ],
-    "explanation": "D 是「不看病因就动手术」。三个正确项构成完整的判断链：\n**A 排除服务端自身**（最常见的坑是监听在 `127.0.0.1` 而非 `0.0.0.0`，本地能连外部连不上）\n**B 从客户端视角确认**（`timeout 3 bash -c 'echo > /dev/tcp/IP/PORT'`）\n**C 是最关键的定位手段**——若服务端 tcpdump 看不到 SYN，说明包在中间被拦（防火墙/安全组/路由）\n若看到了 SYN 但没回，说明是服务端 iptables 的 INPUT 链或应用队列问题。三者结合能精确定位到「服务端 / 网络中间 / 客户端」哪一段。",
+    "explanation": "A 是「不看病因就动手术」。三个正确项构成完整的判断链：\n**B 排除服务端自身**（最常见的坑是监听在 `127.0.0.1` 而非 `0.0.0.0`，本地能连外部连不上）\n**C 从客户端视角确认**（`timeout 3 bash -c 'echo > /dev/tcp/IP/PORT'`）\n**D 是最关键的定位手段**——若服务端 tcpdump 看不到 SYN，说明包在中间被拦（防火墙/安全组/路由）\n若看到了 SYN 但没回，说明是服务端 iptables 的 INPUT 链或应用队列问题。三者结合能精确定位到「服务端 / 网络中间 / 客户端」哪一段。",
     "tags": [
       "排查",
       "连通性",
@@ -65896,7 +65896,7 @@
     "answer": [
       "A"
     ],
-    "explanation": "HTTP/1.1 虽然支持 keep-alive 复用连接，但**同一连接上的请求必须串行**（响应顺序与请求顺序对应）。一个慢请求会卡住后面所有请求。\n\n这也解释了为什么浏览器同域只开 6 个并连接口，以及域名分片、雪碧图等优化手段的由来。D 是 **TCP 层**的队头阻塞（HTTP/2 解决了应用层但没解决 TCP 层，QUIC 才解决）。",
+    "explanation": "HTTP/1.1 虽然支持 keep-alive 复用连接，但**同一连接上的请求必须串行**（响应顺序与请求顺序对应）。一个慢请求会卡住后面所有请求。\n\n这也解释了为什么浏览器同域只开 6 个并连接口，以及域名分片、雪碧图等优化手段的由来。C 是 **TCP 层**的队头阻塞（HTTP/2 解决了应用层但没解决 TCP 层，QUIC 才解决）。",
     "tags": [
       "原理",
       "队头阻塞",
@@ -89458,7 +89458,7 @@
     "answer": [
       "C"
     ],
-    "explanation": "**「应用日志没有这个请求」是最强的判据**——说明请求没进到应用进程。可能原因：网关连不上后端（后端重启/端口错）、WAF 拦截、LB 摘除后端、协议不匹配（HTTPS 打到 HTTP 端口）。B/C 都会在应用日志里有痕迹。**排查动作**：\n①看网关的错误日志（`upstream prematurely closed` / `connect() failed`）；\n②确认后端端口在监听（`ss -lnt`）；\n③从网关机器直接 `curl 后端IP:端口` 验证连通性。**「日志有没有」比「错误码是什么」更能定位层次。**",
+    "explanation": "**「应用日志没有这个请求」是最强的判据**——说明请求没进到应用进程。可能原因：网关连不上后端（后端重启/端口错）、WAF 拦截、LB 摘除后端、协议不匹配（HTTPS 打到 HTTP 端口）。A/B 都会在应用日志里有痕迹。**排查动作**：\n①看网关的错误日志（`upstream prematurely closed` / `connect() failed`）；\n②确认后端端口在监听（`ss -lnt`）；\n③从网关机器直接 `curl 后端IP:端口` 验证连通性。**「日志有没有」比「错误码是什么」更能定位层次。**",
     "tags": [
       "排查",
       "502",
@@ -89688,7 +89688,7 @@
     "answer": [
       "D"
     ],
-    "explanation": "**「QPS 没变但 CPU 涨」排除了「流量导致」**，指向「额外工作」。四个高频方向：\n①**GC 狂转**（内存问题伪装成 CPU 问题，`jstat -gcutil` 一看便知）；\n②**定时任务**（备份、日志压缩、批处理）；\n③**死循环/正则回溯**（某条特定输入触发）；\n④**重试风暴**（下游失败导致内部重试放大）。B 与题设矛盾；C 可能导致 GC 频繁（属 A 的一种）；D 通常表现为 IO 高而非 CPU 高。**排查第一步：`top -H` 找最热线程，`jstack` 看它在做什么。**",
+    "explanation": "**「QPS 没变但 CPU 涨」排除了「流量导致」**，指向「额外工作」。四个高频方向：\n①**GC 狂转**（内存问题伪装成 CPU 问题，`jstat -gcutil` 一看便知）；\n②**定时任务**（备份、日志压缩、批处理）；\n③**死循环/正则回溯**（某条特定输入触发）；\n④**重试风暴**（下游失败导致内部重试放大）。B 与题设矛盾；C 可能导致 GC 频繁（属 D 的一种）；A 通常表现为 IO 高而非 CPU 高。**排查第一步：`top -H` 找最热线程，`jstack` 看它在做什么。**",
     "tags": [
       "排查",
       "CPU高",
@@ -90452,7 +90452,7 @@
     "answer": [
       "D"
     ],
-    "explanation": "**「没告警」不等于「恢复」**——告警可能被静默、可能阈值不敏感；**「没投诉」也不等于**——用户可能在观望或已经流失。**唯一可靠的验证是「指标回到基线」**：错误率回到 0.x%、P99 回到 80ms、业务量回到正常水位。B/C 是「间接信号」，可能滞后或失真。补充验证：\n⑤**观察时间足够**（至少 15-30 分钟，不能「看起来好了」就撤）；\n⑥**检查积压是否消化完**（MQ 积压、连接数、线程池队列）；\n⑦**确认根因已定位**（否则可能复发）。",
+    "explanation": "**「没告警」不等于「恢复」**——告警可能被静默、可能阈值不敏感；**「没投诉」也不等于**——用户可能在观望或已经流失。**唯一可靠的验证是「指标回到基线」**：错误率回到 0.x%、P99 回到 80ms、业务量回到正常水位。A/B 是「间接信号」，可能滞后或失真。补充验证：\n⑤**观察时间足够**（至少 15-30 分钟，不能「看起来好了」就撤）；\n⑥**检查积压是否消化完**（MQ 积压、连接数、线程池队列）；\n⑦**确认根因已定位**（否则可能复发）。",
     "tags": [
       "排查",
       "恢复验证",
@@ -90993,7 +90993,7 @@
     "answer": [
       "B"
     ],
-    "explanation": "**故障处理的第一步永远是「确认范围与时间相关性」，而不是立刻动手**。问清三件事：\n①**哪些接口/地域/用户受影响**（决定严重级别与资源投入）；\n②**从什么时候开始**（与发布、配置变更、流量峰值、依赖方故障对比时间点）；\n③**是否能稳定复现**。**B/C/D 都可能「在没搞清原因时就扩大伤害」**——尤其重启会破坏现场。**确认范围后再决定是否回滚**（若时间点与发布吻合，回滚是最快的止血手段）。",
+    "explanation": "**故障处理的第一步永远是「确认范围与时间相关性」，而不是立刻动手**。问清三件事：\n①**哪些接口/地域/用户受影响**（决定严重级别与资源投入）；\n②**从什么时候开始**（与发布、配置变更、流量峰值、依赖方故障对比时间点）；\n③**是否能稳定复现**。**A/C/D 都可能「在没搞清原因时就扩大伤害」**——尤其重启会破坏现场。**确认范围后再决定是否回滚**（若时间点与发布吻合，回滚是最快的止血手段）。",
     "tags": [
       "排查",
       "故障处理",
@@ -91029,7 +91029,7 @@
     "answer": [
       "B"
     ],
-    "explanation": "**资源指标正常但报错，说明瓶颈在「应用或依赖」层**。看两处：\n①**日志里的异常堆栈**（连接超时？空指针？限流拒绝？数据库死锁？）；\n②**依赖方的指标**（DB 连接数/慢查询、Redis 命中率/延迟、第三方接口响应时间）。**B 是「没定位就扩容」，可能白花钱**；C 会放大日志量、干扰判断；**A 重启数据库风险极高且常无效果**（如果是连接池打满，重启数据库反而更糟）。",
+    "explanation": "**资源指标正常但报错，说明瓶颈在「应用或依赖」层**。看两处：\n①**日志里的异常堆栈**（连接超时？空指针？限流拒绝？数据库死锁？）；\n②**依赖方的指标**（DB 连接数/慢查询、Redis 命中率/延迟、第三方接口响应时间）。**A 是「没定位就扩容」，可能白花钱**；D 会放大日志量、干扰判断；**C 重启数据库风险极高且常无效果**（如果是连接池打满，重启数据库反而更糟）。",
     "tags": [
       "排查",
       "故障处理",
@@ -91064,7 +91064,7 @@
     "answer": [
       "B"
     ],
-    "explanation": "[[图:deploy-incident-triage]]\n\n**502 = 网关连不上/收到无效响应来自后端**。发布场景下两大主因：①**新实例未就绪就接入 LB**（readinessProbe 没配、或检查只查端口不查业务）；②**端口/协议/健康检查路径变了**（新版本换了端口，但 LB 配置没改）。**B/A 与发布无直接关联**（且 502 不是磁盘或 DNS 的典型症状）；**D 会导致构建阶段就失败，根本到不了发布**。排查：看 LB 的错误日志与后端健康状态、`kubectl describe pod` 看就绪时间。",
+    "explanation": "[[图:deploy-incident-triage]]\n\n**502 = 网关连不上/收到无效响应来自后端**。发布场景下两大主因：①**新实例未就绪就接入 LB**（readinessProbe 没配、或检查只查端口不查业务）；②**端口/协议/健康检查路径变了**（新版本换了端口，但 LB 配置没改）。**A/C 与发布无直接关联**（且 502 不是磁盘或 DNS 的典型症状）；**D 会导致构建阶段就失败，根本到不了发布**。排查：看 LB 的错误日志与后端健康状态、`kubectl describe pod` 看就绪时间。",
     "tags": [
       "排查",
       "故障处理",
@@ -91136,7 +91136,7 @@
     "answer": [
       "D"
     ],
-    "explanation": "**先定位再动手**——检查顺序：\n①`df -h` 看哪个分区；\n②`du -sh /* | sort -h` 找大目录；\n③`lsof +L1` 看是否有「已删除但被进程打开」的文件（这种情况 du 看不到，注释：df 却显示满）；\n④日志目录是否暴涨。**A 极危险**（可能删掉业务数据或正在使用的文件）。**C 无效**。**D 是合理的「先缓解」选项，但要先确认是「日志暴涨」还是「数据增长」——前者扩容后很快又满**。",
+    "explanation": "**先定位再动手**——检查顺序：\n①`df -h` 看哪个分区；\n②`du -sh /* | sort -h` 找大目录；\n③`lsof +L1` 看是否有「已删除但被进程打开」的文件（这种情况 du 看不到，注释：df 却显示满）；\n④日志目录是否暴涨。**A 极危险**（可能删掉业务数据或正在使用的文件）。**C 无效**。**B 是合理的「先缓解」选项，但要先确认是「日志暴涨」还是「数据增长」——前者扩容后很快又满**。",
     "tags": [
       "排查",
       "故障处理",
@@ -91279,7 +91279,7 @@
     "answer": [
       "C"
     ],
-    "explanation": "**`CrashLoopBackOff` 表示「容器启动后又退出，K8s 在退避重试」**。**关键命令：`kubectl logs <pod> --previous`（看崩溃那次的日志）+ `kubectl describe pod`（看 Events 与 Exit Code）**。常见原因：\n①配置缺失（ConfigMap/Secret 没挂上）；\n②端口冲突；\n③启动依赖不可达（DB 连不上）；\n④OOMKilled（退出码 137）；\n⑤启动命令/参数错误。**B 只是让它再崩一次**（Deployment 管理的 Pod 删了会重建，问题照旧）。",
+    "explanation": "**`CrashLoopBackOff` 表示「容器启动后又退出，K8s 在退避重试」**。**关键命令：`kubectl logs <pod> --previous`（看崩溃那次的日志）+ `kubectl describe pod`（看 Events 与 Exit Code）**。常见原因：\n①配置缺失（ConfigMap/Secret 没挂上）；\n②端口冲突；\n③启动依赖不可达（DB 连不上）；\n④OOMKilled（退出码 137）；\n⑤启动命令/参数错误。**A 只是让它再崩一次**（Deployment 管理的 Pod 删了会重建，问题照旧）。",
     "tags": [
       "排查",
       "Kubernetes",
@@ -91385,7 +91385,7 @@
     "answer": [
       "C"
     ],
-    "explanation": "**「多台机器同时、且发生在凌晨」几乎一定与定时任务有关**——备份、日志清理、报表计算、数据同步、批量任务常被排到低峰。排查：`crontab -l`、`/etc/cron.d/`、`systemctl list-timers`、应用的调度任务配置。\n\n**同时确认「是否与上次同一时间点也发生过」**（固有任务）还是「首次」（新上线或数据量增长导致执行变慢）。**B/C/A 都是在没定位前的盲目动作。\n\n**",
+    "explanation": "**「多台机器同时、且发生在凌晨」几乎一定与定时任务有关**——备份、日志清理、报表计算、数据同步、批量任务常被排到低峰。排查：`crontab -l`、`/etc/cron.d/`、`systemctl list-timers`、应用的调度任务配置。\n\n**同时确认「是否与上次同一时间点也发生过」**（固有任务）还是「首次」（新上线或数据量增长导致执行变慢）。**A/B/D 都是在没定位前的盲目动作。\n\n**",
     "tags": [
       "排查",
       "场景",
@@ -91563,7 +91563,7 @@
     "answer": [
       "B"
     ],
-    "explanation": "**504 Gateway Timeout = 网关等待上游超时**。排查方向：\n①**后端是否真的慢**（看后端日志与耗时）；\n②**Nginx 的超时配置是否过小**（`proxy_read_timeout`、`proxy_connect_timeout`，默认 60s）；\n③**是否有请求堆积**（后端线程池满，请求排队超过超时）。**对比其他状态码**：502=连不上/收到无效响应，503=服务不可用（如全部后端被摘），504=等太久。**B 一般表现为 502 或 404。**",
+    "explanation": "**504 Gateway Timeout = 网关等待上游超时**。排查方向：\n①**后端是否真的慢**（看后端日志与耗时）；\n②**Nginx 的超时配置是否过小**（`proxy_read_timeout`、`proxy_connect_timeout`，默认 60s）；\n③**是否有请求堆积**（后端线程池满，请求排队超过超时）。**对比其他状态码**：502=连不上/收到无效响应，503=服务不可用（如全部后端被摘），504=等太久。**C 一般表现为 502 或 404。**",
     "tags": [
       "原理",
       "Nginx",
@@ -91599,7 +91599,7 @@
     "answer": [
       "D"
     ],
-    "explanation": "**QPS 归零有两种完全不同的含义**：\n①**真的没流量**——上游服务挂了/被限流/入口挂了（去查上游与 LB）；\n②**流量到不了**——服务被从注册中心摘除、健康检查失败、网络策略阻断。**区分方法**：看服务自身的日志与连接数（有无请求进来）、看 LB 的后端状态、看注册中心实例列表。**B 会让服务重启后依然没流量**（如果问题在上游）；**A/D 与「归零」这个症状不匹配。**",
+    "explanation": "**QPS 归零有两种完全不同的含义**：\n①**真的没流量**——上游服务挂了/被限流/入口挂了（去查上游与 LB）；\n②**流量到不了**——服务被从注册中心摘除、健康检查失败、网络策略阻断。**区分方法**：看服务自身的日志与连接数（有无请求进来）、看 LB 的后端状态、看注册中心实例列表。**A 会让服务重启后依然没流量**（如果问题在上游）；**B/C 与「归零」这个症状不匹配。**",
     "tags": [
       "排查",
       "微服务",
@@ -91634,7 +91634,7 @@
     "answer": [
       "C"
     ],
-    "explanation": "**「环境差异」是这类问题的标准答案**，具体分四类：\n①**配置**（数据库地址、开关值、第三方 key、超时时间）；\n②**依赖版本**（镜像/包版本不一致——所以要求「一次构建多次部署」）；\n③**数据**（生产有脏数据、数据量大、字符集不同）；\n④**基础设施**（网络策略、权限、DNS、时钟）。**排查技巧：先 diff 两个环境的配置与启动参数**，这是最快的一步。**C 不可能（镜像/包有校验）。**",
+    "explanation": "**「环境差异」是这类问题的标准答案**，具体分四类：\n①**配置**（数据库地址、开关值、第三方 key、超时时间）；\n②**依赖版本**（镜像/包版本不一致——所以要求「一次构建多次部署」）；\n③**数据**（生产有脏数据、数据量大、字符集不同）；\n④**基础设施**（网络策略、权限、DNS、时钟）。**排查技巧：先 diff 两个环境的配置与启动参数**，这是最快的一步。**D 不可能（镜像/包有校验）。**",
     "tags": [
       "排查",
       "场景",
@@ -91705,7 +91705,7 @@
     "answer": [
       "A"
     ],
-    "explanation": "**「清空队列」会直接丢失业务数据**，除非业务方明确确认可丢弃——这是最后手段而不是第一选择。**正确顺序**：\n①**确认堆积量是否会自然消化**（生产速率是否已回落）；\n②**找消费慢的根因**（C：单条消费耗时、DB 慢、批量大小、是否单线程）；\n③**扩容消费者**（B，但要注意「分区数」是上限——Kafka 单分区只能被一个消费者消费）；\n④**降级非核心**（D）。**注意：盲目扩容消费者可能把下游 DB 压垮。**",
+    "explanation": "**「清空队列」会直接丢失业务数据**，除非业务方明确确认可丢弃——这是最后手段而不是第一选择。**正确顺序**：\n①**确认堆积量是否会自然消化**（生产速率是否已回落）；\n②**找消费慢的根因**（D：单条消费耗时、DB 慢、批量大小、是否单线程）；\n③**扩容消费者**（B，但要注意「分区数」是上限——Kafka 单分区只能被一个消费者消费）；\n④**降级非核心**（C）。**注意：盲目扩容消费者可能把下游 DB 压垮。**",
     "tags": [
       "排查",
       "消息队列",
@@ -91741,7 +91741,7 @@
     "answer": [
       "A"
     ],
-    "explanation": "**`Too many open files` = 文件描述符（fd）耗尽**。排查：\n①`ulimit -n` 看上限（很多系统默认 1024，对高并发服务远远不够）；\n②`lsof -p <pid> | wc -l` 看进程实际占用了多少；\n③**找泄漏**：`lsof -p <pid> | awk '{print $5}' | sort | uniq -c` 看是否某个类型（如 socket、日志文件）异常多。**常见泄漏源**：HTTP 客户端未关闭连接、日志文件句柄泄漏、连接池配置错误。**B 是 inode 用完（报 `No space left on device` 但 df 有空间），症状不同。**",
+    "explanation": "**`Too many open files` = 文件描述符（fd）耗尽**。排查：\n①`ulimit -n` 看上限（很多系统默认 1024，对高并发服务远远不够）；\n②`lsof -p <pid> | wc -l` 看进程实际占用了多少；\n③**找泄漏**：`lsof -p <pid> | awk '{print $5}' | sort | uniq -c` 看是否某个类型（如 socket、日志文件）异常多。**常见泄漏源**：HTTP 客户端未关闭连接、日志文件句柄泄漏、连接池配置错误。**C 是 inode 用完（报 `No space left on device` 但 df 有空间），症状不同。**",
     "tags": [
       "排查",
       "Linux",
@@ -91813,7 +91813,7 @@
     "answer": [
       "C"
     ],
-    "explanation": "**证书过期会导致全站不可用（浏览器直接拦截）**，所以必须在到期前处理。**关键两点**：\n①**续期并部署后要验证**（`openssl s_client -connect host:443 | openssl x509 -noout -dates` 或浏览器看证书日期）；\n②**查清「为什么没有自动续期」**（certbot 定时任务失效？ACME 验证失败？磁盘满了导致写入失败？）。**B 是等着出事故**；**A 会带来更大的安全和 SEO 问题**；**C错——证书不会因为重启而自动续期**。",
+    "explanation": "**证书过期会导致全站不可用（浏览器直接拦截）**，所以必须在到期前处理。**关键两点**：\n①**续期并部署后要验证**（`openssl s_client -connect host:443 | openssl x509 -noout -dates` 或浏览器看证书日期）；\n②**查清「为什么没有自动续期」**（certbot 定时任务失效？ACME 验证失败？磁盘满了导致写入失败？）。**B 是等着出事故**；**A 会带来更大的安全和 SEO 问题**；**D错——证书不会因为重启而自动续期**。",
     "tags": [
       "排查",
       "场景",
@@ -91884,7 +91884,7 @@
     "answer": [
       "B"
     ],
-    "explanation": "**「CPU 没满但压不上去」= 线程在「等待」而不是在「计算」**。常见原因：\n①**下游响应慢**（DB/Redis/第三方接口）导致线程阻塞；\n②**连接池/线程池太小**，请求在排队；\n③**锁竞争**（同一把锁串行化）；\n④**压测工具本身到瓶颈**。**判断方法**：抓线程栈（`jstack`）看线程停在哪个调用；或用 APM 看「时间花在哪」。**B 明显不对（CPU 只用了 30%）。**",
+    "explanation": "**「CPU 没满但压不上去」= 线程在「等待」而不是在「计算」**。常见原因：\n①**下游响应慢**（DB/Redis/第三方接口）导致线程阻塞；\n②**连接池/线程池太小**，请求在排队；\n③**锁竞争**（同一把锁串行化）；\n④**压测工具本身到瓶颈**。**判断方法**：抓线程栈（`jstack`）看线程停在哪个调用；或用 APM 看「时间花在哪」。**D 明显不对（CPU 只用了 30%）。**",
     "tags": [
       "排查",
       "性能",
@@ -92028,7 +92028,7 @@
     "answer": [
       "C"
     ],
-    "explanation": "**「重跑能成功」说明不是代码逻辑的确定性错误，而是「环境/时序」问题**：\n①**资源竞争**——同一时间还有备份、日志清理、报表任务在跑，CPU/IO/连接数被抢；\n②**依赖时序**——依赖的上游任务还没完成（任务之间没有真正的依赖约束，只是「都排在凌晨」）；\n③**锁/幂等**（上次残留的锁没释放）。**排查**：看失败时的系统指标、看任务依赖配置、把重跑时间与原始时间对比。**A 不可能重跑成功。**",
+    "explanation": "**「重跑能成功」说明不是代码逻辑的确定性错误，而是「环境/时序」问题**：\n①**资源竞争**——同一时间还有备份、日志清理、报表任务在跑，CPU/IO/连接数被抢；\n②**依赖时序**——依赖的上游任务还没完成（任务之间没有真正的依赖约束，只是「都排在凌晨」）；\n③**锁/幂等**（上次残留的锁没释放）。**排查**：看失败时的系统指标、看任务依赖配置、把重跑时间与原始时间对比。**B 不可能重跑成功。**",
     "tags": [
       "排查",
       "场景",
@@ -92243,7 +92243,7 @@
     "answer": [
       "C"
     ],
-    "explanation": "**大促/活动的标准准备流程（缺一不可）**：\n①**容量评估**——按 5 倍流量算需要多少台/什么规格（参考历史单机 QPS）；\n②**压测验证**——确认扩容后的架构真的能扛（不是「加了机器就一定行」）；\n③**提前扩容**（弹性伸缩有延迟，不能等流量来了才扩）；\n④**降级预案**——哪个功能可以先关、怎么限流；\n⑤**值班与回滚准备**。**B 是失职**；**C 可能扩了但瓶颈在数据库**；**D 只降级不扩容会浪费活动机会**。",
+    "explanation": "**大促/活动的标准准备流程（缺一不可）**：\n①**容量评估**——按 5 倍流量算需要多少台/什么规格（参考历史单机 QPS）；\n②**压测验证**——确认扩容后的架构真的能扛（不是「加了机器就一定行」）；\n③**提前扩容**（弹性伸缩有延迟，不能等流量来了才扩）；\n④**降级预案**——哪个功能可以先关、怎么限流；\n⑤**值班与回滚准备**。**D 是失职**；**B 可能扩了但瓶颈在数据库**；**A 只降级不扩容会浪费活动机会**。",
     "tags": [
       "排查",
       "容量规划",
@@ -92350,7 +92350,7 @@
     "answer": [
       "D"
     ],
-    "explanation": "**「对方说指标正常」往往是因为他看的是「服务端处理耗时」，而调用方慢在别处**：\n①**网络/跨 AZ/跨地域延迟**；\n②**调用方连接池排队**；\n③**服务端入口排队（但处理本身快）**；\n④**响应体太大导致传输慢**。**用 trace 把「调用方总耗时」拆成「网络 + 排队 + 服务端处理 + 响应传输」**，能一眼定位责任方。**B 是推卸责任（问题可能不在调用方）；A 可能无效（如果瓶颈是网络）；D 无效。**",
+    "explanation": "**「对方说指标正常」往往是因为他看的是「服务端处理耗时」，而调用方慢在别处**：\n①**网络/跨 AZ/跨地域延迟**；\n②**调用方连接池排队**；\n③**服务端入口排队（但处理本身快）**；\n④**响应体太大导致传输慢**。**用 trace 把「调用方总耗时」拆成「网络 + 排队 + 服务端处理 + 响应传输」**，能一眼定位责任方。**B 是推卸责任（问题可能不在调用方）；A 可能无效（如果瓶颈是网络）；C 无效。**",
     "tags": [
       "排查",
       "可观测性",
