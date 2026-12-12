@@ -327,7 +327,7 @@
       "B",
       "D"
     ],
-    "explanation": "**加快 DNS 变更生效的核心是「缩短缓存时间」，而不是「发出去就完事」。**\n\n有效做法：\n1. **变更前先把 TTL 降下来**（如从 3600 降到 300），等旧缓存过期后再改记录；\n2. **主动刷新**递归/本地缓存（部分服务商提供刷新接口）；\n3. **引导客户端清缓存**（浏览器/系统 DNS 缓存）；\n4. 变更后再把 TTL 调回合理值。\n\nB错在「改解析后不动 TTL」——旧 TTL 决定了缓存还要留多久，改记录不能改变已缓存的内容。\n\n**排查链路**：`dig +ttl` 看当前 TTL → 对比多地/多递归的解析结果（判断是缓存差异还是权威未更新）→ `dig @权威NS` 确认权威已生效 → 最后才怀疑缓存。\n\n**易混点**：域名解析有**多层缓存**（浏览器 → 系统 → 本地递归 → 各级递归），TTL 是「每一层各自计时」，所以降 TTL 必须**提前一个旧 TTL 周期**做才有效。\n\n案例：某次切 IP 没先降 TTL，部分用户两小时后仍访问旧 IP；后来规范为「改前 1 天降 TTL 到 300s」。",
+    "explanation": "**加快 DNS 变更生效的核心是「缩短缓存时间」，而不是「发出去就完事」。**\n\n有效做法：\n1. **变更前先把 TTL 降下来**（如从 3600 降到 300），等旧缓存过期后再改记录；\n2. **主动刷新**递归/本地缓存（部分服务商提供刷新接口）；\n3. **引导客户端清缓存**（浏览器/系统 DNS 缓存）；\n4. 变更后再把 TTL 调回合理值。\n\nC错在「改解析后不动 TTL」——旧 TTL 决定了缓存还要留多久，改记录不能改变已缓存的内容。\n\n**排查链路**：`dig +ttl` 看当前 TTL → 对比多地/多递归的解析结果（判断是缓存差异还是权威未更新）→ `dig @权威NS` 确认权威已生效 → 最后才怀疑缓存。\n\n**易混点**：域名解析有**多层缓存**（浏览器 → 系统 → 本地递归 → 各级递归），TTL 是「每一层各自计时」，所以降 TTL 必须**提前一个旧 TTL 周期**做才有效。\n\n案例：某次切 IP 没先降 TTL，部分用户两小时后仍访问旧 IP；后来规范为「改前 1 天降 TTL 到 300s」。",
     "tags": [
       "原理",
       "TTL",
@@ -4135,7 +4135,7 @@
       "C",
       "D"
     ],
-    "explanation": "**变更前先备份规则、先加「兜底放行」再动真格、并准备好回滚手段（定时任务自动还原），这是 iptables 的三条铁律。**\n\n- `iptables-save > /tmp/rules.bak` 备份，出问题 `iptables-restore` 回滚；\n- 远程操作时先 `crontab` 加一条「5 分钟后 `iptables-restore` 还原」的兜底任务，确认没断连再删掉；\n- 用 `-I`（插入）而不是 `-A`（追加）临时加允许规则，优先于已有 DROP。\n\nC错在「变更挑高峰做」——高峰变更出了问题影响面最大，且回滚期间业务受损更重。\n\n**排查链路**：改完立刻 `ss -tn` 看自己的会话是否还在 → `iptables -L -nv --line-numbers` 确认规则顺序 → 断连时用带外管理（VNC/console）登录 `iptables-restore`。\n\n案例：某运维远程改 DROP 规则忘了加允许自己 IP，SSH 立刻断开，只能走机房 console 恢复 —— 之后团队把「备份 + 定时兜底还原」写进了 SOP。",
+    "explanation": "**变更前先备份规则、先加「兜底放行」再动真格、并准备好回滚手段（定时任务自动还原），这是 iptables 的三条铁律。**\n\n- `iptables-save > /tmp/rules.bak` 备份，出问题 `iptables-restore` 回滚；\n- 远程操作时先 `crontab` 加一条「5 分钟后 `iptables-restore` 还原」的兜底任务，确认没断连再删掉；\n- 用 `-I`（插入）而不是 `-A`（追加）临时加允许规则，优先于已有 DROP。\n\nB错在「变更挑高峰做」——高峰变更出了问题影响面最大，且回滚期间业务受损更重。\n\n**排查链路**：改完立刻 `ss -tn` 看自己的会话是否还在 → `iptables -L -nv --line-numbers` 确认规则顺序 → 断连时用带外管理（VNC/console）登录 `iptables-restore`。\n\n案例：某运维远程改 DROP 规则忘了加允许自己 IP，SSH 立刻断开，只能走机房 console 恢复 —— 之后团队把「备份 + 定时兜底还原」写进了 SOP。",
     "tags": [
       "安全",
       "安全操作",
@@ -4894,7 +4894,7 @@
     "answer": [
       "C"
     ],
-    "explanation": "**`--syn` 等价于 `--tcp-flags SYN,RST,ACK SYN`：在检查集 SYN/RST/ACK 里，只有 SYN 置位**，也就是握手第一包。\n- A错：那样写就不用 `--syn` 了；\n- B/D 分别是 `--tcp-flags ACK ACK` 和 RST 的语义。\n\n用途：① 做 SYN flood 限速（`-p tcp --syn -m limit ...`）；② 精确统计新建连接量。易混点：`--syn` 与 `-m state --state NEW` 看着像，前者只看标志位（对已建立的握手重传包也会命中），后者靠 conntrack 判定状态，做限速时前者更轻量、后者更准确。",
+    "explanation": "**`--syn` 等价于 `--tcp-flags SYN,RST,ACK SYN`：在检查集 SYN/RST/ACK 里，只有 SYN 置位**，也就是握手第一包。\n- A错：那样写就不用 `--syn` 了；\n- B 是 RST 报文的语义（`--tcp-flags RST RST`）；D 是 ACK 报文的语义（`--tcp-flags ACK ACK`）。\n\n用途：① 做 SYN flood 限速（`-p tcp --syn -m limit ...`）；② 精确统计新建连接量。易混点：`--syn` 与 `-m state --state NEW` 看着像，前者只看标志位（对已建立的握手重传包也会命中），后者靠 conntrack 判定状态，做限速时前者更轻量、后者更准确。",
     "tags": [
       "运维",
       "--syn",
@@ -12060,7 +12060,7 @@
     "answer": [
       "D"
     ],
-    "explanation": "**`interface` 决定 VRRP 组播报文从哪块网卡发出，以及 VIP 绑在哪块网卡上**；写错（比如机器上实际是 `eth1`/`ens33`）时，报文发到了没有对端的网段，两台机器各自认为「对面没响应」，结果要么都成为 Master（双主），要么备用永远不正常换。\n- B/C 都不符合机制；\n- D 与删除 VIP 无关。\n\n排查链路：① `ip addr` 看真实的网卡名；② `tcpdump -nn -i eth0 vrrp` 看报文有没有发出、有没有收到；③ `journalctl -u keepalived` 看状态切换与 `VRRP_IS_BAD` 类报错。案例：机房换主板后网卡名从 `eth0` 变成 `ens192`，配置没改，重启后两台 Keepalived 双双 Master，VIP 冲突导致业务随机中断。",
+    "explanation": "**`interface` 决定 VRRP 组播报文从哪块网卡发出，以及 VIP 绑在哪块网卡上**；写错（比如机器上实际是 `eth1`/`ens33`）时，报文发到了没有对端的网段，两台机器各自认为「对面没响应」，结果要么都成为 Master（双主），要么备用永远不正常换。\n- B/C 都不符合机制；\n- C 与删除 VIP 无关。\n\n排查链路：① `ip addr` 看真实的网卡名；② `tcpdump -nn -i eth0 vrrp` 看报文有没有发出、有没有收到；③ `journalctl -u keepalived` 看状态切换与 `VRRP_IS_BAD` 类报错。案例：机房换主板后网卡名从 `eth0` 变成 `ens192`，配置没改，重启后两台 Keepalived 双双 Master，VIP 冲突导致业务随机中断。",
     "tags": [
       "运维",
       "interface",
@@ -12381,7 +12381,7 @@
     "answer": [
       "B"
     ],
-    "explanation": "**DR 模式最关键的设计就是「请求经 Director、响应直回客户端」**：Director 只改写目的 MAC、保留 IP 头不变，后端看到源 IP 仍是客户端，于是直接把响应按自己的路由发出去（出口带宽压力从 Director 转移到了后端）。\n- B 是 NAT 模式的行为；\n- C/D 都不符合机制。\n\n这也是「DR 更适合大流量下载/视频」的原因：响应流量不经过 Director，Director 不会成为带宽瓶颈。代价是后端必须能直接对外（路由可达）且要在 lo 上配 VIP 抑制 ARP。案例：IDC 要求所有出流量经统一网关时，DR 模式的后端直回会被网关丢弃，此时要么改 NAT、要么调整网关策略。",
+    "explanation": "**DR 模式最关键的设计就是「请求经 Director、响应直回客户端」**：Director 只改写目的 MAC、保留 IP 头不变，后端看到源 IP 仍是客户端，于是直接把响应按自己的路由发出去（出口带宽压力从 Director 转移到了后端）。\n- C 是 NAT 模式的行为；\n- C/D 都不符合机制。\n\n这也是「DR 更适合大流量下载/视频」的原因：响应流量不经过 Director，Director 不会成为带宽瓶颈。代价是后端必须能直接对外（路由可达）且要在 lo 上配 VIP 抑制 ARP。案例：IDC 要求所有出流量经统一网关时，DR 模式的后端直回会被网关丢弃，此时要么改 NAT、要么调整网关策略。",
     "tags": [
       "原理",
       "DR模式",
@@ -12559,7 +12559,7 @@
     "answer": [
       "A"
     ],
-    "explanation": "**`acl` 定义匹配条件（`path_beg`、`hdr(host)`、`src`、`method` 等），`use_backend` 按条件选择后端**，这是 HAProxy 七层分流的核心写法；没匹配上的走 `default_backend`。\n- B 是 `mode tcp` + 端口的事；\n- C/D 都是别的指令。\n\n关键前提：**必须 `mode http`**，`mode tcp` 下 `path_beg` 不生效。案例：按 `/api` 与 `/static` 拆两个后端，结果所有请求都进了 default——因为忘了写 `mode http`，或者在 `defaults` 里被设成了 tcp 且 backend 内没覆盖。",
+    "explanation": "**`acl` 定义匹配条件（`path_beg`、`hdr(host)`、`src`、`method` 等），`use_backend` 按条件选择后端**，这是 HAProxy 七层分流的核心写法；没匹配上的走 `default_backend`。\n- C 是 `mode tcp` + 端口的事；\n- C/D 都是别的指令。\n\n关键前提：**必须 `mode http`**，`mode tcp` 下 `path_beg` 不生效。案例：按 `/api` 与 `/static` 拆两个后端，结果所有请求都进了 default——因为忘了写 `mode http`，或者在 `defaults` 里被设成了 tcp 且 backend 内没覆盖。",
     "tags": [
       "运维",
       "acl",
@@ -12811,7 +12811,7 @@
     "answer": [
       "A"
     ],
-    "explanation": "**`option httpchk` 把健康检查从「TCP 能连上」升级为「发一个 HTTP 请求看状态码」，可用 `http-check expect status 200` 精确指定**，这是发现「进程活着但业务不可用」的唯一办法。\n- B 是 `ssl` 相关检查；\n- C 是 `haproxy -c`；\n- D 是裸 `check` 的默认行为。\n\n常见坑：`httpchk` 的 Host 头默认是空的，虚拟主机场景要用 `http-check send hdr Host example.com`（新版本语法）或老语法的 `option httpchk GET /healthz HTTP/1.1\\r\\nHost: example.com`，否则后端返回 404/403，节点被误判 DOWN 全军覆没。案例：上线后所有节点被判 DOWN、返回 503，实际是健康检查 URL 打到了默认站点返回 404。",
+    "explanation": "**`option httpchk` 把健康检查从「TCP 能连上」升级为「发一个 HTTP 请求看状态码」，可用 `http-check expect status 200` 精确指定**，这是发现「进程活着但业务不可用」的唯一办法。\n- C 是 `ssl` 相关检查；\n- B 是 `haproxy -c`；\n- D 是裸 `check` 的默认行为。\n\n常见坑：`httpchk` 的 Host 头默认是空的，虚拟主机场景要用 `http-check send hdr Host example.com`（新版本语法）或老语法的 `option httpchk GET /healthz HTTP/1.1\\r\\nHost: example.com`，否则后端返回 404/403，节点被误判 DOWN 全军覆没。案例：上线后所有节点被判 DOWN、返回 503，实际是健康检查 URL 打到了默认站点返回 404。",
     "tags": [
       "运维",
       "httpchk",
@@ -15939,7 +15939,7 @@
     "answer": [
       "C"
     ],
-    "explanation": "**JDK 8 起 `PermGen` 被移除，类元数据移到本地内存的 `Metaspace`（JEP 122）。**关键差异：\n- **位置**：PermGen 是堆内的一块，`-XX:MaxPermSize` 有硬上限；Metaspace 属于**本地内存**（native），不在 `-Xmx` 里；\n- **上限**：Metaspace 默认**无上限**（只受物理内存约束），需要 `-XX:MaxMetaspaceSize` 显式限制；\n- **后果**：不设上限时，类泄漏会一路吃到系统内存，最后被内核 OOM killer 干掉，报的不是 Java 的 OOM 而是 `Killed`。\n\nB错在 Metaspace 不在堆内；C错在实例仍在堆里，Metaspace 只放类元数据（方法字节码、常量池等）；D错在 PermGen 也在内存。\n\n迁移注意：老参数 `-XX:MaxPermSize` 在 JDK 8+ 会被忽略并警告（JDK 9+ 直接报错退出），升级时应替换为 `-XX:MaxMetaspaceSize`。\n\n运维建议：容器里必须显式设 `MaxMetaspaceSize`（如 256m~512m）并加监控，否则「元空间缓慢增长」是最隐蔽的内存问题。",
+    "explanation": "**JDK 8 起 `PermGen` 被移除，类元数据移到本地内存的 `Metaspace`（JEP 122）。**关键差异：\n- **位置**：PermGen 是堆内的一块，`-XX:MaxPermSize` 有硬上限；Metaspace 属于**本地内存**（native），不在 `-Xmx` 里；\n- **上限**：Metaspace 默认**无上限**（只受物理内存约束），需要 `-XX:MaxMetaspaceSize` 显式限制；\n- **后果**：不设上限时，类泄漏会一路吃到系统内存，最后被内核 OOM killer 干掉，报的不是 Java 的 OOM 而是 `Killed`。\n\nB错在 Metaspace 不在堆内；A错在实例仍在堆里，Metaspace 只放类元数据（方法字节码、常量池等）；D错在 PermGen 也在内存。\n\n迁移注意：老参数 `-XX:MaxPermSize` 在 JDK 8+ 会被忽略并警告（JDK 9+ 直接报错退出），升级时应替换为 `-XX:MaxMetaspaceSize`。\n\n运维建议：容器里必须显式设 `MaxMetaspaceSize`（如 256m~512m）并加监控，否则「元空间缓慢增长」是最隐蔽的内存问题。",
     "tags": [
       "选型",
       "PermGen",
@@ -18129,7 +18129,7 @@
       "B",
       "D"
     ],
-    "explanation": "D 严重错误：应用账号只应给 `readWrite` on 特定库（`db.grantRolesToUser`）。历史教训：2017 年大量 MongoDB 因 27017 无认证公网暴露被勒索删库。补充措施：\n④开启审计（企业版或 `--auditDestination`）；\n⑤用 `security.javascriptEnabled: false` 关闭服务端 JS（除非需要 `$where`）；\n⑥定期 `db.getUsers()` 审计账号；\n⑦用密钥文件或 x509 做副本集内部认证（`keyFile` 权限必须 400）。",
+    "explanation": "C 严重错误：应用账号只应给 `readWrite` on 特定库（`db.grantRolesToUser`）。历史教训：2017 年大量 MongoDB 因 27017 无认证公网暴露被勒索删库。补充措施：\n④开启审计（企业版或 `--auditDestination`）；\n⑤用 `security.javascriptEnabled: false` 关闭服务端 JS（除非需要 `$where`）；\n⑥定期 `db.getUsers()` 审计账号；\n⑦用密钥文件或 x509 做副本集内部认证（`keyFile` 权限必须 400）。",
     "tags": [
       "安全",
       "权限",
@@ -18905,7 +18905,7 @@
     "answer": [
       "C"
     ],
-    "explanation": "**3.2 起 WiredTiger 成为默认存储引擎（4.2 移除了 MMAPv1），它支持集合级压缩：`snappy`（默认，速度优先）、`zlib`（压缩比更高、CPU 更多）、`zstd`（4.2+，压缩比与速度均衡）。**\n- 索引也可压缩（`indexPrefixCompression`）；\n- 压缩算法是**建集合时**定的（`db.createCollection(..., {storageEngine:{wiredTiger:{configString:\"block_compressor=zstd\"}}}`），改已有集合要重建或 `collMod`（部分场景支持）。\n\nB错在 MMAPv1 已被移除；C 是 MySQL 的引擎；D错在 RocksDB 不是默认引擎（MongoDB 曾评估但未采用，属第三方分支）。\n\n实践权衡：\n- CPU 紧张 → `snappy`（默认）；\n- 磁盘紧张、CPU 有余 → `zstd`（通常比 snappy 省 20%~40% 空间）；\n- 注意**压缩率与随机读放大的关系**：压缩越高，单次读解压成本越大。\n\n配套概念：WiredTiger 的 `checkpoint`（默认 60s 一次）与 `journal`（WAL），`db.serverStatus().wiredTiger.cache` 里的 `dirty bytes` 超阈值会触发强制刷盘，是「写入卡顿」的常见根因。",
+    "explanation": "**3.2 起 WiredTiger 成为默认存储引擎（4.2 移除了 MMAPv1），它支持集合级压缩：`snappy`（默认，速度优先）、`zlib`（压缩比更高、CPU 更多）、`zstd`（4.2+，压缩比与速度均衡）。**\n- 索引也可压缩（`indexPrefixCompression`）；\n- 压缩算法是**建集合时**定的（`db.createCollection(..., {storageEngine:{wiredTiger:{configString:\"block_compressor=zstd\"}}}`），改已有集合要重建或 `collMod`（部分场景支持）。\n\nD错在 MMAPv1 已被移除；A 是 MySQL 的引擎；B错在 RocksDB 不是默认引擎（MongoDB 曾评估但未采用，属第三方分支）。\n\n实践权衡：\n- CPU 紧张 → `snappy`（默认）；\n- 磁盘紧张、CPU 有余 → `zstd`（通常比 snappy 省 20%~40% 空间）；\n- 注意**压缩率与随机读放大的关系**：压缩越高，单次读解压成本越大。\n\n配套概念：WiredTiger 的 `checkpoint`（默认 60s 一次）与 `journal`（WAL），`db.serverStatus().wiredTiger.cache` 里的 `dirty bytes` 超阈值会触发强制刷盘，是「写入卡顿」的常见根因。",
     "tags": [
       "运维",
       "WiredTiger",
@@ -19157,7 +19157,7 @@
     "answer": [
       "D"
     ],
-    "explanation": "**`mongodump` 是「逻辑导出」（BSON 文档 + 索引定义），优点是可跨版本、跨平台、可选择性导出集合；但它不是文件级快照，**在大库持续写入时各集合的导出时间点不同**，可能出现跨库不一致。**\n\n更严谨的做法：\n1. **文件级快照**：LVM/云盘快照 + `db.fsyncLock()`/`fsyncUnlock()`（或直接对从库做），能拿到**同一时刻**的物理一致副本；\n2. `mongodump` 仍适合「小库、可容忍轻微不一致」的日常备份与迁移；\n3. 无论哪种，**必须定期做恢复演练**（恢复才算备份）。\n\nA错在它不做一致性快照；D错在逻辑导出通常**更慢**且体积更大；C错在它能导出整库/整个实例（`--db`/`--collection` 是选项）。\n\n实践要点：\n- `--gzip` 压缩、`--oplog`（对副本集可记录导出期间的 oplog，便于时间点一致）；\n- 从库 `--readPreference secondary` 做备份，避免影响主库；\n- 恢复后校验：文档数、关键集合抽样、索引是否齐全（`getIndexes()`）；\n- 大库恢复时 `--numInsertionWorkersPerCollection` 并行可显著提速。\n\n案例：某团队只做 `mongodump` 且从未恢复演练，真出事后发现备份文件缺少索引、且漏了一个库（脚本写死了 `--db`），恢复后性能与功能都不对。",
+    "explanation": "**`mongodump` 是「逻辑导出」（BSON 文档 + 索引定义），优点是可跨版本、跨平台、可选择性导出集合；但它不是文件级快照，**在大库持续写入时各集合的导出时间点不同**，可能出现跨库不一致。**\n\n更严谨的做法：\n1. **文件级快照**：LVM/云盘快照 + `db.fsyncLock()`/`fsyncUnlock()`（或直接对从库做），能拿到**同一时刻**的物理一致副本；\n2. `mongodump` 仍适合「小库、可容忍轻微不一致」的日常备份与迁移；\n3. 无论哪种，**必须定期做恢复演练**（恢复才算备份）。\n\nC错在它不做一致性快照；A错在逻辑导出通常**更慢**且体积更大；B错在它能导出整库/整个实例（`--db`/`--collection` 是选项）。\n\n实践要点：\n- `--gzip` 压缩、`--oplog`（对副本集可记录导出期间的 oplog，便于时间点一致）；\n- 从库 `--readPreference secondary` 做备份，避免影响主库；\n- 恢复后校验：文档数、关键集合抽样、索引是否齐全（`getIndexes()`）；\n- 大库恢复时 `--numInsertionWorkersPerCollection` 并行可显著提速。\n\n案例：某团队只做 `mongodump` 且从未恢复演练，真出事后发现备份文件缺少索引、且漏了一个库（脚本写死了 `--db`），恢复后性能与功能都不对。",
     "tags": [
       "运维",
       "mongodump",
@@ -19229,7 +19229,7 @@
     "answer": [
       "B"
     ],
-    "explanation": "**profiler 有三个级别：`0` 关闭、`1` 只记录超过 `slowms` 的操作、`2` 记录所有操作。**\n- `db.setProfilingLevel(1, { slowms: 100 })` 就是「打开慢日志，阈值 100ms」；\n- 记录写入 `system.profile`（一个**固定大小**的 capped collection，满了自动覆盖旧记录）；\n\nB/C/D 与该命令无关。\n\n实用要点：\n1. **级别 2 在生产几乎不可用**（全量记录会显著增加 IO 与 CPU）；\n2. `system.profile` 是固定集合，`db.getCollection('system.profile').stats()` 看容量，必要时调大；\n3. 查询慢日志：`db.system.profile.find({millis:{$gt:100}}).sort({ts:-1}).limit(10)`，重点看 `planSummary`（`COLLSCAN` = 没走索引）、`nreturned` 与 `docsExamined`；\n4. 4.4+ 还可配 `slowms` 的 **`sampleRate`**（只按比例采样）以降低开销。\n\n配套：`db.serverStatus().opcounters`、`db.currentOp()` 与 `explain` 组合使用；APM 侧结合调用链定位到具体接口。\n\n案例：某接口 P99 突增，打开 profiler 阈值 50ms，发现大量 `docsExamined: 200000 / nreturned: 5` 的查询，最终定位到一个新上线的「模糊搜索」用了正则前缀匹配，导致索引失效。",
+    "explanation": "**profiler 有三个级别：`0` 关闭、`1` 只记录超过 `slowms` 的操作、`2` 记录所有操作。**\n- `db.setProfilingLevel(1, { slowms: 100 })` 就是「打开慢日志，阈值 100ms」；\n- 记录写入 `system.profile`（一个**固定大小**的 capped collection，满了自动覆盖旧记录）；\n\nA/C/D 与该命令无关。\n\n实用要点：\n1. **级别 2 在生产几乎不可用**（全量记录会显著增加 IO 与 CPU）；\n2. `system.profile` 是固定集合，`db.getCollection('system.profile').stats()` 看容量，必要时调大；\n3. 查询慢日志：`db.system.profile.find({millis:{$gt:100}}).sort({ts:-1}).limit(10)`，重点看 `planSummary`（`COLLSCAN` = 没走索引）、`nreturned` 与 `docsExamined`；\n4. 4.4+ 还可配 `slowms` 的 **`sampleRate`**（只按比例采样）以降低开销。\n\n配套：`db.serverStatus().opcounters`、`db.currentOp()` 与 `explain` 组合使用；APM 侧结合调用链定位到具体接口。\n\n案例：某接口 P99 突增，打开 profiler 阈值 50ms，发现大量 `docsExamined: 200000 / nreturned: 5` 的查询，最终定位到一个新上线的「模糊搜索」用了正则前缀匹配，导致索引失效。",
     "tags": [
       "运维",
       "profiler",
@@ -19265,7 +19265,7 @@
     "answer": [
       "C"
     ],
-    "explanation": "**MongoDB 用「点号路径」表示嵌套字段（`a.b.c`），用 `$` 开头表示操作符（`$set`/`$in`），所以字段名与它们冲突会带来麻烦：**\n- 历史上（5.0 之前）**字段名不允许包含 `.` 或 `$`**（写入直接报错）；\n- **5.0 起放宽**：允许存储这类字段名，但**查询/更新时**仍需要显式 `$getField`/`$setField` 才能访问，普通点号路径会歧义。\n\nD是错的（会报 `Invalid BSON field name` 或访问不到）；C错在不会自动改写；D错在与索引大小无关。\n\n实务建议：\n1. **不要用用户可控的字符串做字段名**（既易冲突也易引起注入式问题）；\n2. 若数据源必须是这类 key（如某些外部系统的映射），建议改成数组结构 `[{k:\"a.b\", v:...}]` 或先做转义；\n3. 升级到 5.0 前要检查存量数据是否含非法字段名（`db.col.find({}).forEach` 检测），否则迁移可能失败。\n\n案例：从 MySQL 导入配置表时，字段名是 `config.a.b`（含点号），3.6 上批量导入直接报错；改成「嵌套文档 + 转义」后才导入成功。",
+    "explanation": "**MongoDB 用「点号路径」表示嵌套字段（`a.b.c`），用 `$` 开头表示操作符（`$set`/`$in`），所以字段名与它们冲突会带来麻烦：**\n- 历史上（5.0 之前）**字段名不允许包含 `.` 或 `$`**（写入直接报错）；\n- **5.0 起放宽**：允许存储这类字段名，但**查询/更新时**仍需要显式 `$getField`/`$setField` 才能访问，普通点号路径会歧义。\n\nD是错的（会报 `Invalid BSON field name` 或访问不到）；A错在不会自动改写；B错在与索引大小无关。\n\n实务建议：\n1. **不要用用户可控的字符串做字段名**（既易冲突也易引起注入式问题）；\n2. 若数据源必须是这类 key（如某些外部系统的映射），建议改成数组结构 `[{k:\"a.b\", v:...}]` 或先做转义；\n3. 升级到 5.0 前要检查存量数据是否含非法字段名（`db.col.find({}).forEach` 检测），否则迁移可能失败。\n\n案例：从 MySQL 导入配置表时，字段名是 `config.a.b`（含点号），3.6 上批量导入直接报错；改成「嵌套文档 + 转义」后才导入成功。",
     "tags": [
       "运维",
       "字段名",
@@ -19661,7 +19661,7 @@
     "answer": [
       "D"
     ],
-    "explanation": "**滚动升级的原则是「保证多数派始终可用、版本不倒退」：**\n\n副本集：\n1. 逐个升级 **SECONDARY**（每次升完等它变回 `SECONDARY` 且 `optime` 追上）；\n2. 用 `rs.stepDown(60)` 让主退位（**不要直接 kill 主**，避免非优雅切换丢数据），选出新主后升级原来的主；\n3. 确认 `rs.status()` 全部成员版本一致。\n\n分片集群（**特别注意**）：\n1. **先 config server**（元数据兼容性最先）；\n2. 再各 **shard 副本集**（同样从库优先）；\n3. **最后 mongos**（路由层最后升，避免版本不匹配的路由访问新元数据）；\n\nB 是最危险的做法（主先升会导致从库无法同步、甚至复制中断）；C 会造成集群不可用；D 不必要（滚动升级可在线）。\n\n注意事项：\n- **升级前读 release notes**，大版本常有「默认值变更」（如 4.0→5.0 的 `readConcern` 默认、3.6→4.0 的 `featureCompatibilityVersion`）；\n- 升级完成后显式执行 `db.adminCommand({setFeatureCompatibilityVersion: \"5.0\"})`（**不执行则新特性不可用**）；\n- 4.4+ 可用 FCV 分步升级（先二进制、后特性），便于回滚。\n\n案例：某团队把 mongos 先升到 5.0 而 shard 还是 4.4，结果大量路由失败（`Incompatible version`）；按「config → shard → mongos」重来才正常。",
+    "explanation": "**滚动升级的原则是「保证多数派始终可用、版本不倒退」：**\n\n副本集：\n1. 逐个升级 **SECONDARY**（每次升完等它变回 `SECONDARY` 且 `optime` 追上）；\n2. 用 `rs.stepDown(60)` 让主退位（**不要直接 kill 主**，避免非优雅切换丢数据），选出新主后升级原来的主；\n3. 确认 `rs.status()` 全部成员版本一致。\n\n分片集群（**特别注意**）：\n1. **先 config server**（元数据兼容性最先）；\n2. 再各 **shard 副本集**（同样从库优先）；\n3. **最后 mongos**（路由层最后升，避免版本不匹配的路由访问新元数据）；\n\nA 是最危险的做法（主先升会导致从库无法同步、甚至复制中断）；B 不必要（滚动升级可在线，不需要停机）；C 会造成集群不可用（同时升级时选不出可用主）。\n\n注意事项：\n- **升级前读 release notes**，大版本常有「默认值变更」（如 4.0→5.0 的 `readConcern` 默认、3.6→4.0 的 `featureCompatibilityVersion`）；\n- 升级完成后显式执行 `db.adminCommand({setFeatureCompatibilityVersion: \"5.0\"})`（**不执行则新特性不可用**）；\n- 4.4+ 可用 FCV 分步升级（先二进制、后特性），便于回滚。\n\n案例：某团队把 mongos 先升到 5.0 而 shard 还是 4.4，结果大量路由失败（`Incompatible version`）；按「config → shard → mongos」重来才正常。",
     "tags": [
       "运维",
       "升级",
@@ -20021,7 +20021,7 @@
     "answer": [
       "D"
     ],
-    "explanation": "**`RECOVERING` 是「暂时不能提供服务（不参与读、不参与选举），正在追赶或恢复」的状态，常见成因：**\n1. **正常追赶**：落后较多时，从库进入 RECOVERING 追赶 oplog，跟得上就回 `SECONDARY`（落后量大时能持续很久）；\n2. **`rs.freeze()` 或维护窗口**；\n3. **刚重启/掉线重连**，需要重新同步并有 `minValid` 校验；\n4. **落后超过 oplog 窗口** → 需要**全量初始化同步**（`initialSync`），此时会长时间 RECOVERING/STARTUP2。\n\nB/C/D 与这个状态没有直接因果（磁盘满通常导致写失败/退出；主 CPU 高会让追赶变慢但不是状态原因；单次网络抖动会短暂断开后恢复）。\n\n排查链：`rs.status()` 看该成员的 `optime` 与主的差距、`syncingTo`、`lastHeartbeatMessage`；`rs.printReplicationInfo()` 看 oplog 窗口是否够；`db.getSiblingDB('local').oplog.rs.stats()` 看窗口大小；日志里搜 `initial sync`/`recovering`。\n\n处理：\n- 若只是追赶，等（并确认差距在缩小）；\n- 若窗口不够，扩 oplog 或做一次干净的 initialSync；\n- 若是 `rs.freeze` 忘了取消，`rs.freeze(0)` 解除。\n\n案例：某从库维护 3 小时后回来，oplog 窗口只有 2 小时，一直 RECOVERING 且差距不缩小；最终删数据目录重新 `initialSync` 才恢复。",
+    "explanation": "**`RECOVERING` 是「暂时不能提供服务（不参与读、不参与选举），正在追赶或恢复」的状态，常见成因：**\n1. **正常追赶**：落后较多时，从库进入 RECOVERING 追赶 oplog，跟得上就回 `SECONDARY`（落后量大时能持续很久）；\n2. **`rs.freeze()` 或维护窗口**；\n3. **刚重启/掉线重连**，需要重新同步并有 `minValid` 校验；\n4. **落后超过 oplog 窗口** → 需要**全量初始化同步**（`initialSync`），此时会长时间 RECOVERING/STARTUP2。\n\nA/B/C 与这个状态没有直接因果（磁盘满通常导致写失败/退出；主 CPU 高会让追赶变慢但不是状态原因；单次网络抖动会短暂断开后恢复）。\n\n排查链：`rs.status()` 看该成员的 `optime` 与主的差距、`syncingTo`、`lastHeartbeatMessage`；`rs.printReplicationInfo()` 看 oplog 窗口是否够；`db.getSiblingDB('local').oplog.rs.stats()` 看窗口大小；日志里搜 `initial sync`/`recovering`。\n\n处理：\n- 若只是追赶，等（并确认差距在缩小）；\n- 若窗口不够，扩 oplog 或做一次干净的 initialSync；\n- 若是 `rs.freeze` 忘了取消，`rs.freeze(0)` 解除。\n\n案例：某从库维护 3 小时后回来，oplog 窗口只有 2 小时，一直 RECOVERING 且差距不缩小；最终删数据目录重新 `initialSync` 才恢复。",
     "tags": [
       "运维",
       "RECOVERING",
@@ -22009,7 +22009,7 @@
       "B",
       "D"
     ],
-    "explanation": "D 严重错误：删日志会丢失诊断信息，还可能影响 Kafka 的恢复逻辑（`meta.properties`、clean shutdown 标记）。补充正确操作：\n④**不要同时重启多个 Broker**（会失去 quorum）；\n⑤恢复后检查 `UnderReplicatedPartitions` 归零、`OfflinePartitionsCount=0`；\n⑥若用了 `unclean.leader.election.enable=true`，恢复后要**核对数据一致性**（可能已丢消息）；\n⑦**先恢复 ZK/Controller，再恢复 Broker**。",
+    "explanation": "C 严重错误：删日志会丢失诊断信息，还可能影响 Kafka 的恢复逻辑（`meta.properties`、clean shutdown 标记）。补充正确操作：\n④**不要同时重启多个 Broker**（会失去 quorum）；\n⑤恢复后检查 `UnderReplicatedPartitions` 归零、`OfflinePartitionsCount=0`；\n⑥若用了 `unclean.leader.election.enable=true`，恢复后要**核对数据一致性**（可能已丢消息）；\n⑦**先恢复 ZK/Controller，再恢复 Broker**。",
     "tags": [
       "运维",
       "故障恢复",
@@ -22095,7 +22095,7 @@
     "answer": [
       "C"
     ],
-    "explanation": "**Kafka 的数据组织是「Topic → Partition → Replica」三层：Topic 是逻辑概念，Partition 是**并行与顺序的单位**（同一分区内有序），Replica 是分区的**冗余副本**（`replication-factor` 决定有几个）。**\n\n- 每个分区在任一时刻只有 1 个 **leader** 处理读写，其余是 **follower** 同步数据；\n- leader 挂掉后，由 ISR（同步中的副本）里选新 leader；\n- 副本数 ≤ broker 数，否则会有副本分不到 broker。\n\nB 把层级搞反了；C错在副本必然依附于某个分区；D错在副本就在 broker 上（ZooKeeper/KRaft 只存元数据）。\n\n运维要点：\n- `--describe` 能看到每个分区的 leader/replicas/isr；\n- **ISR 收缩**说明有副本同步跟不上（网络或磁盘慢）；\n- 副本数只决定「能容忍几台 broker 挂」，**不提升读吞吐**（只有 leader 提供读，除非用 follower 读特性）。\n\n案例：某 Topic `replication-factor=1`，一台 broker 磁盘故障直接丢数据；改成 3 副本 + `min.insync.replicas=2` 后才具备容错能力。",
+    "explanation": "**Kafka 的数据组织是「Topic → Partition → Replica」三层：Topic 是逻辑概念，Partition 是**并行与顺序的单位**（同一分区内有序），Replica 是分区的**冗余副本**（`replication-factor` 决定有几个）。**\n\n- 每个分区在任一时刻只有 1 个 **leader** 处理读写，其余是 **follower** 同步数据；\n- leader 挂掉后，由 ISR（同步中的副本）里选新 leader；\n- 副本数 ≤ broker 数，否则会有副本分不到 broker。\n\nD 把层级搞反了；A错在副本必然依附于某个分区；B错在副本就在 broker 上（ZooKeeper/KRaft 只存元数据）。\n\n运维要点：\n- `--describe` 能看到每个分区的 leader/replicas/isr；\n- **ISR 收缩**说明有副本同步跟不上（网络或磁盘慢）；\n- 副本数只决定「能容忍几台 broker 挂」，**不提升读吞吐**（只有 leader 提供读，除非用 follower 读特性）。\n\n案例：某 Topic `replication-factor=1`，一台 broker 磁盘故障直接丢数据；改成 3 副本 + `min.insync.replicas=2` 后才具备容错能力。",
     "tags": [
       "原理",
       "分区",
@@ -22275,7 +22275,7 @@
     "answer": [
       "D"
     ],
-    "explanation": "**RabbitMQ 的核心模型是「Producer → Exchange → (routing) → Queue → Consumer」，交换机只做路由、**不存消息**。**\n\n四种常用类型：\n| 类型 | 路由规则 |\n|---|---|\n| `direct` | 按 routing key 精确匹配 |\n| `fanout` | 广播到所有绑定队列 |\n| `topic` | 按通配符模式（`*` 单词、`#` 多个） |\n| `headers` | 按消息头字段匹配 |\n\nA错在交换机不存储（消息存在 Queue 里）；D错在推送由队列→消费者完成；D 与副本无关（RabbitMQ 集群/镜像队列是另一套）。\n\n**高频坑**：\n1. **交换机存在但没有绑定队列**时，消息会被**丢弃**（生产端看不到错误，除非开启 `mandatory` + 处理 `Return`）；\n2. 队列不存在（且未声明）时同样丢；\n3. 声明交换机与队列要一致（`durable`/`autoDelete`/参数），不一致会报 `PRECONDITION_FAILED`。\n\n排查链路：`rabbitmqctl list_exchanges` → `list_bindings` → `list_queues name messages consumers` 看队列是否有消息与消费者。\n\n案例：某次上线把 routing key 改错，消息全进「无绑定」的交换机，生产端无报错、消费端一直空闲；开启 `mandatory` 并记录未路由消息后才暴露问题。",
+    "explanation": "**RabbitMQ 的核心模型是「Producer → Exchange → (routing) → Queue → Consumer」，交换机只做路由、**不存消息**。**\n\n四种常用类型：\n| 类型 | 路由规则 |\n|---|---|\n| `direct` | 按 routing key 精确匹配 |\n| `fanout` | 广播到所有绑定队列 |\n| `topic` | 按通配符模式（`*` 单词、`#` 多个） |\n| `headers` | 按消息头字段匹配 |\n\nC错在交换机不存储（消息存在 Queue 里）；A错在推送由队列→消费者完成；B 与副本无关（RabbitMQ 集群/镜像队列是另一套）。\n\n**高频坑**：\n1. **交换机存在但没有绑定队列**时，消息会被**丢弃**（生产端看不到错误，除非开启 `mandatory` + 处理 `Return`）；\n2. 队列不存在（且未声明）时同样丢；\n3. 声明交换机与队列要一致（`durable`/`autoDelete`/参数），不一致会报 `PRECONDITION_FAILED`。\n\n排查链路：`rabbitmqctl list_exchanges` → `list_bindings` → `list_queues name messages consumers` 看队列是否有消息与消费者。\n\n案例：某次上线把 routing key 改错，消息全进「无绑定」的交换机，生产端无报错、消费端一直空闲；开启 `mandatory` 并记录未路由消息后才暴露问题。",
     "tags": [
       "原理",
       "Exchange",
@@ -22598,7 +22598,7 @@
     "answer": [
       "B"
     ],
-    "explanation": "**这是 RabbitMQ 高可用的两代方案：**\n\n| | 镜像队列（classic mirror） | Quorum Queue（3.8+） |\n|---|---|---|\n| 复制模型 | 全量镜像到多个节点，主节点处理 | **Raft 共识，多数派确认** |\n| 扩展性 | 队列多/节点多时性能衰减明显 | 更适合大规模与多队列 |\n| 一致性 | 弱（切换可能丢少量消息） | 强（基于 Raft） |\n| 内存 | 每节点都存全量 | 也存全量但更省管理开销 |\n\n所以 A错（差异很大）；B错（Quorum 必做复制）；C错（与 Kafka 无关）。\n\n选择建议：\n- **新集群优先 Quorum Queue**（官方推荐，一致性与可运维性更好）；\n- 镜像队列在 3.9+ 已标记为「将废弃」，大集群迁移是趋势；\n- 注意 Quorum Queue 的**性能与延迟**比 classic 略高（Raft 落盘与多数派），极端高吞吐场景要压测。\n\n排查要点：`rabbitmqctl list_queues name type` 能看队列类型；Quorum 的健康用 `rabbitmqctl list_queues name members` 看成员与 leader。\n\n案例：某集群用了上百个镜像队列，节点间全量复制导致内存与网络压力巨大；迁移到 Quorum Queue 并减少队列数量后稳定。",
+    "explanation": "**这是 RabbitMQ 高可用的两代方案：**\n\n| | 镜像队列（classic mirror） | Quorum Queue（3.8+） |\n|---|---|---|\n| 复制模型 | 全量镜像到多个节点，主节点处理 | **Raft 共识，多数派确认** |\n| 扩展性 | 队列多/节点多时性能衰减明显 | 更适合大规模与多队列 |\n| 一致性 | 弱（切换可能丢少量消息） | 强（基于 Raft） |\n| 内存 | 每节点都存全量 | 也存全量但更省管理开销 |\n\n所以 A错（Quorum 必做复制，并非只复制元数据）；C错（与 Kafka 无关）；D错（两者差异很大，也不存在统一的 `x-ha-policy` 参数）。\n\n选择建议：\n- **新集群优先 Quorum Queue**（官方推荐，一致性与可运维性更好）；\n- 镜像队列在 3.9+ 已标记为「将废弃」，大集群迁移是趋势；\n- 注意 Quorum Queue 的**性能与延迟**比 classic 略高（Raft 落盘与多数派），极端高吞吐场景要压测。\n\n排查要点：`rabbitmqctl list_queues name type` 能看队列类型；Quorum 的健康用 `rabbitmqctl list_queues name members` 看成员与 leader。\n\n案例：某集群用了上百个镜像队列，节点间全量复制导致内存与网络压力巨大；迁移到 Quorum Queue 并减少队列数量后稳定。",
     "tags": [
       "选型",
       "镜像队列",
@@ -23533,7 +23533,7 @@
     "answer": [
       "D"
     ],
-    "explanation": "**各 MQ 的顺序保证粒度差别很大，必须按「队列/分区 + 消费并发」来判断：**\n\n| MQ | 顺序保证 |\n|---|---|\n| **Kafka** | **分区内**（同 key 落同分区才有序）；跨分区无序 |\n| **RabbitMQ** | **队列内**，且要求「单消费者串行」；多消费者同时消费同一队列会乱序 |\n| **AWS SQS** | 标准队列**不保证**；FIFO 队列保证（但有吞吐限制） |\n| RocketMQ | 同一 MessageQueue 内有序（顺序消息按 key 选择队列） |\n\nB 是错误认知（没有 MQ 保证全局顺序且高吞吐，二者天生冲突）；A错（跨分区无序是 Kafka 的设计前提）；B错（RabbitMQ 多消费者会并发取消息）。\n\n实践守则：\n1. 需要顺序 → **按业务键分区/路由 + 消费端串行**；\n2. 别为「顺序」牺牲全部并行度（吞吐会崩），按业务键分段即可；\n3. 消费端多线程时要「按 key 分发到同一线程」；\n4. 顺序与幂等要一起考虑（重试/重投都会打乱严格顺序）。\n\n案例：某团队用 RabbitMQ 单队列 + 10 个消费者处理订单，出现「先支付后创建」的乱序日志；改成「按订单号 hash 到多个队列，每个队列单消费者」后有序且仍有并行。",
+    "explanation": "**各 MQ 的顺序保证粒度差别很大，必须按「队列/分区 + 消费并发」来判断：**\n\n| MQ | 顺序保证 |\n|---|---|\n| **Kafka** | **分区内**（同 key 落同分区才有序）；跨分区无序 |\n| **RabbitMQ** | **队列内**，且要求「单消费者串行」；多消费者同时消费同一队列会乱序 |\n| **AWS SQS** | 标准队列**不保证**；FIFO 队列保证（但有吞吐限制） |\n| RocketMQ | 同一 MessageQueue 内有序（顺序消息按 key 选择队列） |\n\nC 是错误认知（没有 MQ 能同时保证全局顺序与高吞吐，二者天生冲突）；A 错（跨分区无序是 Kafka 的设计前提）；B 错（RabbitMQ 多消费者会并发取消息）。\n\n实践守则：\n1. 需要顺序 → **按业务键分区/路由 + 消费端串行**；\n2. 别为「顺序」牺牲全部并行度（吞吐会崩），按业务键分段即可；\n3. 消费端多线程时要「按 key 分发到同一线程」；\n4. 顺序与幂等要一起考虑（重试/重投都会打乱严格顺序）。\n\n案例：某团队用 RabbitMQ 单队列 + 10 个消费者处理订单，出现「先支付后创建」的乱序日志；改成「按订单号 hash 到多个队列，每个队列单消费者」后有序且仍有并行。",
     "tags": [
       "原理",
       "顺序性",
@@ -23897,7 +23897,7 @@
     "answer": [
       "A"
     ],
-    "explanation": "**同一个消费组内，一个 partition 只会分配给组内一个消费者**，所以增加消费者就能分摊分区、提升吞吐（消费者数超过分区数时，多出来的会空闲）。不同消费组互不影响，各自从自己的 offset 消费全量消息，这就是「一条消息被多个业务方各消费一次」的实现方式。\n\nA 会造成消费顺序错乱，Kafka 恰恰禁止；D 由 `log.retention.*` 控制。",
+    "explanation": "**同一个消费组内，一个 partition 只会分配给组内一个消费者**，所以增加消费者就能分摊分区、提升吞吐（消费者数超过分区数时，多出来的会空闲）。不同消费组互不影响，各自从自己的 offset 消费全量消息，这就是「一条消息被多个业务方各消费一次」的实现方式。\n\nD 会造成消费顺序错乱，Kafka 恰恰禁止；B 由 `log.retention.*` 控制。",
     "tags": [
       "原理",
       "Kafka",
@@ -25109,7 +25109,7 @@
       "C",
       "D"
     ],
-    "explanation": "D 是最典型的错误认知：**「备份任务成功」和「能恢复」是两件事**——备份文件可能是坏的、截断的、缺少依赖的。补充正确做法：\n⑤**演练要覆盖「最坏情况」**（如整个实例丢失，而不只是恢复一张表）；\n⑥**记录遇到的问题**（版本不匹配、权限缺失、依赖服务没起）——这些问题在实际故障时会致命；\n⑦**演练结果要归档**（证明「我们有能力恢复」，审计和合规都需要）。核心价值：**演练的真正产出不是「确认备份可用」，而是「发现恢复流程中的坑」**——第一次演练几乎一定会暴露问题。",
+    "explanation": "B 是最典型的错误认知：**「备份任务成功」和「能恢复」是两件事**——备份文件可能是坏的、截断的、缺少依赖的。补充正确做法：\n⑤**演练要覆盖「最坏情况」**（如整个实例丢失，而不只是恢复一张表）；\n⑥**记录遇到的问题**（版本不匹配、权限缺失、依赖服务没起）——这些问题在实际故障时会致命；\n⑦**演练结果要归档**（证明「我们有能力恢复」，审计和合规都需要）。核心价值：**演练的真正产出不是「确认备份可用」，而是「发现恢复流程中的坑」**——第一次演练几乎一定会暴露问题。",
     "tags": [
       "运维",
       "恢复演练",
@@ -26054,7 +26054,7 @@
     "answer": [
       "C"
     ],
-    "explanation": "**对象存储的单个 PUT 有大小上限（如 5GB），且大文件一次性上传失败要全部重来；分片上传解决这两点：**\n1. 切成多个分片（part）**并行上传** → 提升吞吐；\n2. 某分片失败**只重传该分片**；\n3. 支持**断点续传**（记录已上传的 part）；\n4. 最后 `complete multipart upload` 合并成对象。\n\nB 与体积优化无关（小文件反而更适合直接 PUT）；C错在对象存储依然**不支持原地随机改写**（要整对象重写，或分片重传后重组）；D错在 CDN 是分发层，两者不同。\n\n实践要点：\n- 分片大小要权衡（太小请求多、太大重传成本高，常用 8~64MB）；\n- **未完成的分片上传会产生存储与费用**，要配生命周期规则清理（`AbortIncompleteMultipartUpload`）；\n- 计算分片的 `ETag` 校验，避免合并后内容错误；\n- 上传前先做「预签名 URL」让客户端直传，避免过应用服务器带宽。\n\n案例：某系统上传 10GB 备份包经常超时失败，改成分片上传（16MB/片 + 并行 4）+ 断点续传后成功率接近 100%，且应用服务器带宽压力大降。",
+    "explanation": "**对象存储的单个 PUT 有大小上限（如 5GB），且大文件一次性上传失败要全部重来；分片上传解决这两点：**\n1. 切成多个分片（part）**并行上传** → 提升吞吐；\n2. 某分片失败**只重传该分片**；\n3. 支持**断点续传**（记录已上传的 part）；\n4. 最后 `complete multipart upload` 合并成对象。\n\nD 与体积优化无关（小文件反而更适合直接 PUT）；A 错在对象存储依然**不支持原地随机改写**（要整对象重写，或分片重传后重组）；B 错在 CDN 是分发层，两者不同。\n\n实践要点：\n- 分片大小要权衡（太小请求多、太大重传成本高，常用 8~64MB）；\n- **未完成的分片上传会产生存储与费用**，要配生命周期规则清理（`AbortIncompleteMultipartUpload`）；\n- 计算分片的 `ETag` 校验，避免合并后内容错误；\n- 上传前先做「预签名 URL」让客户端直传，避免过应用服务器带宽。\n\n案例：某系统上传 10GB 备份包经常超时失败，改成分片上传（16MB/片 + 并行 4）+ 断点续传后成功率接近 100%，且应用服务器带宽压力大降。",
     "tags": [
       "运维",
       "分片上传",
@@ -27655,7 +27655,7 @@
     "answer": [
       "D"
     ],
-    "explanation": "**`--delete` 让目标端「与源端严格一致」——源端删掉的文件，目标端也会被删掉。** D错（rsync 默认不删源，可用 `--remove-source-files`），A错（不是先清空），B错（那是 `--ignore-existing`）。\n\n**`--delete` 很危险**：源目录写错（如挂载失败变成空目录）会瞬间清空目标端。所以建议先用 `--dry-run` 看一眼，并确认源目录路径末尾有没有斜杠。",
+    "explanation": "**`--delete` 让目标端「与源端严格一致」——源端删掉的文件，目标端也会被删掉。** B错（rsync 默认不删源，可用 `--remove-source-files`），C错（不是先清空），A错（那是 `--ignore-existing`）。\n\n**`--delete` 很危险**：源目录写错（如挂载失败变成空目录）会瞬间清空目标端。所以建议先用 `--dry-run` 看一眼，并确认源目录路径末尾有没有斜杠。",
     "tags": [
       "原理",
       "rsync",
@@ -28527,7 +28527,7 @@
       "B",
       "D"
     ],
-    "explanation": "D 是最危险的做法：**平台快照与原盘共存亡**——存储阵列故障、宿主机故障、管理面被入侵，快照和原盘一起丢。三项正确做法分别解决：一致性（A）、独立性（B）、可用性（C）。补充：\n⑤**备份前要确认 VM 内的数据库已 flush**（否则恢复后可能数据损坏）；\n⑥**保留多个时间点**（防勒索，病毒可能潜伏数周）。核心认知：**「快照是短期后悔药，备份是长期安全网」**，两者不能互相替代。",
+    "explanation": "C 是最危险的做法：**平台快照与原盘共存亡**——存储阵列故障、宿主机故障、管理面被入侵，快照和原盘一起丢。三项正确做法分别解决：一致性（A）、独立性（D）、可验证性（B）。补充：\n⑤**备份前要确认 VM 内的数据库已 flush**（否则恢复后可能数据损坏）；\n⑥**保留多个时间点**（防勒索，病毒可能潜伏数周）。核心认知：**「快照是短期后悔药，备份是长期安全网」**，两者不能互相替代。",
     "tags": [
       "运维",
       "虚拟机备份",
@@ -28700,7 +28700,7 @@
       "B",
       "D"
     ],
-    "explanation": "D 是常见误区：**vCPU 过多会导致「CPU 就绪等待」加剧**（宿主机要同时调度更多 vCPU），且客户机 OS 的调度开销也变大——**「vCPU 数是性能问题的常见来源，不是解决方案」**。三项正确做法针对的正是虚拟化的三大开销：IO（virtio/cache）、网络（多队列）、调度（绑核）。补充：\n⑤**NUMA 亲和**（大内存 VM 要在一个 NUMA 节点内）；\n⑥**大页内存**（减少页表开销）；\n⑦**关闭不必要的设备**（USB、声卡等减少中断）。",
+    "explanation": "C 是常见误区：**vCPU 过多会导致「CPU 就绪等待」加剧**（宿主机要同时调度更多 vCPU），且客户机 OS 的调度开销也变大——**「vCPU 数是性能问题的常见来源，不是解决方案」**。三项正确做法针对的正是虚拟化的三大开销：IO（virtio/cache）、网络（多队列）、调度（绑核）。补充：\n⑤**NUMA 亲和**（大内存 VM 要在一个 NUMA 节点内）；\n⑥**大页内存**（减少页表开销）；\n⑦**关闭不必要的设备**（USB、声卡等减少中断）。",
     "tags": [
       "优化",
       "性能",
@@ -28969,7 +28969,7 @@
     "answer": [
       "D"
     ],
-    "explanation": "**`/dev/kvm` 由内核 KVM 模块创建，没有它 QEMU 只能退化成纯软件模拟（TCG），性能差一个数量级**。排查三步：\n`lsmod | grep kvm` 看 `kvm_intel`/`kvm_amd` 是否加载\n`grep -E 'vmx|svm' /proc/cpuinfo` 看 CPU 是否暴露虚拟化标志\n`dmesg | grep -i kvm` 看加载报错。宿主本身是虚机时还要开嵌套虚拟化（`kvm_intel nested=1`）。**B 无关**，磁盘格式不影响设备节点\n**C 报的是内存分配失败**\n**D 表现为 guest 内看不到磁盘**，而不是宿主缺 `/dev/kvm`。",
+    "explanation": "**`/dev/kvm` 由内核 KVM 模块创建，没有它 QEMU 只能退化成纯软件模拟（TCG），性能差一个数量级**。排查三步：\n`lsmod | grep kvm` 看 `kvm_intel`/`kvm_amd` 是否加载\n`grep -E 'vmx|svm' /proc/cpuinfo` 看 CPU 是否暴露虚拟化标志\n`dmesg | grep -i kvm` 看加载报错。宿主本身是虚机时还要开嵌套虚拟化（`kvm_intel nested=1`）。**A 无关**，磁盘格式不影响设备节点\n**C 报的是内存分配失败**\n**B 表现为 guest 内看不到磁盘**，而不是宿主缺 `/dev/kvm`。",
     "tags": [
       "排查",
       "KVM",
@@ -29148,7 +29148,7 @@
     "answer": [
       "A"
     ],
-    "explanation": "**`ls -l` 报的是逻辑大小（apparent size），`du` 报的是实际占用块数**\nqcow2 与 raw 稀疏文件都只按写入分配块，所以两者能差很大。这也解释了「宿主机 `df` 快满但 `du` 加起来没那么大」的情形——反过来，**若 `du` 与 `df` 差距大且删了文件没释放，才是 `lsof +L1` 查被占用句柄**。**B 是误判**（真损坏报的是 IO 错误）\n**C 快照是独立文件，不会计入该文件逻辑大小**\n**D 不影响大小统计**。",
+    "explanation": "**`ls -l` 报的是逻辑大小（apparent size），`du` 报的是实际占用块数**\nqcow2 与 raw 稀疏文件都只按写入分配块，所以两者能差很大。这也解释了「宿主机 `df` 快满但 `du` 加起来没那么大」的情形——反过来，**若 `du` 与 `df` 差距大且删了文件没释放，才是 `lsof +L1` 查被占用句柄**。**D 是误判**（真损坏报的是 IO 错误）\n**B 快照是独立文件，不会计入该文件逻辑大小**\n**C 不影响大小统计**（锁住只会导致打不开，不改变已分配的块数）。",
     "tags": [
       "运维",
       "稀疏文件",
@@ -29576,7 +29576,7 @@
     "answer": [
       "A"
     ],
-    "explanation": "这两个是**运维最常用的「单虚机指标」入口**：`virsh domblkstat vm1 vda` 给 `rd_req/rd_bytes/wr_req/wr_bytes/flush_req`，能立刻判断某台虚机是不是 IO 大户；`virsh domifstat vm1 vnet0` 给 `rx_bytes/tx_bytes/rx_packets/tx_packets`，用来区分「guest 没发出去」还是「宿主没收到」。想看全量聚合用 `virsh domstats --io --block`，能给 JSON 便于脚本采集。\n\n**B 是 `domstats --cpu-total` 与 `dommemstat`**。注意这些是宿主侧计数，与 guest 内 `iostat` 会有偏差（驱动队列与缓存）。",
+    "explanation": "这两个是**运维最常用的「单虚机指标」入口**：`virsh domblkstat vm1 vda` 给 `rd_req/rd_bytes/wr_req/wr_bytes/flush_req`，能立刻判断某台虚机是不是 IO 大户；`virsh domifstat vm1 vnet0` 给 `rx_bytes/tx_bytes/rx_packets/tx_packets`，用来区分「guest 没发出去」还是「宿主没收到」。想看全量聚合用 `virsh domstats --io --block`，能给 JSON 便于脚本采集。\n\n**C 是 `domstats --cpu-total` 与 `dommemstat`**。注意这些是宿主侧计数，与 guest 内 `iostat` 会有偏差（驱动队列与缓存）。",
     "tags": [
       "运维",
       "virsh",
@@ -29684,7 +29684,7 @@
     "answer": [
       "D"
     ],
-    "explanation": "**`cache=writeback` 让 QEMU 用宿主的 page cache，并且在数据只进内存时就向 guest 回报写完成**——对 MySQL/PG 这类靠 `fsync` 保证持久性的应用，这意味着「已提交」的事务可能只在宿主内存里，**宿主断电/崩溃即丢**，破坏 ACID 的 D。安全选法是 `cache=none`（direct IO，绕过宿主缓存）或 `cache=writethrough`（安全但写放慢），`cache=unsafe` 更危险（连 guest 的 flush 都忽略）。**B 无依据**\n**C 无关**\n**D 恰恰相反**，writeback 反而更容易迁移（脏页在内存里，但迁移后要靠存储一致性）。",
+    "explanation": "**`cache=writeback` 让 QEMU 用宿主的 page cache，并且在数据只进内存时就向 guest 回报写完成**——对 MySQL/PG 这类靠 `fsync` 保证持久性的应用，这意味着「已提交」的事务可能只在宿主内存里，**宿主断电/崩溃即丢**，破坏 ACID 的 D。安全选法是 `cache=none`（direct IO，绕过宿主缓存）或 `cache=writethrough`（安全但写放慢），`cache=unsafe` 更危险（连 guest 的 flush 都忽略）。**A 无依据**\n**C 无关**\n**B 恰恰相反**，writeback 反而更容易迁移（脏页在内存里，但迁移后要靠存储一致性）。",
     "tags": [
       "原理",
       "cache",
@@ -29792,7 +29792,7 @@
     "answer": [
       "A"
     ],
-    "explanation": "**`%st`（steal time）是「hypervisor 把本该给这个 vCPU 的物理时间给了别人」的比例**，本质是 CPU 争抢的量化指标，通常出现在 CPU 超分过高、邻居虚机尖峰、绑核冲突时。判断链路：\nguest `top` 看 `%st` → 宿主 `virsh domstats --cpu-total` 看 `vcpu.time`/等待 → 宿主 `top`/`pidstat` 看是不是某台虚机的 QEMU 线程吃满 → `virsh vcpuinfo` 看 vCPU 是否长期 `wait time` 高。**B 表现为 IO 错误或 `%iowait` 高**\n**C 表现为 `si/so` 与 swap 使用**\n**D 表现为重传与延迟**。注意 `%st` 高不等于宿主机 load 高——超分环境下宿主可能只跑到 60%，但 vCPU 排队已经很严重。",
+    "explanation": "**`%st`（steal time）是「hypervisor 把本该给这个 vCPU 的物理时间给了别人」的比例**，本质是 CPU 争抢的量化指标，通常出现在 CPU 超分过高、邻居虚机尖峰、绑核冲突时。判断链路：\nguest `top` 看 `%st` → 宿主 `virsh domstats --cpu-total` 看 `vcpu.time`/等待 → 宿主 `top`/`pidstat` 看是不是某台虚机的 QEMU 线程吃满 → `virsh vcpuinfo` 看 vCPU 是否长期 `wait time` 高。**D 表现为 IO 错误或 `%iowait` 高**\n**C 表现为 `si/so` 与 swap 使用**\n**B 表现为重传与延迟**。注意 `%st` 高不等于宿主机 load 高——超分环境下宿主可能只跑到 60%，但 vCPU 排队已经很严重。",
     "tags": [
       "运维",
       "steal",
@@ -30007,7 +30007,7 @@
     "answer": [
       "D"
     ],
-    "explanation": "**单队列 virtio-net 的所有收发都挤在一对环形队列上，vCPU 一多就出现锁竞争，`%sy` 飙高而吞吐上不去**。多队列给每个 vCPU 分配独立队列（`<driver queues='4'/>`），配合 guest 内 `ethtool -L eth0 combined 4`（需驱动与内核支持）可显著提升小包场景吞吐。前提有三：\n① QEMU/libvirt 版本支持；\n② guest 网卡驱动支持多队列；\n③ 队列数与 vCPU 数匹配（开太多反而增加中断开销）。**B 错**，它改善的是虚拟化路径效率不是物理带宽；**C 错**，仍然需要 virtio 驱动；**D 无关**。",
+    "explanation": "**单队列 virtio-net 的所有收发都挤在一对环形队列上，vCPU 一多就出现锁竞争，`%sy` 飙高而吞吐上不去**。多队列给每个 vCPU 分配独立队列（`<driver queues='4'/>`），配合 guest 内 `ethtool -L eth0 combined 4`（需驱动与内核支持）可显著提升小包场景吞吐。前提有三：\n① QEMU/libvirt 版本支持；\n② guest 网卡驱动支持多队列；\n③ 队列数与 vCPU 数匹配（开太多反而增加中断开销）。**A 错**，它改善的是虚拟化路径效率不是物理带宽；**B 错**，仍然需要 virtio 驱动；**C 无关**。",
     "tags": [
       "原理",
       "virtio-net",
@@ -31158,7 +31158,7 @@
     "answer": [
       "A"
     ],
-    "explanation": "**热迁移（live migration）= 运行中迁移，业务几乎无感知**：先同步内存页，最后短暂暂停（毫秒级）切换。它要求：**共享存储（或块迁移）**、**CPU 特性兼容**、**源与目标网络互通**。\n\nA 是存储迁移（storage migration），C 是 P2V，D 是快照。**热迁移最常见的失败原因是 CPU 型号不兼容**（可用 `host-model`/`host-passthrough` 缓解）。",
+    "explanation": "**热迁移（live migration）= 运行中迁移，业务几乎无感知**：先同步内存页，最后短暂暂停（毫秒级）切换。它要求：**共享存储（或块迁移）**、**CPU 特性兼容**、**源与目标网络互通**。\n\nC 是存储迁移（storage migration），D 是 P2V，B 是快照。**热迁移最常见的失败原因是 CPU 型号不兼容**（可用 `host-model`/`host-passthrough` 缓解）。",
     "tags": [
       "运维",
       "虚拟化",
@@ -31591,7 +31591,7 @@
     "answer": [
       "D"
     ],
-    "explanation": "## 一、先算清楚超分比\n\n```\n超分比 = 分配的 vCPU 总数 / 物理核总数\n       = 4000 / 2000\n       = 2 : 1\n```\n\n**先排除明显错误的算法**：\n\n```\n超分比不是「物理核 / vCPU」= 0.5:1（D 错，方向反了）\n超分比不是「虚机数 / 物理核」= 800/2000（跟 CPU 没关系）\n```\n\n## 二、2:1 合理吗\n\n```\n经验值（业界常见区间）：\n\n  CPU 密集型（编译、转码、科学计算）：1:1 – 1.5:1\n  → 这类负载真的要用满 CPU，超分会导致严重争抢\n\n  一般业务（Web、API、中间件）：2:1 – 4:1\n  → 平均利用率 20–40%，超分有空间\n\n  VDI / 桌面虚拟化：6:1 – 10:1\n  → 用户大部分时间在打字、看网页，CPU 几乎空闲\n\n  测试/开发环境：4:1 – 8:1\n```\n\n**2:1 本身不是问题，问题是「负载类型匹配吗」。**\n\n## 三、怎么判断是否合理\n\n```\n关键指标：CPU Ready Time（就绪时间）\n  → 虚机想跑但拿不到物理 CPU 的等待时间\n\n  < 5%    健康\n  5–10%   需要关注\n  > 10%   超分过度，性能明显下降\n```\n\n```bash\n# VMware 里查看\nesxtop -a    # 看 PCPU 使用率、%RDY\n\n# 每个虚机的 CPU Ready\n# vSphere Client → 虚机 → 性能 → CPU → Ready\n```\n\n**另一个指标：实际物理 CPU 利用率**\n\n```\n如果物理 CPU 平均利用率只有 15%\n  → 2:1 还有提升空间（可以到 3:1 或 4:1）\n\n如果物理 CPU 平均已经 70%+\n  → 2:1 已经偏紧，峰值时会争抢\n```\n\n## 四、其他选项的分析\n\n**B 错（超分比 5:1）**：计算结果错误。\n从选项设计看，它混淆了「vCPU 总数」和「虚机数量」：\n800 台虚机 × 5 vCPU = 4000，所以可能是拿「虚机数」当分母算错了。\n\n**C 错（继续提高超分）**：**在不知道负载类型的情况下不能说「可以继续提」**。\n如果这 800 台虚机里有大量编译、转码任务，2:1 已经会造成严重争抢，\n再超分就是事故。而且题干没给利用率数据，不能假定「保守」。\n\n**A 错（0.4:1）**：计算公式颠倒。\n如果真是 0.4:1（物理核远超 vCPU），那确实是严重浪费，\n但那不是本题的数字（4000 vCPU > 2000 核，必然是超分不是欠分）。\n\n## 五、正确的优化路径\n\n```\n第 1 步：量化现状\n  - 物理 CPU 平均利用率\n  - 各虚机的 CPU Ready Time\n  - 找出「分配大但用得少」的虚机\n\n第 2 步：rightsizing（比调超分比更重要）\n  800 台虚机里，通常有 30–50% 的 vCPU 分配是虚高的\n  → 一台配 8 vCPU 实际只用 1 核的虚机，降到 2 vCPU\n  → 释放出的额度可以做更多事，而不需要动超分比\n\n第 3 步：再评估超分比\n  rightsizing 之后，4000 vCPU 可能降到 2500\n  这时 2:1 变成 1.25:1，反而有余量\n```\n\n**核心观点**：**先做 rightsizing，再谈超分**。\n盲目提高超分比是把风险转嫁给所有业务，而 rightsizing 只影响用得少的那些。\n\n## 六、内存超分要更谨慎\n\n```\nCPU 超分是「时间维度」的复用（时间片轮转）\n内存超分是「空间维度」的赌注（赌不会同时用满）\n\n内存超分的后果：\n  → ballooning（气球驱动回收）\n  → swapping（性能暴跌）\n  → 最坏情况：虚机 OOM\n\n经验值：\n  内存超分 1:1 – 1.2:1（保守）\n  1.5:1 已属激进\n  > 2:1 基本不推荐\n```",
+    "explanation": "## 一、先算清楚超分比\n\n```\n超分比 = 分配的 vCPU 总数 / 物理核总数\n       = 4000 / 2000\n       = 2 : 1\n```\n\n**先排除明显错误的算法**：\n\n```\n超分比不是「物理核 / vCPU」= 0.5:1（A 错，方向反了）\n超分比不是「虚机数 / 物理核」= 800/2000（跟 CPU 没关系）\n```\n\n## 二、2:1 合理吗\n\n```\n经验值（业界常见区间）：\n\n  CPU 密集型（编译、转码、科学计算）：1:1 – 1.5:1\n  → 这类负载真的要用满 CPU，超分会导致严重争抢\n\n  一般业务（Web、API、中间件）：2:1 – 4:1\n  → 平均利用率 20–40%，超分有空间\n\n  VDI / 桌面虚拟化：6:1 – 10:1\n  → 用户大部分时间在打字、看网页，CPU 几乎空闲\n\n  测试/开发环境：4:1 – 8:1\n```\n\n**2:1 本身不是问题，问题是「负载类型匹配吗」。**\n\n## 三、怎么判断是否合理\n\n```\n关键指标：CPU Ready Time（就绪时间）\n  → 虚机想跑但拿不到物理 CPU 的等待时间\n\n  < 5%    健康\n  5–10%   需要关注\n  > 10%   超分过度，性能明显下降\n```\n\n```bash\n# VMware 里查看\nesxtop -a    # 看 PCPU 使用率、%RDY\n\n# 每个虚机的 CPU Ready\n# vSphere Client → 虚机 → 性能 → CPU → Ready\n```\n\n**另一个指标：实际物理 CPU 利用率**\n\n```\n如果物理 CPU 平均利用率只有 15%\n  → 2:1 还有提升空间（可以到 3:1 或 4:1）\n\n如果物理 CPU 平均已经 70%+\n  → 2:1 已经偏紧，峰值时会争抢\n```\n\n## 四、其他选项的分析\n\n**B 错（超分比 5:1）**：计算结果错误。\n从选项设计看，它混淆了「vCPU 总数」和「虚机数量」：\n800 台虚机 × 5 vCPU = 4000，所以可能是拿「虚机数」当分母算错了。\n\n**C 错（继续提高超分）**：**在不知道负载类型的情况下不能说「可以继续提」**。\n如果这 800 台虚机里有大量编译、转码任务，2:1 已经会造成严重争抢，\n再超分就是事故。而且题干没给利用率数据，不能假定「保守」。\n\n**A 错（0.4:1）**：计算公式颠倒。\n如果真是 0.4:1（物理核远超 vCPU），那确实是严重浪费，\n但那不是本题的数字（4000 vCPU > 2000 核，必然是超分不是欠分）。\n\n## 五、正确的优化路径\n\n```\n第 1 步：量化现状\n  - 物理 CPU 平均利用率\n  - 各虚机的 CPU Ready Time\n  - 找出「分配大但用得少」的虚机\n\n第 2 步：rightsizing（比调超分比更重要）\n  800 台虚机里，通常有 30–50% 的 vCPU 分配是虚高的\n  → 一台配 8 vCPU 实际只用 1 核的虚机，降到 2 vCPU\n  → 释放出的额度可以做更多事，而不需要动超分比\n\n第 3 步：再评估超分比\n  rightsizing 之后，4000 vCPU 可能降到 2500\n  这时 2:1 变成 1.25:1，反而有余量\n```\n\n**核心观点**：**先做 rightsizing，再谈超分**。\n盲目提高超分比是把风险转嫁给所有业务，而 rightsizing 只影响用得少的那些。\n\n## 六、内存超分要更谨慎\n\n```\nCPU 超分是「时间维度」的复用（时间片轮转）\n内存超分是「空间维度」的赌注（赌不会同时用满）\n\n内存超分的后果：\n  → ballooning（气球驱动回收）\n  → swapping（性能暴跌）\n  → 最坏情况：虚机 OOM\n\n经验值：\n  内存超分 1:1 – 1.2:1（保守）\n  1.5:1 已属激进\n  > 2:1 基本不推荐\n```",
     "tags": [
       "成本",
       "虚拟化",
@@ -32061,7 +32061,7 @@
       "C",
       "D"
     ],
-    "explanation": "D 是最常见的误解：**Git 会永久保留历史里的所有版本**——即使后来删除了文件，它仍存在于历史中，仓库体积不会减少。要真正移除必须**改写历史**（`git filter-repo`），而这会让所有 commit hash 改变、所有协作者必须重新 clone。三项正确做法分别解决「clone 慢」（A、B）和「大文件存储」（C）。补充：\n⑤**`.gitignore` 预防**（构建产物、`node_modules`、二进制文件）；\n⑥**pre-commit 检查大文件**（推送前拦住）。",
+    "explanation": "A 是最常见的误解：**Git 会永久保留历史里的所有版本**——即使后来删除了文件，它仍存在于历史中，仓库体积不会减少。要真正移除必须**改写历史**（`git filter-repo`），而这会让所有 commit hash 改变、所有协作者必须重新 clone。三项正确做法分别解决「clone 慢」（B、C）和「大文件存储」（D）。补充：\n⑤**`.gitignore` 预防**（构建产物、`node_modules`、二进制文件）；\n⑥**pre-commit 检查大文件**（推送前拦住）。",
     "tags": [
       "运维",
       "大仓库",
@@ -32112,7 +32112,7 @@
       "C",
       "D"
     ],
-    "explanation": "D 完全错误且危险：**公开仓库 = 内部代码泄漏**，且与性能无关（浏览器缓存对 git clone 无效）。三项正确方向分别对应：仓库体积（A）、元数据规模（B）、服务端性能（C）。**「分支和标签太多」的影响**：Git 在 clone/fetch 时要协商所有 refs，几万个标签会明显拖慢。**补充**：\n⑤**浅克隆/部分克隆**（用户侧立即见效）；\n⑥**Gitaly 的并发与缓存配置**。核心：**「仓库变慢」通常是「仓库太大」+「服务端资源不足」的组合**。",
+    "explanation": "A 完全错误且危险：**公开仓库 = 内部代码泄漏**，且与性能无关（浏览器缓存对 git clone 无效）。三项正确方向分别对应：仓库体积（B）、元数据规模（C）、服务端性能（D）。**「分支和标签太多」的影响**：Git 在 clone/fetch 时要协商所有 refs，几万个标签会明显拖慢。**补充**：\n⑤**浅克隆/部分克隆**（用户侧立即见效）；\n⑥**Gitaly 的并发与缓存配置**。核心：**「仓库变慢」通常是「仓库太大」+「服务端资源不足」的组合**。",
     "tags": [
       "优化",
       "仓库变慢",
@@ -32521,7 +32521,7 @@
     "answer": [
       "A"
     ],
-    "explanation": "**`git log -S` 是按「内容出现次数的变化」筛选提交**，即 pickaxe：\n某次提交让该字符串的计数变了，就列出来。配 `-p` 能直接看上下文，配 `--oneline` 只看标题。近亲 `git log -G\"正则\"` 是按 diff 行内容匹配（范围更宽）。典型用途：定位「某个危险配置/硬编码密钥是哪次引入的」，比全库 grep 历史快得多。**B 只看当前工作区状态**\n**C 看远端地址**\n**D 看暂存栈**。实战建议：先用 `-S` 缩小到几次提交，再用 `git show <sha>` 逐一看。",
+    "explanation": "**`git log -S` 是按「内容出现次数的变化」筛选提交**，即 pickaxe：\n某次提交让该字符串的计数变了，就列出来。配 `-p` 能直接看上下文，配 `--oneline` 只看标题。近亲 `git log -G\"正则\"` 是按 diff 行内容匹配（范围更宽）。典型用途：定位「某个危险配置/硬编码密钥是哪次引入的」，比全库 grep 历史快得多。**D 只看当前工作区状态**\n**B 看远端地址**\n**C 看暂存栈**。实战建议：先用 `-S` 缩小到几次提交，再用 `git show <sha>` 逐一看。",
     "tags": [
       "排查",
       "git-log",
@@ -32808,7 +32808,7 @@
     "answer": [
       "B"
     ],
-    "explanation": "**`--amend` 是「重做最后一次提交」：\n把当前暂存区内容并进去、或改提交说明，生成一个新 SHA（旧提交被替换）**。因为改变了历史，**已经推送的提交再 amend 会让远端与本地分叉，必须 force push，进而影响所有协作者**。所以规矩是：只在本地/自己分支上用\n合并进主干后要改说明只能接受「不再改」。想连作者一起改：`git commit --amend --author=\"张三 <mail>\"`\n只改说明：`--amend -m`。**B 是共享分支的禁忌**\n**C 是 `git revert`（保留历史）或 `git reset`（改写历史）**\n**D 是 merge/rebase**。",
+    "explanation": "**`--amend` 是「重做最后一次提交」：\n把当前暂存区内容并进去、或改提交说明，生成一个新 SHA（旧提交被替换）**。因为改变了历史，**已经推送的提交再 amend 会让远端与本地分叉，必须 force push，进而影响所有协作者**。所以规矩是：只在本地/自己分支上用\n合并进主干后要改说明只能接受「不再改」。想连作者一起改：`git commit --amend --author=\"张三 <mail>\"`\n只改说明：`--amend -m`。**B 是共享分支的禁忌**\n**D 是 `git revert`（保留历史）或 `git reset`（改写历史）**\n**C 是 merge/rebase**。",
     "tags": [
       "运维",
       "amend",
@@ -33561,7 +33561,7 @@
     "answer": [
       "C"
     ],
-    "explanation": "**pending 说明 job 找不到可用 Runner**，三查：\n① 项目/群组设置里可用 Runner 列表是否在线（`gitlab-runner verify`、Runner 页面绿点）；\n② **job 的 `tags` 必须与 Runner 注册时的 tag 完全匹配**（一个 tag 写错就永远 pending，这是最高频原因）；\n③ Runner 的 `concurrent`（全局并发）与 `limit`（单 Runner 并发）是否已跑满——跑满时新 job 只能排队。还有两个隐蔽点：protected 分支的 job 只能跑在 `protected` 的 Runner 上；`resource_group` 串行锁也会让 job 排队。**B 无关**（镜像错误会失败不会 pending）；**C 是存储满，报错不是 pending**；**D 无关**。",
+    "explanation": "**pending 说明 job 找不到可用 Runner**，三查：\n① 项目/群组设置里可用 Runner 列表是否在线（`gitlab-runner verify`、Runner 页面绿点）；\n② **job 的 `tags` 必须与 Runner 注册时的 tag 完全匹配**（一个 tag 写错就永远 pending，这是最高频原因）；\n③ Runner 的 `concurrent`（全局并发）与 `limit`（单 Runner 并发）是否已跑满——跑满时新 job 只能排队。还有两个隐蔽点：protected 分支的 job 只能跑在 `protected` 的 Runner 上；`resource_group` 串行锁也会让 job 排队。**B 无关**（镜像错误会失败不会 pending）；**D 是存储满，报错不是 pending**；**A 无关**。",
     "tags": [
       "排查",
       "Runner",
@@ -35989,7 +35989,7 @@
     "answer": [
       "C"
     ],
-    "explanation": "**分层很清楚：input 是「采集任务的定义」（`filestream`/`log`/`container`，指定 paths、fields、multiline），harvester 是「运行时的读取器」**——每个被匹配到的文件都会起一个 harvester，逐行读取并带上 `@timestamp`、`log.file.path` 等元数据，交给 processor/libbeat 输出。这解释了两个常见现象：\n① 文件很多时 harvester 数量暴涨，**内存与 fd 成为瓶颈**（`harvester_limit` 可限制）；\n② 文件被 rename/rotate 后 harvester 要重新发现，可能出现「轮转后丢了最后几行」（配合 `close_inactive`、`clean_inactive` 调优）。**A错**，概念不同层级；**C 颠倒**；**C错**，跨平台通用。",
+    "explanation": "**分层很清楚：input 是「采集任务的定义」（`filestream`/`log`/`container`，指定 paths、fields、multiline），harvester 是「运行时的读取器」**——每个被匹配到的文件都会起一个 harvester，逐行读取并带上 `@timestamp`、`log.file.path` 等元数据，交给 processor/libbeat 输出。这解释了两个常见现象：\n① 文件很多时 harvester 数量暴涨，**内存与 fd 成为瓶颈**（`harvester_limit` 可限制）；\n② 文件被 rename/rotate 后 harvester 要重新发现，可能出现「轮转后丢了最后几行」（配合 `close_inactive`、`clean_inactive` 调优）。**B错**，概念不同层级；**D 颠倒**；**A错**，跨平台通用。",
     "tags": [
       "运维",
       "Filebeat",
@@ -36025,7 +36025,7 @@
     "answer": [
       "C"
     ],
-    "explanation": "**Logstash 的 pipeline 就是 input → filter → output 三段**：\ninput 从 Beats/Kafka/文件读入\nfilter 做解析与改写（`grok`、`date`、`mutate`、`geoip`）\noutput 写到 ES/Kafka/文件。**filter 段可省略**（纯转发时不需要）。**B 是 Fluentd 的模型（source/match）与 Java NIO 的概念**，别混\n**C/D 不是 Logstash 语法**。运维上还要知道：`--config.test_and_exchange` 或 `-t` 必须先测配置再重启，否则一个 grok 写错就整个 pipeline 起不来\n`pipeline.workers` 默认等于 CPU 核数，`pipeline.batch.size` 影响吞吐与延迟。",
+    "explanation": "**Logstash 的 pipeline 就是 input → filter → output 三段**：\ninput 从 Beats/Kafka/文件读入\nfilter 做解析与改写（`grok`、`date`、`mutate`、`geoip`）\noutput 写到 ES/Kafka/文件。**filter 段可省略**（纯转发时不需要）。**B 是 Fluentd 的模型（source/match）与 Java NIO 的概念**，别混\n**A/D 不是 Logstash 语法**。运维上还要知道：`--config.test_and_exchange` 或 `-t` 必须先测配置再重启，否则一个 grok 写错就整个 pipeline 起不来\n`pipeline.workers` 默认等于 CPU 核数，`pipeline.batch.size` 影响吞吐与延迟。",
     "tags": [
       "运维",
       "Logstash",
@@ -36133,7 +36133,7 @@
     "answer": [
       "B"
     ],
-    "explanation": "**主分片数决定了路由公式（`hash(routing) % 主分片数`），改它等于把所有文档的位置重算一遍，所以 ES 明确不支持在线修改 `number_of_shards`**。标准做法：\n① `PUT /new-index` 指定新分片数；\n② `POST _reindex` 带 `source` 与 `dest`（大索引要按时间切片分批、加 `wait_for_completion=false`）；\n③ 用 `_aliases` 原子切换（`remove` 旧索引 + `add` 新索引，同一请求里做）；\n④ 确认后才删旧索引。**副本数 `number_of_replicas` 才是随时可改的**，这是最容易混的点。**B 会直接报错**；**B错**，分片不在 mapping 里；**C错**，重启不会改分片数。",
+    "explanation": "**主分片数决定了路由公式（`hash(routing) % 主分片数`），改它等于把所有文档的位置重算一遍，所以 ES 明确不支持在线修改 `number_of_shards`**。标准做法：\n① `PUT /new-index` 指定新分片数；\n② `POST _reindex` 带 `source` 与 `dest`（大索引要按时间切片分批、加 `wait_for_completion=false`）；\n③ 用 `_aliases` 原子切换（`remove` 旧索引 + `add` 新索引，同一请求里做）；\n④ 确认后才删旧索引。**副本数 `number_of_replicas` 才是随时可改的**，这是最容易混的点。**A 会直接报错**；**D错**，分片不在 mapping 里；**C错**，重启不会改分片数。",
     "tags": [
       "运维",
       "分片数",
@@ -36637,7 +36637,7 @@
     "answer": [
       "A"
     ],
-    "explanation": "**默认阈值是 `low: 85%`、`high: 90%`、`flood_stage: 95%`**，效果逐级加重：\n① **low** → 该节点不再接受新的分片分配（但已有分片照常读写）；\n② **high** → 开始把该节点上的分片迁到别的节点；\n③ **flood_stage** → **所有该节点的索引被置为「只读」（`index.blocks.read_only_allow_delete`），写入直接报 `index read-only`**。这是日志平台最常见的事故形态：写入突然全失败，`_cat/indices` 里看 `status` 与 `_settings` 能发现 block。处置：清理/删除旧索引或扩盘，然后**必须显式解锁**（`PUT _all/_settings {\"index.blocks.read_only_allow_delete\": null}`），只删数据不会自动解锁。**B 只有 flood 会导致只读**；**A错**，ES 不自动删数据；**B错**，与快照无关。",
+    "explanation": "**默认阈值是 `low: 85%`、`high: 90%`、`flood_stage: 95%`**，效果逐级加重：\n① **low** → 该节点不再接受新的分片分配（但已有分片照常读写）；\n② **high** → 开始把该节点上的分片迁到别的节点；\n③ **flood_stage** → **所有该节点的索引被置为「只读」（`index.blocks.read_only_allow_delete`），写入直接报 `index read-only`**。这是日志平台最常见的事故形态：写入突然全失败，`_cat/indices` 里看 `status` 与 `_settings` 能发现 block。处置：清理/删除旧索引或扩盘，然后**必须显式解锁**（`PUT _all/_settings {\"index.blocks.read_only_allow_delete\": null}`），只删数据不会自动解锁。**D 只有 flood 会导致只读**；**C错**，ES 不自动删数据；**B错**，与快照无关。",
     "tags": [
       "运维",
       "磁盘水位",
@@ -36673,7 +36673,7 @@
     "answer": [
       "C"
     ],
-    "explanation": "**dynamic mapping 是「按第一条文档猜类型」**：\n某服务先写了一条 `2026-10-30` 形态的值，字段被猜成 `date`\n之后写入非日期字符串就报 `mapper_parsing_exception`，而**类型一旦建立就改不回来（只能 reindex 到新索引）**。根治靠模板：在 index template 里提前写清每个字段的类型，并采用 `dynamic: strict`（未知字段直接拒绝，问题在测试期暴露）或 `false`（忽略未知字段不索引）。**A错**：`dynamic` 是索引级设置，且关掉不等于已定义字段类型\n**C 是反复救火，成本高**\n**B错**，`_source` 排除不影响索引与解析。配套排查命令：`GET logs-app/_mapping` 看实际类型，`GET logs-app/_search?q=...` 看报错里的字段名。",
+    "explanation": "**dynamic mapping 是「按第一条文档猜类型」**：\n某服务先写了一条 `2026-10-30` 形态的值，字段被猜成 `date`\n之后写入非日期字符串就报 `mapper_parsing_exception`，而**类型一旦建立就改不回来（只能 reindex 到新索引）**。根治靠模板：在 index template 里提前写清每个字段的类型，并采用 `dynamic: strict`（未知字段直接拒绝，问题在测试期暴露）或 `false`（忽略未知字段不索引）。**A错**：`dynamic` 是索引级设置，且关掉不等于已定义字段类型\n**D 是反复救火，成本高**（重建后 dynamic 会重新推断，问题过几天又回来）\n**B错**，`_source` 排除不影响索引与解析。配套排查命令：`GET logs-app/_mapping` 看实际类型，`GET logs-app/_search?q=...` 看报错里的字段名。",
     "tags": [
       "排查",
       "mapping",
@@ -36780,7 +36780,7 @@
     "answer": [
       "A"
     ],
-    "explanation": "**默认的 `queue.type: memory` 在 Logstash 重启时队列里的数据全部消失**；改 `queue.type: persisted`（PQ）后事件写入磁盘队列，**重启后继续消费**，这是「日志链路不丢」的关键一环（另一环是 input 端 Filebeat 的 registry 与 Kafka 的持久化）。代价与注意点：\n① 磁盘 IO 增加，队列目录要放在快 SSD 上；\n② `queue.max_bytes` 与 `path.queue` 要规划，写满后 input 会被阻塞（这是**背压**，比丢数据好）；\n③ PQ 不能跨大版本直接复用，升级前要排空。**A错**，output 是必配；**B错**，解析仍在 filter；**C错**，PQ 不做水平扩展。",
+    "explanation": "**默认的 `queue.type: memory` 在 Logstash 重启时队列里的数据全部消失**；改 `queue.type: persisted`（PQ）后事件写入磁盘队列，**重启后继续消费**，这是「日志链路不丢」的关键一环（另一环是 input 端 Filebeat 的 registry 与 Kafka 的持久化）。代价与注意点：\n① 磁盘 IO 增加，队列目录要放在快 SSD 上；\n② `queue.max_bytes` 与 `path.queue` 要规划，写满后 input 会被阻塞（这是**背压**，比丢数据好）；\n③ PQ 不能跨大版本直接复用，升级前要排空。**D错**，output 是必配；**C错**，解析仍在 filter；**B错**，PQ 不做水平扩展。",
     "tags": [
       "运维",
       "Logstash",
@@ -39780,7 +39780,7 @@
     "answer": [
       "C"
     ],
-    "explanation": "**幂等的本质是「状态收敛」而不是「执行动作」**：`file: state=directory` 无论跑多少次结果都一样；而 `shell: mkdir /data` 第二次会报错/变成非幂等。为什么是第一要求：\n① **失败可重跑**（跑到第 40 台断了，修完从头再跑不会把前 39 台搞坏）；\n② **可作为「定期收敛」的基线**（配 drift 检查）；\n③ **变更可回滚**（`state: absent` 也是幂等）；\n④ review 与测试有意义。Ansible 并不强制——**`shell`/`command` 默认不幂等**，要靠 `creates`/`removes`、`changed_when`、或专用模块来补齐。**A错**，幂等模块通常更快是因为它「没事就不动」，但不是定义；**B错**；**C错**。衡量手段：**第二次执行应显示 `changed=0`**，这是最实用的验收标准。",
+    "explanation": "**幂等的本质是「状态收敛」而不是「执行动作」**：`file: state=directory` 无论跑多少次结果都一样；而 `shell: mkdir /data` 第二次会报错/变成非幂等。为什么是第一要求：\n① **失败可重跑**（跑到第 40 台断了，修完从头再跑不会把前 39 台搞坏）；\n② **可作为「定期收敛」的基线**（配 drift 检查）；\n③ **变更可回滚**（`state: absent` 也是幂等）；\n④ review 与测试有意义。Ansible 并不强制——**`shell`/`command` 默认不幂等**，要靠 `creates`/`removes`、`changed_when`、或专用模块来补齐。**D错**，幂等模块通常更快是因为它「没事就不动」，但不是定义；**B错**；**A错**。衡量手段：**第二次执行应显示 `changed=0`**，这是最实用的验收标准。",
     "tags": [
       "原理",
       "幂等",
@@ -39960,7 +39960,7 @@
     "answer": [
       "B"
     ],
-    "explanation": "**Vault 只加密「数据」，解密仍需一个密码/密钥，这个密码本身的管理才是关键**。CI 里的正确做法：\n① 密码以 **CI/CD 变量（protected + masked）** 或挂载的密钥文件形式注入，执行时 `ansible-playbook --vault-password-file=/path/pass site.yml`；\n② 更安全的是 `--vault-id dev@prompt` 分环境密钥（dev/prod 用不同密码）；\n③ 密码文件权限 600、不落盘到工作目录、任务结束清理；\n④ **审计**：谁能在 CI 里改这个变量，谁就能拿到所有密钥。**B 是最严重错误**（密码进仓库等于公开）；**C 错**，仓库里的密文密码和明文没有本质区别（只是多一层混淆）；**D 错**，Vault 加密不是「免密」。\n\n补充：`ansible-vault encrypt_string` 可只加密单个变量值，适合少量敏感项。",
+    "explanation": "**Vault 只加密「数据」，解密仍需一个密码/密钥，这个密码本身的管理才是关键**。CI 里的正确做法：\n① 密码以 **CI/CD 变量（protected + masked）** 或挂载的密钥文件形式注入，执行时 `ansible-playbook --vault-password-file=/path/pass site.yml`；\n② 更安全的是 `--vault-id dev@prompt` 分环境密钥（dev/prod 用不同密码）；\n③ 密码文件权限 600、不落盘到工作目录、任务结束清理；\n④ **审计**：谁能在 CI 里改这个变量，谁就能拿到所有密钥。**A 是最严重错误**（密码进仓库等于公开）；**C 错**，仓库里的密文密码和明文没有本质区别（只是多一层混淆）；**D 错**，Vault 加密不是「免密」。\n\n补充：`ansible-vault encrypt_string` 可只加密单个变量值，适合少量敏感项。",
     "tags": [
       "安全",
       "Vault",
@@ -40068,7 +40068,7 @@
     "answer": [
       "C"
     ],
-    "explanation": "**Terraform 的标准流程是 `init → plan → apply`**：`plan` 把「配置（期望）」与「state（上次记录）」以及「真实资源」三者比对，输出 `+ create / ~ update / - destroy` 的预览，**不修改任何真实资源**；`apply` 才执行变更并把新状态写回 state。工程要点：\n① **plan 要进 CI 并作为评审对象**（人看 diff 再 approve）；\n② `plan -out=tfplan` + `apply tfplan` 保证「评审的就是执行的那份」；\n③ `-target` 只做局部，慎用（会产生不完整状态）；\n④ **state 是唯一真相**，所以必须远程存储加锁。**C错**；**B错**，apply 是写操作；**D错**。易混点：`terraform refresh` 只刷新 state 不做变更，`terraform destroy` 是删除全部受管资源。",
+    "explanation": "**Terraform 的标准流程是 `init → plan → apply`**：`plan` 把「配置（期望）」与「state（上次记录）」以及「真实资源」三者比对，输出 `+ create / ~ update / - destroy` 的预览，**不修改任何真实资源**；`apply` 才执行变更并把新状态写回 state。工程要点：\n① **plan 要进 CI 并作为评审对象**（人看 diff 再 approve）；\n② `plan -out=tfplan` + `apply tfplan` 保证「评审的就是执行的那份」；\n③ `-target` 只做局部，慎用（会产生不完整状态）；\n④ **state 是唯一真相**，所以必须远程存储加锁。**A错**；**B错**，apply 是写操作；**D错**。易混点：`terraform refresh` 只刷新 state 不做变更，`terraform destroy` 是删除全部受管资源。",
     "tags": [
       "运维",
       "Terraform",
@@ -40248,7 +40248,7 @@
     "answer": [
       "D"
     ],
-    "explanation": "**`UNREACHABLE` 是「连接层」失败，必须按网络栈自下而上**：\n① 名字解析与端口：`getent hosts <host>`、`nc -vz <host> 22`（**注意 Ansible 用的是 inventory 里的 `ansible_host`，不是你 ping 的名字**）；\n② 手工复现：`ssh -vvv -i <key> user@host`，看卡在哪个阶段；\n③ 目标机 `ss -lntp | grep 22`、`systemctl status sshd`、防火墙/安全组是否放通；\n④ 用户与提权：`ansible_user`/`ansible_ssh_private_key_file` 是否正确，`become` 是否要 `--ask-become-pass`；\n⑤ **known_hosts 冲突**（重装机器后 host key 变了）会报 `Host key verification failed`，用 `ssh-keygen -R <host>` 清理；\n⑥ `ansible.cfg` 里 `host_key_checking=False` 只是跳过校验不是修复。**B 放大权限风险且不解决网络**；**C 并发与连通性无关**（但**并发过高导致 sshd `MaxStartups` 限流**会出现「部分主机 UNREACHABLE」，这是真实的排查点）；**D 无依据**。用 `ansible <host> -m ping -vvv` 单机复现最快。",
+    "explanation": "**`UNREACHABLE` 是「连接层」失败，必须按网络栈自下而上**：\n① 名字解析与端口：`getent hosts <host>`、`nc -vz <host> 22`（**注意 Ansible 用的是 inventory 里的 `ansible_host`，不是你 ping 的名字**）；\n② 手工复现：`ssh -vvv -i <key> user@host`，看卡在哪个阶段；\n③ 目标机 `ss -lntp | grep 22`、`systemctl status sshd`、防火墙/安全组是否放通；\n④ 用户与提权：`ansible_user`/`ansible_ssh_private_key_file` 是否正确，`become` 是否要 `--ask-become-pass`；\n⑤ **known_hosts 冲突**（重装机器后 host key 变了）会报 `Host key verification failed`，用 `ssh-keygen -R <host>` 清理；\n⑥ `ansible.cfg` 里 `host_key_checking=False` 只是跳过校验不是修复。**B 放大权限风险且不解决网络**；**C 并发与连通性无关**（但**并发过高导致 sshd `MaxStartups` 限流**会出现「部分主机 UNREACHABLE」，这是真实的排查点）；**A 无依据**。用 `ansible <host> -m ping -vvv` 单机复现最快。",
     "tags": [
       "排查",
       "UNREACHABLE",
@@ -40642,7 +40642,7 @@
     "answer": [
       "B"
     ],
-    "explanation": "**核心纪律：role 里不出现「环境名」，环境差异只以变量形式注入**。推荐结构：`roles/` 通用，`inventories/dev/group_vars/all.yml`、`inventories/prod/group_vars/all.yml` 各自定义端口/副本/资源；或 `envs/prod/` 下放 `inventory + group_vars + vault`。好处：\n① **同一份代码被三个环境验证**，测试环境的问题不会只在生产暴露；\n② 差异一眼可 diff（改环境就是改一个文件）；\n③ 权限上可以按 env 目录做 CODEOWNERS。**B 是最常见的反模式**：三份拷贝会立刻分叉，「只在生产修过的 bug」永远回不到测试环境；**C 把差异散进逻辑，分支爆炸且难测**；**D 临时变量不可复现、不可审计（还会和默认值冲突）**。配套：`--limit`/`-i` 显式选择环境，**禁止一个 playbook 同时操作多环境**（防止误伤生产）。",
+    "explanation": "**核心纪律：role 里不出现「环境名」，环境差异只以变量形式注入**。推荐结构：`roles/` 通用，`inventories/dev/group_vars/all.yml`、`inventories/prod/group_vars/all.yml` 各自定义端口/副本/资源；或 `envs/prod/` 下放 `inventory + group_vars + vault`。好处：\n① **同一份代码被三个环境验证**，测试环境的问题不会只在生产暴露；\n② 差异一眼可 diff（改环境就是改一个文件）；\n③ 权限上可以按 env 目录做 CODEOWNERS。**A 是最常见的反模式**：三份拷贝会立刻分叉，「只在生产修过的 bug」永远回不到测试环境；**C 把差异散进逻辑，分支爆炸且难测**；**D 临时变量不可复现、不可审计（还会和默认值冲突）**。配套：`--limit`/`-i` 显式选择环境，**禁止一个 playbook 同时操作多环境**（防止误伤生产）。",
     "tags": [
       "运维",
       "多环境",
@@ -42924,7 +42924,7 @@
       "C",
       "D"
     ],
-    "explanation": "D 是**反模式**：给每台机器绑 EIP 等于把所有实例直接暴露在公网，攻击面最大化，且 EIP 闲置也收费。正确做法是「通过跳板机/VPN 访问，生产实例不放公网 IP，出网走 NAT」。三项正确项是云上最高频的三个安全事故：\n①**0.0.0.0/0 开放 22/6379**（几小时内就会被扫到并植入挖矿）；\n②**公共读的 Bucket**（数据泄漏重灾区）；\n③**主账号 AK 泄漏**（等于整个账号失守，必须用子账号 + STS 临时凭据）。补充：\n④**快照/镜像是否被设为公开共享**；\n⑤**云审计（ActionTrail）是否开启**。",
+    "explanation": "A 是**反模式**：给每台机器绑 EIP 等于把所有实例直接暴露在公网，攻击面最大化，且 EIP 闲置也收费。正确做法是「通过跳板机/VPN 访问，生产实例不放公网 IP，出网走 NAT」。三项正确项是云上最高频的三个安全事故：\n①**0.0.0.0/0 开放 22/6379**（几小时内就会被扫到并植入挖矿）；\n②**公共读的 Bucket**（数据泄漏重灾区）；\n③**主账号 AK 泄漏**（等于整个账号失守，必须用子账号 + STS 临时凭据）。补充：\n④**快照/镜像是否被设为公开共享**；\n⑤**云审计（ActionTrail）是否开启**。",
     "tags": [
       "安全",
       "SRE",
@@ -43260,7 +43260,7 @@
       "C",
       "D"
     ],
-    "explanation": "D 是反模式：**混合云的最大成本是「运维复杂度翻倍」**，再引入不同的技术栈会让复杂度指数上升。三项正确项是混合云的三个核心难题：\n①网络（专线贵、延迟影响同步复制）；\n②身份（两边各一套 IAM 会导致权限失控）；\n③可观测性（两套监控 = 告警割裂、排障困难）。补充：\n④**数据一致性**（跨云同步）；\n⑤**成本对比**（跨云流量费用）；\n⑥**备份与灾备的跨云策略**。核心：**混合云的目的是「各取所长」（如核心数据自建 + 弹性计算用云），不是「同时用两家」。**",
+    "explanation": "B 是反模式：**混合云的最大成本是「运维复杂度翻倍」**，再引入不同的技术栈会让复杂度指数上升。三项正确项是混合云的三个核心难题：\n①网络（专线贵、延迟影响同步复制）；\n②身份（两边各一套 IAM 会导致权限失控）；\n③可观测性（两套监控 = 告警割裂、排障困难）。补充：\n④**数据一致性**（跨云同步）；\n⑤**成本对比**（跨云流量费用）；\n⑥**备份与灾备的跨云策略**。核心：**混合云的目的是「各取所长」（如核心数据自建 + 弹性计算用云），不是「同时用两家」。**",
     "tags": [
       "设计",
       "VPC",
@@ -45499,7 +45499,7 @@
     "answer": [
       "C"
     ],
-    "explanation": "**多 AZ = 同城多个「电力与网络独立」的机房 → 防机房级故障**（延迟低、成本可控，是 99.95% 可用性的标配）。**A 需要多地域（Region）**，距离远、只能异步复制、成本高。\n\nC/D 靠应用层高可用（多副本、健康检查、重试），与 AZ 无关。",
+    "explanation": "**多 AZ = 同城多个「电力与网络独立」的机房 → 防机房级故障**（延迟低、成本可控，是 99.95% 可用性的标配）。**D（城市级地震）需要多地域（Region）**，距离远、只能异步复制、成本高。\n\nA/B 靠应用层高可用（多副本、健康检查、重试）解决，与 AZ 无关。",
     "tags": [
       "原理",
       "云",
@@ -47345,7 +47345,7 @@
       "C",
       "D"
     ],
-    "explanation": "**InnoDB 的行锁是「加在索引上」的，索引失效就会扫描全表并锁住扫过的所有记录（效果接近表锁）。**\n\n会放大锁范围的情况：\n1. **条件列无索引**（`WHERE status=1` 而 status 无索引）；\n2. **索引失效**：隐式类型转换（`varchar` 列用数字比较）、函数包裹（`WHERE DATE(created_at)=...`）、`LIKE '%xx'` 前缀模糊；\n3. **索引区分度低**：优化器认为全表扫更便宜；\n4. **RR 隔离级别下的间隙锁**（`WHERE id > 10` 会锁区间，即使只有两行）。\n\nD错在主键等值查询是**最优情况**（只锁单行），不会扩大范围。\n\n**排查链路**：\n```sql\nSHOW ENGINE INNODB STATUS\\G          -- 看 LATEST DETECTED DEADLOCK / 锁等待\nSELECT * FROM performance_schema.data_locks;        -- 8.0 看当前持锁\nSELECT * FROM performance_schema.data_lock_waits;   -- 谁在等谁\n```\n`EXPLAIN` 看 `type` 是否 `ALL`（全表扫描）与 `key` 是否为 `NULL`。\n\n案例：某系统 `WHERE order_no=123` 的 `order_no` 是 varchar 却传数字，隐式转换让索引失效，一次更新锁住了整张 200 万行的表，导致全站下单超时。",
+    "explanation": "**InnoDB 的行锁是「加在索引上」的，索引失效就会扫描全表并锁住扫过的所有记录（效果接近表锁）。**\n\n会放大锁范围的情况：\n1. **条件列无索引**（`WHERE status=1` 而 status 无索引）；\n2. **索引失效**：隐式类型转换（`varchar` 列用数字比较）、函数包裹（`WHERE DATE(created_at)=...`）、`LIKE '%xx'` 前缀模糊；\n3. **索引区分度低**：优化器认为全表扫更便宜；\n4. **RR 隔离级别下的间隙锁**（`WHERE id > 10` 会锁区间，即使只有两行）。\n\nB错在主键等值查询是**最优情况**（只锁单行），不会扩大范围。\n\n**排查链路**：\n```sql\nSHOW ENGINE INNODB STATUS\\G          -- 看 LATEST DETECTED DEADLOCK / 锁等待\nSELECT * FROM performance_schema.data_locks;        -- 8.0 看当前持锁\nSELECT * FROM performance_schema.data_lock_waits;   -- 谁在等谁\n```\n`EXPLAIN` 看 `type` 是否 `ALL`（全表扫描）与 `key` 是否为 `NULL`。\n\n案例：某系统 `WHERE order_no=123` 的 `order_no` 是 varchar 却传数字，隐式转换让索引失效，一次更新锁住了整张 200 万行的表，导致全站下单超时。",
     "tags": [
       "运维",
       "行锁",
@@ -49796,7 +49796,7 @@
     "answer": [
       "B"
     ],
-    "explanation": "**InnoDB 支持事务、行级锁、外键和崩溃恢复（redo log），MyISAM 三者都没有，只支持表级锁。** 这是选型的第一判据：\n\n```sql\n-- MyISAM 下这条语句会锁整张表，并发写入全部排队\nUPDATE t SET c = c + 1 WHERE id = 1;\n```\n\nB、C 两项把两者的特性说反了；D 项错误在于 **MyISAM 根本不支持事务**。结论：**OLTP 业务一律 InnoDB**，MyISAM 只在老系统或只读统计表里还能见到。",
+    "explanation": "**InnoDB 支持事务、行级锁、外键和崩溃恢复（redo log），MyISAM 三者都没有，只支持表级锁。** 这是选型的第一判据：\n\n```sql\n-- MyISAM 下这条语句会锁整张表，并发写入全部排队\nUPDATE t SET c = c + 1 WHERE id = 1;\n```\n\nA、C 两项把两者的特性说反了；D 项错误在于 **MyISAM 没有崩溃恢复机制（无 redo log）**。结论：**OLTP 业务一律 InnoDB**，MyISAM 只在老系统或只读统计表里还能见到。",
     "tags": [
       "选型",
       "InnoDB",
@@ -49904,7 +49904,7 @@
     "answer": [
       "C"
     ],
-    "explanation": "**最左前缀原则：联合索引按 (a, b, c) 的顺序排序，必须从最左列 a 开始匹配。** 只给 b，MySQL 无法在索引上定位起点，通常只能全表扫描（MySQL 8.0 的 skip scan 是特例，不能当常态）。\n\n```sql\n-- 能用：a 打头\nSELECT * FROM t WHERE a = 1 AND b = 2;\n-- 用不上（或只能用 a）：b 打头\nSELECT * FROM t WHERE b = 2;\n```\n\nC 项是常见误解——`(a, b, c)` 的 b 是按 a 分组后才有序的，并不等价于 `(b)` 单列索引。设计联合索引时，**把等值条件多、区分度高的列放左边**。",
+    "explanation": "**最左前缀原则：联合索引按 (a, b, c) 的顺序排序，必须从最左列 a 开始匹配。** 只给 b，MySQL 无法在索引上定位起点，通常只能全表扫描（MySQL 8.0 的 skip scan 是特例，不能当常态）。\n\n```sql\n-- 能用：a 打头\nSELECT * FROM t WHERE a = 1 AND b = 2;\n-- 用不上（或只能用 a）：b 打头\nSELECT * FROM t WHERE b = 2;\n```\n\nB 项是常见误解——`(a, b, c)` 的 b 是按 a 分组后才有序的，并不等价于 `(b)` 单列索引。设计联合索引时，**把等值条件多、区分度高的列放左边**。",
     "tags": [
       "运维",
       "最左前缀",
@@ -49940,7 +49940,7 @@
     "answer": [
       "D"
     ],
-    "explanation": "**B = Atomicity 原子性：一个事务是不可分割的整体，要么全做、要么全不做。** InnoDB 靠 **undo log** 实现回滚——执行过程中每个修改都记了反向操作，失败时倒序撤销。\n\nA 是隔离性（Isolation），靠锁和 MVCC；C 是持久性（Durability），靠 redo log；D 是一致性（Consistency）。**ACID 里的一致性更多是业务层面的约束**（约束、触发器、唯一索引），数据库本身保证的是 B、I、D 三个机制。",
+    "explanation": "**D = Atomicity 原子性：一个事务是不可分割的整体，要么全做、要么全不做。** InnoDB 靠 **undo log** 实现回滚——执行过程中每个修改都记了反向操作，失败时倒序撤销。\n\nA 是隔离性（Isolation），靠锁和 MVCC；C 是持久性（Durability），靠 redo log；B 是一致性（Consistency）。**ACID 里的一致性更多是业务层面的约束**（约束、触发器、唯一索引），数据库本身保证的是 B、I、D 三个机制。",
     "tags": [
       "运维",
       "事务",
@@ -50012,7 +50012,7 @@
     "answer": [
       "B"
     ],
-    "explanation": "**READ COMMITTED 只保证「只能读到已提交的数据」，所以脏读没了；但每次 SELECT 都会重新生成 Read View，同一事务内两次查询可能看到不同结果，即不可重复读。**\n\n对照表：\n\n| 级别 | 脏读 | 不可重复读 | 幻读 |\n| --- | --- | --- | --- |\n| 读未提交 | 可能 | 可能 | 可能 |\n| **读已提交** | 不会 | **可能** | 可能 |\n| 可重复读 | 不会 | 不会 | InnoDB 基本不会 |\n| 串行化 | 不会 | 不会 | 不会 |\n\nC 项可重复读同样避免了不可重复读，不符合「仍可能出现」；A 项连脏读都没避免；B 项三者都避免了。",
+    "explanation": "**READ COMMITTED 只保证「只能读到已提交的数据」，所以脏读没了；但每次 SELECT 都会重新生成 Read View，同一事务内两次查询可能看到不同结果，即不可重复读。**\n\n对照表：\n\n| 级别 | 脏读 | 不可重复读 | 幻读 |\n| --- | --- | --- | --- |\n| 读未提交 | 可能 | 可能 | 可能 |\n| **读已提交** | 不会 | **可能** | 可能 |\n| 可重复读 | 不会 | 不会 | InnoDB 基本不会 |\n| 串行化 | 不会 | 不会 | 不会 |\n\nA 项可重复读同样避免了不可重复读，不符合「仍可能出现」；D 项连脏读都没避免；C 项三者都避免了。",
     "tags": [
       "运维",
       "隔离级别",
@@ -50191,7 +50191,7 @@
     "answer": [
       "D"
     ],
-    "explanation": "**`type=ALL` 就是全表扫描**，通常意味着没走索引或索引失效（函数包裹列、隐式类型转换、前导模糊 `LIKE '%x'`、违反最左前缀等），大表上是必须优化的信号。\n\n`type` 的性能排序（好→差）：\n\n```text\nsystem > const > eq_ref > ref > range > index > ALL\n```\n\nB 是 const；C 是 Extra 列的 `Using index`，不是 type；A 是 range。看执行计划时还要配合 **`key`（实际用的索引）、`rows`（预估扫描行数）、`Extra`（Using filesort / Using temporary 都是危险信号）** 一起判断。",
+    "explanation": "**`type=ALL` 就是全表扫描**，通常意味着没走索引或索引失效（函数包裹列、隐式类型转换、前导模糊 `LIKE '%x'`、违反最左前缀等），大表上是必须优化的信号。\n\n`type` 的性能排序（好→差）：\n\n```text\nsystem > const > eq_ref > ref > range > index > ALL\n```\n\nB 是 const；A 是 Extra 列的 `Using index`，不是 type；C 是 range。看执行计划时还要配合 **`key`（实际用的索引）、`rows`（预估扫描行数）、`Extra`（Using filesort / Using temporary 都是危险信号）** 一起判断。",
     "tags": [
       "运维",
       "EXPLAIN",
@@ -50299,7 +50299,7 @@
     "answer": [
       "B"
     ],
-    "explanation": "**`--single-transaction` 会开启一个 REPEATABLE READ 事务来取快照，导出期间不锁表，业务可以正常读写。** 它只对 **InnoDB** 有效（靠 MVCC 一致性快照），对 MyISAM 无效——MyISAM 只能用 `--lock-all-tables`（全局读锁，会阻塞写入）。\n\n```bash\nmysqldump -uroot -p --single-transaction --master-data=2 \\\n  --databases shop > shop_$(date +%F).sql\n```\n\nC 项 `--flush-logs` 只是导出前切一次 binlog，便于配合位点恢复，本身不加锁也不保证快照；D 项 `--no-create-info` 表示不导出建表语句。**生产备份还常配 `--master-data=2`（记录 binlog 位点）**。",
+    "explanation": "**`--single-transaction` 会开启一个 REPEATABLE READ 事务来取快照，导出期间不锁表，业务可以正常读写。** 它只对 **InnoDB** 有效（靠 MVCC 一致性快照），对 MyISAM 无效——MyISAM 只能用 `--lock-all-tables`（全局读锁，会阻塞写入）。\n\n```bash\nmysqldump -uroot -p --single-transaction --master-data=2 \\\n  --databases shop > shop_$(date +%F).sql\n```\n\nA 项 `--flush-logs` 只是导出前切一次 binlog，便于配合位点恢复，本身不加锁也不保证快照；D 项 `--no-create-info` 表示不导出建表语句。**生产备份还常配 `--master-data=2`（记录 binlog 位点）**。",
     "tags": [
       "运维",
       "mysqldump",
@@ -52138,7 +52138,7 @@
       "B",
       "D"
     ],
-    "explanation": "**Redis 的强项是「内存中、低延迟、简单数据结构」，所以典型场景都围绕缓存、计数、排行榜、会话、分布式锁与消息队列展开；不适合「大容量持久归档」。**\n\n- 缓存（旁路缓存，命中率高时收益最大）；\n- 计数器/限流（`INCR`、`EXPIRE` 原子组合）；\n- 排行榜（`ZSet` 按分数排序，`ZREVRANGE` 取前 N）；\n- 会话/验证码（短 TTL）；\n- 分布式锁（`SET NX PX` + Lua 释放）。\n\nB错在把「归档日志存储」交给 Redis：内存成本极高（对比对象存储贵 2~3 个数量级），且大对象会阻塞单线程、拖慢所有请求。归档应用对象存储/文件系统。\n\n**易混点**：Redis 能持久化（RDB/AOF），但那是「恢复用」不是「长期归档用」；容量与成本决定它不该承担冷数据。",
+    "explanation": "**Redis 的强项是「内存中、低延迟、简单数据结构」，所以典型场景都围绕缓存、计数、排行榜、会话、分布式锁与消息队列展开；不适合「大容量持久归档」。**\n\n- 缓存（旁路缓存，命中率高时收益最大）；\n- 计数器/限流（`INCR`、`EXPIRE` 原子组合）；\n- 排行榜（`ZSet` 按分数排序，`ZREVRANGE` 取前 N）；\n- 会话/验证码（短 TTL）；\n- 分布式锁（`SET NX PX` + Lua 释放）。\n\nC错在把「归档日志存储」交给 Redis：内存成本极高（对比对象存储贵 2~3 个数量级），且大对象会阻塞单线程、拖慢所有请求。归档应用对象存储/文件系统。\n\n**易混点**：Redis 能持久化（RDB/AOF），但那是「恢复用」不是「长期归档用」；容量与成本决定它不该承担冷数据。",
     "tags": [
       "选型",
       "应用场景"
@@ -54369,7 +54369,7 @@
     "answer": [
       "D"
     ],
-    "explanation": "**RDB = 快照**：`save`/`bgsave` 把内存数据 fork 子进程写成紧凑二进制文件，体积小、恢复快，但两次快照之间的数据会丢（取决于 `save` 频率）。**AOF = 命令日志**：把每条写命令追加进文件，`appendfsync` 控制刷盘（always/everysec/no），丢数据窗口小，但文件更大、恢复时要重放。\n\n```conf\nsave 900 1              # RDB：900 秒内至少 1 次修改就快照\nappendonly yes          # AOF 开关\nappendfsync everysec    # 每秒刷盘（常用，最多丢 1 秒）\nauto-aof-rewrite-percentage 100   # AOF 重写压缩\n```\n\nA 项说反了；D 项错误——RDB 也能按 `save` 规则自动触发；**4.0+ 推荐两者都开（混合持久化）**，重启时优先用 AOF 恢复，兼顾完整性和速度。",
+    "explanation": "**RDB = 快照**：`save`/`bgsave` 把内存数据 fork 子进程写成紧凑二进制文件，体积小、恢复快，但两次快照之间的数据会丢（取决于 `save` 频率）。**AOF = 命令日志**：把每条写命令追加进文件，`appendfsync` 控制刷盘（always/everysec/no），丢数据窗口小，但文件更大、恢复时要重放。\n\n```conf\nsave 900 1              # RDB：900 秒内至少 1 次修改就快照\nappendonly yes          # AOF 开关\nappendfsync everysec    # 每秒刷盘（常用，最多丢 1 秒）\nauto-aof-rewrite-percentage 100   # AOF 重写压缩\n```\n\nA 项说反了；C 项错误——RDB 也能按 `save` 规则自动触发；**4.0+ 推荐两者都开（混合持久化）**，重启时优先用 AOF 恢复，兼顾完整性和速度。",
     "tags": [
       "选型",
       "RDB",
@@ -54585,7 +54585,7 @@
     "answer": [
       "C"
     ],
-    "explanation": "**大 key 指 value 过大或集合元素过多**（一般经验：string 超过 10KB、集合元素超过几千个就算要警惕，具体阈值看业务），危害是：\n\n- **读写阻塞**：单线程下大 key 的 `GET`/`DEL`/`HGETALL` 会卡住所有请求；\n- **网络与内存倾斜**：集群里大 key 全落在一个分片，造成热点和内存不均；\n- **持久化与迁移变慢**：RDB fork、主从全量同步、扩容迁移都被拖慢。\n\n排查与治理：\n\n```bash\nredis-cli --bigkeys          # 扫描各类型最大的 key\nredis-cli memory usage k1    # 单个 key 占用\n# 删除大 key 用 SCAN + 分批 UNLINK（异步删除），不要直接 DEL\n```\n\nA 项把「key 名长」误当大 key（key 名长只是浪费内存，危害小得多）；C 项是**热 key** 的概念；D 项与大小无关。",
+    "explanation": "**大 key 指 value 过大或集合元素过多**（一般经验：string 超过 10KB、集合元素超过几千个就算要警惕，具体阈值看业务），危害是：\n\n- **读写阻塞**：单线程下大 key 的 `GET`/`DEL`/`HGETALL` 会卡住所有请求；\n- **网络与内存倾斜**：集群里大 key 全落在一个分片，造成热点和内存不均；\n- **持久化与迁移变慢**：RDB fork、主从全量同步、扩容迁移都被拖慢。\n\n排查与治理：\n\n```bash\nredis-cli --bigkeys          # 扫描各类型最大的 key\nredis-cli memory usage k1    # 单个 key 占用\n# 删除大 key 用 SCAN + 分批 UNLINK（异步删除），不要直接 DEL\n```\n\nB 项把「key 名长」误当大 key（key 名长只是浪费内存，危害小得多）；D 项是**热 key** 的概念；A 项与大小无关（长 EXPIRE 只影响过期时机）。",
     "tags": [
       "运维",
       "大key",
@@ -54693,7 +54693,7 @@
     "answer": [
       "B"
     ],
-    "explanation": "**经典做法：生产者 `LPUSH queue msg` 从左边入队，消费者 `BRPOP queue timeout` 从右边阻塞弹出**，先进先出；`BRPOP` 的阻塞特性避免了消费者空轮询浪费 CPU。\n\n但 list 队列**功能有限**：没有 ACK 和消息确认，`BRPOP` 弹出后进程崩溃消息就丢了，也没有消费组和多播能力。生产级场景推荐 **Stream（`XADD`/`XREADGROUP`，支持消费组和 ACK）** 或用专业 MQ（Kafka/RabbitMQ）。\n\nB 是 string 键值、C 是 zset 排行榜/延迟队列用法、A 是 hash 存对象，都不是队列语义。",
+    "explanation": "**经典做法：生产者 `LPUSH queue msg` 从左边入队，消费者 `BRPOP queue timeout` 从右边阻塞弹出**，先进先出；`BRPOP` 的阻塞特性避免了消费者空轮询浪费 CPU。\n\n但 list 队列**功能有限**：没有 ACK 和消息确认，`BRPOP` 弹出后进程崩溃消息就丢了，也没有消费组和多播能力。生产级场景推荐 **Stream（`XADD`/`XREADGROUP`，支持消费组和 ACK）** 或用专业 MQ（Kafka/RabbitMQ）。\n\nA 是 string 键值、C 是 zset 排行榜/延迟队列用法、D 是 hash 存对象，都不是队列语义。",
     "tags": [
       "运维",
       "list",
@@ -54729,7 +54729,7 @@
     "answer": [
       "B"
     ],
-    "explanation": "**hash 是「field → value」的映射，天然适合存对象**：把 user:1001 的 name、age、city 放在一个 hash 里，用 `HSET`/`HGET`/`HMGET` 只改或只读需要的字段，比整个 JSON 存成 string 更省网络、还能避免并发覆盖。\n\n```bash\nHSET user:1001 name tom age 20 city shanghai\nHGET user:1001 name          # tom\nHINCRBY user:1001 age 1      # 单字段自增\n```\n\nB 项排行榜要用 **zset**（按 score 排序）；A 项去重/交并差要用 **set**；D 项延时队列通常用 **zset**（score 存到期时间戳）。注意：**hash 字段特别多时也算大 key**，`HGETALL` 要慎用，按需 `HMGET`。",
+    "explanation": "**hash 是「field → value」的映射，天然适合存对象**：把 user:1001 的 name、age、city 放在一个 hash 里，用 `HSET`/`HGET`/`HMGET` 只改或只读需要的字段，比整个 JSON 存成 string 更省网络、还能避免并发覆盖。\n\n```bash\nHSET user:1001 name tom age 20 city shanghai\nHGET user:1001 name          # tom\nHINCRBY user:1001 age 1      # 单字段自增\n```\n\nC 项排行榜要用 **zset**（按 score 排序）；A 项去重/交并差要用 **set**；D 项延时队列通常用 **zset**（score 存到期时间戳）。注意：**hash 字段特别多时也算大 key**，`HGETALL` 要慎用，按需 `HMGET`。",
     "tags": [
       "运维",
       "hash",
@@ -55795,7 +55795,7 @@
       "B",
       "D"
     ],
-    "explanation": "D 是无依据的猜测。这类「指标正常但就是慢」的问题，真正的高频元凶是：\n①**D 状态**——NFS 服务器失联会让进程卡在内核态，`kill -9` 都杀不掉，load 飙升但 CPU 空闲；\n②**DNS**——`/etc/resolv.conf` 配了不可达的 nameserver，每次解析等 5 秒超时；\n③**内核/硬件事件**——`dmesg -T` 里的链路抖动、磁盘重传；\n④**上下文切换**——`vmstat` 的 `cs` 异常高说明锁竞争严重。排查顺序：`vmstat 1` → `dmesg -T | tail -50` → `cat /proc/sys/kernel/...`。",
+    "explanation": "C 是无依据的猜测。这类「指标正常但就是慢」的问题，真正的高频元凶是：\n①**D 状态**——NFS 服务器失联会让进程卡在内核态，`kill -9` 都杀不掉，load 飙升但 CPU 空闲；\n②**DNS**——`/etc/resolv.conf` 配了不可达的 nameserver，每次解析等 5 秒超时；\n③**内核/硬件事件**——`dmesg -T` 里的链路抖动、磁盘重传；\n④**上下文切换**——`vmstat` 的 `cs` 异常高说明锁竞争严重。排查顺序：`vmstat 1` → `dmesg -T | tail -50` → `cat /proc/sys/kernel/...`。",
     "tags": [
       "排查",
       "变慢",
@@ -56312,7 +56312,7 @@
       "C",
       "D"
     ],
-    "explanation": "D 严重错误：**sudoers 语法损坏会让所有人无法 sudo**（包括 root 补救都很麻烦），所以必须用 `visudo`（或 `visudo -f /etc/sudoers.d/xxx`）。C 的原因是 vim 里 `:!sh` 就能逃到 shell。补充：\n⑤`NOPASSWD` 要谨慎（token 泄漏即提权），生产上宁可不免密但要记日志；\n⑥`/etc/sudoers.d/` 下的文件同样有语法检查，也要 visudo；\n⑦审计用 `sudo -l -U <user>` 和 `grep -r NOPASSWD`。",
+    "explanation": "B 严重错误：**sudoers 语法损坏会让所有人无法 sudo**（包括 root 补救都很麻烦），所以必须用 `visudo`（或 `visudo -f /etc/sudoers.d/xxx`）。C 的原因是 vim 里 `:!sh` 就能逃到 shell。补充：\n⑤`NOPASSWD` 要谨慎（token 泄漏即提权），生产上宁可不免密但要记日志；\n⑥`/etc/sudoers.d/` 下的文件同样有语法检查，也要 visudo；\n⑦审计用 `sudo -l -U <user>` 和 `grep -r NOPASSWD`。",
     "tags": [
       "安全",
       "sudo",
@@ -58331,7 +58331,7 @@
     "answer": [
       "B"
     ],
-    "explanation": "**权限字符串 9 位按「属主 | 属组 | 其他」三段、每段 rwx 排列**：`rwxr-x---` = `rwx` + `r-x` + `---`，即**属主可读写执行（7）、属组可读执行（5）、其他人无权限（0）**，八进制就是 `750`。\n\n```bash\nchmod 750 file        # 等价于上面\nchmod u+x,go-rwx file # 符号写法\nls -ld /data/app      # 看目录权限\n```\n\n对照表：`r=4, w=2, x=1`，`rwx=7, r-x=5, r--=4, ---=0`。B 项把属主和属组调换了；C、D 项位置错乱。\n\n补充：**目录的 x 权限表示「能进入/遍历」，r 表示「能列出内容」，w 表示「能在其中创建删除文件」**——只给 r 不给 x，`ls` 会失败。",
+    "explanation": "**权限字符串 9 位按「属主 | 属组 | 其他」三段、每段 rwx 排列**：`rwxr-x---` = `rwx` + `r-x` + `---`，即**属主可读写执行（7）、属组可读执行（5）、其他人无权限（0）**，八进制就是 `750`。\n\n```bash\nchmod 750 file        # 等价于上面\nchmod u+x,go-rwx file # 符号写法\nls -ld /data/app      # 看目录权限\n```\n\n对照表：`r=4, w=2, x=1`，`rwx=7, r-x=5, r--=4, ---=0`。C 项把属主和属组调换了；C、D 项位置错乱。\n\n补充：**目录的 x 权限表示「能进入/遍历」，r 表示「能列出内容」，w 表示「能在其中创建删除文件」**——只给 r 不给 x，`ls` 会失败。",
     "tags": [
       "原理",
       "文件权限",
@@ -61306,7 +61306,7 @@
       "B",
       "D"
     ],
-    "explanation": "D 是反模式：「全部 `|| true`」等于关掉了 `set -e` 的所有保护，脚本永远返回 0，出了问题毫无感知——这是「CI 全绿但部署没成功」的典型成因。正确做法是**只在明确可忽略的地方**用（如 `grep -c` 找不到时返回 1）。补充可靠手段：\n⑤`set -euo pipefail`；\n⑥记录每步耗时便于定位慢在哪；\n⑦失败时输出上下文（`trap 'echo 失败于 $LINENO' ERR`）；\n⑧版本化脚本（git + 变更记录）。",
+    "explanation": "C 是反模式：「全部 `|| true`」等于关掉了 `set -e` 的所有保护，脚本永远返回 0，出了问题毫无感知——这是「CI 全绿但部署没成功」的典型成因。正确做法是**只在明确可忽略的地方**用（如 `grep -c` 找不到时返回 1）。补充可靠手段：\n⑤`set -euo pipefail`；\n⑥记录每步耗时便于定位慢在哪；\n⑦失败时输出上下文（`trap 'echo 失败于 $LINENO' ERR`）；\n⑧版本化脚本（git + 变更记录）。",
     "tags": [
       "运维",
       "可靠性",
@@ -61446,7 +61446,7 @@
     "answer": [
       "D"
     ],
-    "explanation": "xargs 默认按空白字符分词，文件名 `my file.log` 会被当成 `my` 和 `file.log` 两个参数传给 rm → 误删。正确写法 `find ... -print0 | xargs -0 rm -f --`。\n\nC 是权限问题会导致删不掉而不是误删。补充：**末尾的 `--`** 也很重要，防止文件名以 `-` 开头被当成选项（如 `-rf`）。",
+    "explanation": "xargs 默认按空白字符分词，文件名 `my file.log` 会被当成 `my` 和 `file.log` 两个参数传给 rm → 误删。正确写法 `find ... -print0 | xargs -0 rm -f --`。\n\nB 是权限问题会导致删不掉而不是误删。补充：**末尾的 `--`** 也很重要，防止文件名以 `-` 开头被当成选项（如 `-rf`）。",
     "tags": [
       "运维",
       "xargs",
@@ -62519,7 +62519,7 @@
     "answer": [
       "D"
     ],
-    "explanation": "**`< <(cmd)` 是进程替换：\nbash 造一个临时「文件」（`/dev/fd/N`）交给重定向，循环主体仍在当前 shell 里跑，所以 `total` 累加结果能带出循环**。反过来 `cat big.log | while read ...` 会为管道右段开一个**子 shell**，循环结束变量就丢了——这是最高频的「脚本里 count 永远是 0」的根因。干扰项排查：D错在两者语义差异明显\nB错，进程替换对大文件同样流式处理不占内存\nD 也不对，管道版本并不会丢行。三种正确写法对比：1) 输入重定向 `< file`\n2) 进程替换 `< <(cmd)`\n3) `shopt -s lastpipe`（bash 4.2+，非交互模式下让管道最后一段留在当前 shell）。案例：统计日志条数脚本输出永远是 0，最后定位到 `cat | while` 的 subshell 问题。",
+    "explanation": "**`< <(cmd)` 是进程替换：\nbash 造一个临时「文件」（`/dev/fd/N`）交给重定向，循环主体仍在当前 shell 里跑，所以 `total` 累加结果能带出循环**。反过来 `cat big.log | while read ...` 会为管道右段开一个**子 shell**，循环结束变量就丢了——这是最高频的「脚本里 count 永远是 0」的根因。干扰项排查：A错在两者语义差异明显\nB错，进程替换对大文件同样流式处理不占内存\nC 也不对，管道版本并不会丢行。三种正确写法对比：1) 输入重定向 `< file`\n2) 进程替换 `< <(cmd)`\n3) `shopt -s lastpipe`（bash 4.2+，非交互模式下让管道最后一段留在当前 shell）。案例：统计日志条数脚本输出永远是 0，最后定位到 `cat | while` 的 subshell 问题。",
     "tags": [
       "选型",
       "子shell",
@@ -62627,7 +62627,7 @@
     "answer": [
       "C"
     ],
-    "explanation": "**`-0`（等价 `--null`）让 xargs 以 NUL 而不是空白/换行作为分隔符**，配合 `find ... -print0` 使用，能安全处理带空格、引号、换行的文件名。这正是「`find . -name '*.log' | xargs rm` 误删」的标准解法：\n不带 `-0` 时 xargs 会把含空格的文件名拆成两段，可能删到别的文件\n更隐蔽的是文件名以 `-` 开头时会被 rm 当成选项。干扰项：B 是 `rm` 自己的事\nC 并发是 `-P`\nD 是 `&&` 的语义。补充要点：xargs 默认「无输入时仍执行一次」（GNU 可用 `-r` 关掉），还可用 `-n1` 控制每次传几个参数、`-t` 打印实际执行的命令便于审计。案例：清理脚本误删了 `/tmp/x y.log` 之外的一个正常文件，就是空格导致的拆分。",
+    "explanation": "**`-0`（等价 `--null`）让 xargs 以 NUL 而不是空白/换行作为分隔符**，配合 `find ... -print0` 使用，能安全处理带空格、引号、换行的文件名。这正是「`find . -name '*.log' | xargs rm` 误删」的标准解法：\n不带 `-0` 时 xargs 会把含空格的文件名拆成两段，可能删到别的文件\n更隐蔽的是文件名以 `-` 开头时会被 rm 当成选项。干扰项：B 是 `rm` 自己的事\nA 并发是 `-P`\nD 是 `&&` 的语义。补充要点：xargs 默认「无输入时仍执行一次」（GNU 可用 `-r` 关掉），还可用 `-n1` 控制每次传几个参数、`-t` 打印实际执行的命令便于审计。案例：清理脚本误删了 `/tmp/x y.log` 之外的一个正常文件，就是空格导致的拆分。",
     "tags": [
       "原理",
       "xargs",
@@ -62699,7 +62699,7 @@
     "answer": [
       "B"
     ],
-    "explanation": "**`-n`（non-blocking）在锁被占用时立刻返回非 0，而不是一直阻塞**，常用于「上一次备份还没跑完，本次直接跳过」的场景。对照组：\n不带 `-n` 会阻塞排队，`-w 10` 是最多等 10 秒，`-w 0` 等价 `-n`\n锁文件本身没必要手工创建，`flock` 会自动创建（B错在把它当成 `-n` 的功能）。要点：`flock` 锁的是**文件句柄**，进程退出自动释放，比手写 PID 文件可靠得多（手写锁在进程被 `kill -9` 后会残留，得靠 `kill -0 $pid` 判断存活）。\n\n排查链路：任务偶发不执行时先看锁文件 `ls -l /tmp/backup.lock` 和 `fuser`，再查是否有残留的长任务\n也可以 `flock -n /tmp/x.lock -c 'sleep 30'` 两个终端对试。案例：cron 每 5 分钟跑一次全量备份，单次耗时 7 分钟，加 `-n` 后重叠的那次直接跳过，避免了双份写盘把 IO 打满。",
+    "explanation": "**`-n`（non-blocking）在锁被占用时立刻返回非 0，而不是一直阻塞**，常用于「上一次备份还没跑完，本次直接跳过」的场景。对照组：\n不带 `-n` 会阻塞排队，`-w 10` 是最多等 10 秒，`-w 0` 等价 `-n`\n锁文件本身没必要手工创建，`flock` 会自动创建（D错在把它当成 `-n` 的功能）。要点：`flock` 锁的是**文件句柄**，进程退出自动释放，比手写 PID 文件可靠得多（手写锁在进程被 `kill -9` 后会残留，得靠 `kill -0 $pid` 判断存活）。\n\n排查链路：任务偶发不执行时先看锁文件 `ls -l /tmp/backup.lock` 和 `fuser`，再查是否有残留的长任务\n也可以 `flock -n /tmp/x.lock -c 'sleep 30'` 两个终端对试。案例：cron 每 5 分钟跑一次全量备份，单次耗时 7 分钟，加 `-n` 后重叠的那次直接跳过，避免了双份写盘把 IO 打满。",
     "tags": [
       "原理",
       "flock",
@@ -62951,7 +62951,7 @@
     "answer": [
       "D"
     ],
-    "explanation": "**`curl -f`（fail）把 HTTP ≥400 视为失败并返回退出码 22，且不把错误页面写进输出文件**。没有 `-f` 时，404 页面会被当成「下载成功」写到 `/tmp/x.sh`，随后执行就是一个报错脚本——这是下载执行类脚本必须加 `-f` 的原因。参数组合解释：\n`-s` 静默进度条、`-S` 静默时仍显示错误、`-L` 跟随跳转（不加时 3xx 会被当成失败）、`-o` 输出到文件。干扰项：B 是 URL 决定的（可用 `--proto '=https'` 强制）\nC 是 `-v`\nD 是 `-I` 或 `--head`。排查链路：下载类脚本失败先看 curl 退出码（6 DNS、7 连接失败、22 HTTP 错误、28 超时、35 SSL 握手失败），再 `curl -v` 看具体阶段。案例：安装脚本在 404 环境下「下载成功」但执行报语法错，加上 `-f` 立刻暴露问题。",
+    "explanation": "**`curl -f`（fail）把 HTTP ≥400 视为失败并返回退出码 22，且不把错误页面写进输出文件**。没有 `-f` 时，404 页面会被当成「下载成功」写到 `/tmp/x.sh`，随后执行就是一个报错脚本——这是下载执行类脚本必须加 `-f` 的原因。参数组合解释：\n`-s` 静默进度条、`-S` 静默时仍显示错误、`-L` 跟随跳转（不加时 3xx 会被当成失败）、`-o` 输出到文件。干扰项：A 是 URL 决定的（可用 `--proto '=https'` 强制）\nC 是 `-v`\nB 是 `-I` 或 `--head`。排查链路：下载类脚本失败先看 curl 退出码（6 DNS、7 连接失败、22 HTTP 错误、28 超时、35 SSL 握手失败），再 `curl -v` 看具体阶段。案例：安装脚本在 404 环境下「下载成功」但执行报语法错，加上 `-f` 立刻暴露问题。",
     "tags": [
       "原理",
       "curl",
@@ -63059,7 +63059,7 @@
     "answer": [
       "D"
     ],
-    "explanation": "**`nohup` 只做两件事：\n忽略 SIGHUP + 把 stdout 追加到 `nohup.out`（这里被重定向覆盖）**\n它**不会**处理 stdin。后台进程若读了 stdin（交互确认、`read`、`ssh` 提示、`sudo` 要密码），在终端关闭后会读到 EOF 或收到异常而退出。加固做法：1) `nohup ./job.sh </dev/null >job.log 2>&1 &` 显式断开 stdin\n2) 交互提示改为非交互参数\n3) 更稳妥用 `setsid` 或交给 `systemd`（`Restart=always`，还能开机自启）\n4) 用 `disown` 从 shell 任务表摘除。干扰项：A错，nohup 常配 `&`\nB错，`2>&1` 是合并错误流，不吞错\nD 只是压缩日志不影响进程。排查链路：`ps -ef | grep job.sh` 看进程是否还在、`tail job.log` 看最后一条、`journalctl`/`dmesg` 看是否被 OOM 杀。案例：备份脚本里有个 `read -p \"确认继续?\"`，凌晨无人应答，任务挂了。",
+    "explanation": "**`nohup` 只做两件事：\n忽略 SIGHUP + 把 stdout 追加到 `nohup.out`（这里被重定向覆盖）**\n它**不会**处理 stdin。后台进程若读了 stdin（交互确认、`read`、`ssh` 提示、`sudo` 要密码），在终端关闭后会读到 EOF 或收到异常而退出。加固做法：1) `nohup ./job.sh </dev/null >job.log 2>&1 &` 显式断开 stdin\n2) 交互提示改为非交互参数\n3) 更稳妥用 `setsid` 或交给 `systemd`（`Restart=always`，还能开机自启）\n4) 用 `disown` 从 shell 任务表摘除。干扰项：A错，nohup 常配 `&`\nB错，`2>&1` 是合并错误流，不吞错\nC 只是压缩日志不影响进程。排查链路：`ps -ef | grep job.sh` 看进程是否还在、`tail job.log` 看最后一条、`journalctl`/`dmesg` 看是否被 OOM 杀。案例：备份脚本里有个 `read -p \"确认继续?\"`，凌晨无人应答，任务挂了。",
     "tags": [
       "运维",
       "nohup",
@@ -63239,7 +63239,7 @@
     "answer": [
       "D"
     ],
-    "explanation": "**`exec cmd` 不 fork 子进程，而是用 cmd 直接**替换**当前 shell 进程镜像**\nshell 进程一被替换，它的 trap 表、变量、函数全部消失，EXIT trap 自然不会触发。正确做法：\n1) 不用 `exec`，直接 `ssh ...` 后由脚本自然退出\n2) 若为了「省一个进程」而 `exec`，把清理放到被 exec 的远端命令里，或改成 `ssh host 'cmd; cleanup'`\n3) 用 `($$)` 组合的 ATEXIT 手法（写 PID 文件由外部清理）也可以。干扰项：C错，EXIT 是 bash 的标准伪信号\nA错，trap 与退出码无关\nD 纯属臆造。排查链路：加 `set -x` 看 trap 是否真注册成功（`trap -p EXIT` 打印当前定义）、确认 exec 是否在 trap 之后、换成普通调用对比行为。案例：脚本用 exec 启动 Java 进程避免多一层进程，结果临时目录永远不被清理，/tmp 每天涨。",
+    "explanation": "**`exec cmd` 不 fork 子进程，而是用 cmd 直接**替换**当前 shell 进程镜像**\nshell 进程一被替换，它的 trap 表、变量、函数全部消失，EXIT trap 自然不会触发。正确做法：\n1) 不用 `exec`，直接 `ssh ...` 后由脚本自然退出\n2) 若为了「省一个进程」而 `exec`，把清理放到被 exec 的远端命令里，或改成 `ssh host 'cmd; cleanup'`\n3) 用 `($$)` 组合的 ATEXIT 手法（写 PID 文件由外部清理）也可以。干扰项：C错，EXIT 是 bash 的标准伪信号\nA错，trap 与退出码无关\nB 纯属臆造。排查链路：加 `set -x` 看 trap 是否真注册成功（`trap -p EXIT` 打印当前定义）、确认 exec 是否在 trap 之后、换成普通调用对比行为。案例：脚本用 exec 启动 Java 进程避免多一层进程，结果临时目录永远不被清理，/tmp 每天涨。",
     "tags": [
       "原理",
       "exec",
@@ -63822,7 +63822,7 @@
     "answer": [
       "C"
     ],
-    "explanation": "管道的每一段都在子 shell 里执行，`cmd | while read` 循环中累加的变量（如计数、拼好的字符串）出了循环就丢了，这是最常见的坑。用 `< file` 把文件重定向到循环上，循环在当前 shell 执行，变量和 break 都正常。\n\nB、A 与子 shell 机制无关；D错在管道完全可以接 while。",
+    "explanation": "管道的每一段都在子 shell 里执行，`cmd | while read` 循环中累加的变量（如计数、拼好的字符串）出了循环就丢了，这是最常见的坑。用 `< file` 把文件重定向到循环上，循环在当前 shell 执行，变量和 break 都正常。\n\nB、A 与子 shell 机制无关；B错在管道完全可以接 while。",
     "tags": [
       "原理",
       "while循环",
@@ -65860,7 +65860,7 @@
       "C",
       "D"
     ],
-    "explanation": "A 是最典型的——**浏览器会自动通过 AIA 扩展下载中间证书，命令行工具不会**。B 和 C 会让**浏览器也报错**（所以严格说它们不只影响 curl），但如果客户端时钟/信任库与浏览器不同，就可能出现「浏览器能开、其他工具不行」。\n\nB是错的：TLS 用的是 UTC 绝对时间，时区不影响校验（真正影响的是**系统时间本身不准**，那是另一回事）。诊断方法：`openssl s_client -connect host:443 -showcerts` 看链长，`-CAfile` 做严格校验。",
+    "explanation": "C 是最典型的——**浏览器会自动通过 AIA 扩展下载中间证书，命令行工具不会**。A 和 D 会让**浏览器也报错**（所以严格说它们不只影响 curl），但如果客户端时钟/信任库与浏览器不同，就可能出现「浏览器能开、其他工具不行」。\n\nB是错的：TLS 用的是 UTC 绝对时间，时区不影响校验（真正影响的是**系统时间本身不准**，那是另一回事）。诊断方法：`openssl s_client -connect host:443 -showcerts` 看链长，`-CAfile` 做严格校验。",
     "tags": [
       "排查",
       "证书链",
@@ -66688,7 +66688,7 @@
     "answer": [
       "C"
     ],
-    "explanation": "**参数拆解：\n`-t` TCP、`-l` 仅监听（listen）、`-n` 不解析服务名与主机名（数字显示）、`-p` 显示进程（process）**，所以 `ss -tlnp` 是「看哪个进程占了哪个端口」的标准姿势\nB 是 `-t`、C 是 `-n`、D 是 `-l`。注意：`-p` 需要 root（或同等 cap）才能看到别人的进程，普通用户看到的会是空。\n\n排查链路：起服务报 `bind: Address already in use` 时，`ss -tlnp | grep :8080` 找占用 PID，再 `ps -fp <pid>` 确认是不是旧进程/僵尸残留，必要时 `kill` 后重启\n容器场景要在**宿主机**上看，且可能看到 docker-proxy 或 kube-proxy 占位。案例：发布新版本报端口被占，查到是上一次没退干净的旧进程，`systemctl restart` 之前先手动清理。",
+    "explanation": "**参数拆解：\n`-t` TCP、`-l` 仅监听（listen）、`-n` 不解析服务名与主机名（数字显示）、`-p` 显示进程（process）**，所以 `ss -tlnp` 是「看哪个进程占了哪个端口」的标准姿势\nA 是 `-t`、D 是 `-n`、B 是 `-l`。注意：`-p` 需要 root（或同等 cap）才能看到别人的进程，普通用户看到的会是空。\n\n排查链路：起服务报 `bind: Address already in use` 时，`ss -tlnp | grep :8080` 找占用 PID，再 `ps -fp <pid>` 确认是不是旧进程/僵尸残留，必要时 `kill` 后重启\n容器场景要在**宿主机**上看，且可能看到 docker-proxy 或 kube-proxy 占位。案例：发布新版本报端口被占，查到是上一次没退干净的旧进程，`systemctl restart` 之前先手动清理。",
     "tags": [
       "原理",
       "ss",
@@ -66760,7 +66760,7 @@
     "answer": [
       "D"
     ],
-    "explanation": "**UDP 只做「端口寻址 + 可选的校验和」，不建连、不重传、不排序、不控流**，换来的是低开销与低延迟，可靠性要由应用层自己补（如 QUIC、DNS 的重试）。干扰项：\nB 是 TCP 的特性\nC 三次握手是 TCP，UDP 直接发包\nD 胡说，UDP 报文长度受 MTU 与 IP 分片限制，远大于 8 字节（8 字节是 UDP 头长度）。易混点：UDP「无连接」不等于「不能有会话」，应用层仍可用五元组维护状态\nUDP「会丢包」也不等于「一定丢包」，内网通常很稳。排查链路：UDP 业务异常时 1) 用 `tcpdump -i eth0 udp port 53` 确认包是否到达\n2) 查防火墙是否放行 UDP（很多策略只放 TCP）\n3) 大报文看分片与 MTU\n4) 看应用层是否有序号与重传。案例：DNS 改成 UDP 大包（EDNS）后部分网络丢包，降回 512 字节或改 TCP 才恢复。",
+    "explanation": "**UDP 只做「端口寻址 + 可选的校验和」，不建连、不重传、不排序、不控流**，换来的是低开销与低延迟，可靠性要由应用层自己补（如 QUIC、DNS 的重试）。干扰项：\nC 是 TCP 的特性（可靠传输与自动重传）\nA 三次握手是 TCP，UDP 直接发包\nB 胡说，UDP 报文长度受 MTU 与 IP 分片限制，远大于 8 字节（8 字节只是 UDP 头长度）。易混点：UDP「无连接」不等于「不能有会话」，应用层仍可用五元组维护状态\nUDP「会丢包」也不等于「一定丢包」，内网通常很稳。排查链路：UDP 业务异常时 1) 用 `tcpdump -i eth0 udp port 53` 确认包是否到达\n2) 查防火墙是否放行 UDP（很多策略只放 TCP）\n3) 大报文看分片与 MTU\n4) 看应用层是否有序号与重传。案例：DNS 改成 UDP 大包（EDNS）后部分网络丢包，降回 512 字节或改 TCP 才恢复。",
     "tags": [
       "原理",
       "UDP",
@@ -67300,7 +67300,7 @@
     "answer": [
       "C"
     ],
-    "explanation": "**`ss` 的 `Recv-Q` 表示「已到达内核、还没被应用 read 走的字节数」**，持续不为 0 说明应用消费速度跟不上（线程被阻塞、锁竞争、下游慢导致处理卡住、GC 停顿），数据只能躺在内核缓冲区。对照：\n`Send-Q` 在**监听态** socket 上表示 accept 队列（已完成握手但应用没 accept 的连接数），在**已连接** socket 上表示「已交给内核、对方还没确认的字节数」。\n\n排查链路：1) `ss -tn state established '( sport = :8080 )'` 看哪些连接积压\n2) 应用侧看线程栈 `jstack`/`py-spy` 是否卡在 IO 或锁\n3) 看下游依赖耗时\n4) 必要时临时调大 `net.core.rmem_max` 与 socket 缓冲，但那是缓解不是解决。干扰项：B 带宽不足时通常 Send-Q 也涨且网卡有丢包计数\nC 与已建立连接无关\nD 若对方没发数据，Recv-Q 不会涨。案例：某服务 GC 单次停顿 3 秒，期间 Recv-Q 暴涨、客户端超时，加监控抓 GC 日志才定位。",
+    "explanation": "**`ss` 的 `Recv-Q` 表示「已到达内核、还没被应用 read 走的字节数」**，持续不为 0 说明应用消费速度跟不上（线程被阻塞、锁竞争、下游慢导致处理卡住、GC 停顿），数据只能躺在内核缓冲区。对照：\n`Send-Q` 在**监听态** socket 上表示 accept 队列（已完成握手但应用没 accept 的连接数），在**已连接** socket 上表示「已交给内核、对方还没确认的字节数」。\n\n排查链路：1) `ss -tn state established '( sport = :8080 )'` 看哪些连接积压\n2) 应用侧看线程栈 `jstack`/`py-spy` 是否卡在 IO 或锁\n3) 看下游依赖耗时\n4) 必要时临时调大 `net.core.rmem_max` 与 socket 缓冲，但那是缓解不是解决。干扰项：A 带宽不足时通常 Send-Q 也涨且网卡有丢包计数\nD 与已建立连接无关\nB 若对方没发数据，Recv-Q 不会涨。案例：某服务 GC 单次停顿 3 秒，期间 Recv-Q 暴涨、客户端超时，加监控抓 GC 日志才定位。",
     "tags": [
       "原理",
       "Recv-Q",
@@ -67551,7 +67551,7 @@
     "answer": [
       "D"
     ],
-    "explanation": "**两端抓包都只有 SYN、没有 SYN-ACK，且服务端根本没收到 SYN（这就是「服务端也抓不到」的含义），说明包在中间被静默丢弃**：\n安全组/网络 ACL 未放行、主机防火墙 DROP、路由黑洞（目标网段没有回程路由）、中间设备策略丢弃。如果是服务端收到了但没回，服务端抓包会看到 SYN 且有 RST 或无响应，那才轮到查应用/端口/backlog。\n\n排查链路：1) 确认双方抓包点的位置（`tcpdump -i any` 会包含所有网卡，注意别只在回环抓）\n2) 分段二分：从离客户端最近的一跳开始逐跳验证（`nc -zv` 或 `hping3 -S`）\n3) 查安全组入方向规则与 `iptables -L -n -v` 的 DROP 计数器是否增长\n4) `ip route get <源IP>` 确认回程可达\n5) 云上查 NAT/弹性 IP 绑定。干扰项：B 若应用慢，握手已经完成（能看到 SYN-ACK），超时发生在后续读写\nC 端口耗尽报的是本地 `Cannot assign requested address`，不会表现为远端超时\nD 磁盘满与握手无关。案例：跨 VPC 访问新服务一直超时，最后是安全组只放行了同 VPC 网段。",
+    "explanation": "**两端抓包都只有 SYN、没有 SYN-ACK，且服务端根本没收到 SYN（这就是「服务端也抓不到」的含义），说明包在中间被静默丢弃**：\n安全组/网络 ACL 未放行、主机防火墙 DROP、路由黑洞（目标网段没有回程路由）、中间设备策略丢弃。如果是服务端收到了但没回，服务端抓包会看到 SYN 且有 RST 或无响应，那才轮到查应用/端口/backlog。\n\n排查链路：1) 确认双方抓包点的位置（`tcpdump -i any` 会包含所有网卡，注意别只在回环抓）\n2) 分段二分：从离客户端最近的一跳开始逐跳验证（`nc -zv` 或 `hping3 -S`）\n3) 查安全组入方向规则与 `iptables -L -n -v` 的 DROP 计数器是否增长\n4) `ip route get <源IP>` 确认回程可达\n5) 云上查 NAT/弹性 IP 绑定。干扰项：A 若应用慢，握手已经完成（能看到 SYN-ACK），超时发生在后续读写\nC 端口耗尽报的是本地 `Cannot assign requested address`，不会表现为远端超时\nB 磁盘满与握手无关。案例：跨 VPC 访问新服务一直超时，最后是安全组只放行了同 VPC 网段。",
     "tags": [
       "排查",
       "SYN",
@@ -67623,7 +67623,7 @@
     "answer": [
       "D"
     ],
-    "explanation": "**IP 冲突的典型表现是「时通时不通、SSH 偶发断开、丢包与延迟抖动」**，因为两台机器都响应 ARP，网关/对端的 ARP 缓存来回翻转，流量一会儿发到 A 一会儿发到 B。检测手段：\n1) `arping -I eth0 -c 4 192.168.1.50`，同一 IP 收到**两个不同 MAC** 的应答即冲突\n2) 交换机上 `show mac address-table | include <MAC>` 看同一 IP 出现在多个端口\n3) 看系统日志内核报 `IPv4 address conflict detection`（`ip addr` 会打印 duplicate address detected）\n4) 云环境查 DHCP 静态绑定与手工静态 IP 是否重叠。处置要点：静态 IP 必须纳入 IPAM 管理，或用 DHCP 保留\n发现冲突先断掉一台再确认。干扰项：B 主机照常运行\nC 与 DNS 无关\nD 端口是进程级资源，与 IP 冲突无关。案例：机房搬迁手工配 IP，两台新机器配了同一个地址，业务每天不定时抖 20 分钟。",
+    "explanation": "**IP 冲突的典型表现是「时通时不通、SSH 偶发断开、丢包与延迟抖动」**，因为两台机器都响应 ARP，网关/对端的 ARP 缓存来回翻转，流量一会儿发到 A 一会儿发到 B。检测手段：\n1) `arping -I eth0 -c 4 192.168.1.50`，同一 IP 收到**两个不同 MAC** 的应答即冲突\n2) 交换机上 `show mac address-table | include <MAC>` 看同一 IP 出现在多个端口\n3) 看系统日志内核报 `IPv4 address conflict detection`（`ip addr` 会打印 duplicate address detected）\n4) 云环境查 DHCP 静态绑定与手工静态 IP 是否重叠。处置要点：静态 IP 必须纳入 IPAM 管理，或用 DHCP 保留\n发现冲突先断掉一台再确认。干扰项：C 主机照常运行\nA 与 DNS 无关\nB 端口是进程级资源，与 IP 冲突无关。案例：机房搬迁手工配 IP，两台新机器配了同一个地址，业务每天不定时抖 20 分钟。",
     "tags": [
       "原理",
       "IP冲突",
@@ -67659,7 +67659,7 @@
     "answer": [
       "B"
     ],
-    "explanation": "**VXLAN 在原始帧外再包一层（外层 IP+UDP+VXLAN 头约 50 字节），底层 MTU 1500 时隧道内可用 MTU 只有约 1450**，若未在隧道接口设置 `mtu 1450`、或中间设备禁了 ICMP `fragmentation needed`（PMTUD 失效），大包就被静默丢弃——典型症状是「ping 小包通、SSH 能连上但传文件卡住、TLS 握手阶段挂住」。排查链路：\n1) `ip link show` 看隧道接口与物理口 MTU\n2) `ping -M do -s 1472 目标`（1500-20-8）逐级试，报 `Frag needed` 说明超 MTU\n3) `tcpdump` 看是否有 ICMP type 3 code 4 被防火墙拦\n4) 调整：隧道口设 1450 或底层口设 1550（jumbo frame，需全链路支持）。干扰项：B、D 都是臆造\nC 与大包无关。案例：K8s 集群跨机房打通后，部分大查询超时，最后定位是 VXLAN 接口 MTU 仍为 1500。",
+    "explanation": "**VXLAN 在原始帧外再包一层（外层 IP+UDP+VXLAN 头约 50 字节），底层 MTU 1500 时隧道内可用 MTU 只有约 1450**，若未在隧道接口设置 `mtu 1450`、或中间设备禁了 ICMP `fragmentation needed`（PMTUD 失效），大包就被静默丢弃——典型症状是「ping 小包通、SSH 能连上但传文件卡住、TLS 握手阶段挂住」。排查链路：\n1) `ip link show` 看隧道接口与物理口 MTU\n2) `ping -M do -s 1472 目标`（1500-20-8）逐级试，报 `Frag needed` 说明超 MTU\n3) `tcpdump` 看是否有 ICMP type 3 code 4 被防火墙拦\n4) 调整：隧道口设 1450 或底层口设 1550（jumbo frame，需全链路支持）。干扰项：A、D 都是臆造\nC 与大包无关。案例：K8s 集群跨机房打通后，部分大查询超时，最后定位是 VXLAN 接口 MTU 仍为 1500。",
     "tags": [
       "原理",
       "VXLAN",
@@ -67802,7 +67802,7 @@
     "answer": [
       "C"
     ],
-    "explanation": "**`SYN-SENT` 表示「SYN 已发出、还在等 SYN-ACK」，堆积说明握手完不成**：\n可能是 SYN 被中间策略丢弃、回程 SYN-ACK 丢失（不对称路由）、B 侧 `tcp_max_syn_backlog` 满（SYN 洪水或突发流量）、或 B 侧启用了 `tcp_syncookies` 但队列仍溢出。对照 `SYN-RECV`（B 侧视角，收到 SYN 回了 SYN-ACK 但没等到 ACK）能进一步区分方向。\n\n排查链路：1) 双端 `tcpdump -i any 'tcp port X and tcp[tcpflags] & tcp-syn != 0'` 看 SYN 是否到达 B、SYN-ACK 是否回到 A\n2) B 侧 `netstat -s | grep -i 'syn'` 看 `SYNs to LISTEN sockets dropped` 与 `SYN flooding`\n3) 查安全组/防火墙对新建连接的限速（如 `hashlimit`、云 WAF 的 CC 防护）\n4) `sysctl net.ipv4.tcp_syn_retries`（默认 6，意味着最长要等约 127 秒才失败）解释「为什么超时这么久」。干扰项：B 在线程池满时连接通常已建立\nC 与握手无关\nD 影响建连之前的解析阶段。案例：内网新上 WAF 后 A 调 B 偶发 3 秒超时，抓包发现 WAF 对新建连接做了速率限制。",
+    "explanation": "**`SYN-SENT` 表示「SYN 已发出、还在等 SYN-ACK」，堆积说明握手完不成**：\n可能是 SYN 被中间策略丢弃、回程 SYN-ACK 丢失（不对称路由）、B 侧 `tcp_max_syn_backlog` 满（SYN 洪水或突发流量）、或 B 侧启用了 `tcp_syncookies` 但队列仍溢出。对照 `SYN-RECV`（B 侧视角，收到 SYN 回了 SYN-ACK 但没等到 ACK）能进一步区分方向。\n\n排查链路：1) 双端 `tcpdump -i any 'tcp port X and tcp[tcpflags] & tcp-syn != 0'` 看 SYN 是否到达 B、SYN-ACK 是否回到 A\n2) B 侧 `netstat -s | grep -i 'syn'` 看 `SYNs to LISTEN sockets dropped` 与 `SYN flooding`\n3) 查安全组/防火墙对新建连接的限速（如 `hashlimit`、云 WAF 的 CC 防护）\n4) `sysctl net.ipv4.tcp_syn_retries`（默认 6，意味着最长要等约 127 秒才失败）解释「为什么超时这么久」。干扰项：B 在线程池满时连接通常已建立\nA 与握手无关\nD 影响建连之前的解析阶段。案例：内网新上 WAF 后 A 调 B 偶发 3 秒超时，抓包发现 WAF 对新建连接做了速率限制。",
     "tags": [
       "排查",
       "SYN-SENT",
@@ -72970,7 +72970,7 @@
     "answer": [
       "D"
     ],
-    "explanation": "**`cordon` 把节点标记为 `SchedulingDisabled`（不再接受新 Pod），已有 Pod 不受影响\n`drain` 在 cordon 的基础上**驱逐**节点上可驱逐的 Pod（`--ignore-daemonsets` 要显式加才忽略 DaemonSet，`--delete-emptydir-data` 才会删用 emptyDir 的 Pod，`--force` 才处理不受控制器管理的裸 Pod）**。标准节点维护流程：\n1) `drain`（保证业务先迁移）→ 2) 维护/升级 → 3) `uncordon` 恢复调度 → 4) 验证 Pod 回迁。注意三点：drain 会遵守 PDB（`PodDisruptionBudget`），配得严会导致 drain 卡住\nDaemonSet 的 Pod 默认不驱逐\n单副本应用 drain 后就没有服务了，要提前扩副本。干扰项：B 反了，C 不等价，D 无关。案例：升级节点前只做了 cordon，旧 Pod 仍在跑，升级重启导致业务短暂中断\n正确做法是先 drain。",
+    "explanation": "**`cordon` 把节点标记为 `SchedulingDisabled`（不再接受新 Pod），已有 Pod 不受影响\n`drain` 在 cordon 的基础上**驱逐**节点上可驱逐的 Pod（`--ignore-daemonsets` 要显式加才忽略 DaemonSet，`--delete-emptydir-data` 才会删用 emptyDir 的 Pod，`--force` 才处理不受控制器管理的裸 Pod）**。标准节点维护流程：\n1) `drain`（保证业务先迁移）→ 2) 维护/升级 → 3) `uncordon` 恢复调度 → 4) 验证 Pod 回迁。注意三点：drain 会遵守 PDB（`PodDisruptionBudget`），配得严会导致 drain 卡住\nDaemonSet 的 Pod 默认不驱逐\n单副本应用 drain 后就没有服务了，要提前扩副本。干扰项：B 反了，C 不等价，A 无关。案例：升级节点前只做了 cordon，旧 Pod 仍在跑，升级重启导致业务短暂中断\n正确做法是先 drain。",
     "tags": [
       "选型",
       "cordon",
@@ -73330,7 +73330,7 @@
     "answer": [
       "D"
     ],
-    "explanation": "**容器有独立的网络命名空间，容器内的 `127.0.0.1` 是容器自己的回环，与宿主机的回环完全隔离**（只有 `--network host` 或 `hostNetwork: true` 才共享）。所以从 Pod 访问宿主机上的服务必须用宿主机的**实际 IP**（如 `172.17.0.1` 网关地址、节点内网 IP），或者用 `host.docker.internal`（Docker Desktop 提供）、K8s 里的 `status.hostIP` 注入环境变量。要点：\n1) 反过来「宿主机访问容器 127.0.0.1:端口」同样不通，要走端口映射或 Pod IP\n2) Service 的 ClusterIP 是虚拟 IP，在 Pod 内可以访问（kube-proxy 规则生效），但**在宿主机上访问 ClusterIP 通常不通**（取决于实现）\n3) hostNetwork 的 Pod 里 `127.0.0.1` 才等于宿主机。干扰项：B 不成立（回环流量不过防火墙链的常规拦截路径）\nC、D 无关。案例：监控 agent 在 Pod 里探测宿主机 node-exporter 的 `127.0.0.1:9100`，永远失败，改用 `$(hostIP):9100` 后正常。",
+    "explanation": "**容器有独立的网络命名空间，容器内的 `127.0.0.1` 是容器自己的回环，与宿主机的回环完全隔离**（只有 `--network host` 或 `hostNetwork: true` 才共享）。所以从 Pod 访问宿主机上的服务必须用宿主机的**实际 IP**（如 `172.17.0.1` 网关地址、节点内网 IP），或者用 `host.docker.internal`（Docker Desktop 提供）、K8s 里的 `status.hostIP` 注入环境变量。要点：\n1) 反过来「宿主机访问容器 127.0.0.1:端口」同样不通，要走端口映射或 Pod IP\n2) Service 的 ClusterIP 是虚拟 IP，在 Pod 内可以访问（kube-proxy 规则生效），但**在宿主机上访问 ClusterIP 通常不通**（取决于实现）\n3) hostNetwork 的 Pod 里 `127.0.0.1` 才等于宿主机。干扰项：C 不成立（回环流量不过防火墙链的常规拦截路径）\nA 无关。案例：监控 agent 在 Pod 里探测宿主机 node-exporter 的 `127.0.0.1:9100`，永远失败，改用 `$(hostIP):9100` 后正常。",
     "tags": [
       "运维",
       "netns",
@@ -73402,7 +73402,7 @@
     "answer": [
       "A"
     ],
-    "explanation": "**证据链要三层对齐**：\n1) **K8s 侧**：`kubectl describe pod` 的 `Last State: Terminated` 里 `Reason: OOMKilled` 与 `Exit Code: 137`（128+SIGKILL=9）是强信号，但 137 也可能来自 `docker kill`/强删，需结合其他证据\n2) **内核侧**：节点上 `dmesg -T | grep -i 'oom'`（或 `journalctl -k`）会打印 `Memory cgroup out of memory: Killed process <pid> (java)` 及 cgroup 路径，这是最硬的证据\n3) **cgroup 侧**：cgroup v2 的 `memory.events` 里 `oom`/`oom_kill` 计数增加可直接确认\nv1 看 `memory.oom_control`。反例：应用自己调用 `exit(1)` 或捕获异常退出时，Reason 是 `Error`、exit code 1，dmesg 里没有 oom 记录。排查链路还要看「是否反复在同一内存水位被杀」（`kubectl top` 时间序列、Prometheus 的 `container_memory_working_set_bytes`），据此区分内存泄漏与 limit 过小。干扰项：B 应用日志在 SIGKILL 时通常什么都来不及打（这正是要查内核的原因）\nC 单点采样有延迟\nD 重启次数只说明现象。案例：某服务被判定 OOM，但 dmesg 无记录、exit code 1，最后发现是启动脚本检测到配置缺失主动退出。",
+    "explanation": "**证据链要三层对齐**：\n1) **K8s 侧**：`kubectl describe pod` 的 `Last State: Terminated` 里 `Reason: OOMKilled` 与 `Exit Code: 137`（128+SIGKILL=9）是强信号，但 137 也可能来自 `docker kill`/强删，需结合其他证据\n2) **内核侧**：节点上 `dmesg -T | grep -i 'oom'`（或 `journalctl -k`）会打印 `Memory cgroup out of memory: Killed process <pid> (java)` 及 cgroup 路径，这是最硬的证据\n3) **cgroup 侧**：cgroup v2 的 `memory.events` 里 `oom`/`oom_kill` 计数增加可直接确认\nv1 看 `memory.oom_control`。反例：应用自己调用 `exit(1)` 或捕获异常退出时，Reason 是 `Error`、exit code 1，dmesg 里没有 oom 记录。排查链路还要看「是否反复在同一内存水位被杀」（`kubectl top` 时间序列、Prometheus 的 `container_memory_working_set_bytes`），据此区分内存泄漏与 limit 过小。干扰项：B 应用日志在 SIGKILL 时通常什么都来不及打（这正是要查内核的原因）\nB 单点采样有延迟\nC 重启次数只说明现象。案例：某服务被判定 OOM，但 dmesg 无记录、exit code 1，最后发现是启动脚本检测到配置缺失主动退出。",
     "tags": [
       "排查",
       "OOMKilled",
@@ -73805,7 +73805,7 @@
     "answer": [
       "D"
     ],
-    "explanation": "readinessProbe 决定 Pod 是否准备好接流量：\n失败时把 Pod 从 Service 的 Endpoints 中摘除，请求就不再转发给它，容器本身不重启\n恢复后自动加回。B、C 是 livenessProbe 失败后的行为（重启容器）\nD 是 Deployment 的回滚动作，与探针无关。生产上常见「探针配太紧导致流量抖动」。",
+    "explanation": "readinessProbe 决定 Pod 是否准备好接流量：\n失败时把 Pod 从 Service 的 Endpoints 中摘除，请求就不再转发给它，容器本身不重启\n恢复后自动加回。A、C 是 livenessProbe 失败后的行为（重启容器）\nB 是 Deployment 的回滚动作，与探针无关。生产上常见「探针配太紧导致流量抖动」。",
     "tags": [
       "排查",
       "探针",
@@ -75462,7 +75462,7 @@
     "answer": [
       "D"
     ],
-    "explanation": "## 一、根因：调度器只认 requests，不认实际用量\n\n`kube-scheduler` 判断节点还有多少空间的依据是 `Allocatable - Σ requests`，它完全看不到 `container_cpu_usage_seconds_total`。\n\n```\n节点 16C：allocatable 15.6C\nΣ requests        14.2C   → 分配率 91%\n实际 P95 用量      2.9C   → 利用率 19%\n\n新 Pod 请求 2C → 只剩 1.4C → Pending\n```\n\n于是集群「看着满了」，钱却买了一堆长期闲置的核。requests 是**记账单位**，一旦虚高，装箱率必然塌方。\n\n## 二、怎么确认\n\n```promql\n# 节点分配率\nsum(kube_pod_container_resource_requests{resource=\"cpu\"}) by (node)\n  / on(node) kube_node_status_allocatable{resource=\"cpu\"}\n\n# 节点实际利用率\n1 - avg(rate(node_cpu_seconds_total{mode=\"idle\"}[5m])) by (instance)\n```\n\n两条曲线差 3 倍以上就是超额申请。再 `kubectl describe node` 对照 `Allocated resources` 与 Pod 实际用量。\n\n## 三、解法\n\n1. **按实测定 requests**：取近 14 天 P95 用量乘 1.2~1.5 的安全系数，而不是拍脑袋填半颗核。\n2. **VPA 先当顾问**：`updateMode: \"Off\"` 只出建议值，人工评审后批量下发。\n3. **分级对待**：在线服务 requests 贴近 P95；离线任务给低 requests + 高 limit，靠优先级排队。\n4. **CPU limit 慎设**：CFS 限流比排队更伤 P99，延迟敏感服务常常只设 requests。\n\n## 四、取舍\n\nrequests 压得越低，装箱率越高，但节点上「同时醒着」的 Pod 变多，缓存与内存带宽争抢会上升。建议留 15%~20% 缓冲，并盯住 `container_cpu_cfs_throttled_seconds_total`。\n\n**A 错**：调小 system-reserved 只是让账面 allocatable 变大，属于改指标而非治根因，还会让系统进程与业务抢核。\n**C 错**：实际利用率 18% 时加节点，等于用更多钱维持更低的装箱率，方向反了。\n**B 错**：砍副本能缓解调度压力，但牺牲的是业务容量，且不改变 requests 虚高的根因。",
+    "explanation": "## 一、根因：调度器只认 requests，不认实际用量\n\n`kube-scheduler` 判断节点还有多少空间的依据是 `Allocatable - Σ requests`，它完全看不到 `container_cpu_usage_seconds_total`。\n\n```\n节点 16C：allocatable 15.6C\nΣ requests        14.2C   → 分配率 91%\n实际 P95 用量      2.9C   → 利用率 19%\n\n新 Pod 请求 2C → 只剩 1.4C → Pending\n```\n\n于是集群「看着满了」，钱却买了一堆长期闲置的核。requests 是**记账单位**，一旦虚高，装箱率必然塌方。\n\n## 二、怎么确认\n\n```promql\n# 节点分配率\nsum(kube_pod_container_resource_requests{resource=\"cpu\"}) by (node)\n  / on(node) kube_node_status_allocatable{resource=\"cpu\"}\n\n# 节点实际利用率\n1 - avg(rate(node_cpu_seconds_total{mode=\"idle\"}[5m])) by (instance)\n```\n\n两条曲线差 3 倍以上就是超额申请。再 `kubectl describe node` 对照 `Allocated resources` 与 Pod 实际用量。\n\n## 三、解法\n\n1. **按实测定 requests**：取近 14 天 P95 用量乘 1.2~1.5 的安全系数，而不是拍脑袋填半颗核。\n2. **VPA 先当顾问**：`updateMode: \"Off\"` 只出建议值，人工评审后批量下发。\n3. **分级对待**：在线服务 requests 贴近 P95；离线任务给低 requests + 高 limit，靠优先级排队。\n4. **CPU limit 慎设**：CFS 限流比排队更伤 P99，延迟敏感服务常常只设 requests。\n\n## 四、取舍\n\nrequests 压得越低，装箱率越高，但节点上「同时醒着」的 Pod 变多，缓存与内存带宽争抢会上升。建议留 15%~20% 缓冲，并盯住 `container_cpu_cfs_throttled_seconds_total`。\n\n**C 错**：调小 system-reserved 只是让账面 allocatable 变大，属于改指标而非治根因，还会让系统进程与业务抢核。\n**A 错**：实际利用率 18% 时加节点，等于用更多钱维持更低的装箱率，方向反了。\n**B 错**：砍副本能缓解调度压力，但牺牲的是业务容量，且不改变 requests 虚高的根因。",
     "tags": [
       "优化",
       "Kubernetes",
@@ -76440,7 +76440,7 @@
       "C",
       "D"
     ],
-    "explanation": "D 是反模式：串行是最慢的组织方式，且「保证顺序」在大多数情况下并不必要（只有真正有数据依赖的步骤才需要串行）。补充手段：\n⑤**Docker layer 缓存 + `--cache-from` 远程缓存**；\n⑥**只跑受影响的测试**（monorepo 必备）；\n⑦**更快的 runner**（更多 CPU/内存对测试耗时影响显著）；\n⑧**减少不必要的产物**（上传 artifact 本身耗时）。**目标：PR 反馈 < 10 分钟**——超过之后开发者会跳过 CI 在本地「自以为没问题」地提交。",
+    "explanation": "B 是反模式：串行是最慢的组织方式，且「保证顺序」在大多数情况下并不必要（只有真正有数据依赖的步骤才需要串行）。补充手段：\n⑤**Docker layer 缓存 + `--cache-from` 远程缓存**；\n⑥**只跑受影响的测试**（monorepo 必备）；\n⑦**更快的 runner**（更多 CPU/内存对测试耗时影响显著）；\n⑧**减少不必要的产物**（上传 artifact 本身耗时）。**目标：PR 反馈 < 10 分钟**——超过之后开发者会跳过 CI 在本地「自以为没问题」地提交。",
     "tags": [
       "运维",
       "流水线加速",
@@ -77384,7 +77384,7 @@
     "answer": [
       "C"
     ],
-    "explanation": "**用 commit SHA（或 `git describe`、构建号）做版本标识，能保证「同一个版本号永远对应同一份代码」，排查问题时可以直接 `git show <sha>` 定位改动**\n人工填版本号则容易出现重号、漏改、与代码不对应。实践建议：\n1) 内部构建用 `分支-短sha-构建号`（如 `main-a1b2c3d-42`），发布版再用语义化版本并打 Git tag\n2) 镜像用 digest 锁定（`@sha256:...`），因为 tag 可被覆盖\n3) 把版本号注入应用（`/version` 接口、构建信息文件），线上可查。干扰项：B 无技术意义\nC 版本号与测试无关\nD 反而更需要制品库来存这些版本。案例：线上报错但不知道跑的是哪版代码，查 `/actuator/info` 才拿到 sha，直接定位到引入 bug 的提交。",
+    "explanation": "**用 commit SHA（或 `git describe`、构建号）做版本标识，能保证「同一个版本号永远对应同一份代码」，排查问题时可以直接 `git show <sha>` 定位改动**\n人工填版本号则容易出现重号、漏改、与代码不对应。实践建议：\n1) 内部构建用 `分支-短sha-构建号`（如 `main-a1b2c3d-42`），发布版再用语义化版本并打 Git tag\n2) 镜像用 digest 锁定（`@sha256:...`），因为 tag 可被覆盖\n3) 把版本号注入应用（`/version` 接口、构建信息文件），线上可查。干扰项：D 无技术意义\nA 版本号与测试无关\nB 反而更需要制品库来存这些版本。案例：线上报错但不知道跑的是哪版代码，查 `/actuator/info` 才拿到 sha，直接定位到引入 bug 的提交。",
     "tags": [
       "运维",
       "版本标识",
@@ -77456,7 +77456,7 @@
     "answer": [
       "D"
     ],
-    "explanation": "**缓存的典型对象是「依赖目录」与「编译中间产物」：\n`~/.m2`、`node_modules`/`~/.npm`、`~/.gradle/caches`、pip 缓存、Docker 层缓存**，命中后能省掉大量网络下载与计算。与 artifact 的区别：缓存是**可丢弃、可重建**的加速手段，不保证完整性\nartifact 是**必须保留**的交付物。使用要点：1) 缓存 key 要与依赖锁文件绑定（`package-lock.json`、`pom.xml` 的哈希），否则依赖变了还用旧缓存会出问题\n2) 缓存要有淘汰策略，否则无限增长撑爆磁盘\n3) 不要缓存工作目录里的构建输出（可能被污染），敏感文件（含密钥的配置）绝不能进缓存。干扰项：B 是测试报告归档\nC 是 artifact\nD 与 Git 无关。案例：加了 npm 缓存后前端构建从 5 分钟降到 1 分钟，但 key 没绑 lock 文件，升级依赖后仍用旧缓存，出现「本地正常、CI 报错」的诡异问题。",
+    "explanation": "**缓存的典型对象是「依赖目录」与「编译中间产物」：\n`~/.m2`、`node_modules`/`~/.npm`、`~/.gradle/caches`、pip 缓存、Docker 层缓存**，命中后能省掉大量网络下载与计算。与 artifact 的区别：缓存是**可丢弃、可重建**的加速手段，不保证完整性\nartifact 是**必须保留**的交付物。使用要点：1) 缓存 key 要与依赖锁文件绑定（`package-lock.json`、`pom.xml` 的哈希），否则依赖变了还用旧缓存会出问题\n2) 缓存要有淘汰策略，否则无限增长撑爆磁盘\n3) 不要缓存工作目录里的构建输出（可能被污染），敏感文件（含密钥的配置）绝不能进缓存。干扰项：C 是测试报告归档\nA 是 artifact\nB 与 Git 无关。案例：加了 npm 缓存后前端构建从 5 分钟降到 1 分钟，但 key 没绑 lock 文件，升级依赖后仍用旧缓存，出现「本地正常、CI 报错」的诡异问题。",
     "tags": [
       "原理",
       "缓存",
@@ -77707,7 +77707,7 @@
     "answer": [
       "C"
     ],
-    "explanation": "**测试金字塔：\n底层大量单元测试（毫秒级、稳定、定位准），中层集成测试（秒级、验证组件与依赖交互），顶层少量端到端/UI 测试（分钟级、易碎、维护成本高）**。倒金字塔（大量 E2E）的代价非常具体：流水线从 10 分钟变成 1 小时、随机失败率飙升、开发者开始习惯性重跑（「flaky 就再点一次」），质量门禁随之失效。落地建议：1) 按层配置不同的触发时机（单元测试每次提交、集成测试合并前、E2E 在预发环境）\n2) 对 flaky 用例要治理（隔离、重试上限、责任到人），不能靠重跑续命\n3) 覆盖率关注增量而非绝对值。干扰项：B 与金字塔相反\nC、D 都不符合分层思路。案例：某项目 E2E 有 800 条，每次跑 50 分钟且 5% 随机失败，后来压到 60 条关键路径 + 补单元测试，总时长回到 12 分钟。",
+    "explanation": "**测试金字塔：\n底层大量单元测试（毫秒级、稳定、定位准），中层集成测试（秒级、验证组件与依赖交互），顶层少量端到端/UI 测试（分钟级、易碎、维护成本高）**。倒金字塔（大量 E2E）的代价非常具体：流水线从 10 分钟变成 1 小时、随机失败率飙升、开发者开始习惯性重跑（「flaky 就再点一次」），质量门禁随之失效。落地建议：1) 按层配置不同的触发时机（单元测试每次提交、集成测试合并前、E2E 在预发环境）\n2) 对 flaky 用例要治理（隔离、重试上限、责任到人），不能靠重跑续命\n3) 覆盖率关注增量而非绝对值。干扰项：B 与金字塔相反\nA、D 都不符合分层思路。案例：某项目 E2E 有 800 条，每次跑 50 分钟且 5% 随机失败，后来压到 60 条关键路径 + 补单元测试，总时长回到 12 分钟。",
     "tags": [
       "运维",
       "测试金字塔",
@@ -77923,7 +77923,7 @@
     "answer": [
       "C"
     ],
-    "explanation": "**门禁的价值在于「例外必须显式且可追溯」，而不是「绝对不能破」**。标准做法：\n1) 设一个「紧急通道」（如 `hotfix` 标签或 `allow_failure` 的一次性标记），要求填写豁免理由、风险等级、影响面、回滚方案\n2) 需指定角色审批（技术负责人 + 业务方），留痕在流水线与工单里\n3) 上线后加强监控与值守，并设定「补偿期限」（比如 48 小时内补齐测试或修复）\n4) 定期复盘豁免次数——**豁免次数是流程质量的指标**，频繁豁免说明门禁本身不合理（太慢或太严），应优化流程而不是常态化绕过。干扰项：B 会摧毁门禁的公信力且无法追溯\nC 是「把规则改到能过」，属于制度性劣化\nD 无凭据。案例：某团队每月豁免 20 次，复盘发现是流水线太慢（40 分钟），优化到 12 分钟后豁免降到 2 次。",
+    "explanation": "**门禁的价值在于「例外必须显式且可追溯」，而不是「绝对不能破」**。标准做法：\n1) 设一个「紧急通道」（如 `hotfix` 标签或 `allow_failure` 的一次性标记），要求填写豁免理由、风险等级、影响面、回滚方案\n2) 需指定角色审批（技术负责人 + 业务方），留痕在流水线与工单里\n3) 上线后加强监控与值守，并设定「补偿期限」（比如 48 小时内补齐测试或修复）\n4) 定期复盘豁免次数——**豁免次数是流程质量的指标**，频繁豁免说明门禁本身不合理（太慢或太严），应优化流程而不是常态化绕过。干扰项：B 会摧毁门禁的公信力且无法追溯\nD 是「把规则改到能过」，属于制度性劣化\nD 无凭据。案例：某团队每月豁免 20 次，复盘发现是流水线太慢（40 分钟），优化到 12 分钟后豁免降到 2 次。",
     "tags": [
       "排查",
       "门禁豁免",
@@ -81626,7 +81626,7 @@
     "answer": [
       "C"
     ],
-    "explanation": "`up` 是 Prometheus 自动为每个抓取目标生成的合成指标：**1 = 抓取成功，0 = 抓取失败**。它有几个特殊价值：\n①**不受目标自己暴露什么指标影响**——目标完全不暴露指标也能有 `up`；\n②**是最好的「服务存活」告警源**（`up{job=\"x\"} == 0`）；\n③`up == 0` 的原因要看 `scrape_duration_seconds`、`scrape_samples_scraped` 和 Prometheus 日志。C是错的——Prometheus 挂了连 `up` 都查不到。",
+    "explanation": "`up` 是 Prometheus 自动为每个抓取目标生成的合成指标：**1 = 抓取成功，0 = 抓取失败**。它有几个特殊价值：\n①**不受目标自己暴露什么指标影响**——目标完全不暴露指标也能有 `up`；\n②**是最好的「服务存活」告警源**（`up{job=\"x\"} == 0`）；\n③`up == 0` 的原因要看 `scrape_duration_seconds`、`scrape_samples_scraped` 和 Prometheus 日志。D是错的——Prometheus 挂了连 `up` 都查不到。",
     "tags": [
       "运维",
       "up",
@@ -81799,7 +81799,7 @@
     "answer": [
       "C"
     ],
-    "explanation": "Histogram 指标会生成多个 bucket，每个带 `le`（less-than-or-equal，小于等于）标签，表示「响应时间 ≤ 该值的请求数」。要算全局 P99，必须**按 `le` 聚合所有实例的桶计数**，然后 `histogram_quantile` 才能在这些累计桶上插值。\n\n若不 `sum by (le)`，它会为每个实例单独算分位数，返回值数量对不上你的预期（不会报错，只会算错）。C是错的——`le` 是标签名，与 latency 无关。\n\n**完整正确写法**：`histogram_quantile(0.99, sum by (le) (rate(http_request_duration_seconds_bucket[5m])))`。",
+    "explanation": "Histogram 指标会生成多个 bucket，每个带 `le`（less-than-or-equal，小于等于）标签，表示「响应时间 ≤ 该值的请求数」。要算全局 P99，必须**按 `le` 聚合所有实例的桶计数**，然后 `histogram_quantile` 才能在这些累计桶上插值。\n\n若不 `sum by (le)`，它会为每个实例单独算分位数，返回值数量对不上你的预期（不会报错，只会算错）。A是错的——`le` 是标签名，与 latency 无关。\n\n**完整正确写法**：`histogram_quantile(0.99, sum by (le) (rate(http_request_duration_seconds_bucket[5m])))`。",
     "tags": [
       "原理",
       "histogram_quantile",
@@ -82309,7 +82309,7 @@
     "answer": [
       "A"
     ],
-    "explanation": "**告警分级应「面向业务影响」，而不是「面向指标」：**\n\n典型分级：\n| 级别 | 判据 | 响应 |\n|---|---|---|\n| **P0** | 核心业务不可用/大面积错误、数据丢失风险 | 立即全员响应、电话呼叫 |\n| **P1** | 核心功能降级、部分用户受影响 | 15 分钟内响应 |\n| **P2** | 非核心功能异常、容量预警 | 工作时间内处理 |\n| **P3** | 趋势性风险（磁盘 70%） | 排期处理 |\n\nB 是「按数值倍数分」，容易把「磁盘 95% 但业务正常」误判为 P0；C 用频率分级没有意义（高频不等于严重）；D错在分级必须由人/规范定义，系统只能执行。\n\n关键原则：\n1. **同一指标在不同业务里等级不同**（支付服务的 5xx 是 P0，内部报表是 P2）；\n2. **分级要与「响应承诺（SLA）」绑定**，否则升级了没人处理；\n3. **避免「全是 P0」**：全 P0 等于没有优先级（常见反模式）；\n4. 分级要能回答「谁值班、怎么联系、多久响应」。\n\n案例：某团队 80% 告警都是 P0，值班人每天晚上被叫醒十余次，最终所有人都开始忽略告警；按业务影响重新分级后 P0 每周 1~2 次，响应反而更快。",
+    "explanation": "**告警分级应「面向业务影响」，而不是「面向指标」：**\n\n典型分级：\n| 级别 | 判据 | 响应 |\n|---|---|---|\n| **P0** | 核心业务不可用/大面积错误、数据丢失风险 | 立即全员响应、电话呼叫 |\n| **P1** | 核心功能降级、部分用户受影响 | 15 分钟内响应 |\n| **P2** | 非核心功能异常、容量预警 | 工作时间内处理 |\n| **P3** | 趋势性风险（磁盘 70%） | 排期处理 |\n\nC 是「按数值倍数分」，容易把「磁盘 95% 但业务正常」误判为 P0；B 用频率分级没有意义（高频不等于严重）；D错在分级必须由人/规范定义，系统只能执行。\n\n关键原则：\n1. **同一指标在不同业务里等级不同**（支付服务的 5xx 是 P0，内部报表是 P2）；\n2. **分级要与「响应承诺（SLA）」绑定**，否则升级了没人处理；\n3. **避免「全是 P0」**：全 P0 等于没有优先级（常见反模式）；\n4. 分级要能回答「谁值班、怎么联系、多久响应」。\n\n案例：某团队 80% 告警都是 P0，值班人每天晚上被叫醒十余次，最终所有人都开始忽略告警；按业务影响重新分级后 P0 每周 1~2 次，响应反而更快。",
     "tags": [
       "原理",
       "告警分级",
@@ -82597,7 +82597,7 @@
     "answer": [
       "C"
     ],
-    "explanation": "**监控存储的成本 ≈ 序列数 × 采样点数 × 保留时长，所以「精度」与「时长」是必须权衡的：**\n\n分层策略（工业标准）：\n- **原始精度（如 15s）保留 7~15 天**：满足近期排障与告警回溯；\n- **降采样到 1 分钟保留 1~3 个月**：看趋势与容量规划；\n- **再聚合成 1 小时保留 1~2 年**：合规与年度对比。\n\nB 成本爆炸（高基数指标尤其可怕：每多一个标签组合就多一条时间序列）；C 无法做长期趋势与复盘；A错在二者直接决定成本。\n\n实现方式：\n1. Prometheus 自身用 `recording rules` 预聚合；\n2. 长期存储用 **Thanos/Mimir/VictoriaMetrics**（自带降采样或高效压缩）；\n3. 配 `retention.time`/`retention.size` 与远程写；\n4. **控制高基数**（不要用 `user_id`/`request_id` 做标签，这是存储爆炸的头号原因）。\n\n案例：某团队用 `user_id` 做标签，序列数从 5 万涨到 2000 万，Prometheus 内存耗尽；去掉高基数标签 + 引入降采样后，存储成本降 90%。",
+    "explanation": "**监控存储的成本 ≈ 序列数 × 采样点数 × 保留时长，所以「精度」与「时长」是必须权衡的：**\n\n分层策略（工业标准）：\n- **原始精度（如 15s）保留 7~15 天**：满足近期排障与告警回溯；\n- **降采样到 1 分钟保留 1~3 个月**：看趋势与容量规划；\n- **再聚合成 1 小时保留 1~2 年**：合规与年度对比。\n\nA 成本爆炸（高基数指标尤其可怕：每多一个标签组合就多一条时间序列）；D 无法做长期趋势与复盘；B 错在二者直接决定成本，不可能互不影响。\n\n实现方式：\n1. Prometheus 自身用 `recording rules` 预聚合；\n2. 长期存储用 **Thanos/Mimir/VictoriaMetrics**（自带降采样或高效压缩）；\n3. 配 `retention.time`/`retention.size` 与远程写；\n4. **控制高基数**（不要用 `user_id`/`request_id` 做标签，这是存储爆炸的头号原因）。\n\n案例：某团队用 `user_id` 做标签，序列数从 5 万涨到 2000 万，Prometheus 内存耗尽；去掉高基数标签 + 引入降采样后，存储成本降 90%。",
     "tags": [
       "成本",
       "保留时长",
@@ -83424,7 +83424,7 @@
     "answer": [
       "A"
     ],
-    "explanation": "**仪表盘的目标是「30 秒内回答『现在健康吗？哪里不正常？』」，常见反模式都违背这一点：**\n\n1. **堆砌**：200 个面板，没有主次，需要逐个看；\n2. **只有平均值**：掩盖长尾（应放 P50/P95/P99）；\n3. **没有对齐**：各面板时间窗口不一致，无法关联；\n4. **没有注释/阈值线**：看不出「这条线是正常还是异常」；\n5. **缺少结论**：没有「顶部一句：当前 P1 告警 2 条 / 错误率 0.3%」；\n6. **刷新过快**：大量面板 5s 刷新会拖垮查询与浏览器。\n\nB 太极端（需要细节支撑排查）；C错（主要为值班与排障服务）；B错（刷新频率应匹配数据粒度）。\n\n设计原则：\n- **分层**：顶部「健康结论/告警摘要」→ 中部黄金四指标 → 下部明细（按需下钻）；\n- **分组**：按服务/业务路径组织，而不是按指标类型；\n- **常用阈值线**（红黄绿）与**发布标记**；\n- **提供下钻链接**（到日志/追踪/单实例）；\n- 控制面板数（一屏内 8~12 个为宜）。\n\n案例：某团队值班面板有 180 个图，值班人只看第一行的「错误率」；重构为「1 个结论 + 4 个黄金指标 + 8 个关键业务指标」后，故障定位时间从 15 分钟降到 5 分钟。",
+    "explanation": "**仪表盘的目标是「30 秒内回答『现在健康吗？哪里不正常？』」，常见反模式都违背这一点：**\n\n1. **堆砌**：200 个面板，没有主次，需要逐个看；\n2. **只有平均值**：掩盖长尾（应放 P50/P95/P99）；\n3. **没有对齐**：各面板时间窗口不一致，无法关联；\n4. **没有注释/阈值线**：看不出「这条线是正常还是异常」；\n5. **缺少结论**：没有「顶部一句：当前 P1 告警 2 条 / 错误率 0.3%」；\n6. **刷新过快**：大量面板 5s 刷新会拖垮查询与浏览器。\n\nC 太极端（工程排查需要细节支撑，不能只看大盘）；B 错（刷新频率应匹配数据粒度，5 秒刷新既贵又看不出趋势）；D 错（关掉阈值线等于放弃了「异常判定」，只剩人工读曲线）。\n\n设计原则：\n- **分层**：顶部「健康结论/告警摘要」→ 中部黄金四指标 → 下部明细（按需下钻）；\n- **分组**：按服务/业务路径组织，而不是按指标类型；\n- **常用阈值线**（红黄绿）与**发布标记**；\n- **提供下钻链接**（到日志/追踪/单实例）；\n- 控制面板数（一屏内 8~12 个为宜）。\n\n案例：某团队值班面板有 180 个图，值班人只看第一行的「错误率」；重构为「1 个结论 + 4 个黄金指标 + 8 个关键业务指标」后，故障定位时间从 15 分钟降到 5 分钟。",
     "tags": [
       "设计",
       "仪表盘",
@@ -85508,7 +85508,7 @@
       "C",
       "D"
     ],
-    "explanation": "D 是严重错误——**日志是最容易被广泛访问的地方**（日志平台、ELK、给外包排查、发到群里），明文密钥进去就等于泄漏。补充正确做法：\n⑤**最小权限**（应用只拿到自己需要的那个密钥，不是全部）；\n⑥**环境隔离**（prod 和 dev 用不同密钥）；\n⑦**访问审计**（谁在什么时候读了哪个密钥）；\n⑧**泄漏检测**（用 `git-secrets`、`trufflehog` 扫描仓库历史，防止误提交）。补充一个高频实践：**短期凭据优于长期密钥**——能拿到 1 小时的临时 token，就不要存一年的 AK/SK。",
+    "explanation": "B 是严重错误——**日志是最容易被广泛访问的地方**（日志平台、ELK、给外包排查、发到群里），明文密钥进去就等于泄漏。补充正确做法：\n⑤**最小权限**（应用只拿到自己需要的那个密钥，不是全部）；\n⑥**环境隔离**（prod 和 dev 用不同密钥）；\n⑦**访问审计**（谁在什么时候读了哪个密钥）；\n⑧**泄漏检测**（用 `git-secrets`、`trufflehog` 扫描仓库历史，防止误提交）。补充一个高频实践：**短期凭据优于长期密钥**——能拿到 1 小时的临时 token，就不要存一年的 AK/SK。",
     "tags": [
       "安全",
       "密钥管理",
@@ -86121,7 +86121,7 @@
     "answer": [
       "D"
     ],
-    "explanation": "**堡垒机的价值在「收敛入口 + 可审计」，而不只是「多一跳」：**\n\n1. **统一入口**：生产机只允许堡垒机（或堡垒机的内网段）访问，其余来源全部拒绝；\n2. **集中认证授权**：账号统一管理（对接 LDAP/AD），按人按机器授权，离职一键回收；\n3. **审计**：命令记录/会话录屏/文件传输记录，事后可追溯「谁在什么时候做了什么」；\n4. **管控能力**：命令黑白名单、高危操作二次确认、双人复核；\n5. 有时还做**代理转发**（不需给每个人目标机的私钥）。\n\nB 不是目的（通常还更慢）；C错（堡垒机不是防火墙，要配合安全组/网络隔离）；B错。\n\n**常见反模式**：\n- 堡垒机存在但生产机仍可从办公网直连（等于没有）；\n- 审计只记「登录」，不记命令与文件传输；\n- 特权账号（root）在堡垒机外单独使用（绕过了审计）。\n\n案例：某次数据泄露事后追查，因为没有操作审计，无法确认是哪个账号导出了数据；上线堡垒机 + 全量会话录屏后才具备追溯能力。",
+    "explanation": "**堡垒机的价值在「收敛入口 + 可审计」，而不只是「多一跳」：**\n\n1. **统一入口**：生产机只允许堡垒机（或堡垒机的内网段）访问，其余来源全部拒绝；\n2. **集中认证授权**：账号统一管理（对接 LDAP/AD），按人按机器授权，离职一键回收；\n3. **审计**：命令记录/会话录屏/文件传输记录，事后可追溯「谁在什么时候做了什么」；\n4. **管控能力**：命令黑白名单、高危操作二次确认、双人复核；\n5. 有时还做**代理转发**（不需给每个人目标机的私钥）。\n\nA 不是目的（通常还更慢）；C 错（堡垒机不是防火墙，要配合安全组/网络隔离）；B 错（堡垒机不能替代 SIEM 的关联分析能力）。\n\n**常见反模式**：\n- 堡垒机存在但生产机仍可从办公网直连（等于没有）；\n- 审计只记「登录」，不记命令与文件传输；\n- 特权账号（root）在堡垒机外单独使用（绕过了审计）。\n\n案例：某次数据泄露事后追查，因为没有操作审计，无法确认是哪个账号导出了数据；上线堡垒机 + 全量会话录屏后才具备追溯能力。",
     "tags": [
       "安全",
       "堡垒机",
@@ -86337,7 +86337,7 @@
     "answer": [
       "B"
     ],
-    "explanation": "**2FA 的核心价值是「凭据泄露不等于失守」：密码/私钥可能被钓鱼、被窃取、被撞库，但第二个因素（TOTP/硬件密钥/推送确认）难以同时拿到。**\n\n运维场景常见落点：\n1. **堡垒机/VPN 登录**（最重要，收敛入口处加 2FA 收益最大）；\n2. **云控制台**（IAM 强制 MFA）；\n3. **Git 仓库/CI 系统**（保护代码与发布权限）；\n4. **高权限账号**（root/DBA）。\n\nB 不是目的（会稍慢）；D错（2FA 是认证，不是授权，仍要配最小权限）；C错（服务器/云平台同样需要）。\n\n实现方式：\n- **TOTP**（Google Authenticator，最通用）；\n- **硬件密钥**（FIDO2/YubiKey，防钓鱼最好）；\n- **推送确认**（需注意 MFA 疲劳攻击——反复推送诱导点「同意」）。\n\n注意事项：\n1. **恢复路径**要设计（备用码、离线令牌），否则手机丢了就进不去；\n2. **服务账号**无法交互，用短期凭证/证书替代而不是给固定密码；\n3. 2FA 只保护「登录」，**不防已登录会话被盗**（仍需会话超时与异常检测）。\n\n案例：某公司 VPN 仅密码认证，员工密码在钓鱼站点泄露后攻击者直接进入内网；全面启用 2FA 后，同类钓鱼未再成功。",
+    "explanation": "**2FA 的核心价值是「凭据泄露不等于失守」：密码/私钥可能被钓鱼、被窃取、被撞库，但第二个因素（TOTP/硬件密钥/推送确认）难以同时拿到。**\n\n运维场景常见落点：\n1. **堡垒机/VPN 登录**（最重要，收敛入口处加 2FA 收益最大）；\n2. **云控制台**（IAM 强制 MFA）；\n3. **Git 仓库/CI 系统**（保护代码与发布权限）；\n4. **高权限账号**（root/DBA）。\n\nA 不是目的（会稍慢）；D错（2FA 是认证，不是授权，仍要配最小权限）；C错（服务器/云平台同样需要）。\n\n实现方式：\n- **TOTP**（Google Authenticator，最通用）；\n- **硬件密钥**（FIDO2/YubiKey，防钓鱼最好）；\n- **推送确认**（需注意 MFA 疲劳攻击——反复推送诱导点「同意」）。\n\n注意事项：\n1. **恢复路径**要设计（备用码、离线令牌），否则手机丢了就进不去；\n2. **服务账号**无法交互，用短期凭证/证书替代而不是给固定密码；\n3. 2FA 只保护「登录」，**不防已登录会话被盗**（仍需会话超时与异常检测）。\n\n案例：某公司 VPN 仅密码认证，员工密码在钓鱼站点泄露后攻击者直接进入内网；全面启用 2FA 后，同类钓鱼未再成功。",
     "tags": [
       "原理",
       "2FA",
@@ -86985,7 +86985,7 @@
     "answer": [
       "B"
     ],
-    "explanation": "**WAF（Web 应用防火墙）是「已知攻击模式的拦截层」，属于纵深防御的一层：**\n\n能做的：\n- 拦常见注入/路径穿越/恶意上传/扫描器特征；\n- 虚拟补丁（漏洞未修时临时拦截）；\n- 限速与 CC 防护（配合抗 DDoS）。\n\n不能做的：\n- **业务逻辑漏洞**（越权、支付金额篡改）—— 这是 WAF 的盲区；\n- **认证授权问题**（弱口令、session 劫持）；\n- 完全替代代码修复（**WAF 是临时缓解，不是修复**）。\n\nB 高估；D错（动态接口才是主要目标）；C错（性能代价通常可接受且可调优）。\n\n运维要点：\n1. **模式选择**：先「观察模式（log only）」跑一段时间，避免直接拦截导致误杀业务；\n2. **规则维护**：规则库更新、误报调优、白名单管理；\n3. **日志接入**：拦截日志要进 SIEM 并告警；\n4. **不要只依赖 WAF**：代码审计、权限控制、最小暴露面同样重要。\n\n案例：某系统上了 WAF 后以为安全了，但「订单金额可被篡改」属于业务逻辑漏洞，WAF 完全拦不住；事后补了服务端校验。",
+    "explanation": "**WAF（Web 应用防火墙）是「已知攻击模式的拦截层」，属于纵深防御的一层：**\n\n能做的：\n- 拦常见注入/路径穿越/恶意上传/扫描器特征；\n- 虚拟补丁（漏洞未修时临时拦截）；\n- 限速与 CC 防护（配合抗 DDoS）。\n\n不能做的：\n- **业务逻辑漏洞**（越权、支付金额篡改）—— 这是 WAF 的盲区；\n- **认证授权问题**（弱口令、session 劫持）；\n- 完全替代代码修复（**WAF 是临时缓解，不是修复**）。\n\nA 高估；D错（动态接口才是主要目标）；C错（性能代价通常可接受且可调优）。\n\n运维要点：\n1. **模式选择**：先「观察模式（log only）」跑一段时间，避免直接拦截导致误杀业务；\n2. **规则维护**：规则库更新、误报调优、白名单管理；\n3. **日志接入**：拦截日志要进 SIEM 并告警；\n4. **不要只依赖 WAF**：代码审计、权限控制、最小暴露面同样重要。\n\n案例：某系统上了 WAF 后以为安全了，但「订单金额可被篡改」属于业务逻辑漏洞，WAF 完全拦不住；事后补了服务端校验。",
     "tags": [
       "安全",
       "WAF",
@@ -87272,7 +87272,7 @@
     "answer": [
       "A"
     ],
-    "explanation": "**「长期高权限」的问题是「权限常驻」，而攻击者与误操作只需要一次机会：**\n\nJIT（Just-In-Time）的核心：\n1. **平时零高权限**（账号只有日常权限）；\n2. **需要时申请**（写明原因、时长、目标），带审批；\n3. **有时效**（如 2 小时自动回收）；\n4. **全程审计**（谁申请、批准、做了什么）。\n\nB 不是目的（通常还更慢）；C 不是主要收益；D错（JIT 恰恰更需要审计）。\n\n价值：\n- **缩小暴露窗口**：账号被盗时没有高权限；\n- **降低误操作**：高权限不常驻，误删概率下降；\n- **合规友好**：可证明「权限是按需授予且有审计」。\n\n实现方式：\n- 云平台 IAM 临时角色/STS 凭证；\n- 堡垒机「提权申请」流程；\n- `sudo` 临时授权 + 时效（配合审批系统）；\n- PAM/权限平台（如 Teleport 的短期证书）。\n\n案例：某团队给运维常驻 root，一次误操作删库；改为「日常只读 + 需要时申请 2 小时提权（带审批与录屏）」后，误操作与「长期凭据被盗」的风险都显著下降。",
+    "explanation": "**「长期高权限」的问题是「权限常驻」，而攻击者与误操作只需要一次机会：**\n\nJIT（Just-In-Time）的核心：\n1. **平时零高权限**（账号只有日常权限）；\n2. **需要时申请**（写明原因、时长、目标），带审批；\n3. **有时效**（如 2 小时自动回收）；\n4. **全程审计**（谁申请、批准、做了什么）。\n\nC 不是目的（通常还更慢）；B 不是主要收益；D错（JIT 恰恰更需要审计）。\n\n价值：\n- **缩小暴露窗口**：账号被盗时没有高权限；\n- **降低误操作**：高权限不常驻，误删概率下降；\n- **合规友好**：可证明「权限是按需授予且有审计」。\n\n实现方式：\n- 云平台 IAM 临时角色/STS 凭证；\n- 堡垒机「提权申请」流程；\n- `sudo` 临时授权 + 时效（配合审批系统）；\n- PAM/权限平台（如 Teleport 的短期证书）。\n\n案例：某团队给运维常驻 root，一次误操作删库；改为「日常只读 + 需要时申请 2 小时提权（带审批与录屏）」后，误操作与「长期凭据被盗」的风险都显著下降。",
     "tags": [
       "安全",
       "JIT",
@@ -89422,7 +89422,7 @@
       "C",
       "D"
     ],
-    "explanation": "D 是反模式：**重启会毁掉现场**（内存里的线索、连接状态、线程栈全部消失），而且很多故障重启后会「暂时好转」，让人误以为解决了——实际根因还在，几小时后复发。补充正确做法：\n⑤**记录时间线**（每个动作的时间和效果，复盘时最重要）；\n⑥**保留现场**（抓线程栈、日志、连接状态）；\n⑦**明确指挥者**（多人同时操作会互相干扰）。核心原则：**「先恢复服务，后解释原因」，但恢复过程中要保留证据。**",
+    "explanation": "B 是反模式：**重启会毁掉现场**（内存里的线索、连接状态、线程栈全部消失），而且很多故障重启后会「暂时好转」，让人误以为解决了——实际根因还在，几小时后复发。补充正确做法：\n⑤**记录时间线**（每个动作的时间和效果，复盘时最重要）；\n⑥**保留现场**（抓线程栈、日志、连接状态）；\n⑦**明确指挥者**（多人同时操作会互相干扰）。核心原则：**「先恢复服务，后解释原因」，但恢复过程中要保留证据。**",
     "tags": [
       "排查",
       "故障处理",
@@ -90062,7 +90062,7 @@
       "C",
       "D"
     ],
-    "explanation": "D 是反模式：**重启会毁掉现场**，且常常「重启后好转」造成「已解决」的错觉，几小时后复发。补充正确动作：\n⑤**同步信息**（让相关方知道在处理）；\n⑥**只做单变量变更**（一次改一件事，便于判断效果）；\n⑦**明确升级路径**（多久没解决就找更多人）。核心原则：**「止血优先」不等于「盲目操作」**——先花 1-2 分钟记录状态和确认变更，能省下大量后续排查时间。",
+    "explanation": "A 是反模式：**重启会毁掉现场**，且常常「重启后好转」造成「已解决」的错觉，几小时后复发。补充正确动作：\n⑤**同步信息**（让相关方知道在处理）；\n⑥**只做单变量变更**（一次改一件事，便于判断效果）；\n⑦**明确升级路径**（多久没解决就找更多人）。核心原则：**「止血优先」不等于「盲目操作」**——先花 1-2 分钟记录状态和确认变更，能省下大量后续排查时间。",
     "tags": [
       "排查",
       "值班",
@@ -90258,7 +90258,7 @@
       "C",
       "D"
     ],
-    "explanation": "D 是反模式：**过程记录的价值远大于结论**——因为「这次怎么修的」下次未必适用，但「这次是怎么一步步排查出来的」是可复用的方法论。补充应记录：\n⑤**走了哪些弯路**（避免下次重复）；\n⑥**哪些信息是关键的**（哪些日志/指标直接指向了根因）；\n⑦**时间线**（每个动作的耗时，用于评估改进点）。核心价值：**排查记录是团队的知识资产**——一个人踩过的坑，全团队不用再踩。",
+    "explanation": "A 是反模式：**过程记录的价值远大于结论**——因为「这次怎么修的」下次未必适用，但「这次是怎么一步步排查出来的」是可复用的方法论。补充应记录：\n⑤**走了哪些弯路**（避免下次重复）；\n⑥**哪些信息是关键的**（哪些日志/指标直接指向了根因）；\n⑦**时间线**（每个动作的耗时，用于评估改进点）。核心价值：**排查记录是团队的知识资产**——一个人踩过的坑，全团队不用再踩。",
     "tags": [
       "排查",
       "排查记录",
@@ -90371,7 +90371,7 @@
       "B",
       "D"
     ],
-    "explanation": "D 是反模式：**「一次性全量」意味着如果配置有问题，所有实例同时炸**，没有退路。三项正确做法的本质都是「缩小爆炸半径」。补充必要项：\n⑤**提前通知相关方**（业务、客服、上下游）；\n⑥**明确中止条件**（什么指标异常就立刻停止）；\n⑦**变更后验证清单**（不是「改完就走」，要看指标恢复）。大规模变更的核心原则：**「每次只改一部分，改完观察，再继续」**——永远保留一部分正常实例作为参照和退路。",
+    "explanation": "C 是反模式：**「一次性全量」意味着如果配置有问题，所有实例同时炸**，没有退路。三项正确做法的本质都是「缩小爆炸半径」。补充必要项：\n⑤**提前通知相关方**（业务、客服、上下游）；\n⑥**明确中止条件**（什么指标异常就立刻停止）；\n⑦**变更后验证清单**（不是「改完就走」，要看指标恢复）。大规模变更的核心原则：**「每次只改一部分，改完观察，再继续」**——永远保留一部分正常实例作为参照和退路。",
     "tags": [
       "排查",
       "大规模变更",
@@ -91777,7 +91777,7 @@
     "answer": [
       "D"
     ],
-    "explanation": "**先量化风险再决策**——看数据库当前 CPU/连接数/慢查询是否已接近瓶颈：\n**有余量**（如 CPU 40%）可以观察并优化\n**接近瓶颈**（CPU 80%+）要立刻加缓存或限流\n**已影响业务**则回滚。**B 过于保守**（可能把有收益的功能白回滚）\n**A 升级规格慢且成本高**，不如加缓存快\n**D 是赌博**。**关键是「新功能为什么 QPS 翻三倍」**——常见是 N+1 查询或缓存失效逻辑写错，这类问题回滚或修改代码比加机器更有效。",
+    "explanation": "**先量化风险再决策**——看数据库当前 CPU/连接数/慢查询是否已接近瓶颈：\n**有余量**（如 CPU 40%）可以观察并优化\n**接近瓶颈**（CPU 80%+）要立刻加缓存或限流\n**已影响业务**则回滚。**B 过于保守**（高峰期什么都不做，问题并不会自己消失）\n**A 是把有收益的功能白回滚**，且没搞清原因就回滚，下次上线还会复现\n**C 升级规格慢且成本高**，不如加缓存快。**关键是「新功能为什么 QPS 翻三倍」**——常见是 N+1 查询或缓存失效逻辑写错，这类问题回滚或修改代码比加机器更有效。",
     "tags": [
       "排查",
       "场景",
@@ -95495,7 +95495,7 @@
       "D",
       "E"
     ],
-    "explanation": "**批量操作的核心矛盾是「要快」和「要稳」，四条实践分别解决其中一面。**\n\n| 实践 | 解决的问题 | 不做的后果 |\n|---|---|---|\n| 超时 | 单点卡死 | 一台机器网络不通，整个任务挂在那里 |\n| 失败隔离 | 部分失败拖垮整体 | 200 台里第 3 台失败，剩下 197 台不执行 |\n| 并发上限 | 打垮目标 | 500 并发 SSH，目标 `MaxStartups` 拒绝，全失败 |\n| 退避重试 | 瞬时故障 | 网络抖动一次就判失败，或疯狂重试加剧拥塞 |\n\n**为什么 D 是反模式**：串行执行 200 台、每台 200ms，就是 40 秒；如果某台要等 TCP 超时（默认 2 分钟），整体就被拖到几分钟。而且串行并不更安全 —— 安全性来自「并发上限」而不是「串行」。\n\n**推荐结构**：\n\n```python\nfrom concurrent.futures import ThreadPoolExecutor, as_completed\n\ndef run_one(host):\n    for attempt in range(3):\n        try:\n            return {'host': host, 'ok': True, 'out': ssh(host, CMD, timeout=10)}\n        except TransientError:\n            time.sleep(2 ** attempt)      # 1s, 2s, 4s\n        except FatalError as e:            # 认证失败、主机不存在\n            return {'host': host, 'ok': False, 'err': str(e)}\n    return {'host': host, 'ok': False, 'err': '重试耗尽'}\n\nwith ThreadPoolExecutor(max_workers=20) as pool:\n    results = [f.result() for f in as_completed([pool.submit(run_one, h) for h in HOSTS])]\n\nfailed = [r for r in results if not r['ok']]\nif failed:\n    print(f'失败 {len(failed)}/{len(results)}')\n    sys.exit(1)          # 让 CI / 调度系统感知\n```\n\n⚠️ **「可重试 vs 不可重试」必须区分**。超时、连接拒绝可以重试；认证失败、命令不存在、参数错误重试多少次都不会成功，只是在浪费时间。\n\n⚠️ **退出码要反映真实结果**。全部成功返回 0，有失败返回非 0 —— 否则定时任务「看起来成功」，失败无人知晓。\n\n⚠️ **并发下的输出会交错**。多线程同时 `print` 会让日志混在一起，应该先收集结果、最后统一输出。",
+    "explanation": "**批量操作的核心矛盾是「要快」和「要稳」，四条实践分别解决其中一面。**\n\n| 实践 | 解决的问题 | 不做的后果 |\n|---|---|---|\n| 超时 | 单点卡死 | 一台机器网络不通，整个任务挂在那里 |\n| 失败隔离 | 部分失败拖垮整体 | 200 台里第 3 台失败，剩下 197 台不执行 |\n| 并发上限 | 打垮目标 | 500 并发 SSH，目标 `MaxStartups` 拒绝，全失败 |\n| 退避重试 | 瞬时故障 | 网络抖动一次就判失败，或疯狂重试加剧拥塞 |\n\n**为什么 B 是反模式**：串行执行 200 台、每台 200ms，就是 40 秒；如果某台要等 TCP 超时（默认 2 分钟），整体就被拖到几分钟。而且串行并不更安全 —— 安全性来自「并发上限」而不是「串行」。\n\n**推荐结构**：\n\n```python\nfrom concurrent.futures import ThreadPoolExecutor, as_completed\n\ndef run_one(host):\n    for attempt in range(3):\n        try:\n            return {'host': host, 'ok': True, 'out': ssh(host, CMD, timeout=10)}\n        except TransientError:\n            time.sleep(2 ** attempt)      # 1s, 2s, 4s\n        except FatalError as e:            # 认证失败、主机不存在\n            return {'host': host, 'ok': False, 'err': str(e)}\n    return {'host': host, 'ok': False, 'err': '重试耗尽'}\n\nwith ThreadPoolExecutor(max_workers=20) as pool:\n    results = [f.result() for f in as_completed([pool.submit(run_one, h) for h in HOSTS])]\n\nfailed = [r for r in results if not r['ok']]\nif failed:\n    print(f'失败 {len(failed)}/{len(results)}')\n    sys.exit(1)          # 让 CI / 调度系统感知\n```\n\n⚠️ **「可重试 vs 不可重试」必须区分**。超时、连接拒绝可以重试；认证失败、命令不存在、参数错误重试多少次都不会成功，只是在浪费时间。\n\n⚠️ **退出码要反映真实结果**。全部成功返回 0，有失败返回非 0 —— 否则定时任务「看起来成功」，失败无人知晓。\n\n⚠️ **并发下的输出会交错**。多线程同时 `print` 会让日志混在一起，应该先收集结果、最后统一输出。",
     "tags": [
       "原理",
       "批量操作",
@@ -99133,7 +99133,7 @@
     "answer": [
       "D"
     ],
-    "explanation": "ENTRYPOINT 是容器的固定入口命令，只有在 `docker run --entrypoint` 时才能被覆盖；CMD 提供默认参数，run 时在镜像名后追加的内容会整体替换掉 CMD。所以 `ENTRYPOINT [\"nginx\"]` 加 `CMD [\"-h\"]`，运行 `docker run img -v` 实际执行的是 `nginx -v`。\n\nA、C、D 都不符合这两条指令的协作方式。",
+    "explanation": "ENTRYPOINT 是容器的固定入口命令，只有在 `docker run --entrypoint` 时才能被覆盖；CMD 提供默认参数，run 时在镜像名后追加的内容会整体替换掉 CMD。所以 `ENTRYPOINT [\"nginx\"]` 加 `CMD [\"-h\"]`，运行 `docker run img -v` 实际执行的是 `nginx -v`。\n\nA、B、C 都不符合这两条指令的协作方式。",
     "tags": [
       "运维",
       "ENTRYPOINT",
@@ -100191,7 +100191,7 @@
       "D",
       "E"
     ],
-    "explanation": "**镜像体积的大头通常是「基础镜像太臃肿」和「构建工具被带进了运行镜像」。**\n\n| 做法 | 收益 | 典型压缩比 |\n|---|---|---|\n| 多阶段构建 | 编译工具链不进最终镜像 | 1.5 GB → 50 MB |\n| 精简基础镜像 | 从 ubuntu 换 alpine | 75 MB → 5 MB |\n| RUN 内合并清理 | 缓存文件不占层 | 省几十到几百 MB |\n| .dockerignore | 不把无关文件拷进镜像 | 差异极大 |\n\n**为什么「同一层内清理」才有效**：\n\n```dockerfile\n# ✗ 体积不减！删掉的文件仍在下面那层里\nRUN apt-get install -y build-essential\nRUN rm -rf /var/lib/apt/lists/*\n\n# ✓ 同一层内完成\nRUN apt-get update && apt-get install -y --no-install-recommends curl \\\n && rm -rf /var/lib/apt/lists/*\n```\n\n镜像分层是只读叠加，`rm` 只是加一个「已删除」标记，文件本身还在底下的层里。\n\n**为什么 D 是反模式**：\n\n拆成多条 RUN **不减小体积，反而增加层数**。每层都有元数据开销，且构建缓存更容易失效。\n\n**多阶段构建示例**：\n\n```dockerfile\nFROM golang:1.22 AS builder\nWORKDIR /src\nCOPY . .\nRUN go build -o /out/app\n\nFROM alpine:3.19\nCOPY --from=builder /out/app /usr/local/bin/app\nCMD [\"app\"]\n```\n\n最终镜像只含 `alpine` + 二进制，编译工具全部丢弃。\n\n⚠️ **alpine 的兼容性代价**：它用 musl libc 而非 glibc，某些预编译二进制跑不起来；Python 用 alpine 时很多包没有 wheel，要现场编译（`python:3.x-slim` 通常更省事）。\n\n⚠️ **用 `docker history` 定位臃肿的层**，而不是凭感觉优化：\n\n```bash\ndocker history --no-trunc myimage | sort -k4 -h\n```\n\n⚠️ **distroless 最安全但也最难调试**：它没有 shell，`docker exec` 进不去，排查问题要依赖日志或临时 sidecar。",
+    "explanation": "**镜像体积的大头通常是「基础镜像太臃肿」和「构建工具被带进了运行镜像」。**\n\n| 做法 | 收益 | 典型压缩比 |\n|---|---|---|\n| 多阶段构建 | 编译工具链不进最终镜像 | 1.5 GB → 50 MB |\n| 精简基础镜像 | 从 ubuntu 换 alpine | 75 MB → 5 MB |\n| RUN 内合并清理 | 缓存文件不占层 | 省几十到几百 MB |\n| .dockerignore | 不把无关文件拷进镜像 | 差异极大 |\n\n**为什么「同一层内清理」才有效**：\n\n```dockerfile\n# ✗ 体积不减！删掉的文件仍在下面那层里\nRUN apt-get install -y build-essential\nRUN rm -rf /var/lib/apt/lists/*\n\n# ✓ 同一层内完成\nRUN apt-get update && apt-get install -y --no-install-recommends curl \\\n && rm -rf /var/lib/apt/lists/*\n```\n\n镜像分层是只读叠加，`rm` 只是加一个「已删除」标记，文件本身还在底下的层里。\n\n**为什么 B 是反模式**：\n\n拆成多条 RUN **不减小体积，反而增加层数**。每层都有元数据开销，且构建缓存更容易失效。\n\n**多阶段构建示例**：\n\n```dockerfile\nFROM golang:1.22 AS builder\nWORKDIR /src\nCOPY . .\nRUN go build -o /out/app\n\nFROM alpine:3.19\nCOPY --from=builder /out/app /usr/local/bin/app\nCMD [\"app\"]\n```\n\n最终镜像只含 `alpine` + 二进制，编译工具全部丢弃。\n\n⚠️ **alpine 的兼容性代价**：它用 musl libc 而非 glibc，某些预编译二进制跑不起来；Python 用 alpine 时很多包没有 wheel，要现场编译（`python:3.x-slim` 通常更省事）。\n\n⚠️ **用 `docker history` 定位臃肿的层**，而不是凭感觉优化：\n\n```bash\ndocker history --no-trunc myimage | sort -k4 -h\n```\n\n⚠️ **distroless 最安全但也最难调试**：它没有 shell，`docker exec` 进不去，排查问题要依赖日志或临时 sidecar。",
     "tags": [
       "运维",
       "镜像优化",
@@ -100234,7 +100234,7 @@
       "C",
       "D"
     ],
-    "explanation": "**「容器」本质是「一个前台进程」，主进程退出了容器就结束 —— 所以排查的重点是「主进程为什么退出」。**\n\n**最常见的根因：启动了后台型命令**\n\n```dockerfile\n# ✗ nginx 默认 daemon 模式，父进程 fork 后立刻退出 → 容器结束\nCMD nginx\n\n# ✓ 让进程留在前台\nCMD [\"nginx\", \"-g\", \"daemon off;\"]\n```\n\n这类问题退出码往往是 **0**（进程正常结束），最容易被误判为「没问题」。\n\n**退出码的含义**：\n\n| 退出码 | 含义 |\n|---|---|\n| 0 | 正常结束（常因主进程是短命令）|\n| 1 | 应用内部报错 |\n| 125/126/127 | docker 自身错误 / 命令不可执行 / 找不到命令 |\n| 137 | 128+9，SIGKILL（OOM 或 docker kill）|\n| 143 | 128+15，SIGTERM（docker stop 超时后）|\n\n**为什么 D 是错的**：重启 Docker 服务既不解决「命令写错」，还会中断这台机器上所有容器，扩大影响面。\n\n**覆盖入口进容器看真实情况**：\n\n```bash\ndocker run -it --entrypoint /bin/sh myimage\n# 进去后手动跑一遍 CMD，看它输出什么、卡在哪\n```\n\n**其它常见原因**：\n\n| 现象 | 原因 |\n|---|---|\n| 日志为空 | 应用在输出前就崩了，看 `docker inspect` 的 State.Error |\n| 配置找不到 | 挂载覆盖了配置文件 |\n| 依赖连不上 | 启动时强校验数据库连接，连不上就退出 |\n| 权限不足 | 非 root 用户无法读挂载的密钥文件 |\n\n⚠️ **`docker logs` 看不到东西时**，用 `docker inspect <id> --format '{{.State}}'` 看 `Error` 与 `OOMKilled` 字段。\n\n⚠️ **排查后别忘修根因**。用 `--restart always` 让它反复重启只是掩盖问题 —— 每几秒重启一次，日志会被刷掉，反而更难查。",
+    "explanation": "**「容器」本质是「一个前台进程」，主进程退出了容器就结束 —— 所以排查的重点是「主进程为什么退出」。**\n\n**最常见的根因：启动了后台型命令**\n\n```dockerfile\n# ✗ nginx 默认 daemon 模式，父进程 fork 后立刻退出 → 容器结束\nCMD nginx\n\n# ✓ 让进程留在前台\nCMD [\"nginx\", \"-g\", \"daemon off;\"]\n```\n\n这类问题退出码往往是 **0**（进程正常结束），最容易被误判为「没问题」。\n\n**退出码的含义**：\n\n| 退出码 | 含义 |\n|---|---|\n| 0 | 正常结束（常因主进程是短命令）|\n| 1 | 应用内部报错 |\n| 125/126/127 | docker 自身错误 / 命令不可执行 / 找不到命令 |\n| 137 | 128+9，SIGKILL（OOM 或 docker kill）|\n| 143 | 128+15，SIGTERM（docker stop 超时后）|\n\n**为什么 E 是错的**：重启 Docker 服务既不解决「命令写错」，还会中断这台机器上所有容器，扩大影响面。\n\n**覆盖入口进容器看真实情况**：\n\n```bash\ndocker run -it --entrypoint /bin/sh myimage\n# 进去后手动跑一遍 CMD，看它输出什么、卡在哪\n```\n\n**其它常见原因**：\n\n| 现象 | 原因 |\n|---|---|\n| 日志为空 | 应用在输出前就崩了，看 `docker inspect` 的 State.Error |\n| 配置找不到 | 挂载覆盖了配置文件 |\n| 依赖连不上 | 启动时强校验数据库连接，连不上就退出 |\n| 权限不足 | 非 root 用户无法读挂载的密钥文件 |\n\n⚠️ **`docker logs` 看不到东西时**，用 `docker inspect <id> --format '{{.State}}'` 看 `Error` 与 `OOMKilled` 字段。\n\n⚠️ **排查后别忘修根因**。用 `--restart always` 让它反复重启只是掩盖问题 —— 每几秒重启一次，日志会被刷掉，反而更难查。",
     "tags": [
       "排查",
       "容器退出",
@@ -100276,7 +100276,7 @@
       "D",
       "E"
     ],
-    "explanation": "**核心原则：容器的可写层是临时的，持久化必须把数据放在容器之外。**\n\n| 方式 | 位置 | 特点 |\n|---|---|---|\n| 可写层 | 容器内 | 容器删除即丢失 ✗ |\n| **volume** | `/var/lib/docker/volumes` | Docker 管理、性能好、推荐 |\n| bind mount | 宿主机任意路径 | 便于查看、依赖宿主路径 |\n| tmpfs | 内存 | 容器停止即丢，适合敏感临时数据 |\n\n**为什么 D 是错的**：\n\n`docker commit` 把容器当前状态打成镜像 —— 数据被固化在镜像层里，带来三个问题：\n\n1. **体积膨胀**：数据动辄几个 GB，镜像无法快速分发\n2. **无法增量更新**：数据变了要重新 commit，产生一堆镜像\n3. **重建容器时数据是「旧的」**：下次启动还是 commit 那一刻的数据\n\n正确做法是用 volume 挂载，镜像保持无状态。\n\n**数据库容器的特别注意点**：\n\n```bash\ndocker run -d \\\n  -v dbdata:/var/lib/mysql \\\n  mysql:8\n```\n\n- 不挂载 `/var/lib/mysql`，重建容器等于清库\n- 挂载**空目录**到该路径时，MySQL 会重新初始化（可能误覆盖）\n- 备份要备份 volume，而不是容器\n\n⚠️ **`docker compose down -v` 的 `-v` 就是「连数据一起删」**。生产环境执行前务必确认，或者干脆不用 `-v`。\n\n⚠️ **SELinux 环境要加 `:z` 或 `:Z`**：CentOS/RHEL 上不加会报 Permission denied。\n\n⚠️ **bind mount 的路径手误会静默创建空目录**：\n\n```bash\ndocker run -v /dta:/app myimage    # 把 /data 打成 /dta\n# Docker 会静默创建 /dta 空目录并挂载，应用以为数据都在，实际是空的\n```\n\n需要「路径不存在就报错」时用 `--mount type=bind`（更严格的语法）。",
+    "explanation": "**核心原则：容器的可写层是临时的，持久化必须把数据放在容器之外。**\n\n| 方式 | 位置 | 特点 |\n|---|---|---|\n| 可写层 | 容器内 | 容器删除即丢失 ✗ |\n| **volume** | `/var/lib/docker/volumes` | Docker 管理、性能好、推荐 |\n| bind mount | 宿主机任意路径 | 便于查看、依赖宿主路径 |\n| tmpfs | 内存 | 容器停止即丢，适合敏感临时数据 |\n\n**为什么 A 是错的**：\n\n`docker commit` 把容器当前状态打成镜像 —— 数据被固化在镜像层里，带来三个问题：\n\n1. **体积膨胀**：数据动辄几个 GB，镜像无法快速分发\n2. **无法增量更新**：数据变了要重新 commit，产生一堆镜像\n3. **重建容器时数据是「旧的」**：下次启动还是 commit 那一刻的数据\n\n正确做法是用 volume 挂载，镜像保持无状态。\n\n**数据库容器的特别注意点**：\n\n```bash\ndocker run -d \\\n  -v dbdata:/var/lib/mysql \\\n  mysql:8\n```\n\n- 不挂载 `/var/lib/mysql`，重建容器等于清库\n- 挂载**空目录**到该路径时，MySQL 会重新初始化（可能误覆盖）\n- 备份要备份 volume，而不是容器\n\n⚠️ **`docker compose down -v` 的 `-v` 就是「连数据一起删」**。生产环境执行前务必确认，或者干脆不用 `-v`。\n\n⚠️ **SELinux 环境要加 `:z` 或 `:Z`**：CentOS/RHEL 上不加会报 Permission denied。\n\n⚠️ **bind mount 的路径手误会静默创建空目录**：\n\n```bash\ndocker run -v /dta:/app myimage    # 把 /data 打成 /dta\n# Docker 会静默创建 /dta 空目录并挂载，应用以为数据都在，实际是空的\n```\n\n需要「路径不存在就报错」时用 `--mount type=bind`（更严格的语法）。",
     "tags": [
       "运维",
       "数据持久化",
@@ -108544,7 +108544,7 @@
     "answer": [
       "D"
     ],
-    "explanation": "## 一、GOMEMLIMIT 到底是什么（Go 1.19+）\n\n```\n软限制：告诉 runtime「尽量让总内存别超过这个值」\n\n它的作用是：\n  → 接近上限时更积极地触发 GC（降低 GC 触发阈值）\n  → 而不是阻止分配\n\n超出时：\n  → 不会报错、不会 panic\n  → 只是 GC 跑得更勤，CPU 占用上升\n  → 如果确实回收不下来（真泄漏），照样被 OOMKilled\n```\n\n**关键认知：它是「GC 的调节旋钮」，不是「内存的防火墙」。**\n\n## 二、和容器 limit 的关系\n\n```yaml\n# 正确做法：两者都要，且留 10–20% 余量\nresources:\n  limits:\n    memory: 1Gi\nenv:\n  - name: GOMEMLIMIT\n    value: 900MiB      # ← 比 limit 低，给非堆内存留空间\n```\n\n**为什么必须留余量**：`GOMEMLIMIT` 统计的是 runtime 认为的「Go 使用量」，\n但不包括：\n\n```\n· 被 mmap 但未计入的内存\n· CGO 分配的内存（若有）\n· runtime 自身的元数据开销\n· 页对齐造成的碎片\n```\n\n## 三、与 GOGC 的关系（不是二选一）\n\n```\nGOGC=100（默认）：堆每翻一倍触发一次 GC\nGOMEMLIMIT=900MiB：接近上限时，即使没翻倍也触发\n\n两者同时生效，谁先到算谁\n→ 正是「自适应」的效果：\n   内存充裕时按 GOGC 跑（省 CPU）\n   内存紧张时按 LIMIT 跑（保命）\n```\n\n所以 **D 错**：两者是互补关系，Go 官方推荐同时设置。\n\n## 四、几个必须知道的坑\n\n### ① 设置过低反而变慢\n\n```\nGOMEMLIMIT 太低 → GC 持续高频运行 → CPU 飙升（「GC 死亡螺旋」）\n现象：CPU 100%，QPS 反而下降，日志里 gctrace 刷屏\n```\n\n### ② 不能解决内存泄漏\n\n```\nGOMEMLIMIT 只调整回收节奏\n如果对象确实还被引用着（泄漏），回收不掉就是回收不掉\n→ 最后还是 OOMKilled，只是晚一点\n```\n\n### ③ 格式要写对\n\n```bash\nGOMEMLIMIT=900MiB     # ✓\nGOMEMLIMIT=900M       # ✗ 会被当成 900 字节量级处理，等同于关闭\nGOMEMLIMIT=943718400  # ✓ 纯字节数\n```\n\n**生产上踩过的坑**：写成 `900M`，runtime 解析失败后静默忽略，\n以为设了其实没设。设置后务必用 `runtime/debug.SetMemoryLimit(-1)` 或\n指标确认生效。\n\n## 五、验证与观测\n\n```bash\n# 看 GC 行为\nGODEBUG=gctrace=1 ./app\n\n# 输出示例：\ngc 12 @3.451s 2%: 0.012+1.2+0.003 ms clock, 96→48→24 MB, 900 MB goal\n                                                            ↑ 目标堆\n```\n\n配合指标：\n\n```\n· go_memstats_heap_alloc_bytes\n· go_gc_duration_seconds（GC 停顿分布）\n· rate(go_gc_cycles_total[1m])（GC 频率，突增要警惕）\n```\n\n**C 错**：GOMEMLIMIT 不阻止分配，没有「拒绝分配返回错误」这种行为。\n**B 错**：调低 GOGC 确实能压内存，但会让 GC 更频繁、CPU 更高；\n而且 GOGC 同样不约束栈和 mmap。\n**A 错**：两者互补，官方推荐同时使用。",
+    "explanation": "## 一、GOMEMLIMIT 到底是什么（Go 1.19+）\n\n```\n软限制：告诉 runtime「尽量让总内存别超过这个值」\n\n它的作用是：\n  → 接近上限时更积极地触发 GC（降低 GC 触发阈值）\n  → 而不是阻止分配\n\n超出时：\n  → 不会报错、不会 panic\n  → 只是 GC 跑得更勤，CPU 占用上升\n  → 如果确实回收不下来（真泄漏），照样被 OOMKilled\n```\n\n**关键认知：它是「GC 的调节旋钮」，不是「内存的防火墙」。**\n\n## 二、和容器 limit 的关系\n\n```yaml\n# 正确做法：两者都要，且留 10–20% 余量\nresources:\n  limits:\n    memory: 1Gi\nenv:\n  - name: GOMEMLIMIT\n    value: 900MiB      # ← 比 limit 低，给非堆内存留空间\n```\n\n**为什么必须留余量**：`GOMEMLIMIT` 统计的是 runtime 认为的「Go 使用量」，\n但不包括：\n\n```\n· 被 mmap 但未计入的内存\n· CGO 分配的内存（若有）\n· runtime 自身的元数据开销\n· 页对齐造成的碎片\n```\n\n## 三、与 GOGC 的关系（不是二选一）\n\n```\nGOGC=100（默认）：堆每翻一倍触发一次 GC\nGOMEMLIMIT=900MiB：接近上限时，即使没翻倍也触发\n\n两者同时生效，谁先到算谁\n→ 正是「自适应」的效果：\n   内存充裕时按 GOGC 跑（省 CPU）\n   内存紧张时按 LIMIT 跑（保命）\n```\n\n所以 **A 错**：两者是互补关系，Go 官方推荐同时设置。\n\n## 四、几个必须知道的坑\n\n### ① 设置过低反而变慢\n\n```\nGOMEMLIMIT 太低 → GC 持续高频运行 → CPU 飙升（「GC 死亡螺旋」）\n现象：CPU 100%，QPS 反而下降，日志里 gctrace 刷屏\n```\n\n### ② 不能解决内存泄漏\n\n```\nGOMEMLIMIT 只调整回收节奏\n如果对象确实还被引用着（泄漏），回收不掉就是回收不掉\n→ 最后还是 OOMKilled，只是晚一点\n```\n\n### ③ 格式要写对\n\n```bash\nGOMEMLIMIT=900MiB     # ✓\nGOMEMLIMIT=900M       # ✗ 会被当成 900 字节量级处理，等同于关闭\nGOMEMLIMIT=943718400  # ✓ 纯字节数\n```\n\n**生产上踩过的坑**：写成 `900M`，runtime 解析失败后静默忽略，\n以为设了其实没设。设置后务必用 `runtime/debug.SetMemoryLimit(-1)` 或\n指标确认生效。\n\n## 五、验证与观测\n\n```bash\n# 看 GC 行为\nGODEBUG=gctrace=1 ./app\n\n# 输出示例：\ngc 12 @3.451s 2%: 0.012+1.2+0.003 ms clock, 96→48→24 MB, 900 MB goal\n                                                            ↑ 目标堆\n```\n\n配合指标：\n\n```\n· go_memstats_heap_alloc_bytes\n· go_gc_duration_seconds（GC 停顿分布）\n· rate(go_gc_cycles_total[1m])（GC 频率，突增要警惕）\n```\n\n**C 错**：GOMEMLIMIT 不阻止分配，没有「拒绝分配返回错误」这种行为。\n**B 错**：调低 GOGC 确实能压内存，但会让 GC 更频繁、CPU 更高；\n而且 GOGC 同样不约束栈和 mmap。\n**A 错**：两者互补，官方推荐同时使用。",
     "tags": [
       "原理",
       "GOMEMLIMIT",
@@ -108762,7 +108762,7 @@
       "C",
       "D"
     ],
-    "explanation": "## 一、go.sum 是防篡改的核心\n\n```\ngo.sum 记录每个依赖（含间接依赖）的哈希\n\ngo mod download 时：\n  下载 → 算哈希 → 比对 go.sum → 不一致即报错\n\n→ 这是 Go 供应链的第一道防线\n```\n\n**必须提交进仓库**，否则换机器/CI 构建时无从校验。\n\n## 二、go mod verify 校验什么\n\n```bash\n$ go mod verify\nall modules verified\n```\n\n```\n它检查「本地 module cache 里的文件」是否与 go.sum 一致\n用途：怀疑缓存被污染、或镜像里预置了缓存时做审计\n\n注意：它不联网、不检查版本是否为最新\n```\n\n## 三、CI 里的防漂移检查\n\n```bash\n# 典型 CI 步骤\ngo mod tidy\ngit diff --exit-code go.mod go.sum   # 有 diff 就失败\n```\n\n**为什么有效**：如果开发者本地忘了 tidy，或手动改了 go.mod 但没更新 go.sum，\nCI 会立刻暴露。\n\n## 四、GOPROXY / GOSUMDB 的安全配置\n\n```bash\n# 生产/CI 推荐：官方代理 + 校验数据库\nGOPROXY=https://proxy.golang.org,direct\nGOSUMDB=sum.golang.org\n\n# 国内环境：镜像 + 官方校验（镜像通常同步 sumdb）\nGOPROXY=https://goproxy.cn,direct\nGOSUMDB=sum.golang.org\n\n# 内网隔离环境：自建 Athens + 自建 sumdb\nGOPROXY=https://athens.internal\ngoSBDB=... 或 GONOSUMDB/GOPRIVATE 精确指定\n```\n\n**GOPRIVATE** 用于私有仓库（跳过 proxy 和 sumdb）：\n\n```bash\nGOPRIVATE=git.internal.com/*\n```\n\n## 五、为什么 D 是错的（这是真实的事故模式）\n\n```bash\nGOFLAGS=-mod=mod      # 自动修改 go.mod\nGOSUMDB=off           # 关闭校验\n```\n\n两个组合起来意味着：\n\n```\n① 构建时会静默改写 go.mod/go.sum\n② 没有任何哈希校验\n③ 「自动补全到最新版本」= 每次构建的依赖可能都不一样\n\n→ 构建不可复现（同一 commit 构建出不同产物）\n→ 供应链投毒无法被发现\n→ 这是典型的「为了快牺牲安全」，CI 里绝对不能这么配\n```\n\n**「始终最新」本身就是反模式**：生产构建要的是**可复现**，不是最新。\n\n## 六、补充：几个实用的供应链检查\n\n```bash\n# 列出所有直接与间接依赖\ngo list -m all\n\n# 查看某依赖被谁引入\ngo mod why -m golang.org/x/crypto\n\n# 漏洞扫描（govulncheck 是官方工具）\ngovulncheck ./...\n\n# 检查是否有废弃/不维护的依赖\ngo list -m -u all    # 显示可升级的\n```\n\n**govulncheck 值得接到 CI**：它基于 Go 官方漏洞库，\n且能判断「漏洞函数是否真的被你的代码调用到」，误报率低。\n\n**B 必须排除**，其余三项都是正确实践。",
+    "explanation": "## 一、go.sum 是防篡改的核心\n\n```\ngo.sum 记录每个依赖（含间接依赖）的哈希\n\ngo mod download 时：\n  下载 → 算哈希 → 比对 go.sum → 不一致即报错\n\n→ 这是 Go 供应链的第一道防线\n```\n\n**必须提交进仓库**，否则换机器/CI 构建时无从校验。\n\n## 二、go mod verify 校验什么\n\n```bash\n$ go mod verify\nall modules verified\n```\n\n```\n它检查「本地 module cache 里的文件」是否与 go.sum 一致\n用途：怀疑缓存被污染、或镜像里预置了缓存时做审计\n\n注意：它不联网、不检查版本是否为最新\n```\n\n## 三、CI 里的防漂移检查\n\n```bash\n# 典型 CI 步骤\ngo mod tidy\ngit diff --exit-code go.mod go.sum   # 有 diff 就失败\n```\n\n**为什么有效**：如果开发者本地忘了 tidy，或手动改了 go.mod 但没更新 go.sum，\nCI 会立刻暴露。\n\n## 四、GOPROXY / GOSUMDB 的安全配置\n\n```bash\n# 生产/CI 推荐：官方代理 + 校验数据库\nGOPROXY=https://proxy.golang.org,direct\nGOSUMDB=sum.golang.org\n\n# 国内环境：镜像 + 官方校验（镜像通常同步 sumdb）\nGOPROXY=https://goproxy.cn,direct\nGOSUMDB=sum.golang.org\n\n# 内网隔离环境：自建 Athens + 自建 sumdb\nGOPROXY=https://athens.internal\ngoSBDB=... 或 GONOSUMDB/GOPRIVATE 精确指定\n```\n\n**GOPRIVATE** 用于私有仓库（跳过 proxy 和 sumdb）：\n\n```bash\nGOPRIVATE=git.internal.com/*\n```\n\n## 五、为什么 B 是错的（这是真实的事故模式）\n\n```bash\nGOFLAGS=-mod=mod      # 自动修改 go.mod\nGOSUMDB=off           # 关闭校验\n```\n\n两个组合起来意味着：\n\n```\n① 构建时会静默改写 go.mod/go.sum\n② 没有任何哈希校验\n③ 「自动补全到最新版本」= 每次构建的依赖可能都不一样\n\n→ 构建不可复现（同一 commit 构建出不同产物）\n→ 供应链投毒无法被发现\n→ 这是典型的「为了快牺牲安全」，CI 里绝对不能这么配\n```\n\n**「始终最新」本身就是反模式**：生产构建要的是**可复现**，不是最新。\n\n## 六、补充：几个实用的供应链检查\n\n```bash\n# 列出所有直接与间接依赖\ngo list -m all\n\n# 查看某依赖被谁引入\ngo mod why -m golang.org/x/crypto\n\n# 漏洞扫描（govulncheck 是官方工具）\ngovulncheck ./...\n\n# 检查是否有废弃/不维护的依赖\ngo list -m -u all    # 显示可升级的\n```\n\n**govulncheck 值得接到 CI**：它基于 Go 官方漏洞库，\n且能判断「漏洞函数是否真的被你的代码调用到」，误报率低。\n\n**B 必须排除**，其余三项都是正确实践。",
     "tags": [
       "安全",
       "依赖管理",
@@ -109088,7 +109088,7 @@
     "answer": [
       "B"
     ],
-    "explanation": "## 一、slog 的两个处理器\n\n```go\n// ① 文本（默认，人类可读）\nh := slog.NewTextHandler(os.Stdout, &slog.HandlerOptions{Level: slog.LevelInfo})\n// 输出：time=2026-12-12T06:00:00+08:00 level=INFO msg=started port=8080\n\n// ② JSON（机器可解析，生产推荐）\nh := slog.NewJSONHandler(os.Stdout, nil)\n// 输出：{\"time\":\"...\",\"level\":\"INFO\",\"msg\":\"started\",\"port\":8080}\n\nlogger := slog.New(h)\nslog.SetDefault(logger)      // 设为全局默认\n```\n\n**同一个 `Handler` 接口**，可以自由替换：\n\n```go\ntype Handler interface {\n    Enabled(context.Context, Level) bool\n    Handle(context.Context, Record) error\n    WithAttrs(attrs []Attr) Handler\n    WithGroup(name string) Handler\n}\n```\n\n## 二、与 log 包的兼容（B 是错的）\n\n```go\n// slog 装了一个 bridge：\n// log 包的输出会自动转到 slog.SetDefault 设置的 logger\n\nslog.SetDefault(slog.New(slog.NewJSONHandler(os.Stdout, nil)))\n\nlog.Printf(\"old style: %d\", 42)\n// → {\"time\":\"...\",\"level\":\"INFO\",\"msg\":\"old style: 42\"}\n```\n\n**所以第三方库的 `log.Printf` 不需要改**，自动变成结构化日志（消息体作为 msg）。\n\n## 三、结构化写法\n\n```go\n// ✗ 把数据拼进消息（slog 里是反模式）\nslog.Info(fmt.Sprintf(\"user %d login from %s\", uid, ip))\n\n// ✓ 用键值对\nslog.Info(\"user login\", \"uid\", uid, \"ip\", ip, \"duration\", dur)\n```\n\n**好处**：日志系统可以按 `uid` 建索引、做聚合查询。\n\n## 四、性能（C 的说法半对半错）\n\n```go\n// 确实有延迟求值：\nslog.Debug(\"heavy\", \"data\", expensiveToCompute())\n// ← expensiveToCompute() 仍会被调用！\n//   因为它是函数参数，先求值再传进去\n\n// ✓ 要真正避免开销，用 LogAttrs 或先判级别：\nif slog.Default().Enabled(ctx, slog.LevelDebug) {\n    slog.Debug(\"heavy\", \"data\", expensiveToCompute())\n}\n```\n\n**关键**：slog **不会**自动延迟求值参数（Go 没有宏）。\n这是新手最常见的误解，导致「以为关了 DEBUG 就没开销」。\n\n与 log 相比，slog 的优势是：\n\n```\n· 结构化输出（机器可解析）\n· 分级 + 可插拔 Handler\n· 支持 context（可透传 trace ID）\n\n但「一定更快」不成立：\n  默认文本 Handler 有额外的属性处理开销\n  简单场景下 log.Printf 可能更快\n```\n\n## 五、生产推荐配置\n\n```go\nfunc initLogger(level string) {\n    var lv slog.Level\n    lv.UnmarshalText([]byte(level))\n\n    h := slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{\n        Level: lv,\n        AddSource: lv <= slog.LevelDebug,   // 调试级别才加文件行号\n        ReplaceAttr: func(groups []string, a slog.Attr) slog.Attr {\n            // 统一时间格式\n            if a.Key == slog.TimeKey && len(groups) == 0 {\n                return slog.String(\"ts\", a.Value.Time().Format(time.RFC3339))\n            }\n            return a\n        },\n    })\n    slog.SetDefault(slog.New(h))\n}\n```\n\n## 六、运维视角\n\n```\n① JSON 日志能被 Loki/ES 直接解析字段，无需正则提取\n② 统一 key 命名（如都用 uid 而非 user_id/userId）很关键\n③ 别把大对象整个塞进日志（如整个 request body）\n④ 敏感字段要脱敏：slog 没有内置脱敏，需用 ReplaceAttr\n```\n\n**A 错**：`slog.Info` 等包级函数会走 `slog.Default()`，是完整实现。",
+    "explanation": "## 一、slog 的两个处理器\n\n```go\n// ① 文本（默认，人类可读）\nh := slog.NewTextHandler(os.Stdout, &slog.HandlerOptions{Level: slog.LevelInfo})\n// 输出：time=2026-12-12T06:00:00+08:00 level=INFO msg=started port=8080\n\n// ② JSON（机器可解析，生产推荐）\nh := slog.NewJSONHandler(os.Stdout, nil)\n// 输出：{\"time\":\"...\",\"level\":\"INFO\",\"msg\":\"started\",\"port\":8080}\n\nlogger := slog.New(h)\nslog.SetDefault(logger)      // 设为全局默认\n```\n\n**同一个 `Handler` 接口**，可以自由替换：\n\n```go\ntype Handler interface {\n    Enabled(context.Context, Level) bool\n    Handle(context.Context, Record) error\n    WithAttrs(attrs []Attr) Handler\n    WithGroup(name string) Handler\n}\n```\n\n## 二、与 log 包的兼容（C 是错的）\n\n```go\n// slog 装了一个 bridge：\n// log 包的输出会自动转到 slog.SetDefault 设置的 logger\n\nslog.SetDefault(slog.New(slog.NewJSONHandler(os.Stdout, nil)))\n\nlog.Printf(\"old style: %d\", 42)\n// → {\"time\":\"...\",\"level\":\"INFO\",\"msg\":\"old style: 42\"}\n```\n\n**所以第三方库的 `log.Printf` 不需要改**，自动变成结构化日志（消息体作为 msg）。\n\n## 三、结构化写法\n\n```go\n// ✗ 把数据拼进消息（slog 里是反模式）\nslog.Info(fmt.Sprintf(\"user %d login from %s\", uid, ip))\n\n// ✓ 用键值对\nslog.Info(\"user login\", \"uid\", uid, \"ip\", ip, \"duration\", dur)\n```\n\n**好处**：日志系统可以按 `uid` 建索引、做聚合查询。\n\n## 四、性能（D 的说法半对半错）\n\n```go\n// 确实有延迟求值：\nslog.Debug(\"heavy\", \"data\", expensiveToCompute())\n// ← expensiveToCompute() 仍会被调用！\n//   因为它是函数参数，先求值再传进去\n\n// ✓ 要真正避免开销，用 LogAttrs 或先判级别：\nif slog.Default().Enabled(ctx, slog.LevelDebug) {\n    slog.Debug(\"heavy\", \"data\", expensiveToCompute())\n}\n```\n\n**关键**：slog **不会**自动延迟求值参数（Go 没有宏）。\n这是新手最常见的误解，导致「以为关了 DEBUG 就没开销」。\n\n与 log 相比，slog 的优势是：\n\n```\n· 结构化输出（机器可解析）\n· 分级 + 可插拔 Handler\n· 支持 context（可透传 trace ID）\n\n但「一定更快」不成立：\n  默认文本 Handler 有额外的属性处理开销\n  简单场景下 log.Printf 可能更快\n```\n\n## 五、生产推荐配置\n\n```go\nfunc initLogger(level string) {\n    var lv slog.Level\n    lv.UnmarshalText([]byte(level))\n\n    h := slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{\n        Level: lv,\n        AddSource: lv <= slog.LevelDebug,   // 调试级别才加文件行号\n        ReplaceAttr: func(groups []string, a slog.Attr) slog.Attr {\n            // 统一时间格式\n            if a.Key == slog.TimeKey && len(groups) == 0 {\n                return slog.String(\"ts\", a.Value.Time().Format(time.RFC3339))\n            }\n            return a\n        },\n    })\n    slog.SetDefault(slog.New(h))\n}\n```\n\n## 六、运维视角\n\n```\n① JSON 日志能被 Loki/ES 直接解析字段，无需正则提取\n② 统一 key 命名（如都用 uid 而非 user_id/userId）很关键\n③ 别把大对象整个塞进日志（如整个 request body）\n④ 敏感字段要脱敏：slog 没有内置脱敏，需用 ReplaceAttr\n```\n\n**A 错**：`slog.Info` 等包级函数会走 `slog.Default()`，是完整实现。",
     "tags": [
       "运维",
       "日志",
