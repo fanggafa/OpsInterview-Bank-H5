@@ -181,14 +181,64 @@ export function useAppUpdate() {
   }
 
   /**
+   * 硬重置：注销 SW + 清空所有 Cache Storage，然后重载。
+   *
+   * ## 为什么裸 `location.reload()` 不够（2026-12 真实故障）
+   *
+   * 页面被旧 SW 控制时，**导航请求会被旧 SW 拦截**：
+   * 它从 precache 里取那份旧的 `index.html` 返回，页面于是又加载回
+   * 旧的 `index-xxxx.js`。重载一百次，版本号都不会变。
+   *
+   * 实测（子路径 + hash 路由，模拟线上 Pages）：
+   *
+   * | 做法 | 结果 |
+   * |---|---|
+   * | `location.reload()` | 仍是旧 bundle `index-Bsu3Cglq.js` |
+   * | 注销 SW + 清 cache + reload | 新 bundle `index-CCYqgFJv.js` ✅ |
+   *
+   * 所以「装不上新 SW」时唯一诚实的兜底是**先解除旧 SW 的拦截**，
+   * 让下一次加载真的走网络。代价是失去离线能力，但重新注册会在
+   * 本次加载后立刻发生（`register()` 在应用启动时执行），
+   * 用户不会察觉。
+   *
+   * @returns {Promise<boolean>} 是否成功做了清理（失败时调用方仍应 reload）
+   */
+  async function hardReset() {
+    let cleaned = false
+    try {
+      if (typeof navigator !== 'undefined' && navigator.serviceWorker) {
+        const regs = await navigator.serviceWorker.getRegistrations()
+        await Promise.all(regs.map((r) => r.unregister()))
+        cleaned = true
+      }
+    } catch {
+      /* 注销失败不阻断：接着清缓存 */
+    }
+    try {
+      if (typeof caches !== 'undefined') {
+        const keys = await caches.keys()
+        // 全清：precache 与 answers-shards 都要走，否则旧索引还会被读回来
+        await Promise.all(keys.map((k) => caches.delete(k)))
+        cleaned = true
+      }
+    } catch {
+      /* 缓存 API 不可用时忽略 */
+    }
+    return cleaned
+  }
+
+  /**
    * 兜底：无论如何不超过 `MAX_SHOW_MS`，到点**强制刷新**而不是干等着。
    *
    * 早先这里只是 `finishUpdating()` —— 转圈转满 12 秒然后加载层消失，
    * 页面还是原来那个。用户点了「更新」，得到的却是「什么也没发生」，
    * 这正是被反馈的「假转圈」。
    *
-   * 现在改成：到点先 `location.reload()`。最少也能让浏览器重新拉一遍
-   * 网络资源；比「什么都没做」诚实。
+   * 后来改成到点 `location.reload()`，但**这仍然是错的**：
+   * 旧 SW 仍控制页面时，reload 会把旧的 `index.html` 再从 precache
+   * 返回一遍（详见 `hardReset()` 的说明与实测表）。
+   *
+   * 现在改成硬重置 —— 真的能把用户带到新版本。
    */
   function armUpdatingTimeout() {
     if (!updating.value) return
@@ -200,7 +250,10 @@ export function useAppUpdate() {
        * 用户陷入「刷新 → 转圈 → 再刷新」的死循环。
        */
       finishUpdating()
-      if (typeof window !== 'undefined') window.location.reload()
+      if (typeof window === 'undefined') return
+      hardReset()
+        .catch(() => {})
+        .finally(() => window.location.reload())
     }, MAX_SHOW_MS)
   }
 
@@ -539,6 +592,9 @@ export function useAppUpdate() {
     armUpdatingTimeout()
 
     if (!updateSW) {
+      // 连更新器都没有（虚拟模块加载失败）：同样不能裸 reload，
+      // 旧 SW 会把旧外壳再发一遍。详见 `hardReset()`。
+      await hardReset().catch(() => {})
       window.location.reload()
       return
     }
@@ -584,10 +640,16 @@ export function useAppUpdate() {
     /**
      * ③ 下载没成功（超时 / 安装失败 / 拿不到 registration）。
      *
-     * **仍然 reload**：哪怕新 SW 没装好，硬刷新也能让页面重新拉一遍
-     * 网络资源，比把用户永远按在加载层上强。加载层会由 `markReady`
-     * 在新页面首屏就绪后收起。
+     * ⚠️ 这里**不能只 reload**。旧 SW 还在控制页面时，reload 会让它
+     * 从 precache 里把旧的 `index.html` 原样返回一遍 ——
+     * 用户盯着转圈等了 8 秒，页面「刷新」了，版本号却纹丝不动。
+     * 这正是被反馈的「手动更新还是不行」。
+     *
+     * 所以走**硬重置**：注销旧 SW、清空缓存，再重载。
+     * 这样导航请求不再被拦截，浏览器一定会拿到服务器上的新外壳。
+     * 应用启动时 `register()` 会重新注册 SW，离线能力随即恢复。
      */
+    await hardReset().catch(() => {})
     window.location.reload()
   }
 
@@ -707,6 +769,7 @@ export function useAppUpdate() {
     markReady,
     armUpdatingTimeout,
     finishUpdating,
+    hardReset,
     // 常量与清理
     CHECK_INTERVAL,
     PROBE_TIMEOUT,
