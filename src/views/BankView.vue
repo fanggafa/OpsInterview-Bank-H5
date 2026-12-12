@@ -615,7 +615,7 @@ const resultText = computed(() => {
         @click="filtersOpen = !filtersOpen"
       >
         <span class="bank-filters__icon" aria-hidden="true">
-          <svg viewBox="0 0 24 24" width="14" height="14">
+          <svg viewBox="0 0 24 24">
             <path
               d="M4 6h16M7 12h10M10 18h4"
               fill="none"
@@ -635,8 +635,6 @@ const resultText = computed(() => {
         <svg
           class="bank-filters__chev"
           viewBox="0 0 24 24"
-          width="14"
-          height="14"
           aria-hidden="true"
         >
           <path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
@@ -947,10 +945,12 @@ const resultText = computed(() => {
   margin-bottom: 8px;
 }
 .search__icon {
-  width: 18px;
-  height: 18px;
+  width: 16px;
+  height: 16px;
   flex-shrink: 0;
   color: var(--c-text-3);
+  /* 与右侧输入文字垂直居中：SVG 默认按基线对齐，会偏上一点点 */
+  display: block;
 }
 .search__input {
   flex: 1;
@@ -1017,7 +1017,15 @@ const resultText = computed(() => {
 }
 .bank-filters__summary {
   width: 100%;
-  height: 34px;
+  /**
+   * 与上方搜索框**同高**（38px）。
+   *
+   * 早先这里是 34px，而搜索框是 38px —— 两条紧贴的栏高度差 4px，
+   * 圆角弧度也不同（这里 999px 胶囊、搜索框 8px 圆角），
+   * 摆在一起看着像「没对齐的两块拼图」。用户反馈「应该是一样高的边框」，
+   * 现在两条栏统一到 38px。
+   */
+  height: 38px;
   display: flex;
   align-items: center;
   gap: 7px;
@@ -1037,10 +1045,23 @@ const resultText = computed(() => {
   border-color: var(--c-primary);
   color: var(--c-primary);
 }
+/**
+ * 两栏的图标统一 16px，且都用 `display: block` 消掉 SVG 的基线间隙。
+ *
+ * 早先搜索图标 18px、筛选图标 14px（还是内联 width 写死的），
+ * 和各自旁边 14px / 12.5px 的文字摆在一起，高度与视觉重量都对不上。
+ * 现在尺寸只由 CSS 决定，HTML 里不再写死 width/height ——
+ * 以后改一处就够，不会出现「改了筛选漏了搜索」。
+ */
 .bank-filters__icon {
   flex-shrink: 0;
   display: flex;
   color: var(--c-text-3);
+}
+.bank-filters__icon svg {
+  width: 16px;
+  height: 16px;
+  display: block;
 }
 .bank-filters__summary--open .bank-filters__icon {
   color: var(--c-primary);
@@ -1062,6 +1083,9 @@ const resultText = computed(() => {
 }
 .bank-filters__chev {
   flex-shrink: 0;
+  width: 16px;
+  height: 16px;
+  display: block;
   color: var(--c-text-3);
   transition: transform 0.2s ease;
 }

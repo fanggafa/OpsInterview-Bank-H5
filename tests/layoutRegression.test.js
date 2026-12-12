@@ -87,3 +87,208 @@ describe('布局回归 · 题号宽度自适应', () => {
     expect(block).toMatch(/min-width:/)
   })
 })
+
+describe('布局回归 · 题库顶部两条栏等高对齐', () => {
+  /**
+   * 用户反馈：「这图标和文字都对齐一下，应该是一样高的边框吧，
+   * 那就文字图标大小也统一」。
+   *
+   * 早先搜索框 38px、筛选栏 34px，两条紧贴的栏差 4px；
+   * 图标一个 18px、一个 14px（还是内联 width 写死的）。
+   * 摆在一起像两块没对齐的拼图。
+   */
+  const bank = () => read('src/views/BankView.vue')
+
+  it('搜索框与筛选摘要**等高**', () => {
+    const src = bank()
+    const search = styleBlock(src, '.search')
+    const filters = styleBlock(src, '.bank-filters__summary')
+    expect(search, '缺少 .search 样式').toBeTruthy()
+    expect(filters, '缺少 .bank-filters__summary 样式').toBeTruthy()
+
+    const hOf = (block) => {
+      const m = block.match(/height:\s*(\d+)px/)
+      return m ? Number(m[1]) : null
+    }
+    expect(hOf(search), '搜索框没有显式高度').not.toBeNull()
+    expect(hOf(filters), '筛选摘要没有显式高度').not.toBeNull()
+    expect(hOf(filters), '两条栏高度必须一致').toBe(hOf(search))
+  })
+
+  it('两栏图标同为 16px，且尺寸只由 CSS 决定', () => {
+    const src = bank()
+    const searchIcon = styleBlock(src, '.search__icon')
+    expect(searchIcon).toMatch(/width:\s*16px/)
+    expect(searchIcon).toMatch(/height:\s*16px/)
+
+    // 筛选图标没有独立类样式，尺寸挂在父级的 svg 选择器上
+    expect(src).toMatch(/\.bank-filters__icon svg\s*\{[^}]*width:\s*16px/)
+    expect(src).toMatch(/\.bank-filters__icon svg\s*\{[^}]*height:\s*16px/)
+
+    // 箭头也统一到 16px，避免第三个尺寸
+    const chev = styleBlock(src, '.bank-filters__chev')
+    expect(chev).toMatch(/width:\s*16px/)
+  })
+
+  it('两条栏的图标不在 HTML 里写死尺寸（改 CSS 一处即可）', () => {
+    const src = bank()
+    /**
+     * 只约束本次改动的三个图标：搜索图标、筛选图标、筛选箭头。
+     * 页面里还有别的 svg（清空按钮、面板内各组的小图标），
+     * 它们各有各的尺寸语境，不在本回归的范围内。
+     */
+    const iconTags = src.match(/<svg[^>]*class="[^"]*(?:search__icon|bank-filters__chev)[^"]*"[^>]*>/g) || []
+    expect(iconTags.length, '没找到带 class 的栏内图标').toBeGreaterThan(0)
+    for (const t of iconTags) {
+      // (?<![-\w]) 排除 stroke-width 这类带前缀的属性
+      expect(t, `图标写死了尺寸，CSS 就管不到它了：${t}`).not.toMatch(/(?<![-\w])width="\d+"/)
+      expect(t, `图标写死了尺寸，CSS 就管不到它了：${t}`).not.toMatch(/(?<![-\w])height="\d+"/)
+    }
+
+    // 筛选图标是父级 span 包 svg 的结构，同样不能写死
+    const filterIconBlock = src.match(/<span class="bank-filters__icon"[\s\S]{0,300}?<\/span>/)?.[0]
+    expect(filterIconBlock, '没找到 .bank-filters__icon 结构').toBeTruthy()
+    expect(filterIconBlock, '筛选图标写死了尺寸').not.toMatch(/(?<![-\w])width="\d+"/)
+  })
+
+  it('图标用 display:block 消掉 SVG 基线间隙，才能与文字真正居中', () => {
+    const src = bank()
+    expect(styleBlock(src, '.search__icon')).toMatch(/display:\s*block/)
+    expect(styleBlock(src, '.bank-filters__chev')).toMatch(/display:\s*block/)
+    expect(src).toMatch(/\.bank-filters__icon svg\s*\{[^}]*display:\s*block/)
+  })
+})
+
+describe('布局回归 · 题干长串会挡住收藏星标', () => {
+  /**
+   * 用户反馈：「文字到右侧都挡住收藏的星星了，普遍存在」。
+   *
+   * ## 根因不是间距不够，是 flex 项拒绝收缩
+   *
+   * `.qcard__summary` 是 `.qcard__top`（flex）的子项，默认 `min-width: auto`
+   * ——**不能窄于内容的 min-content 宽度**。
+   *
+   * 中文长句每字可断，没问题；但题库里有**无法断行的长 ASCII 串**：
+   *
+   * ```
+   * HAProxy 的 frontend/backend/listen/global/defaults 五个配置段分别管什么？
+   * ```
+   *
+   * `frontend/backend/listen/global/defaults` 共 39 字符，14px 字号下
+   * min-content ≈ 281px，已超过 320px 屏上题干的可用宽度（≈276px）。
+   * 于是题干盒子**拒绝收缩**、被撑到内容宽度，把右侧 28px 的星标挤到卡片外，
+   * 而卡片是 `overflow: hidden` —— 星标就这样被裁掉了。
+   *
+   * 实测（playwright，注入 60 个 A）：修复前题干盒宽被撑到 591px，
+   * 星标被完全挤出；修复后盒宽收敛到 278px，星标稳定可见。
+   */
+  const card = () => read('src/components/QuestionCard.vue')
+
+  it('题干必须 min-width: 0（否则长串会把星标挤出去）', () => {
+    const block = styleBlock(card(), '.qcard__summary')
+    expect(block, '缺少 .qcard__summary 样式').toBeTruthy()
+    expect(block, 'flex 子项缺 min-width:0 会拒绝收缩到内容宽度以下').toMatch(/min-width:\s*0/)
+  })
+
+  it('超长不可断串要能硬断行', () => {
+    const block = styleBlock(card(), '.qcard__summary')
+    expect(block, '长 token 需要 overflow-wrap 才能断行').toMatch(/overflow-wrap:\s*anywhere/)
+    // 不能用 break-all：会把正常英文单词也切开
+    expect(block, '不要用 word-break: break-all（会拆断正常单词）').not.toMatch(
+      /word-break:\s*break-all/,
+    )
+  })
+
+  it('题目数据里确实存在会被撑爆的长串（这不是假想问题）', () => {
+    /**
+     * 读 `public/` 而不是 `dist/`：CI 的步骤顺序是
+     * check:encoding → validate:data → **test** → build，
+     * test 跑的时候 `dist/` 还不存在，读它会让 CI 挂掉（本地却因为
+     * 手动 build 过而通过 —— 这种「只在 CI 挂」的坑最难查）。
+     * `dist/` 里的这份本来就是 build 从 `public/` 复制过去的。
+     */
+    const idx = JSON.parse(read('public/data/questions-index.json'))
+    // 找出最长的不可断 ASCII 串
+    let longest = ''
+    for (const q of idx) {
+      for (const t of q.q.match(/[A-Za-z0-9_\-./:]{8,}/g) || []) {
+        if (t.length > longest.length) longest = t
+      }
+    }
+    // 39 字符 × 约 7.2px ≈ 281px，已超过 320px 屏的题干可用宽度
+    expect(longest.length, `最长不可断串太短？实测为 "${longest}"`).toBeGreaterThanOrEqual(30)
+  })
+})
+
+describe('布局回归 · 星标不能在题干行（简答/单选右边缘要齐平）', () => {
+  /**
+   * 用户反馈：「简答题有星星、选择题没星星，排版看着很奇怪」，
+   * 并指出「未刷、星星和字一行」才是想要的版式。
+   *
+   * ## 根因：星标占用了题干行的宽度
+   *
+   * 原来是「题号 | 题干 | 星标」横排。只有简答题渲染星标，
+   * 于是两类卡片的题干可用宽度**差 28px**（星标宽度），
+   * 长题目换行点不同，整列右边缘一高一低。
+   *
+   * 修法：星标移到徽标行（与「未刷」同行、靠右），
+   * 题干拿到整行宽度。顺带与详情页、刷题页统一 ——
+   * 那两处的星标本来就在 meta 行。
+   *
+   * 实测（playwright，390px 视口）：修复后 8 张卡片
+   * 题干右边缘全为同一个值，单选卡与简答卡完全齐平。
+   */
+  const cardSrc = () => read('src/components/QuestionCard.vue')
+
+  it('题干行里不能有星标（星标必须在 .qcard__meta 内）', () => {
+    const src = cardSrc()
+    const topBlock = src.match(/<div class="qcard__top">([\s\S]*?)<div class="qcard__meta">/)
+    expect(topBlock, '没找到 .qcard__top 结构').toBeTruthy()
+    expect(topBlock[1], '.qcard__top 里不应再出现星标').not.toContain('qcard__star')
+
+    const metaBlock = src.match(/<div class="qcard__meta">([\s\S]*?)<\/div>\s*<\/article>/)
+    expect(metaBlock, '没找到 .qcard__meta 结构').toBeTruthy()
+    expect(metaBlock[1], '星标应在 .qcard__meta 内').toContain('qcard__star')
+  })
+
+  it('星标与「未刷」同一行：靠 margin-left: auto 顶到右侧', () => {
+    const src = cardSrc()
+    // 「未刷」用 auto 吃掉剩余空间，把星标挤到行尾
+    expect(styleBlock(src, '.qcard__status')).toMatch(/margin-left:\s*auto/)
+    // 星标自己不能再写 auto，否则两个 auto 平分空隙、星标跑到中间
+    const star = styleBlock(src, '.qcard__star')
+    expect(star, '星标不能也用 margin-left: auto').not.toMatch(/margin-left:\s*auto/)
+  })
+
+  it('星标保留足够大的点击热区（图标 20px，热区 30px）', () => {
+    const block = styleBlock(cardSrc(), '.qcard__star')
+    expect(block, '点击热区会退化到图标大小').toMatch(/width:\s*30px/)
+    expect(block, '点击热区会退化到图标大小').toMatch(/height:\s*30px/)
+    expect(block, '热区过大时会撑高徽标行').toMatch(/margin:\s*-7px/)
+
+    // 图标本身 20px 见方，由 CSS 控制（属性值会被 flex 压成 18×20）
+    const icon = styleBlock(cardSrc(), '.qcard__star svg')
+    expect(icon, '缺少星标图标的尺寸样式').toBeTruthy()
+    expect(icon, '星标图标应为 20px').toMatch(/width:\s*20px/)
+    expect(icon, '星标图标应为 20px').toMatch(/height:\s*20px/)
+    expect(icon, '图标要防止被 flex 压窄').toMatch(/flex:\s*none/)
+  })
+
+  it('选择题要有等宽占位，否则「未刷」不对齐', () => {
+    const src = cardSrc()
+    // 模板里必须有占位分支
+    expect(src, '选择题缺少星标占位').toContain('qcard__star-slot')
+
+    // 占位的尺寸/外边距必须与星标一致，否则「未刷」还是错位
+    const slot = styleBlock(src, '.qcard__star-slot')
+    const star = styleBlock(src, '.qcard__star')
+    expect(slot, '缺少 .qcard__star-slot 样式').toBeTruthy()
+
+    const pick = (block, prop) => block.match(new RegExp(`${prop}:\\s*([^;]+);`))?.[1]?.trim()
+    for (const prop of ['width', 'height']) {
+      expect(pick(slot, prop), `占位与星标的 ${prop} 必须一致`).toBe(pick(star, prop))
+    }
+    // margin 整体比对（负外边距也要一样，否则行高会差）
+    expect(pick(slot, 'margin'), '占位与星标的外边距必须一致').toBe(pick(star, 'margin'))
+  })
+})
