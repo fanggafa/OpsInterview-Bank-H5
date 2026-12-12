@@ -127,6 +127,30 @@ const summary = computed(() => [
     </div>
 
     <!--
+      岗位方向专题入口（roadmap #11）。
+      放在「掌握情况」之后、「学习分析」之前 ——
+      四宫格是「我练了多少」，学习分析是「我哪块弱」（诊断），
+      岗位方向是「针对某个岗位我该补哪块」（带目标的诊断），
+      正好是「从现状 → 结论 → 目标」的递进。
+    -->
+    <router-link to="/career" class="career-entry">
+      <div class="career-entry__text">
+        <span class="career-entry__title">岗位方向专题</span>
+        <span class="career-entry__desc">按 5 个目标岗位看该练哪些分类、还差多少</span>
+      </div>
+      <svg class="career-entry__arrow" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+        <path
+          d="M9 6l6 6-6 6"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        />
+      </svg>
+    </router-link>
+
+    <!--
       学习分析：分类覆盖率 + 薄弱排行。
       紧跟在「掌握情况」四宫格之后 —— 四宫格是全局结论，这里是它的细分。
     -->
@@ -297,6 +321,47 @@ const summary = computed(() => [
   font-size: 11px;
   font-style: normal;
   font-weight: 400;
+  color: var(--c-text-3);
+}
+
+/* ---------- 岗位方向入口 ---------- */
+/*
+ * 独立一张卡，不是 `.group` 里的一行。
+ * 理由：它和下面的「学习分析」是同一层级的功能入口，
+ * 塞进「我的题目」那组列表会显得像某个题型的子项。
+ */
+.career-entry {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px;
+  background: var(--c-card);
+  border: 1px solid var(--c-border);
+  border-radius: var(--r-lg);
+  text-decoration: none;
+}
+.career-entry:active {
+  background: var(--c-card-hover);
+}
+.career-entry__text {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+.career-entry__title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--c-text);
+}
+.career-entry__desc {
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--c-text-2);
+}
+.career-entry__arrow {
+  flex: none;
+  margin-left: auto;
   color: var(--c-text-3);
 }
 

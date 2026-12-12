@@ -60,6 +60,19 @@ const routes = [
     meta: { title: '设置', parent: '/me' },
   },
   {
+    path: '/career',
+    name: 'career',
+    component: () => import('@/views/CareerView.vue'),
+    /**
+     * 岗位方向专题。
+     *
+     * 列表与详情共用一个路由（详情是 `?id=sre`）——
+     * 两者共享「读题库 → 算统计」这段准备逻辑，拆两个路由要复制两遍。
+     * parent 指向 /me：从「我的」进来，返回也回「我的」。
+     */
+    meta: { title: '岗位方向', parent: '/me' },
+  },
+  {
     path: '/:pathMatch(.*)*',
     name: 'not-found',
     component: () => import('@/views/NotFoundView.vue'),
