@@ -11952,7 +11952,7 @@
     "answer": [
       "A"
     ],
-    "explanation": "**`log global` 是「这条 log 指令继承 global 段的 `log` 配置」，而 `log 127.0.0.1:514 local0` 是显式指定目标**；`global` 段的 `log` 通常配成本地 syslog 地址（`/dev/log`）或远端 rsyslog，`defaults` 里写 `log global` 就能让所有段统一继承。\n- B/C 都是把 `global` 当成变量或开关，属常见误读；\n- C错：`log global` 恰恰要写在 frontend/backend/listen/defaults 里。\n\n易混点：HAProxy 自己不写文件，只把日志发给 syslog；`log-format` 的字段和 rsyslog 落盘策略要分开配。案例：新加的 backend 里忘了写 `log global`，该后端的请求在日志里完全不出现——排障时按 backend 统计指标发现数据缺口，才发现漏了这一行。",
+    "explanation": "**`log global` 是「这条 log 指令继承 global 段的 `log` 配置」，而 `log 127.0.0.1:514 local0` 是显式指定目标**；`global` 段的 `log` 通常配成本地 syslog 地址（`/dev/log`）或远端 rsyslog，`defaults` 里写 `log global` 就能让所有段统一继承。\n- B 是把 `global` 当成开关；D 是把它当成变量，都属常见误读；\n- C错：`log global` 恰恰要写在 frontend/backend/listen/defaults 里。\n\n易混点：HAProxy 自己不写文件，只把日志发给 syslog；`log-format` 的字段和 rsyslog 落盘策略要分开配。案例：新加的 backend 里忘了写 `log global`，该后端的请求在日志里完全不出现——排障时按 backend 统计指标发现数据缺口，才发现漏了这一行。",
     "tags": [
       "运维",
       "log global",
@@ -11988,7 +11988,7 @@
     "answer": [
       "D"
     ],
-    "explanation": "**`virtual_router_id`（0–255）是 VRRP 组的编号，同一网段内多组 Keepalived 必须互不相同，同组主备必须相同**；它和 `virtual_ipaddress`、`priority` 一起构成「谁是主、哪组是同一批」的判定。\n- B 是 `virtual_ipaddress`；\n- C 是 `interface`；\n- D 是 `priority`。\n\n最常见事故：同一 VLAN 里两套无关业务都用了 `virtual_router_id 51`，结果两边 VRRP 报文串组，VIP 随机漂移、双主脑裂。\n\n排查链路：`tcpdump -nn -i eth0 vrrp` 看报文里的 vrid 是否混组；`ip addr` 与 `journalctl -u keepalived` 看状态切换记录。案例：新同事复制旧配置没改 vrid，上线当天两套系统同时抢 VIP，两边业务间歇性断。",
+    "explanation": "**`virtual_router_id`（0–255）是 VRRP 组的编号，同一网段内多组 Keepalived 必须互不相同，同组主备必须相同**；它和 `virtual_ipaddress`、`priority` 一起构成「谁是主、哪组是同一批」的判定。\n- A 是 `virtual_ipaddress`；\n- B 是 `interface`；\n- C 是 `priority`。\n\n最常见事故：同一 VLAN 里两套无关业务都用了 `virtual_router_id 51`，结果两边 VRRP 报文串组，VIP 随机漂移、双主脑裂。\n\n排查链路：`tcpdump -nn -i eth0 vrrp` 看报文里的 vrid 是否混组；`ip addr` 与 `journalctl -u keepalived` 看状态切换记录。案例：新同事复制旧配置没改 vrid，上线当天两套系统同时抢 VIP，两边业务间歇性断。",
     "tags": [
       "原理",
       "Keepalived",
@@ -12024,7 +12024,7 @@
     "answer": [
       "A"
     ],
-    "explanation": "**`daemon` 让 HAProxy 脱离终端在后台运行**；用 systemd 托管时通常仍保留该行（也可用 `-D` 启动参数）。顺带记住 `global` 段里几个高频项：`maxconn`（进程级总连接上限）、`user/group`、`log`（syslog 目标）、`nbthread`（多线程数，2.x 起）。\n- B 是 `debug` 相关启动参数；\n- C 是 `bind` 地址控制；\n- D 是 `nbthread`。\n\n易混点：`global maxconn`（进程总上限）与 `defaults`/`frontend` 的 `maxconn`、`server` 行的 `maxconn` 是三个不同层级，配错层级会出「明明调大了还是被限」的迷惑现象。案例：只调了 `defaults` 里的 `maxconn` 而没调 `global`，高峰期仍然报「no socket available」。",
+    "explanation": "**`daemon` 让 HAProxy 脱离终端在后台运行**；用 systemd 托管时通常仍保留该行（也可用 `-D` 启动参数）。顺带记住 `global` 段里几个高频项：`maxconn`（进程级总连接上限）、`user/group`、`log`（syslog 目标）、`nbthread`（多线程数，2.x 起）。\n- D 是 `debug` 相关启动参数；\n- B 是 `bind` 地址控制；\n- C 是 `nbthread`。\n\n易混点：`global maxconn`（进程总上限）与 `defaults`/`frontend` 的 `maxconn`、`server` 行的 `maxconn` 是三个不同层级，配错层级会出「明明调大了还是被限」的迷惑现象。案例：只调了 `defaults` 里的 `maxconn` 而没调 `global`，高峰期仍然报「no socket available」。",
     "tags": [
       "运维",
       "global",
@@ -12096,7 +12096,7 @@
     "answer": [
       "C"
     ],
-    "explanation": "**四层工作在传输层，只按「源 IP、目的 IP、端口、协议」转发，不碰报文内容，因此吞吐高、延迟低、对协议无感知（HTTP/MySQL/RDP 都能承载）**；七层要解析应用协议，能做 URL 路由/改 header/缓存，但开销更大。\n- B 反了：四层通常更快；\n- A错：四层也能做会话保持（源地址哈希）；\n- B错：四层不终止 TLS，看不到证书（除非做 SNI 解析或 TLS 卸载）。\n\n常见搭配：LVS 做四层入口（扛量、透明），后面接 Nginx/HAProxy 做七层路由。案例：把「按 URL 灰度分流」的需求压在 LVS 上做，方案根本走不通，正确做法是上移一层到 Nginx/HAProxy。",
+    "explanation": "**四层工作在传输层，只按「源 IP、目的 IP、端口、协议」转发，不碰报文内容，因此吞吐高、延迟低、对协议无感知（HTTP/MySQL/RDP 都能承载）**；七层要解析应用协议，能做 URL 路由/改 header/缓存，但开销更大。\n- D 反了：四层通常更快；\n- A错：四层也能做会话保持（源地址哈希）；\n- B错：四层不终止 TLS，看不到证书（除非做 SNI 解析或 TLS 卸载）。\n\n常见搭配：LVS 做四层入口（扛量、透明），后面接 Nginx/HAProxy 做七层路由。案例：把「按 URL 灰度分流」的需求压在 LVS 上做，方案根本走不通，正确做法是上移一层到 Nginx/HAProxy。",
     "tags": [
       "原理",
       "四层 vs 七层"
@@ -12130,7 +12130,7 @@
     "answer": [
       "C"
     ],
-    "explanation": "**`hdr(host)` 读的是 HTTP 请求头，而 HTTPS 里 Host 在加密的 TLS 记录里，四层转发根本看不到明文**；可用的替代是 `req_ssl_sni`（TLS ClientHello 里的 SNI 是明文），前提是客户端支持并发送了 SNI，且在 `mode tcp` 下使用。\n- A错：`mode http` 反而更离不开明文，正确方向是卸载或读 SNI；\n- C 只影响日志；\n- D 与协议分层无关。\n\n两种方案对比：TLS 卸载（`bind :443 ssl crt ...`）后可用完整的七层 ACL，但证书集中在 LB；SNI 分流不终止 TLS，客户端直连后端，后端要各自持证书。案例：按域名给多个租户分流，一开始用 `hdr(host)` 结果全部落到 default backend，改用 `req_ssl_sni` 才分流成功。",
+    "explanation": "**`hdr(host)` 读的是 HTTP 请求头，而 HTTPS 里 Host 在加密的 TLS 记录里，四层转发根本看不到明文**；可用的替代是 `req_ssl_sni`（TLS ClientHello 里的 SNI 是明文），前提是客户端支持并发送了 SNI，且在 `mode tcp` 下使用。\n- A错：`mode http` 反而更离不开明文，正确方向是卸载或读 SNI；\n- D 只影响日志；\n- B 与协议分层无关。\n\n两种方案对比：TLS 卸载（`bind :443 ssl crt ...`）后可用完整的七层 ACL，但证书集中在 LB；SNI 分流不终止 TLS，客户端直连后端，后端要各自持证书。案例：按域名给多个租户分流，一开始用 `hdr(host)` 结果全部落到 default backend，改用 `req_ssl_sni` 才分流成功。",
     "tags": [
       "运维",
       "SNI",
@@ -12166,7 +12166,7 @@
     "answer": [
       "B"
     ],
-    "explanation": "**ipvsadm 的常用操作符：`-A` 加虚拟服务、`-a` 加 RS、`-E` 改虚拟服务、`-e` 改 RS、`-D` 删虚拟服务、`-d` 删 RS**；`-s` 指定调度算法，`-t` 是 TCP 服务、`-u` 是 UDP。\n- A对应 `-a`；\n- C 用 `-E -s`；\n- D 是 `-D`。\n\n易混点：大写改「服务」、小写改「后端」，是 Linux 命令里少见的「大小写语义」设计，背错会把规则改到错误对象上。案例：想改后端权重却用了 `-E`（改虚拟服务），报语法错误后误以为 `ipvsadm` 版本问题，实际是大小写用错。",
+    "explanation": "**ipvsadm 的常用操作符：`-A` 加虚拟服务、`-a` 加 RS、`-E` 改虚拟服务、`-e` 改 RS、`-D` 删虚拟服务、`-d` 删 RS**；`-s` 指定调度算法，`-t` 是 TCP 服务、`-u` 是 UDP。\n- A对应 `-a`；\n- C 是 `-D`；\n- D 用 `-E -s`。\n\n易混点：大写改「服务」、小写改「后端」，是 Linux 命令里少见的「大小写语义」设计，背错会把规则改到错误对象上。案例：想改后端权重却用了 `-E`（改虚拟服务），报语法错误后误以为 `ipvsadm` 版本问题，实际是大小写用错。",
     "tags": [
       "运维",
       "ipvsadm",
@@ -12202,7 +12202,7 @@
     "answer": [
       "A"
     ],
-    "explanation": "**NAT 模式要改包的目的/源地址并做转发，本质是「让内核当路由器」，所以必须开 `ip_forward`**；DR/TUN 模式同样需要转发（虽然不改目的地址，但报文要经内核转发出去）。\n- B/C 与转发无关；\n- D 是 IPv6 的开关。\n\n排查链路：`sysctl net.ipv4.ip_forward`（运行时）→ `cat /etc/sysctl.d/*.conf | grep forward`（持久化）→ 若为 0，`sysctl -w net.ipv4.ip_forward=1` 后立即验证流量。易混点：只改运行时重启就失效；只改配置文件不 `sysctl -p` 也不生效。案例：LVS 切到 NAT 模式后全站不通，`ipvsadm -Ln --stats` 显示 InActConn 不涨，最后是 `ip_forward` 为 0。",
+    "explanation": "**NAT 模式要改包的目的/源地址并做转发，本质是「让内核当路由器」，所以必须开 `ip_forward`**；DR/TUN 模式同样需要转发（虽然不改目的地址，但报文要经内核转发出去）。\n- B 是 IPv6 的转发开关，对 IPv4 不适用；\n- C/D 与转发无关（C 是 swap 使用倾向，D 是 SYN cookies 开关）。\n\n排查链路：`sysctl net.ipv4.ip_forward`（运行时）→ `cat /etc/sysctl.d/*.conf | grep forward`（持久化）→ 若为 0，`sysctl -w net.ipv4.ip_forward=1` 后立即验证流量。易混点：只改运行时重启就失效；只改配置文件不 `sysctl -p` 也不生效。案例：LVS 切到 NAT 模式后全站不通，`ipvsadm -Ln --stats` 显示 InActConn 不涨，最后是 `ip_forward` 为 0。",
     "tags": [
       "运维",
       "NAT模式",
@@ -12238,7 +12238,7 @@
     "answer": [
       "B"
     ],
-    "explanation": "**`option httplog` 让 HAProxy 输出接近 Apache/Nginx 风格的详细 HTTP 日志（含请求方法、URL、状态码、`Tq/Tw/Tc/Tr` 分段耗时、前后端名、连接号）**，默认的 tcp 日志只有连接与字节数，排障价值差很多。\n- A错：它记的是请求级信息；\n- C 完全无关；\n- D 明显不对。\n\n排查用法：`tc`（连接建立耗时）高 → 网络或后端 backlog；`Tr`（后端响应耗时）高 → 应用慢；`Tq`（排队时间）高 → 后端 `maxconn` 打满、开始排队。案例：客户抱怨「偶发 3 秒」，日志里 `Tq` 出现 3000ms，直接定位到「后端被 `maxconn` 排队」而不是应用慢——这就是分段耗时的价值。",
+    "explanation": "**`option httplog` 让 HAProxy 输出接近 Apache/Nginx 风格的详细 HTTP 日志（含请求方法、URL、状态码、`Tq/Tw/Tc/Tr` 分段耗时、前后端名、连接号）**，默认的 tcp 日志只有连接与字节数，排障价值差很多。\n- A错：它记的是请求级信息；\n- C 说「两者相同」，明显不对；\n- D 明显不对。\n\n排查用法：`tc`（连接建立耗时）高 → 网络或后端 backlog；`Tr`（后端响应耗时）高 → 应用慢；`Tq`（排队时间）高 → 后端 `maxconn` 打满、开始排队。案例：客户抱怨「偶发 3 秒」，日志里 `Tq` 出现 3000ms，直接定位到「后端被 `maxconn` 排队」而不是应用慢——这就是分段耗时的价值。",
     "tags": [
       "排查",
       "httplog",
@@ -12306,7 +12306,7 @@
         "text": "能，用 `wrr` 调度算法即可"
       }
     ],
-    "explanation": "**LVS 是内核层的四层转发，根本不解析 HTTP 报文，谈不上按 URL 路由**（`ipvsadm` 里也没有任何 URL/路径参数）。要按路径分流必须引入七层组件。\n- B 是编造的参数；\n- C/D 都是四层调度范畴，与七层无关。\n\n这正是「LVS + Nginx」分层架构存在的理由：LVS 在最前面扛并发与透明转发，Nginx 在后面按域名/路径分流并做缓存、限流。案例：某团队试图在 LVS 上做「/api 到 A 组、/web 到 B 组」，折腾几天后发现无解，改成 LVS → Nginx（按 location 分流）后半天上线。",
+    "explanation": "**LVS 是内核层的四层转发，根本不解析 HTTP 报文，谈不上按 URL 路由**（`ipvsadm` 里也没有任何 URL/路径参数）。要按路径分流必须引入七层组件。\n- B 是编造的参数；\n- A 的 DR 是转发模式，同样提供不了七层解析；D 是四层调度范畴，与七层无关。\n\n这正是「LVS + Nginx」分层架构存在的理由：LVS 在最前面扛并发与透明转发，Nginx 在后面按域名/路径分流并做缓存、限流。案例：某团队试图在 LVS 上做「/api 到 A 组、/web 到 B 组」，折腾几天后发现无解，改成 LVS → Nginx（按 location 分流）后半天上线。",
     "tags": [
       "运维",
       "四层限制",
@@ -12345,7 +12345,7 @@
     "answer": [
       "D"
     ],
-    "explanation": "**`bind` 指定监听地址：`*:80`（或 `0.0.0.0:80`）监听全部地址，`10.0.0.5:80` 只绑该 IP**；在多网卡/VIP 场景下精确绑定能避免「公网网卡也暴露了服务」。\n- B/C说反或说错；\n- B不对。\n\nDR 模式下 HAProxy 不是主角，但 Keepalived 托管的 VIP 场景里，**HAProxy 通常要绑 VIP 或 `*`**：只绑物理网卡地址时，VIP 漂过来后请求进不来。案例：主备切换后「VIP 在新机器上但访问不通」，原因是新机器 HAProxy 只绑了 eth0 的固定 IP，没绑 VIP。",
+    "explanation": "**`bind` 指定监听地址：`*:80`（或 `0.0.0.0:80`）监听全部地址，`10.0.0.5:80` 只绑该 IP**；在多网卡/VIP 场景下精确绑定能避免「公网网卡也暴露了服务」。\n- A/C 都说反了：`*:80` 监听全部地址，`10.0.0.5:80` 只绑该 IP；\n- B 说「两者完全相同」，明显不对。\n\nDR 模式下 HAProxy 不是主角，但 Keepalived 托管的 VIP 场景里，**HAProxy 通常要绑 VIP 或 `*`**：只绑物理网卡地址时，VIP 漂过来后请求进不来。案例：主备切换后「VIP 在新机器上但访问不通」，原因是新机器 HAProxy 只绑了 eth0 的固定 IP，没绑 VIP。",
     "tags": [
       "选型",
       "bind",
@@ -12488,7 +12488,7 @@
     "answer": [
       "B"
     ],
-    "explanation": "**四个关键超时：`timeout client`（HAProxy↔客户端）、`timeout server`（HAProxy↔后端）、`timeout connect`（与后端建连）、`timeout queue`（请求排队）**，各自作用对象不同，配错就会出现「不知道谁先断」。\n- B 是 `timeout server`；\n- C 是 `timeout connect`；\n- D 是 `timeout queue`。\n\n常见事故：`timeout client` 比后端处理时间短，客户端侧被 HAProxy 主动断开，日志出现 `cD`/`sC` 之类终止标记；反之太长，慢客户端会长期占用 HAProxy 的连接槽位。案例：SSE/长轮询场景只把 `timeout server` 调大、忘了 `timeout client`，长连接总是 10 分钟断一次，客户端疯狂重连。",
+    "explanation": "**四个关键超时：`timeout client`（HAProxy↔客户端）、`timeout server`（HAProxy↔后端）、`timeout connect`（与后端建连）、`timeout queue`（请求排队）**，各自作用对象不同，配错就会出现「不知道谁先断」。\n- A 是 `timeout server`；\n- D 是 `timeout connect`；\n- C 是 `timeout queue`。\n\n常见事故：`timeout client` 比后端处理时间短，客户端侧被 HAProxy 主动断开，日志出现 `cD`/`sC` 之类终止标记；反之太长，慢客户端会长期占用 HAProxy 的连接槽位。案例：SSE/长轮询场景只把 `timeout server` 调大、忘了 `timeout client`，长连接总是 10 分钟断一次，客户端疯狂重连。",
     "tags": [
       "原理",
       "timeout client",
@@ -12667,7 +12667,7 @@
     "answer": [
       "C"
     ],
-    "explanation": "**四层转发不改 IP 头（除了 FULLNAT 会改源地址），后端天然只看到 LB 的地址；要靠协议层携带来源信息**：\n1. **`option forwardfor`（HTTP 七层）**：加 `X-Forwarded-For`，最通用；\n2. **PROXY protocol**：HAProxy 在 TCP 连接建立时先发一段携带真实源/目的地址的头，后端（Nginx `proxy_protocol`、应用支持时）解析；\n3. **LVS 的 FULLNAT/TOA 模块**：改源地址或在 TCP 选项里带真实 IP（需要后端装 TOA 模块）；\n4. 应用层自行在 Header/Body 里传（不安全，需签名）。\n\n- B错：DR 模式保留的是「客户端→VIP」关系，后端看到的源 IP 仍是**客户端 IP**（因为不改写），但若前面还有一层 LB 就不成立了；这个选项混淆了场景；\n- C/D 都不对。\n\n案例：后端要做按 IP 限流与风控，四层转发下拿到的全是 LB 地址，限流等于把所有人当成同一个 IP 全限掉；改用 HAProxy `mode http` + `forwardfor` 才解决。",
+    "explanation": "**四层转发不改 IP 头（除了 FULLNAT 会改源地址），后端天然只看到 LB 的地址；要靠协议层携带来源信息**：\n1. **`option forwardfor`（HTTP 七层）**：加 `X-Forwarded-For`，最通用；\n2. **PROXY protocol**：HAProxy 在 TCP 连接建立时先发一段携带真实源/目的地址的头，后端（Nginx `proxy_protocol`、应用支持时）解析；\n3. **LVS 的 FULLNAT/TOA 模块**：改源地址或在 TCP 选项里带真实 IP（需要后端装 TOA 模块）；\n4. 应用层自行在 Header/Body 里传（不安全，需签名）。\n\n- B错：DR 模式保留的是「客户端→VIP」关系，后端看到的源 IP 仍是**客户端 IP**（因为不改写），但若前面还有一层 LB 就不成立了；这个选项混淆了场景；\n- A/D 都不对。\n\n案例：后端要做按 IP 限流与风控，四层转发下拿到的全是 LB 地址，限流等于把所有人当成同一个 IP 全限掉；改用 HAProxy `mode http` + `forwardfor` 才解决。",
     "tags": [
       "运维",
       "真实IP",
@@ -12739,7 +12739,7 @@
     "answer": [
       "A"
     ],
-    "explanation": "**`sh`（source hash）按客户端 IP 做哈希，保证同一来源固定到同一台 RS；`dh`（destination hash）按目的 IP 哈希，常用于「后端有多台缓存/代理、前端要按目标分流」的场景**，两者都是「哈希固定」思路，只是键不同。\n- D错：加权版本是 `wsh`/`wdh`（现在 `sh` 本身也支持权重）；\n- C 是 `lc`/`wlc`；\n- C错：与协议无关。\n\n易混点：`sh` 在「大量用户同一 NAT 出口」时会严重倾斜（这点和 HAProxy 的 `source` 一模一样）；`dh` 在单 VIP 单目的 IP 场景几乎等价于「全部打到一台」。案例：做缓存集群时用 `dh` 让「同一目标 URL 落同一缓存节点」，结果所有请求目的 IP 都是同一个 VIP，等于没有分散——这就是没理解哈希键是什么。",
+    "explanation": "**`sh`（source hash）按客户端 IP 做哈希，保证同一来源固定到同一台 RS；`dh`（destination hash）按目的 IP 哈希，常用于「后端有多台缓存/代理、前端要按目标分流」的场景**，两者都是「哈希固定」思路，只是键不同。\n- D错：加权版本是 `wsh`/`wdh`（现在 `sh` 本身也支持权重）；\n- B 是 `lc`/`wlc`；\n- C错：与协议无关。\n\n易混点：`sh` 在「大量用户同一 NAT 出口」时会严重倾斜（这点和 HAProxy 的 `source` 一模一样）；`dh` 在单 VIP 单目的 IP 场景几乎等价于「全部打到一台」。案例：做缓存集群时用 `dh` 让「同一目标 URL 落同一缓存节点」，结果所有请求目的 IP 都是同一个 VIP，等于没有分散——这就是没理解哈希键是什么。",
     "tags": [
       "选型",
       "sh",
@@ -12919,7 +12919,7 @@
     "answer": [
       "C"
     ],
-    "explanation": "**日志里常见的 `/` 分段：`Tq`=排队等待（backend 满/queue）、`Tw`=与后端建连的等待（含握手）、`Tc`=连接建立耗时、`Tr`=后端响应耗时、`Tt`=总耗时**，各版本字段略有差异，但「分段定位」的思路一致。\n- B/C/D 都不对。\n\n实用判断：`Tq` 高 → 后端 `maxconn` 打满在排队，需要扩容或调 `maxconn`；`Tc`/`Tw` 高 → 网络或后端 accept 队列问题；`Tr` 高 → 应用处理慢（要下钻到后端）。案例：客户说「间歇性 5 秒超时」，日志里 `Tq` 稳定在 5000ms，直接定位到队列而不是应用——省下大量排查时间。",
+    "explanation": "**日志里常见的 `/` 分段：`Tq`=排队等待（backend 满/queue）、`Tw`=与后端建连的等待（含握手）、`Tc`=连接建立耗时、`Tr`=后端响应耗时、`Tt`=总耗时**，各版本字段略有差异，但「分段定位」的思路一致。\n- A/B/D 都不对。\n\n实用判断：`Tq` 高 → 后端 `maxconn` 打满在排队，需要扩容或调 `maxconn`；`Tc`/`Tw` 高 → 网络或后端 accept 队列问题；`Tr` 高 → 应用处理慢（要下钻到后端）。案例：客户说「间歇性 5 秒超时」，日志里 `Tq` 稳定在 5000ms，直接定位到队列而不是应用——省下大量排查时间。",
     "tags": [
       "运维",
       "httplog",
@@ -12955,7 +12955,7 @@
     "answer": [
       "A"
     ],
-    "explanation": "**ip_vs 规则存在于内核内存，重启即丢；`ipvsadm-save > /etc/sysconfig/ipvsadm`（Debian 路径为 `/etc/ipvsadm.rules`）配合 `ipvsadm-restore` 或 `ipvsadm.service` 才能开机恢复**。\n- C错：这是最常见的想当然；\n- C 完全无关；\n- D 不准确：生产上更常见的是交给 Keepalived 的 `virtual_server` 段管理（它会随 VRRP 状态同步规则）。\n\n排查链路：重启后 `ipvsadm -Ln` 为空 → 检查 `systemctl status ipvsadm` 或 `keepalived` 是否启用、规则文件内容是否正确 → 手工 `ipvsadm-restore < 文件` 验证。案例：运维改完规则只做了 `ipvsadm -A`，机器重启后 LVS 全空，但 Keepalived 还持有 VIP，客户端全部超时——「VIP 在、规则没了」是最难一眼看出的状态。",
+    "explanation": "**ip_vs 规则存在于内核内存，重启即丢；`ipvsadm-save > /etc/sysconfig/ipvsadm`（Debian 路径为 `/etc/ipvsadm.rules`）配合 `ipvsadm-restore` 或 `ipvsadm.service` 才能开机恢复**。\n- C错：这是最常见的想当然；\n- B 完全无关；\n- D 不准确：生产上更常见的是交给 Keepalived 的 `virtual_server` 段管理（它会随 VRRP 状态同步规则）。\n\n排查链路：重启后 `ipvsadm -Ln` 为空 → 检查 `systemctl status ipvsadm` 或 `keepalived` 是否启用、规则文件内容是否正确 → 手工 `ipvsadm-restore < 文件` 验证。案例：运维改完规则只做了 `ipvsadm -A`，机器重启后 LVS 全空，但 Keepalived 还持有 VIP，客户端全部超时——「VIP 在、规则没了」是最难一眼看出的状态。",
     "tags": [
       "排查",
       "持久化",
@@ -12991,7 +12991,7 @@
     "answer": [
       "B"
     ],
-    "explanation": "**`source` 按客户端源 IP 做哈希以保持会话，但当大量用户经同一个 NAT 出口（企业网关、运营商 CGNAT、CDN 回源）访问时，哈希结果集中，几乎所有流量都落到一台后端**。\n- B/C/D 都不符合实际（HAProxy 能正常启动，健康检查不受影响，SSL 无关）。\n\n缓解手段：① 改用 `roundrobin`/`leastconn` + 应用侧集中式会话（Redis）；② 若必须保持会话，用带 Cookie 的七层方案（`mode http` + `cookie` 插入）而不是按 IP；③ 调整哈希粒度（部分版本支持 `source` 带掩码权重）。案例：内网系统上线 `source` 后，某台后端 CPU 90%、另一台几乎空闲，`stats` 页一看两台 `Sessions` 差 20 倍，根因就是办公网统一出口。",
+    "explanation": "**`source` 按客户端源 IP 做哈希以保持会话，但当大量用户经同一个 NAT 出口（企业网关、运营商 CGNAT、CDN 回源）访问时，哈希结果集中，几乎所有流量都落到一台后端**。\n- A/C/D 都不符合实际（HAProxy 能正常启动，健康检查不受影响，SSL 无关）。\n\n缓解手段：① 改用 `roundrobin`/`leastconn` + 应用侧集中式会话（Redis）；② 若必须保持会话，用带 Cookie 的七层方案（`mode http` + `cookie` 插入）而不是按 IP；③ 调整哈希粒度（部分版本支持 `source` 带掩码权重）。案例：内网系统上线 `source` 后，某台后端 CPU 90%、另一台几乎空闲，`stats` 页一看两台 `Sessions` 差 20 倍，根因就是办公网统一出口。",
     "tags": [
       "运维",
       "source算法",
@@ -13027,7 +13027,7 @@
     "answer": [
       "C"
     ],
-    "explanation": "**`haproxy -c -f /etc/haproxy/haproxy.cfg` 只做配置校验；`systemctl reload haproxy` 内部会用 `-sf <旧pid>` 启动新进程并优雅接管监听 socket，存量连接处理完才退出**，这是「不丢连接」的标准姿势。\n- B 会硬断存量连接；\n- C 更糟；\n- D 配置不会自动生效。\n\n补充：reload 期间新旧进程并存，`maxconn` 与内存需求会短暂翻倍；老进程若因长连接迟迟不退，`ps` 会看到两个 haproxy。案例：发版时直接 restart，正在上传的大文件全部中断，客诉集中在「上传到 99% 失败」；改成 `systemctl reload` 后消失。",
+    "explanation": "**`haproxy -c -f /etc/haproxy/haproxy.cfg` 只做配置校验；`systemctl reload haproxy` 内部会用 `-sf <旧pid>` 启动新进程并优雅接管监听 socket，存量连接处理完才退出**，这是「不丢连接」的标准姿势。\n- D 会硬断存量连接；\n- A 更糟；\n- B 配置不会自动生效。\n\n补充：reload 期间新旧进程并存，`maxconn` 与内存需求会短暂翻倍；老进程若因长连接迟迟不退，`ps` 会看到两个 haproxy。案例：发版时直接 restart，正在上传的大文件全部中断，客诉集中在「上传到 99% 失败」；改成 `systemctl reload` 后消失。",
     "tags": [
       "安全",
       "reload",
@@ -13063,7 +13063,7 @@
     "answer": [
       "D"
     ],
-    "explanation": "**`wlc` 按「(活动连接+1)/权重」挑选，连接数里包含长连接与慢请求，所以某台机器上堆积了长连接后，它会被持续少分新请求，出现明显倾斜**——这在 HTTP 短连接下看不出来，在 WebSocket/长轮询/大文件下载下非常明显。\n- B/C/D 都不构成「不公平」的成因（单后端或等权重时表现正常）。\n\n应对：长连接场景改用 `sh`（源哈希，会话由客户端绑定）或 `rr`（不必看连接数）；也可以对长连接单独建一个虚拟服务与短连接分开调度。案例：某次接入 WebSocket 后，两台 RS 的 `ActiveConn` 长期相差 5 倍，`ipvsadm -Ln --stats` 一眼可见，换 `rr` 后均衡。",
+    "explanation": "**`wlc` 按「(活动连接+1)/权重」挑选，连接数里包含长连接与慢请求，所以某台机器上堆积了长连接后，它会被持续少分新请求，出现明显倾斜**——这在 HTTP 短连接下看不出来，在 WebSocket/长轮询/大文件下载下非常明显。\n- A/B/C 都不构成「不公平」的成因（单后端或等权重时表现正常）。\n\n应对：长连接场景改用 `sh`（源哈希，会话由客户端绑定）或 `rr`（不必看连接数）；也可以对长连接单独建一个虚拟服务与短连接分开调度。案例：某次接入 WebSocket 后，两台 RS 的 `ActiveConn` 长期相差 5 倍，`ipvsadm -Ln --stats` 一眼可见，换 `rr` 后均衡。",
     "tags": [
       "运维",
       "wlc",
@@ -13099,7 +13099,7 @@
     "answer": [
       "D"
     ],
-    "explanation": "**在 NAT/FULLNAT 模式下，后端收到的源地址是 Director 的地址（或经过改写），所以按源 IP 的计数全部落到同一个 key 上，限流相当于「限整个集群」**；DR/TUN 模式保留了客户端源 IP，问题不存在。\n- B 有可能但非首要原因；\n- C/D 都不对。\n\n解法：① 换 DR/TUN（保留源 IP）；② 用 PROXY protocol 或 `X-Forwarded-For`（七层）传递真实 IP；③ 在 LB 层做限流（LVS 本身做不了，可换 HAProxy/nftables）；④ 把限流键换成业务维度（用户 ID/token）。案例：风控把「单 IP 每秒 10 次」放在后端，NAT 模式下全站被限，用户大面积 429，排查时才发现后端日志里所有来源都是 LB 的 IP。",
+    "explanation": "**在 NAT/FULLNAT 模式下，后端收到的源地址是 Director 的地址（或经过改写），所以按源 IP 的计数全部落到同一个 key 上，限流相当于「限整个集群」**；DR/TUN 模式保留了客户端源 IP，问题不存在。\n- B 有可能但非首要原因；\n- A/C 都不对。\n\n解法：① 换 DR/TUN（保留源 IP）；② 用 PROXY protocol 或 `X-Forwarded-For`（七层）传递真实 IP；③ 在 LB 层做限流（LVS 本身做不了，可换 HAProxy/nftables）；④ 把限流键换成业务维度（用户 ID/token）。案例：风控把「单 IP 每秒 10 次」放在后端，NAT 模式下全站被限，用户大面积 429，排查时才发现后端日志里所有来源都是 LB 的 IP。",
     "tags": [
       "运维",
       "真实IP",
@@ -13170,7 +13170,7 @@
     "answer": [
       "C"
     ],
-    "explanation": "**「端口能连、但健康检查判死」是健康检查配置与后端预期不匹配的典型**：`httpchk` 的 Host 头为空导致打到默认站点返回 404、检查路径 `/healthz` 不存在、后端对探测来源做了 IP 白名单返回 403、或 `inter` 太短 `timeout check` 太小导致偶发超时。\n\n排查链路：\n1. `stats` 页看 `check status` 的具体描述（`L4 timeout`/`L7 status 404` 各不相同）；\n2. 在 HAProxy 机器上手动复现：`curl -v -H 'Host: 域名' http://10.0.0.11/healthz`；\n3. `haproxy -c -f` 确认 `option httpchk`/`http-check expect` 配置；\n4. 抓包 `tcpdump -nn -i any port <后端端口>` 看 HAProxy 到底发了什么、收到什么；\n5. 调整 `inter`/`timeout check`/`fall`，避免抖动误判。\n\n- B 通常表现为语法不识别而非误判 DOWN；C 需先有证据；D 与 HAProxy 判定后端无关。\n\n案例：给后端加了 `/healthz` 但要求登录，健康检查被 302 到登录页，`http-check expect status 200` 不满足，全部节点被判 DOWN，全站 503——后端一切「正常」，只是检查语义错了。",
+    "explanation": "**「端口能连、但健康检查判死」是健康检查配置与后端预期不匹配的典型**：`httpchk` 的 Host 头为空导致打到默认站点返回 404、检查路径 `/healthz` 不存在、后端对探测来源做了 IP 白名单返回 403、或 `inter` 太短 `timeout check` 太小导致偶发超时。\n\n排查链路：\n1. `stats` 页看 `check status` 的具体描述（`L4 timeout`/`L7 status 404` 各不相同）；\n2. 在 HAProxy 机器上手动复现：`curl -v -H 'Host: 域名' http://10.0.0.11/healthz`；\n3. `haproxy -c -f` 确认 `option httpchk`/`http-check expect` 配置；\n4. 抓包 `tcpdump -nn -i any port <后端端口>` 看 HAProxy 到底发了什么、收到什么；\n5. 调整 `inter`/`timeout check`/`fall`，避免抖动误判。\n\n- B 通常表现为语法不识别而非误判 DOWN；A 需先有证据；D 与 HAProxy 判定后端无关。\n\n案例：给后端加了 `/healthz` 但要求登录，健康检查被 302 到登录页，`http-check expect status 200` 不满足，全部节点被判 DOWN，全站 503——后端一切「正常」，只是检查语义错了。",
     "tags": [
       "排查",
       "健康检查误判",
@@ -13241,7 +13241,7 @@
     "answer": [
       "A"
     ],
-    "explanation": "**`InActConn` 是「非活跃连接数」，包含已建立但当前无数据交互、以及处于半开/等待状态超时的连接（另一侧的 `ActiveConn` 才是活跃的）**；数值高但业务正常，通常是长连接、客户端异常断开后未清理、或 ip_vs 连接超时配置过长导致残留。\n\n排查链路：\n1. `ipvsadm -Ln --stats` 对照 `ActiveConn` 与 `InActConn`，看比例；\n2. `ipvsadm -Lnc | grep <RS>` 看具体连接状态与剩余超时（状态码如 `ESTABLISHED`/`SYN_RECV`）；\n3. `cat /proc/sys/net/ipv4/vs/timeout_established` 等 ip_vs 超时参数是否过大（默认值偏高）；\n4. 后端侧 `ss -tan | awk '{print $1}' | sort | uniq -c` 看是否真有大量 CLOSE_WAIT/半开，定位是「连接没关」还是「LB 记录没清」；\n5. 若为长连接业务，评估用 `sh` 调度或拆分服务。\n\n- B 会有明确 DOWN/无响应；C 不直接导致 InActConn 高；D 需证据，不能先入为主。\n\n案例：业务侧把 HTTP 客户端超时设成 10 分钟、服务端也不主动关，`InActConn` 长期几万；调小 ip_vs 超时并让后端正确关闭连接后回落，内存与连接表压力同步下降。",
+    "explanation": "**`InActConn` 是「非活跃连接数」，包含已建立但当前无数据交互、以及处于半开/等待状态超时的连接（另一侧的 `ActiveConn` 才是活跃的）**；数值高但业务正常，通常是长连接、客户端异常断开后未清理、或 ip_vs 连接超时配置过长导致残留。\n\n排查链路：\n1. `ipvsadm -Ln --stats` 对照 `ActiveConn` 与 `InActConn`，看比例；\n2. `ipvsadm -Lnc | grep <RS>` 看具体连接状态与剩余超时（状态码如 `ESTABLISHED`/`SYN_RECV`）；\n3. `cat /proc/sys/net/ipv4/vs/timeout_established` 等 ip_vs 超时参数是否过大（默认值偏高）；\n4. 后端侧 `ss -tan | awk '{print $1}' | sort | uniq -c` 看是否真有大量 CLOSE_WAIT/半开，定位是「连接没关」还是「LB 记录没清」；\n5. 若为长连接业务，评估用 `sh` 调度或拆分服务。\n\n- D 会有明确 DOWN/无响应；C 不直接导致 InActConn 高；B 需证据，不能先入为主。\n\n案例：业务侧把 HTTP 客户端超时设成 10 分钟、服务端也不主动关，`InActConn` 长期几万；调小 ip_vs 超时并让后端正确关闭连接后回落，内存与连接表压力同步下降。",
     "tags": [
       "运维",
       "InActConn",
@@ -13313,7 +13313,7 @@
     "answer": [
       "A"
     ],
-    "explanation": "**「VIP 在不在」与「流量会不会来」是两件事：ARP 缓存、交换机 ARP 表、以及 LVS 规则是否随 VIP 一起漂移，都可能让 `ip addr` 显示正常而流量不来**。真实验证必须三件套：\n1. **外部持续探测**：从另一台机器 `for` 循环 `curl --resolve 域名:80:VIP`（或用 `nc -vz`），观察切换窗口内的成功率；\n2. **备机抓包**：切换后 `tcpdump -nn -i eth0 'dst VIP and port 80'` 确认报文真的到了备机；\n3. **状态日志**：`journalctl -u keepalived -f` 看 `Entering MASTER STATE` 与 `ipvsadm -Ln` 规则是否已加载（Keepalived 管理的 virtual_server 会随状态同步）。\n\n- B 只是必要不充分；C 是破坏性验证；D 与 VIP 漂移无关。\n\n案例：切换后备机 `ip addr` 有 VIP、`ipvsadm -Ln` 也有规则，但外部访问全超时——`tcpdump` 发现报文根本没到，最后是交换机 ARP 表还指向旧 MAC；发 GARP + 缩短老化才验证通过。",
+    "explanation": "**「VIP 在不在」与「流量会不会来」是两件事：ARP 缓存、交换机 ARP 表、以及 LVS 规则是否随 VIP 一起漂移，都可能让 `ip addr` 显示正常而流量不来**。真实验证必须三件套：\n1. **外部持续探测**：从另一台机器 `for` 循环 `curl --resolve 域名:80:VIP`（或用 `nc -vz`），观察切换窗口内的成功率；\n2. **备机抓包**：切换后 `tcpdump -nn -i eth0 'dst VIP and port 80'` 确认报文真的到了备机；\n3. **状态日志**：`journalctl -u keepalived -f` 看 `Entering MASTER STATE` 与 `ipvsadm -Ln` 规则是否已加载（Keepalived 管理的 virtual_server 会随状态同步）。\n\n- C 只是必要不充分；B 是破坏性验证；D 与 VIP 漂移无关。\n\n案例：切换后备机 `ip addr` 有 VIP、`ipvsadm -Ln` 也有规则，但外部访问全超时——`tcpdump` 发现报文根本没到，最后是交换机 ARP 表还指向旧 MAC；发 GARP + 缩短老化才验证通过。",
     "tags": [
       "运维",
       "切换验证",
@@ -13349,7 +13349,7 @@
     "answer": [
       "A"
     ],
-    "explanation": "**关键易混点：LVS 维护 `ip_vs` 连接表，同一条 TCP 连接（同一五元组）的后续报文会直接查表命中，不会再走调度算法**——所以「一条连接内的会话保持」在任何算法下都成立，`sh` 解决的是「多次新建连接（多请求）也落到同一后端」这类**应用层会话**问题。\n- D错：混淆了「连接级」与「多次请求级」；\n- C/D 都不对（四层当然能保持单条连接）。\n\n真正的困扰来自：HTTP/1.1 长连接结束或客户端重连后产生新五元组，此时才需要 `sh` 或七层 Cookie。案例：有人以为「算法必须是 sh 才不掉会话」，把 `wlc` 改成 `sh` 后反而因 NAT 出口集中导致倾斜——本质是先没分清要保的是「TCP 连接」还是「登录会话」。",
+    "explanation": "**关键易混点：LVS 维护 `ip_vs` 连接表，同一条 TCP 连接（同一五元组）的后续报文会直接查表命中，不会再走调度算法**——所以「一条连接内的会话保持」在任何算法下都成立，`sh` 解决的是「多次新建连接（多请求）也落到同一后端」这类**应用层会话**问题。\n- D错：混淆了「连接级」与「多次请求级」；\n- B/C 都不对（四层当然能保持单条连接）。\n\n真正的困扰来自：HTTP/1.1 长连接结束或客户端重连后产生新五元组，此时才需要 `sh` 或七层 Cookie。案例：有人以为「算法必须是 sh 才不掉会话」，把 `wlc` 改成 `sh` 后反而因 NAT 出口集中导致倾斜——本质是先没分清要保的是「TCP 连接」还是「登录会话」。",
     "tags": [
       "运维",
       "会话保持",
@@ -13385,7 +13385,7 @@
     "answer": [
       "B"
     ],
-    "explanation": "**`no server available` 是 HAProxy 明确告诉你「这个 backend 里没有能被选中的 server」**，成因按概率排序：健康检查判死（配置/阈值问题）、被手工 `disabled`、`maxconn` 到达上限且 `timeout queue` 到期、或 `mode tcp` 下所有连接被占满。\n\n排查链路：\n1. `stats` 页看每个 server 的 status 与 `check` 描述；\n2. `haproxy -c -f` 复核 `check`/`inter`/`fall` 配置与 `httpchk` 路径；\n3. 在 LB 机器上手动复现检查请求（`curl -H Host: ...`）；\n4. 看 `Tq`（排队）是否高：高则 `maxconn`/容量问题，不高则健康检查问题；\n5. 确认没有 `server ... disabled` 或 `backup` 组全挂。\n\n- B/C/D 都把方向搞错了，属于典型「先怀疑外部」的排障误区。\n\n案例：发版时把所有后端统一标了 `disabled` 忘了改回，切流量后立刻全站 503；stats 页一排灰色 `MAINT` 一眼可见——这也是「变更后先看 LB 状态页」的价值。",
+    "explanation": "**`no server available` 是 HAProxy 明确告诉你「这个 backend 里没有能被选中的 server」**，成因按概率排序：健康检查判死（配置/阈值问题）、被手工 `disabled`、`maxconn` 到达上限且 `timeout queue` 到期、或 `mode tcp` 下所有连接被占满。\n\n排查链路：\n1. `stats` 页看每个 server 的 status 与 `check` 描述；\n2. `haproxy -c -f` 复核 `check`/`inter`/`fall` 配置与 `httpchk` 路径；\n3. 在 LB 机器上手动复现检查请求（`curl -H Host: ...`）；\n4. 看 `Tq`（排队）是否高：高则 `maxconn`/容量问题，不高则健康检查问题；\n5. 确认没有 `server ... disabled` 或 `backup` 组全挂。\n\n- A/C/D 都把方向搞错了，属于典型「先怀疑外部」的排障误区。\n\n案例：发版时把所有后端统一标了 `disabled` 忘了改回，切流量后立刻全站 503；stats 页一排灰色 `MAINT` 一眼可见——这也是「变更后先看 LB 状态页」的价值。",
     "tags": [
       "排查",
       "503",
@@ -38530,7 +38530,7 @@
       "C",
       "D"
     ],
-    "explanation": "D 是「配置漂移」的根源：**手工调整的配置不会进版本控制，下次自动化执行时会被覆盖**（然后有人再手工改回来），形成「自动化与手工互相打架」的恶性循环。三项正确做法是配置管理的三条铁律。补充：\n④**定期检查漂移**（`ansible --check` 或 GitOps 的 diff）；\n⑤**配置要能回滚**（Git revert 即可）；\n⑥**配置分层**（公共配置 + 环境差异 + 密钥注入）。核心：**「配置的唯一真相源是 Git」——机器上的配置只是 Git 的投影。**",
+    "explanation": "A 是「配置漂移」的根源：**手工调整的配置不会进版本控制，下次自动化执行时会被覆盖**（然后有人再手工改回来），形成「自动化与手工互相打架」的恶性循环。三项正确做法是配置管理的三条铁律。补充：\n④**定期检查漂移**（`ansible --check` 或 GitOps 的 diff）；\n⑤**配置要能回滚**（Git revert 即可）；\n⑥**配置分层**（公共配置 + 环境差异 + 密钥注入）。核心：**「配置的唯一真相源是 Git」——机器上的配置只是 Git 的投影。**",
     "tags": [
       "运维",
       "Terraform",
@@ -38661,7 +38661,7 @@
       "B",
       "D"
     ],
-    "explanation": "D 会立刻破坏 IaC 的价值：**手工改的资源不在 state 里，下次 apply 时 Terraform 会试图「纠正」它们，或者更糟——以为是新建而重复创建**。这就是「配置漂移」在 IaC 场景下的表现。三项正确做法是 IaC 的三根支柱：Git（版本与审计）、PR + plan（变更可审查）、远程 state（协作与安全）。补充：\n④**定期 `terraform plan` 检查 drift**（应该有 no changes）；\n⑤**用模块化组织**（不要一个巨型 main.tf）。",
+    "explanation": "C 会立刻破坏 IaC 的价值：**手工改的资源不在 state 里，下次 apply 时 Terraform 会试图「纠正」它们，或者更糟——以为是新建而重复创建**。这就是「配置漂移」在 IaC 场景下的表现。三项正确做法是 IaC 的三根支柱：Git（版本与审计）、PR + plan（变更可审查）、远程 state（协作与安全）。补充：\n④**定期 `terraform plan` 检查 drift**（应该有 no changes）；\n⑤**用模块化组织**（不要一个巨型 main.tf）。",
     "tags": [
       "运维",
       "配置管理",
@@ -38786,7 +38786,7 @@
       "B",
       "D"
     ],
-    "explanation": "D 是常见的过度授权：**「NOPASSWD: ALL」等于把这个用户变成 root**，一旦控制端或 CI 被入侵，所有机器立即失守。正确做法是「只对需要的命令免密」（如 `NOPASSWD: /usr/bin/systemctl restart nginx`）。三项正确做法是基础安全实践。补充：\n④**`log_path` 记录所有执行**（审计）；\n⑤**禁止在命令行 `-e` 传密码**（会出现在进程列表和 shell history）；\n⑥**playbook 从 Git 拉取，不在控制端手工改**。",
+    "explanation": "C 是常见的过度授权：**「NOPASSWD: ALL」等于把这个用户变成 root**，一旦控制端或 CI 被入侵，所有机器立即失守。正确做法是「只对需要的命令免密」（如 `NOPASSWD: /usr/bin/systemctl restart nginx`）。三项正确做法是基础安全实践。补充：\n④**`log_path` 记录所有执行**（审计）；\n⑤**禁止在命令行 `-e` 传密码**（会出现在进程列表和 shell history）；\n⑥**playbook 从 Git 拉取，不在控制端手工改**。",
     "tags": [
       "安全",
       "配置管理",
@@ -38837,7 +38837,7 @@
     "answer": [
       "D"
     ],
-    "explanation": "`become: yes` 让 task 通过 `sudo`（或其他 become 方法）以 `become_user`（默认 root）身份执行——**它替代了老版本的 `sudo: yes`**。需要目标机上有 sudo 权限（可能还要 `become_pass` 或 NOPASSWD）。\n\nB/C/D 都不对（并发是 `forks`，详细日志是 `-vvv`）。\n\n补充：`become_method` 可换成 `su`/`pbrun`/`doas`；`become_user` 可指定非 root 用户（如以 `app` 用户部署应用）。",
+    "explanation": "`become: yes` 让 task 通过 `sudo`（或其他 become 方法）以 `become_user`（默认 root）身份执行——**它替代了老版本的 `sudo: yes`**。需要目标机上有 sudo 权限（可能还要 `become_pass` 或 NOPASSWD）。\n\nA/B/C 都不对（并发是 `forks`，详细日志是 `-vvv`）。\n\n补充：`become_method` 可换成 `su`/`pbrun`/`doas`；`become_user` 可指定非 root 用户（如以 `app` 用户部署应用）。",
     "tags": [
       "运维",
       "IaC",
@@ -39093,7 +39093,7 @@
       "C",
       "D"
     ],
-    "explanation": "D 是最常见的严重失误：**明文密码进 Git 等于永久泄漏**（即使后来删了，历史里还在）。三项正确做法是规模化的标准结构：\n①环境隔离（避免跑错环境）；\n②roles 复用（避免复制粘贴）；\n③Vault 加密（密钥随代码走但不明文）。补充：\n④**`ansible.cfg` 也进仓库**（统一配置，如 forks/pipelining/log_path）；\n⑤**`.gitignore` 排除 `*.retry`、临时文件**；\n⑥**CI 里跑 `ansible-lint`**。",
+    "explanation": "B 是最常见的严重失误：**明文密码进 Git 等于永久泄漏**（即使后来删了，历史里还在）。三项正确做法是规模化的标准结构：\n①环境隔离（避免跑错环境）；\n②roles 复用（避免复制粘贴）；\n③Vault 加密（密钥随代码走但不明文）。补充：\n④**`ansible.cfg` 也进仓库**（统一配置，如 forks/pipelining/log_path）；\n⑤**`.gitignore` 排除 `*.retry`、临时文件**；\n⑥**CI 里跑 `ansible-lint`**。",
     "tags": [
       "运维",
       "Terraform",
@@ -39171,7 +39171,7 @@
     "answer": [
       "C"
     ],
-    "explanation": "**inventory 是「主机清单 + 分组」**：\n`[web]` 下面的主机属于 web 组，play 里 `hosts: web` 就会作用到全组\n支持 `:children` 组嵌套（`[prod:children]` 下再写 `web`、`db`）与 `:vars` 组变量。配合 `ansible-inventory --graph` 可以看清最终的组树与变量继承，排查「为什么这台机器没被执行到」非常有效。**B 组变量可以在 `group_vars/web.yml` 里定义，但 `[web]` 段本身是主机清单**\n**C 是 `ansible.cfg` 的 `playbook_dir`**\n**D 是 `forks` 参数或 `serial`**。另注意：inventory 可以是 ini 或 YAML 格式，YAML 更便于程序生成。",
+    "explanation": "**inventory 是「主机清单 + 分组」**：\n`[web]` 下面的主机属于 web 组，play 里 `hosts: web` 就会作用到全组\n支持 `:children` 组嵌套（`[prod:children]` 下再写 `web`、`db`）与 `:vars` 组变量。配合 `ansible-inventory --graph` 可以看清最终的组树与变量继承，排查「为什么这台机器没被执行到」非常有效。**D 组变量可以在 `group_vars/web.yml` 里定义，但 `[web]` 段本身是主机清单**\n**A 是 `ansible.cfg` 的 `playbook_dir`**\n**B 是 `forks` 参数或 `serial`**。另注意：inventory 可以是 ini 或 YAML 格式，YAML 更便于程序生成。",
     "tags": [
       "原理",
       "inventory",
@@ -39207,7 +39207,7 @@
     "answer": [
       "A"
     ],
-    "explanation": "**`forks` 是 Ansible 的并发度：\n一次同时在多少台主机上执行任务，默认只有 5**，这是「100 台机器跑半小时」的头号原因——把它调到 20-50（视控制节点 CPU/网络与目标机承受力）往往能直接缩短数倍时间。相关参数别混：`timeout` 是 SSH 连接超时（默认 10s）、`retries`/`until` 是任务级重试、`serial` 是 play 级「分批」，`pipelining=True` 能减少 SSH 往返（需目标机 `requiretty` 关闭）。**B 是任务属性**\n**C 是 `timeout`**\n**D 无此参数**。注意 `forks` 太大时控制节点会成为瓶颈（Python 进程与 SSH 连接数），要配合 `pipelining` 与 `strategy: free`。",
+    "explanation": "**`forks` 是 Ansible 的并发度：\n一次同时在多少台主机上执行任务，默认只有 5**，这是「100 台机器跑半小时」的头号原因——把它调到 20-50（视控制节点 CPU/网络与目标机承受力）往往能直接缩短数倍时间。相关参数别混：`timeout` 是 SSH 连接超时（默认 10s）、`retries`/`until` 是任务级重试、`serial` 是 play 级「分批」，`pipelining=True` 能减少 SSH 往返（需目标机 `requiretty` 关闭）。**D 是任务属性**\n**C 是 `timeout`**\n**B 无此参数**。注意 `forks` 太大时控制节点会成为瓶颈（Python 进程与 SSH 连接数），要配合 `pipelining` 与 `strategy: free`。",
     "tags": [
       "运维",
       "ansible.cfg",
@@ -39529,7 +39529,7 @@
     "answer": [
       "A"
     ],
-    "explanation": "**handler 默认在「当前 play 的所有 task 跑完后」才统一执行**，这是为了避免多次重启服务。但有些场景必须在中间就生效：\n比如「改配置 → 重启服务 → 用新配置执行初始化命令」，如果等到最后才重启，中间那条命令用的是旧配置。这时在中间插入 `- meta: flush_handlers` 即可立刻触发。注意：`flush_handlers` 会执行「目前所有已 notify 的 handler」，不是某一个\nhandler 自身也可能 notify 其它 handler（要小心循环）。**B 是 `meta: clear_facts`**\n**C 靠 `refresh_inventory`（也是 meta 动作）**\n**D 是 `ignore_errors`**。工程建议：handler 尽量只做「重载」，把依赖顺序写进 task 顺序 + flush 点。",
+    "explanation": "**handler 默认在「当前 play 的所有 task 跑完后」才统一执行**，这是为了避免多次重启服务。但有些场景必须在中间就生效：\n比如「改配置 → 重启服务 → 用新配置执行初始化命令」，如果等到最后才重启，中间那条命令用的是旧配置。这时在中间插入 `- meta: flush_handlers` 即可立刻触发。注意：`flush_handlers` 会执行「目前所有已 notify 的 handler」，不是某一个\nhandler 自身也可能 notify 其它 handler（要小心循环）。**B 是 `refresh_inventory`（也是 meta 动作）**\n**C 是 `meta: clear_facts`**\n**D 是 `ignore_errors`**。工程建议：handler 尽量只做「重载」，把依赖顺序写进 task 顺序 + flush 点。",
     "tags": [
       "运维",
       "handler",
@@ -39709,7 +39709,7 @@
     "answer": [
       "A"
     ],
-    "explanation": "**`setup` 模块（gather_facts 的底层）输出 facts**：\n`ansible_os_family`、`ansible_distribution_version`、`ansible_processor_vcpus`、`ansible_memtotal_mb`、`ansible_default_ipv4`、`ansible_mounts` 等，playbook 里写 `when: ansible_os_family == 'RedHat'` 就是靠它。调试技巧：`ansible localhost -m setup -a 'filter=ansible_default_ipv4'` 只取一个字段，避免输出过长\n`ansible localhost -m setup | grep -A 20 'ansible_mounts'` 看磁盘挂载。注意：**gather_facts 有成本**（每个主机跑一次探测），大集群可在 play 里 `gather_facts: false` 并在需要处 `setup`。**B 是 ansible-inventory**\n**C 是 --syntax-check**\n**D 是 ansible-doc -l**。",
+    "explanation": "**`setup` 模块（gather_facts 的底层）输出 facts**：\n`ansible_os_family`、`ansible_distribution_version`、`ansible_processor_vcpus`、`ansible_memtotal_mb`、`ansible_default_ipv4`、`ansible_mounts` 等，playbook 里写 `when: ansible_os_family == 'RedHat'` 就是靠它。调试技巧：`ansible localhost -m setup -a 'filter=ansible_default_ipv4'` 只取一个字段，避免输出过长\n`ansible localhost -m setup | grep -A 20 'ansible_mounts'` 看磁盘挂载。注意：**gather_facts 有成本**（每个主机跑一次探测），大集群可在 play 里 `gather_facts: false` 并在需要处 `setup`。**B 是 --syntax-check**\n**C 是 ansible-doc -l**\n**D 是 ansible-inventory**。",
     "tags": [
       "原理",
       "facts",
@@ -40570,7 +40570,7 @@
     "answer": [
       "C"
     ],
-    "explanation": "**分工原则是「资源 vs 配置」，落到实现上就是「谁创建谁负责销毁」**：\nTerraform 声明「要几台什么规格的机器、在哪个网络、挂什么盘」，状态在 state 里，销毁时按 state 回收\nAnsible 负责「机器起来之后装什么、配什么、跑什么服务」。**关键纪律：同一个对象只能有一个权威管理者**。常见翻车：Ansible 里也写「创建安全组/云主机」（用 `openstack`/`ec2` 模块），结果 Terraform 的 state 里没有它，下次 `apply` 认为资源缺失而重复创建\n或者 Terraform 重建机器后 Ansible 的 inventory 还是旧的（需从 Terraform output 动态生成 inventory）。**B 是必然冲突**\n**C/D 都放弃了另一半能力**（Ansible 管云资源生命周期弱，Terraform 管机内配置不擅长/无幂等状态收敛）。落地：Terraform `output` 出 IP 清单 → 生成/刷新 inventory → Ansible 配机器\n销毁顺序反过来。",
+    "explanation": "**分工原则是「资源 vs 配置」，落到实现上就是「谁创建谁负责销毁」**：\nTerraform 声明「要几台什么规格的机器、在哪个网络、挂什么盘」，状态在 state 里，销毁时按 state 回收\nAnsible 负责「机器起来之后装什么、配什么、跑什么服务」。**关键纪律：同一个对象只能有一个权威管理者**。常见翻车：Ansible 里也写「创建安全组/云主机」（用 `openstack`/`ec2` 模块），结果 Terraform 的 state 里没有它，下次 `apply` 认为资源缺失而重复创建\n或者 Terraform 重建机器后 Ansible 的 inventory 还是旧的（需从 Terraform output 动态生成 inventory）。**A 是必然冲突**\n**B/D 都放弃了另一半能力**（Ansible 管云资源生命周期弱，Terraform 管机内配置不擅长/无幂等状态收敛）。落地：Terraform `output` 出 IP 清单 → 生成/刷新 inventory → Ansible 配机器\n销毁顺序反过来。",
     "tags": [
       "运维",
       "Terraform",
@@ -40678,7 +40678,7 @@
     "answer": [
       "D"
     ],
-    "explanation": "**`assert` 是「自动化里的断言」：\n`that:` 下写若干条件（如 `- ansible_distribution_version is version('9','>=')`、`- disk_free_mb > 5000`、`- backup_result.stdout != \"\"`），任一不成立就判失败并中断**，`fail_msg`/`success_msg` 给出可读原因。它的价值在于把「隐式前提」显式化：发布前断言「目标机磁盘余量足够、上一版制品存在、数据库可连」，**避免带着错误假设继续执行导致更糟的后果**。与 `fail` 模块的区别：`fail` 是「读到某个条件就直接失败」（通用兜底），`assert` 是「一组条件的正式校验」，语义更清晰、报错更友好。**B 是 until/retries**\n**C 是 template**\n**D 是 set_fact**。",
+    "explanation": "**`assert` 是「自动化里的断言」：\n`that:` 下写若干条件（如 `- ansible_distribution_version is version('9','>=')`、`- disk_free_mb > 5000`、`- backup_result.stdout != \"\"`），任一不成立就判失败并中断**，`fail_msg`/`success_msg` 给出可读原因。它的价值在于把「隐式前提」显式化：发布前断言「目标机磁盘余量足够、上一版制品存在、数据库可连」，**避免带着错误假设继续执行导致更糟的后果**。与 `fail` 模块的区别：`fail` 是「读到某个条件就直接失败」（通用兜底），`assert` 是「一组条件的正式校验」，语义更清晰、报错更友好。**B 是 set_fact**\n**C 是 until/retries**\n**A 是 template**。",
     "tags": [
       "原理",
       "assert",
@@ -40749,7 +40749,7 @@
     "answer": [
       "C"
     ],
-    "explanation": "**`gather_facts` 会在每个 play 开头对每台主机执行一次 `setup` 探测（CPU/内存/网卡/挂载/发行版），大集群上累计开销明显**。当 play 里**完全不引用 `ansible_*` facts**（例如只调用云 API、批量下发静态文件、做连通性检查）时，设 `gather_facts: false` 能直接砍掉这轮开销\n需要时可在具体 task 前单独跑一个 `setup`，或用 `gather_subset` 只取需要的子集。**B/C 都依赖 facts，必须开着**\n**D 是绝对化口号**——省下的时间在「需要 facts」的场景会变成「变量未定义」的报错。度量手段：\n用 `profile_tasks` 回调看 setup 在所有 task 中的耗时占比。",
+    "explanation": "**`gather_facts` 会在每个 play 开头对每台主机执行一次 `setup` 探测（CPU/内存/网卡/挂载/发行版），大集群上累计开销明显**。当 play 里**完全不引用 `ansible_*` facts**（例如只调用云 API、批量下发静态文件、做连通性检查）时，设 `gather_facts: false` 能直接砍掉这轮开销\n需要时可在具体 task 前单独跑一个 `setup`，或用 `gather_subset` 只取需要的子集。**A/D 都依赖 facts，必须开着**\n**B 是绝对化口号**——省下的时间在「需要 facts」的场景会变成「变量未定义」的报错。度量手段：\n用 `profile_tasks` 回调看 setup 在所有 task 中的耗时占比。",
     "tags": [
       "运维",
       "gather_facts",
@@ -89838,7 +89838,7 @@
       "C",
       "D"
     ],
-    "explanation": "D 是**无责复盘的反面**——追责会让下次故障被隐瞒，信息更少、复发更多。三个正确项的视角是「系统为什么允许这个失误造成这么大影响」，而不是「谁犯了错」。补充应追的问题：\n⑤**为什么这个变更没被测试/预发发现**；\n⑥**当时为什么没人敢回滚**（是没发现还是不敢）；\n⑦**同类风险还有多少**（其他地方是否也有同样隐患）。核心理念：**把「人为失误」当成「系统的待改进点」**，因为人一定会犯错，系统要能容错。",
+    "explanation": "B 是**无责复盘的反面**——追责会让下次故障被隐瞒，信息更少、复发更多。三个正确项的视角是「系统为什么允许这个失误造成这么大影响」，而不是「谁犯了错」。补充应追的问题：\n⑤**为什么这个变更没被测试/预发发现**；\n⑥**当时为什么没人敢回滚**（是没发现还是不敢）；\n⑦**同类风险还有多少**（其他地方是否也有同样隐患）。核心理念：**把「人为失误」当成「系统的待改进点」**，因为人一定会犯错，系统要能容错。",
     "tags": [
       "排查",
       "复盘",
@@ -89935,7 +89935,7 @@
       "C",
       "D"
     ],
-    "explanation": "D 完全相反：**超时太长是雪崩的加速器**——请求都在等一个已经不健康的下游，线程/连接被占满，连健康的下游也调不了。雪崩的本质是「资源被一个坏下游耗尽」，所以三个正确项的共性都是「限制坏东西的影响范围」。\n\n补一个最有效的：**降级**（下游不可用时返回兜底结果，如默认推荐、缓存数据）。核心顺序：**超时 → 重试（有限）→ 熔断 → 隔离 → 降级**，缺一不可，其中「超时」和「隔离」是最基础的。",
+    "explanation": "B 完全相反：**超时太长是雪崩的加速器**——请求都在等一个已经不健康的下游，线程/连接被占满，连健康的下游也调不了。雪崩的本质是「资源被一个坏下游耗尽」，所以三个正确项的共性都是「限制坏东西的影响范围」。\n\n补一个最有效的：**降级**（下游不可用时返回兜底结果，如默认推荐、缓存数据）。核心顺序：**超时 → 重试（有限）→ 熔断 → 隔离 → 降级**，缺一不可，其中「超时」和「隔离」是最基础的。",
     "tags": [
       "安全",
       "雪崩",
@@ -90145,7 +90145,7 @@
       "C",
       "D"
     ],
-    "explanation": "D 是极其危险的做法：**高峰期全量演练 = 主动制造故障**，可能造成真实事故。演练的目的是「验证系统的容错能力」，不是「测试用户的忍耐度」。补充正确做法：\n⑤**明确「假设」**（如「杀掉一个实例，服务应无感知」），演练就是验证假设；\n⑥**演练前通知相关方**（避免被当成真故障）；\n⑦**记录结果与改进项**（演练完要有输出，否则白做）。混沌工程的核心原则：**「先建立对系统行为的信心，再在生产上验证」**——跳过前两步就是赌博。",
+    "explanation": "A 是极其危险的做法：**高峰期全量演练 = 主动制造故障**，可能造成真实事故。演练的目的是「验证系统的容错能力」，不是「测试用户的忍耐度」。补充正确做法：\n⑤**明确「假设」**（如「杀掉一个实例，服务应无感知」），演练就是验证假设；\n⑥**演练前通知相关方**（避免被当成真故障）；\n⑦**记录结果与改进项**（演练完要有输出，否则白做）。混沌工程的核心原则：**「先建立对系统行为的信心，再在生产上验证」**——跳过前两步就是赌博。",
     "tags": [
       "排查",
       "混沌工程",
@@ -91207,7 +91207,7 @@
     "answer": [
       "B"
     ],
-    "explanation": "**D 是最省事但最危险的**——所有读压到主库，主库可能直接被压垮，把「延迟问题」升级成「全站不可用」。**正确顺序**：\n①**先把「必须一致的读」切主库**（B，影响面可控）；\n②**排查延迟根因**（C：大事务、批量更新、DDL、从库资源不足、单线程重放）；\n③持续监控趋势（A）。**根因常见**：一次更新百万行的大事务、从库机器规格低于主库、无索引导致从库重放慢。",
+    "explanation": "**B 是最省事但最危险的**——所有读压到主库，主库可能直接被压垮，把「延迟问题」升级成「全站不可用」。**正确顺序**：\n①**先把「必须一致的读」切主库**（C，影响面可控）；\n②**排查延迟根因**（A：大事务、批量更新、DDL、从库资源不足、单线程重放）；\n③持续监控趋势（D）。**根因常见**：一次更新百万行的大事务、从库机器规格低于主库、无索引导致从库重放慢。",
     "tags": [
       "排查",
       "数据库",
@@ -91420,7 +91420,7 @@
     "answer": [
       "B"
     ],
-    "explanation": "**数据库 CPU 高通常是「某条 SQL 在打满 CPU」**（无索引的全表扫描、超大排序、笛卡尔积）。**`SHOW FULL PROCESSLIST`（或 `information_schema.processlist`）按 Time 排序找长时间运行的查询**，必要时 `KILL` 掉（注意业务影响）。**B 会导致全站中断且可能瞬间又被打满**\nC 只是延后问题（且成本高）\n**A 主从切换对「SQL 本身有问题」无效**，切过去从库同样被打满。",
+    "explanation": "**数据库 CPU 高通常是「某条 SQL 在打满 CPU」**（无索引的全表扫描、超大排序、笛卡尔积）。**`SHOW FULL PROCESSLIST`（或 `information_schema.processlist`）按 Time 排序找长时间运行的查询**，必要时 `KILL` 掉（注意业务影响）。**D 会导致全站中断且可能瞬间又被打满**\nA 只是延后问题（且成本高）\n**C 主从切换对「SQL 本身有问题」无效**，切过去从库同样被打满。",
     "tags": [
       "排查",
       "数据库",
@@ -91455,7 +91455,7 @@
     "answer": [
       "A"
     ],
-    "explanation": "**「指标正常、日志正常、但偶发超时」是典型的「缺少观测手段」**——你根本不知道时间花在哪。**引入分布式追踪（Jaeger/SkyWalking）后，能看到一次请求在各服务/各调用上的耗时分布**，立刻定位是「本服务内部、下游 RPC、DB 查询还是网络」。\n\n**B 是掩盖症状**（超时调大后可能表现为堆积更严重）；**A/D 在没定位前都是赌博**。",
+    "explanation": "**「指标正常、日志正常、但偶发超时」是典型的「缺少观测手段」**——你根本不知道时间花在哪。**引入分布式追踪（Jaeger/SkyWalking）后，能看到一次请求在各服务/各调用上的耗时分布**，立刻定位是「本服务内部、下游 RPC、DB 查询还是网络」。\n\n**D 是掩盖症状**（超时调大后可能表现为堆积更严重）；**B/C 在没定位前都是赌博**。",
     "tags": [
       "排查",
       "可观测性",
@@ -91849,7 +91849,7 @@
     "answer": [
       "C"
     ],
-    "explanation": "**「很慢」不是可执行的信息**——必须问出**可定位的细节**：\n具体哪个功能、什么操作路径、哪个地区/网络、什么时间段、是否稳定复现、错误提示是什么。**这一步能省掉大量无效排查**：可能「慢」是客户端网络问题、某个特定接口、或只有某个地区受影响（CDN/DNS 调度）。**A 是盲目巡检**（耗时且可能找不到）\n**C 会让业务方觉得运维不负责**\n**D 破坏现场且很可能无效**。",
+    "explanation": "**「很慢」不是可执行的信息**——必须问出**可定位的细节**：\n具体哪个功能、什么操作路径、哪个地区/网络、什么时间段、是否稳定复现、错误提示是什么。**这一步能省掉大量无效排查**：可能「慢」是客户端网络问题、某个特定接口、或只有某个地区受影响（CDN/DNS 调度）。**D 是盲目巡检**（耗时且可能找不到）\n**A 会让业务方觉得运维不负责**\n**B 破坏现场且很可能无效**。",
     "tags": [
       "排查",
       "场景",
@@ -92171,7 +92171,7 @@
     "answer": [
       "C"
     ],
-    "explanation": "**「告警刷屏」可能是「真的出了大故障」，也可能是「告警系统自身故障」**——必须先区分：\n看**入口的成功率/错误率**（业务是否真的受损）、看**告警是否来自同一个根因**（如网络抖动导致所有组件同时告警）。**C 最危险**——关掉告警等于闭上眼睛\n**A 无效**（如果是真故障，重启告警系统更不能解决问题）\n**D 是拖延**。**正确处理：先看业务入口指标确认影响，再按根因处理，同时让一个人专门盯告警减少噪音。**",
+    "explanation": "**「告警刷屏」可能是「真的出了大故障」，也可能是「告警系统自身故障」**——必须先区分：\n看**入口的成功率/错误率**（业务是否真的受损）、看**告警是否来自同一个根因**（如网络抖动导致所有组件同时告警）。**B 最危险**——关掉告警等于闭上眼睛\n**A 无效**（如果是真故障，重启告警系统更不能解决问题）\n**D 是拖延**。**正确处理：先看业务入口指标确认影响，再按根因处理，同时让一个人专门盯告警减少噪音。**",
     "tags": [
       "排查",
       "故障处理",
@@ -92207,7 +92207,7 @@
     "answer": [
       "D"
     ],
-    "explanation": "**「数据量只涨一点但性能骤降」是「执行计划变化」的典型特征**——优化器基于统计信息选索引，数据分布变化后（如某个值突然变得很多）可能改选一个更差的计划。**排查：`EXPLAIN` 对比现在与预期、`SHOW INDEX` 看基数、`ANALYZE TABLE` 更新统计信息**。\n\n**A/C 与「只涨 1%」不匹配**；**D 若 SQL 被改则是确定性的，不会「昨天快今天慢」。**",
+    "explanation": "**「数据量只涨一点但性能骤降」是「执行计划变化」的典型特征**——优化器基于统计信息选索引，数据分布变化后（如某个值突然变得很多）可能改选一个更差的计划。**排查：`EXPLAIN` 对比现在与预期、`SHOW INDEX` 看基数、`ANALYZE TABLE` 更新统计信息**。\n\n**A/B 与「只涨 1%」不匹配**；**C 若 SQL 被改则是确定性的，不会「昨天快今天慢」。**",
     "tags": [
       "排查",
       "数据库",
@@ -96756,7 +96756,7 @@
     "answer": [
       "C"
     ],
-    "explanation": "**C 是最不推荐的做法**，原因是：\n\n1. **超出上下文窗口**，模型会截断或报错；\n2. **极贵**（输入 token 暴涨）；\n3. **效果更差** —— 长上下文中间的信息容易被忽略（lost in the middle），反而不如少量精选样本。\n\n正确姿势是先聚合筛选（A）、再脱敏（C）、再挑样本让模型解读（D）。\n\n**核心认知：大模型不擅长「扫全量数据」，擅长「解读一小段」** —— 筛选聚合仍该用传统工具。",
+    "explanation": "**C 是最不推荐的做法**，原因是：\n\n1. **超出上下文窗口**，模型会截断或报错；\n2. **极贵**（输入 token 暴涨）；\n3. **效果更差** —— 长上下文中间的信息容易被忽略（lost in the middle），反而不如少量精选样本。\n\n正确姿势是先聚合筛选（D）、再脱敏（A）、再挑样本让模型解读（B）。\n\n**核心认知：大模型不擅长「扫全量数据」，擅长「解读一小段」** —— 筛选聚合仍该用传统工具。",
     "tags": [
       "原理",
       "日志分析",
