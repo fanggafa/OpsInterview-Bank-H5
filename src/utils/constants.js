@@ -353,29 +353,39 @@ export const PRACTICE_MODES = ['sequential', 'random', 'wrong']
  *
  * - dailyDrill：每日一刷，从全库随机抽 30 题**选择题**，限时 20 分钟，刷完给分数与建议
  * - wrong：每日复习，从错题本里随机抽 30 题**选择题**，同样限时 20 分钟、刷完给分数
+ * - due：间隔复习（roadmap #10），按遗忘曲线挑「今天该复习」的题，**不限时**
  *
- * 两个都是「抽固定题量 → 限时作答 → 交卷打分」的一次性自测，
+ * 前两个都是「抽固定题量 → 限时作答 → 交卷打分」的一次性自测，
  * 所以**共用同一套答题流程**（倒计时、交卷、结果页、离开提醒）。
  * 区别只在题来源：每日一刷从全库抽，每日复习从错题本抽。
  *
+ * `due` 与前两者的区别不止题源：它**不打分、不限时**。
+ * 间隔复习的目的是「把该记的记住」，不是「测出今天的分数」——
+ * 加上倒计时会逼人快速点选，反而损害记忆效果。
+ *
  * 与 PRACTICE_MODES 分开：那三个是「连续刷」的队列来源，没有题量与时限。
  */
-export const REVIEW_MODES = ['dailyDrill', 'wrong']
+export const REVIEW_MODES = ['dailyDrill', 'wrong', 'due']
 
 /**
  * 复习赛题量。
  *
- * 两个都是 30 题：每日复习原先只抽 10 题，与「每日一刷 30 题」的体感差太多 ——
- * 同样是「每天一次自测」，题量差三倍会让人觉得「复习随便点两下就完了」。
- * 统一成 30 题后，两者的分数才有可比性。
+ * dailyDrill / wrong 都是 30 题：每日复习原先只抽 10 题，与「每日一刷 30 题」
+ * 的体感差太多 —— 同样是「每天一次自测」，题量差三倍会让人觉得
+ * 「复习随便点两下就完了」。统一成 30 题后，两者的分数才有可比性。
+ *
+ * `due` 也是 30 题，但它是**上限**：日程里到期不足 30 题时有几道做几道，
+ * 不会为了凑数去抽没到期的题 —— 抽没到期的题等于破坏复习节奏。
  */
-export const REVIEW_SIZES = { dailyDrill: 30, wrong: 30 }
+export const REVIEW_SIZES = { dailyDrill: 30, wrong: 30, due: 30 }
 
 /**
  * 限时自测型的复习赛（走完整「倒计时 → 交卷 → 结果页」流程）。
  *
  * 2026-11：先前只有 dailyDrill 走这套流程，wrong 是「随便练练」的普通练习。
  * 现在两者定位一致（每天限时自测一次），所以共用。
+ *
+ * **`due` 刻意不在里面**：间隔复习不限时、不打分，见 REVIEW_MODES 的说明。
  */
 export const TIMED_REVIEW_MODES = ['dailyDrill', 'wrong']
 
@@ -396,8 +406,10 @@ export const DAILY_DRILL_LIMIT_SEC = 20 * 60
  * 两个限时自测都定位为「自测打分」：选择题点选即判定、有客观对错，才可能给出
  * 可信的分数与建议。简答题要自评，分数没有可比性。
  * 所以它们不跟随 URL 里的 studyMode，强制用做题模式。
+ *
+ * `due` 同样只出选择题（间隔重复只对选择题排日程，见 `studyStore.mark()`）。
  */
-export const REVIEW_CHOICE_ONLY = ['dailyDrill', 'wrong']
+export const REVIEW_CHOICE_ONLY = ['dailyDrill', 'wrong', 'due']
 
 /**
  * 错题本的「毕业」门槛：连续/累计答对满 3 次即自动移出。

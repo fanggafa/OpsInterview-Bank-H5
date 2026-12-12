@@ -4,6 +4,7 @@ import { useBankStore } from '@/stores/bankStore'
 import { STATUS, STORAGE_KEYS, WRONG_CLEAR_STREAK, CATEGORIES } from '@/utils/constants'
 import { readJSON, writeJSON, writeJSONThrottled } from '@/utils/storage'
 import { isToday, ratio } from '@/utils/format'
+import { nextSchedule, isDue, pickDueIds, DAY_MS } from '@/utils/spaced'
 
 /**
  * 学习记录 / 收藏 / 刷题进度。
@@ -17,12 +18,15 @@ const isPlainObject = (v) => v !== null && typeof v === 'object' && !Array.isArr
 /**
  * 单条记录校验 + 归一化。
  *
- * 记录结构：{ status, times, lastReviewed, streak, inWrong }
+ * 记录结构：{ status, times, lastReviewed, streak, inWrong, level, dueAt }
  * - streak：自上次答错以来「连续答对」的次数，答错即归零
  * - inWrong：是否在错题本里（答错进入，连续对满 3 次移出）
+ * - level / dueAt：间隔重复的档位与下次复习时间（roadmap #10）
  *
- * 老数据没有这两个字段（旧版本只有 status/times/lastReviewed），
+ * 老数据没有这些字段（旧版本只有 status/times/lastReviewed），
  * 读取时按「最近一次是不是答错」补出来，避免升级后错题本凭空清空。
+ *
+ * **间隔重复字段缺省时不编造日程**：见下方 `level` 的处理。
  */
 function normalizeRecord(r) {
   if (!isPlainObject(r)) return null
@@ -42,7 +46,20 @@ function normalizeRecord(r) {
       ? r.inWrong
       : r.status === STATUS.UNKNOWN
 
-  return { status: r.status, times, lastReviewed, streak, inWrong }
+  /**
+   * 间隔重复字段：**老记录不补默认日程**。
+   *
+   * 如果这里给老记录编一个「今天复习」，那么功能上线的瞬间，
+   * 所有历史刷过的题会一次性涌进「待复习」——那不是复习计划，是数据事故。
+   *
+   * 所以老记录保持 `dueAt: null`（= 不在日程里），
+   * 只有**上线后新作答的题**才会按自己的作答结果进入日程。
+   * 这对用户是合理预期：「我今天开始用的复习功能，从我今天的作答开始算」。
+   */
+  const level = Number.isFinite(r.level) ? Math.max(0, Math.floor(r.level)) : null
+  const dueAt = Number.isFinite(r.dueAt) ? r.dueAt : null
+
+  return { status: r.status, times, lastReviewed, streak, inWrong, level, dueAt }
 }
 
 const isValidFavorites = (v) => Array.isArray(v) && v.every((id) => typeof id === 'number')
@@ -311,6 +328,59 @@ export const useStudyStore = defineStore('study', () => {
     return r ? r.streak || 0 : 0
   }
 
+  // ---------- 间隔重复（roadmap #10） ----------
+
+  /**
+   * 到期待复习的题 id，**逾期越久越靠前**。
+   *
+   * 排序规则值得记下来：不是「按题号」也不是「按随机」，
+   * 而是按 `dueAt` 升序 —— 逾期 5 天的题比今天刚该复习的题更该先做，
+   * 因为它已经处于更高的遗忘风险中。这也是 Anki 等工具的默认行为。
+   */
+  const dueIds = computed(() => {
+    const now = Date.now()
+    const ids = pickDueIds(records.value, effectiveIds.value, now)
+    // 只保留选择题：复习赛只抽选择题，简答题进了队列也到不了
+    return ids.filter((id) => {
+      const q = bank.questionMap.get(id)
+      return q && !isShort(q)
+    })
+  })
+
+  /** 待复习题数（首页入口与角标用） */
+  const dueCount = computed(() => dueIds.value.length)
+
+  /**
+   * 已排入日程的题数。
+   *
+   * 与 `dueCount` 分开：这个数是「复习功能覆盖了多少题」，
+   * 用来在「一道都没排」时给出不同文案 —— 那说明用户还没在新版本刷过题，
+   * 而不是「今天正好没有要复习的」。两者该说的话不一样。
+   */
+  const scheduledCount = computed(() => {
+    let n = 0
+    effectiveIds.value.forEach((id) => {
+      const r = records.value[id]
+      if (r && Number.isFinite(r.dueAt)) {
+        const q = bank.questionMap.get(id)
+        if (q && !isShort(q)) n += 1
+      }
+    })
+    return n
+  })
+
+  /** 某题的下次复习时间戳（无日程返回 null） */
+  function dueAtOf(id) {
+    const r = records.value[Number(id)]
+    return r && Number.isFinite(r.dueAt) ? r.dueAt : null
+  }
+
+  /** 某题是否今天到期 */
+  function isDueToday(id) {
+    const r = records.value[Number(id)]
+    return isDue(r, Date.now())
+  }
+
   /** 收藏列表：按收藏时间倒序（存储为 push 顺序，展示时反转） */
   const favoriteList = computed(() =>
     favorites.value
@@ -374,6 +444,12 @@ export const useStudyStore = defineStore('study', () => {
     const q = bank.questionMap.get(key)
     const shortAnswer = q ? isShort(q) : false
 
+    /**
+     * 间隔重复日程：每题作答都重算，答对升档、答错回 0 档。
+     * `prev` 传上一次的 `{ level }`，所以「答对几次」会累积成更长的间隔。
+     */
+    const sched = nextSchedule(prev, status === STATUS.KNOW)
+
     let streak
     let inWrong
 
@@ -401,6 +477,19 @@ export const useStudyStore = defineStore('study', () => {
         lastReviewed: Date.now(),
         streak,
         inWrong,
+        /**
+         * 间隔重复：**只有选择题进日程**。
+         *
+         * 与错题本同一条理由 —— 简答题靠自评「会/不会」，是主观信号，
+         * 拿它驱动「几天后再看」会把日程建立在自我感觉上。
+         * 而复习赛（due）本身只抽选择题，简答题进了日程也永远不会被抽到，
+         * 徒增一个永不消费的待办数。所以源头就不写，保持 `dueAt: null`。
+         *
+         * 老记录（`level` 为 null）遇上答对时，`nextSchedule` 会从 0 档起算，
+         * 不会因为「历史上答对过很多次」直接跳到高档位 —— 见 normalizeRecord 的说明。
+         */
+        level: shortAnswer ? null : sched.level,
+        dueAt: shortAnswer ? null : sched.dueAt,
       },
     }
     persistRecords()
@@ -517,12 +606,17 @@ export const useStudyStore = defineStore('study', () => {
     weakCategories,
     weakestCategory,
     favoriteList,
+    dueIds,
+    dueCount,
+    scheduledCount,
     // helpers
     recordOf,
     statusOf,
     isFavorite,
     isWrong,
     streakOf,
+    dueAtOf,
+    isDueToday,
     getMastery,
     // actions
     markKnow,
