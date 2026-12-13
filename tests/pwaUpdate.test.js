@@ -943,3 +943,78 @@ describe('更新必须能自证生效（2026-12「加载完还是旧版」回归
     expect(body).toContain('onApplyUpdate()')
   })
 })
+
+/**
+ * 2026-12 第五次：**硬刷新拿到新版，一按普通刷新又退回旧版**。
+ *
+ * 用户的两张截图把这个 bug 说得非常清楚：Ctrl+F5 之后设置页显示
+ * v1.4.0（对），随手 F5 又变回 v1.3.0，还挂着「正在下载新版本」——
+ * 等到下载完再点一次「更新」才回到 v1.4.0。
+ *
+ * 根因（本地已复现）：`registerType: 'prompt'` + `skipWaiting: false` +
+ * `clientsClaim: false` 下，旧 SW 一直躺在注册表里控制这个作用域。硬刷新
+ * 那一屏本身是**未被控制**的（直接从网络来，所以看到的是新版），可旧 SW
+ * 仍持有旧 precache，下一次普通导航就被它用 `navigateFallback` 塞回旧
+ * `index.html`。缓存里明明有新版本，页面却退回旧外壳。
+ *
+ * 修法：这类页面（无控制器）在启动注册前先判断「预缓存外壳是不是旧的」，
+ * 是就注销旧注册、让本次注册装一个当前构建的 worker。判据是入口 bundle
+ * 文件名是否一致 —— 每次构建都带内容哈希，比时间戳可靠。
+ */
+describe('硬刷新后普通刷新不许退回旧版（2026-12 回归）', () => {
+  it('必须存在自愈入口，且注册流程真的会调用它', () => {
+    const js = read('src/composables/useAppUpdate.js')
+    expect(js).toContain('healStaleShell')
+    expect(js).toContain('isPrecachedShellStale')
+
+    const iReg = js.indexOf('async function register()')
+    expect(iReg).toBeGreaterThan(-1)
+    const body = js.slice(iReg, js.indexOf('async function waitForInstall'))
+    expect(body).toContain('healStaleShell()')
+    // 顺序：自愈必须发生在真正注册之前，否则旧注册会被原样接管
+    const iHeal = body.indexOf('await healStaleShell()')
+    const iCall = body.indexOf('updateSW = registerSW(')
+    expect(iHeal).toBeGreaterThan(-1)
+    expect(iCall).toBeGreaterThan(-1)
+    expect(iHeal).toBeLessThan(iCall)
+  })
+
+  it('有控制器时绝不注销（否则刷题中被拆掉 SW，懒加载路由会 404）', () => {
+    const js = read('src/composables/useAppUpdate.js')
+    const i = js.indexOf('async function healStaleShell()')
+    expect(i).toBeGreaterThan(-1)
+    const body = js.slice(i, js.indexOf('async function register()'))
+    // 第一道闸：本页被控制就直接退出，且必须早于 unregister
+    expect(body).toContain("if (navigator.serviceWorker.controller) return 'controlled'")
+    expect(body.indexOf('return \'controlled\'')).toBeLessThan(body.indexOf('reg.unregister()'))
+  })
+
+  it('只认带内容哈希的入口，避免开发环境和误判', () => {
+    const js = read('src/composables/useAppUpdate.js')
+    const i = js.indexOf('async function isPrecachedShellStale()')
+    expect(i).toBeGreaterThan(-1)
+    const body = js.slice(i, js.indexOf('async function healStaleShell()'))
+    // 开发环境的 /src/main.js 不该参与判断
+    expect(body).toMatch(/index-\[\\w-\]\+\\\.js/)
+  })
+
+  it('自愈本身不 reload（正在刷题时不能被强行刷新打断）', () => {
+    const js = read('src/composables/useAppUpdate.js')
+    const i = js.indexOf('async function healStaleShell()')
+    const body = js.slice(i, js.indexOf('async function register()'))
+    expect(body).not.toContain('location.reload')
+    expect(body).not.toContain('location.replace')
+  })
+
+  it('自愈结果要能被外部调用（导出到 shared）', () => {
+    const pwa = useAppUpdate()
+    expect(typeof pwa.healStaleShell).toBe('function')
+    expect(typeof pwa.isPrecachedShellStale).toBe('function')
+  })
+
+  it('没有 SW 支持时自愈必须安全退化', async () => {
+    const pwa = useAppUpdate()
+    await expect(pwa.healStaleShell()).resolves.toBe('unsupported')
+    await expect(pwa.isPrecachedShellStale()).resolves.toBe(false)
+  })
+})
