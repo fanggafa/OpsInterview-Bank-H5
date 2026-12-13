@@ -3,7 +3,9 @@ import { createPinia, setActivePinia } from 'pinia'
 import {
   PROFILE_DEFAULTS,
   PROFILE_LIMITS,
+  PROFILE_SCHEMA,
   isValidProfile,
+  migrateProfile,
   useProfileStore,
 } from '@/stores/profileStore'
 import { STORAGE_KEYS } from '@/utils/constants'
@@ -25,18 +27,37 @@ beforeEach(() => {
 })
 
 describe('profileStore · 默认值', () => {
-  it('首次打开填好作者本人的资料', () => {
+  /**
+   * 2026-12 改：微信 / QQ / 邮箱**默认留空**。
+   *
+   * 早先这三格填的是作者本人的号和邮箱，于是全新用户一打开「我的」，
+   * 个人卡上就挂着别人的微信号和一串 123456789 —— 看着像这号是他的。
+   * 格言和仓库是这个题库的自我介绍（本来就是作者的），
+   * 联系方式却是「我的」，不该替访客预设。
+   */
+  it('首次打开：名称 / 格言 / 仓库有默认值，联系方式一律为空', () => {
     const p = useProfileStore()
     expect(p.name).toBe('fanggafa')
     expect(p.motto).toBe('独学而无友，则孤陋而寡闻')
-    expect(p.wechat).toBe('123456789')
-    expect(p.qq).toBe('123456789')
-    expect(p.email).toBe('fanggafa@163.com')
     expect(p.repo).toBe('https://github.com/fanggafa/OpsInterview-Bank-H5')
+
+    expect(p.wechat).toBe('')
+    expect(p.qq).toBe('')
+    expect(p.email).toBe('')
+    // 空着就不该在卡片上占一行
+    expect(p.showWechat).toBe(false)
+    expect(p.showQq).toBe(false)
+    expect(p.showEmail).toBe(false)
   })
 
   it('微信 / QQ 与其他几格一样：填了就显示，删了就隐藏', () => {
     const p = useProfileStore()
+    // 默认空 → 两面旗初始是灭的
+    expect(p.showWechat).toBe(false)
+    expect(p.showQq).toBe(false)
+
+    p.setField('wechat', 'my_wechat')
+    p.setField('qq', '88888888')
     expect(p.showWechat).toBe(true)
     expect(p.showQq).toBe(true)
 
@@ -75,7 +96,12 @@ describe('profileStore · 默认值', () => {
 
   it('emailValid 挡掉拼不成的地址', () => {
     const p = useProfileStore()
+    // 默认是空串 —— 空着不算「合法邮箱」，本来也不该显示这一行
+    expect(p.emailValid).toBe(false)
+
+    p.setField('email', 'hi@foo.dev')
     expect(p.emailValid).toBe(true)
+
     p.setField('email', 'not-an-email')
     expect(p.emailValid).toBe(false)
   })
@@ -119,8 +145,12 @@ describe('profileStore · 编辑', () => {
 
   it('showXxx 三面旗跟着内容走：删哪格就灭哪面', () => {
     const p = useProfileStore()
+    // 默认：格言 / 仓库有值，邮箱为空
     expect(p.showMotto).toBe(true)
     expect(p.showRepo).toBe(true)
+    expect(p.showEmail).toBe(false)
+
+    p.setField('email', 'hi@foo.dev')
     expect(p.showEmail).toBe(true)
 
     p.setField('motto', '')
@@ -150,18 +180,26 @@ describe('profileStore · 编辑', () => {
     expect(p.name).toBe(PROFILE_DEFAULTS.name)
   })
 
-  it('reset 把四项一起恢复默认', () => {
+  it('reset 把六项一起恢复默认（联系方式回空）', () => {
     const p = useProfileStore()
     p.setField('name', 'a')
     p.setField('motto', 'b')
     p.setField('repo', 'https://github.com/x/y')
     p.setField('email', 'a@b.co')
+    p.setField('wechat', 'wx')
+    p.setField('qq', '12345')
 
     p.reset()
     expect(p.name).toBe(PROFILE_DEFAULTS.name)
     expect(p.motto).toBe(PROFILE_DEFAULTS.motto)
     expect(p.repo).toBe(PROFILE_DEFAULTS.repo)
-    expect(p.email).toBe(PROFILE_DEFAULTS.email)
+    // 三格联系方式恢复成**空串**，不是填回作者的号
+    expect(p.email).toBe('')
+    expect(p.wechat).toBe('')
+    expect(p.qq).toBe('')
+    expect(p.showEmail).toBe(false)
+    expect(p.showWechat).toBe(false)
+    expect(p.showQq).toBe(false)
   })
 })
 
@@ -210,7 +248,10 @@ describe('profileStore · 持久化与容错', () => {
     localStorage.setItem(STORAGE_KEYS.PROFILE, JSON.stringify({ motto: '只存了格言' }))
     const p = useProfileStore()
     expect(p.motto).toBe('只存了格言')
-    expect(p.email).toBe(PROFILE_DEFAULTS.email)
+    // 缺的字段按新的默认值补 —— 联系方式补成空串，不是补回作者的号
+    expect(p.email).toBe('')
+    expect(p.wechat).toBe('')
+    expect(p.name).toBe('fanggafa')
   })
 })
 
@@ -248,11 +289,13 @@ describe('profileStore · 存储不可用', () => {
 })
 
 describe('profileStore · 默认值只在「从没存过」时出现', () => {
-  it('首次打开：四项都是作者资料', () => {
+  it('首次打开：格言 / 仓库是作者资料，联系方式为空', () => {
     const p = useProfileStore()
     expect(p.motto).toBe(PROFILE_DEFAULTS.motto)
     expect(p.repo).toBe(PROFILE_DEFAULTS.repo)
-    expect(p.email).toBe(PROFILE_DEFAULTS.email)
+    expect(p.email).toBe('')
+    expect(p.wechat).toBe('')
+    expect(p.qq).toBe('')
   })
 
   it('删光之后再打开，仍然是空的（不回填默认）', () => {
@@ -271,17 +314,142 @@ describe('profileStore · 默认值只在「从没存过」时出现', () => {
     expect(localStorage.getItem(STORAGE_KEYS.PROFILE)).toContain('"motto":""')
   })
 
-  it('clear() 保留名称、清掉其余三项；reset() 四项全回默认', () => {
+  it('clear() 保留名称、清掉其余五项；reset() 六项全回默认', () => {
     const p = useProfileStore()
+    // 先都填上，确认 clear 是真的清、reset 是真的回
+    p.setField('motto', 'x')
+    p.setField('repo', 'https://github.com/x/y')
+    p.setField('email', 'a@b.co')
+    p.setField('wechat', 'wx')
+    p.setField('qq', '12345')
+
     p.clear()
     expect(p.name).toBe(PROFILE_DEFAULTS.name)
     expect(p.motto).toBe('')
     expect(p.repo).toBe('')
     expect(p.email).toBe('')
+    expect(p.wechat).toBe('')
+    expect(p.qq).toBe('')
     expect(p.isEmpty).toBe(true)
 
     p.reset()
     expect(p.motto).toBe(PROFILE_DEFAULTS.motto)
+    expect(p.repo).toBe(PROFILE_DEFAULTS.repo)
+    // 联系方式恢复成空 —— 默认值本身就是空，reset 不会凭空造出号码
+    expect(p.email).toBe('')
+    expect(p.wechat).toBe('')
+    expect(p.qq).toBe('')
+    // 格言 / 仓库回来了，所以不再是「空资料」
     expect(p.isEmpty).toBe(false)
+  })
+})
+
+/**
+ * 老存档迁移（`PROFILE_SCHEMA`）。
+ *
+ * 这一组守的是「**光改默认值不够**」这件事：
+ * `persist()` 把六格全写进 `oi_profile`，所以任何保存过资料的人，
+ * 存档里都实实在在躺着 `wechat: '123456789'`。
+ * 那些是存量数据、不是默认值 —— 默认值改了它们也不会变，
+ * 于是老用户打开「我的」还是看到别人的微信号。
+ */
+describe('profileStore · 老存档迁移', () => {
+  it('存档里是我们当初填的种子值 → 清成空串', () => {
+    localStorage.setItem(
+      STORAGE_KEYS.PROFILE,
+      JSON.stringify({
+        name: 'fanggafa',
+        motto: '独学而无友，则孤陋而寡闻',
+        wechat: '123456789',
+        qq: '123456789',
+        email: 'fanggafa@163.com',
+        repo: 'https://github.com/fanggafa/OpsInterview-Bank-H5',
+      }),
+    )
+
+    const p = useProfileStore()
+    expect(p.wechat).toBe('')
+    expect(p.qq).toBe('')
+    expect(p.email).toBe('')
+    expect(p.showWechat).toBe(false)
+    expect(p.showQq).toBe(false)
+    expect(p.showEmail).toBe(false)
+    // 其余不动
+    expect(p.motto).toBe('独学而无友，则孤陋而寡闻')
+    expect(p.repo).toBe('https://github.com/fanggafa/OpsInterview-Bank-H5')
+  })
+
+  it('用户自己填的联系方式一个都不许删', () => {
+    localStorage.setItem(
+      STORAGE_KEYS.PROFILE,
+      JSON.stringify({
+        name: '某位运维',
+        motto: '自己写的格言',
+        // 全都不等于种子值 —— 全是用户自己填的
+        wechat: 'my_real_wechat',
+        qq: '88888888',
+        email: 'me@example.com',
+        repo: 'https://github.com/foo/bar',
+      }),
+    )
+
+    const p = useProfileStore()
+    expect(p.wechat).toBe('my_real_wechat')
+    expect(p.qq).toBe('88888888')
+    expect(p.email).toBe('me@example.com')
+  })
+
+  it('迁移只跑一次：用户后来自己把 QQ 填成 123456789 不会被再清掉', () => {
+    // 先来一份老存档，触发迁移
+    localStorage.setItem(
+      STORAGE_KEYS.PROFILE,
+      JSON.stringify({ wechat: '123456789', qq: '123456789', email: 'fanggafa@163.com' }),
+    )
+    useProfileStore()
+
+    // 迁移动过之后，标记必须落盘
+    const afterMigrate = JSON.parse(localStorage.getItem(STORAGE_KEYS.PROFILE))
+    expect(afterMigrate.schema).toBe(PROFILE_SCHEMA)
+    expect(afterMigrate.qq).toBe('')
+
+    /**
+     * 现在用户**主动**把 QQ 填成这个数。
+     * 这是他的真实选择，重启后必须还在 ——
+     * 否则迁移就成了「每次启动都偷改用户数据」。
+     */
+    const p1 = useProfileStore()
+    p1.setField('qq', '123456789')
+
+    setActivePinia(createPinia())
+    const p2 = useProfileStore()
+    expect(p2.qq).toBe('123456789')
+  })
+
+  it('已经是新版本存档就原样返回，不做任何改写', () => {
+    const stored = { schema: PROFILE_SCHEMA, name: 'x', wechat: '123456789' }
+    expect(migrateProfile(stored)).toBe(stored)
+  })
+
+  it('没存过（null）不因迁移而被写成「存过一份空的」', () => {
+    // 从没存过：迁移不该写盘，否则「首次出现」的默认值语义就丢了
+    useProfileStore()
+    expect(localStorage.getItem(STORAGE_KEYS.PROFILE)).toBeNull()
+
+    // 所以下一次打开仍然能拿到作者默认的格言 / 仓库
+    setActivePinia(createPinia())
+    const p = useProfileStore()
+    expect(p.motto).toBe(PROFILE_DEFAULTS.motto)
+    expect(p.repo).toBe(PROFILE_DEFAULTS.repo)
+  })
+
+  it('脏数据不会被迁移逻辑带崩', () => {
+    localStorage.setItem(STORAGE_KEYS.PROFILE, '{ not json')
+    expect(() => useProfileStore()).not.toThrow()
+    expect(useProfileStore().motto).toBe(PROFILE_DEFAULTS.motto)
+
+    // 非对象也直接放过，交给 isValidProfile 那层处理
+    expect(migrateProfile(null)).toBeNull()
+    expect(migrateProfile('x')).toBe('x')
+    expect(migrateProfile([])).toEqual([])
   })
 })

@@ -68,6 +68,23 @@ async function mountAt(path, component) {
 const mountMe = () => mountAt('/me', MeView)
 const mountSettings = () => mountAt('/settings', SettingsView)
 
+/**
+ * 填上联系方式再挂载。
+ *
+ * 2026-12 起微信 / QQ / 邮箱的默认值是空串（联系方式是「我的」，
+ * 不该替访客预设成作者的号），那么「六行都在」「顺序是 格言 → 微信 → QQ
+ * → 邮箱 → 仓库」这类断言就必须自己先把三格填上，再验排版。
+ * 依赖默认值等于把这批测试绑在「默认值恰好非空」上 —— 默认值一改就全红，
+ * 而它们真正要验的是**有值时的渲染与顺序**。
+ */
+async function mountMeWithContacts() {
+  const profile = useProfileStore()
+  profile.setField('wechat', '123456789')
+  profile.setField('qq', '123456789')
+  profile.setField('email', 'fanggafa@163.com')
+  return mountMe()
+}
+
 /** 按行标题找行（.row 内 .row__title） */
 function rowByTitle(wrapper, title) {
   return wrapper
@@ -199,7 +216,7 @@ describe('我的 · 页面结构', () => {
    * 四行都是「15px 图标 + 文字」，对齐才是结构给的。
    */
   it('状态行与格言 / 微信 / QQ / 邮箱 / 仓库各行都有图标', async () => {
-    const { wrapper } = await mountMe()
+    const { wrapper } = await mountMeWithContacts()
     for (const sel of [
       '.profile__sub',
       '.profile__motto',
@@ -428,7 +445,7 @@ describe('我的 · 页面结构', () => {
    * 不用 `target="_blank"` —— `mailto:` 交给系统处理，加 target 没有意义。
    */
   it('仓库链接下面是邮箱，用 mailto 唤起邮件客户端', async () => {
-    const { wrapper } = await mountMe()
+    const { wrapper } = await mountMeWithContacts()
     const mail = wrapper.find('.profile__mail')
     expect(mail.exists()).toBe(true)
     expect(mail.attributes('href')).toBe('mailto:fanggafa@163.com')
@@ -445,7 +462,7 @@ describe('我的 · 页面结构', () => {
    * 纯文本行（微信 / QQ）还必须是 `<p>` 而不是 `<a>` —— 它们没有可跳的地址。
    */
   it('信息区顺序是 格言 → 微信 → QQ → 邮箱 → 仓库', async () => {
-    const { wrapper } = await mountMe()
+    const { wrapper } = await mountMeWithContacts()
     const rows = wrapper.findAll('.profile__info > *')
 
     expect(rows[0].classes()).toContain('profile__motto')
@@ -468,7 +485,7 @@ describe('我的 · 页面结构', () => {
   })
 
   it('微信 / QQ 行不重复写「微信 / QQ」字样（图标已表明身份）', async () => {
-    const { wrapper } = await mountMe()
+    const { wrapper } = await mountMeWithContacts()
     const rows = wrapper.findAll('.profile__plain')
     expect(rows).toHaveLength(2)
     for (const r of rows) {
@@ -478,7 +495,7 @@ describe('我的 · 页面结构', () => {
   })
 
   it('邮箱行在仓库链接之前，仓库在最末一行', async () => {
-    const { wrapper } = await mountMe()
+    const { wrapper } = await mountMeWithContacts()
     const links = wrapper.findAll('.profile__repo')
     expect(links).toHaveLength(2)
     // 第一个是邮箱、第二个是仓库

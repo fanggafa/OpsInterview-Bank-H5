@@ -16,16 +16,35 @@ import { REPO_LINKS } from '@/utils/version'
  * 与 `settingsStore` 分开放：那边是「应用怎么工作」（主题、默认题型），
  * 这边是「我是谁」，重置设置不该把格言一起清掉。
  *
- * ## 默认值就是作者本人，但**只在首次出现**
+ * ## 默认值：名称 / 格言 / 仓库给作者本人，联系方式一律留空
  *
- * localStorage 里完全没这份记录时，填好作者的格言 / 仓库 / 邮箱 ——
- * 这本来是个单人维护的题库，空着反而要用户自己去找。
+ * 微信 / QQ / 邮箱**默认是空串**（2026-12 改）。
+ * 早先这三格填的是作者本人的号，于是全新用户一打开「我的」，
+ * 个人卡上就挂着别人的微信号和一串 123456789 —— 看着像这号是他的。
+ * 联系方式跟「皮肤」不同：格言和仓库是这个题库的自我介绍，
+ * 而微信号是**我的**，不是每个访客的。所以宁愿空着、那几行不显示，
+ * 等他自己去资料页填。
  *
  * 一旦用户动过手（哪怕是删掉某一格），**删掉就是删掉**：
  * 该行在卡片上不渲染，而不是回填默认值。
  * 早先是「空值回默认」，于是想清掉格言的人怎么删都删不掉 ——
  * 删完失焦又变回那句古文，像在跟他较劲。
  * 空白 = 不显示，是用户对「这一行」最直接的表达。
+ *
+ * ## 老存档要迁移一次，光改默认值不够
+ *
+ * 只改 `DEFAULTS` 是个**看起来对、实际没效果**的改法：
+ * `persist()` 会把六格全写进 `oi_profile`，所以任何曾经点过「保存」
+ * （甚至只是碰过任一格）的人，存档里都实实在在躺着
+ * `wechat: '123456789'`、`email: 'fanggafa@163.com'`。
+ * 那些是**存量数据**，不是默认值 —— 默认值变了它们也不会变。
+ *
+ * 于是加一次性的 `PROFILE_SCHEMA` 迁移：存档没有版本标记（或低于当前版本）时，
+ * 把**恰好等于老作者种子值**的三格清成空串，再写回带版本标记的存档。
+ * 只认精确相等的种子值 —— 用户自己填的微信号不会被误删。
+ *
+ * 迁移跑完一次就打上标记，不会每次启动都扫：否则用户以后真把
+ * QQ 填成 `123456789`，下次打开又被清掉，那成了另一个 bug。
  */
 
 /** 格子里的字符串上限。格言要能放下一整句古文，链接要放得下长 URL */
@@ -41,9 +60,11 @@ export const PROFILE_LIMITS = {
 const DEFAULTS = {
   name: 'fanggafa',
   motto: '独学而无友，则孤陋而寡闻',
-  wechat: '123456789',
-  qq: '123456789',
-  email: 'fanggafa@163.com',
+  // 联系方式默认留空：微信号 / QQ 号是「我的」，不是每个访客的。
+  // 填上作者的号，新用户会以为那是自己的账号。
+  wechat: '',
+  qq: '',
+  email: '',
   repo: 'https://github.com/fanggafa/OpsInterview-Bank-H5',
 }
 
@@ -74,6 +95,55 @@ function normalize(value, limit) {
 }
 
 /**
+ * 存档结构版本。没有这个字段 = 版本 0（本项目最初那批存档）。
+ *
+ * 只在**结构或种子值发生不兼容变化**时才递增：
+ * 加一个字段不算（缺字段的补默认值就够了），
+ * 但如果某个默认值从「替用户填好的值」变成「空」，
+ * 存量存档里那个值就成了一笔错账，必须迁移。
+ */
+export const PROFILE_SCHEMA = 1
+
+/**
+ * 老版本替用户填进去的「作者种子值」。
+ *
+ * 迁移只认**精确相等**：这些是我们的值，不是用户的。
+ * 用户自己真填了 `123456789` 也不会被误删 —— 前提是迁移**只跑一次**，
+ * 迁移完立刻打上 `PROFILE_SCHEMA` 标记，之后永不再扫。
+ * 不加这层保护的话，用户以后把 QQ 填成 `123456789`，
+ * 下次打开又被清空，就成了另一个更烦人的 bug。
+ */
+const LEGACY_SEEDS = {
+  wechat: '123456789',
+  qq: '123456789',
+  email: 'fanggafa@163.com',
+}
+
+/**
+ * 把老存档里「我们替他填的」联系方式清成空串。
+ *
+ * 为什么必须有这一步：`persist()` 把六格全写进 `oi_profile`，
+ * 所以任何曾经保存过资料的人，存档里都实实在在躺着
+ * `wechat: '123456789'`。光把 `DEFAULTS` 改成空串，
+ * 只对「从没存过」的人生效 —— 老用户看到的还是别人的微信号。
+ *
+ * 返回迁移后的对象（不写盘，由调用方决定），已是最新版本则原样返回。
+ */
+export function migrateProfile(stored) {
+  if (!stored || typeof stored !== 'object' || Array.isArray(stored)) return stored
+  // 已经是新版：一个字节都不动
+  if (stored.schema >= PROFILE_SCHEMA) return stored
+
+  const next = { ...stored }
+  for (const [field, seed] of Object.entries(LEGACY_SEEDS)) {
+    // 只清「恰好等于我们的种子值」的那格；用户自己填的留着
+    if (next[field] === seed) next[field] = ''
+  }
+  next.schema = PROFILE_SCHEMA
+  return next
+}
+
+/**
  * 首次出现才用默认值 —— 只有「完全没存过」才给作者资料。
  * 存过但某格是空串，说明是用户自己删的，必须尊重。
  */
@@ -83,7 +153,20 @@ function bootstrap(field, value, limit) {
 }
 
 export const useProfileStore = defineStore('profile', () => {
-  const stored = readJSON(STORAGE_KEYS.PROFILE, null, isValidProfile)
+  /**
+   * 读存档 → **先过一遍迁移** → 再喂给各字段。
+   *
+   * 顺序不能反：迁移的职责就是把存档里那笔「我们替他填的号」清掉，
+   * 放在 `bootstrap` 之后就白做了（旧值已经被读进 ref 了）。
+   * 迁移结果**立即落盘**，这样标记写进去，下次启动不再重复扫。
+   */
+  const raw = readJSON(STORAGE_KEYS.PROFILE, null, isValidProfile)
+  const stored = migrateProfile(raw)
+  if (stored !== raw && stored) {
+    // 只在真的发生迁移时写一次盘；`null`（从没存过）不写，
+    // 否则「从没存过」会被提前固化成「存过一份空的」
+    writeJSON(STORAGE_KEYS.PROFILE, stored)
+  }
 
   const name = ref(bootstrap('name', stored?.name, PROFILE_LIMITS.name))
   const motto = ref(bootstrap('motto', stored?.motto, PROFILE_LIMITS.motto))
@@ -119,6 +202,7 @@ export const useProfileStore = defineStore('profile', () => {
 
   function persist() {
     writeJSON(STORAGE_KEYS.PROFILE, {
+      schema: PROFILE_SCHEMA,
       name: name.value,
       motto: motto.value,
       wechat: wechat.value,
