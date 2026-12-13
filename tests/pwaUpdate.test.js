@@ -1017,4 +1017,130 @@ describe('硬刷新后普通刷新不许退回旧版（2026-12 回归）', () =>
     await expect(pwa.healStaleShell()).resolves.toBe('unsupported')
     await expect(pwa.isPrecachedShellStale()).resolves.toBe(false)
   })
+
+  /**
+   * ## 这个 bug 为什么能溜过前一版测试（2026-12 二次回归）
+   *
+   * v1.4.1 的修复上线后，用户看到的现象**一模一样**。原因是上面那些
+   * 断言全在比对源码字符串（`toContain('healStaleShell')` 之类），
+   * 只证明「代码里有这段」，不证明「这段能跑出正确结论」。
+   *
+   * 真正的 fail 点在运行期：Workbox 把预缓存条目存成
+   * `index.html?__WB_REVISION__=aedb5520…`，而 `cache.match('index.html')`
+   * 默认按**整条 URL（含 search）** 精确比对 → 必然 MISS →
+   * `isPrecachedShellStale()` 恒 `false` → `healStaleShell()` 恒 `'fresh'`
+   * → 自愈逻辑一次也没执行。修复前后行为完全一致，用户当然觉得没修好。
+   *
+   * 所以这条测试用**带 revision 的真实键名**驱动，不再只看源码。
+   */
+  describe('预缓存键带 __WB_REVISION__（Workbox 真实存法）', () => {
+    /** 造一个最小的 Cache 替身，键名带 revision，复刻 Workbox 的存法 */
+    function fakeCache(cacheName, revisions) {
+      const entries = new Map()
+      for (const [url, { body, revision }] of Object.entries(revisions)) {
+        const key = revision ? `${url}?__WB_REVISION__=${revision}` : url
+        // 存成 Response 形状：真实 cache 里就是 Response，代码会调 .text()
+        entries.set(new URL(key, 'http://localhost/').href, { body })
+      }
+      const asResponse = (e) => (e ? { text: async () => e.body } : null)
+      const matchImpl = (target) => {
+        const abs = new URL(
+          typeof target === 'string' ? target : target.url,
+          'http://localhost/',
+        ).href
+        // 精确匹配：整条 URL 含 search 一起比 —— 这正是浏览器的默认行为
+        return asResponse(entries.get(abs))
+      }
+      return {
+        name: cacheName,
+        match: async (target, opts) => {
+          if (opts && opts.ignoreSearch) {
+            const want = new URL(
+              typeof target === 'string' ? target : target.url,
+              'http://localhost/',
+            )
+            for (const [k, v] of entries) {
+              const got = new URL(k)
+              if (got.pathname === want.pathname) return asResponse(v)
+            }
+            return null
+          }
+          return matchImpl(target)
+        },
+        keys: async () => Array.from(entries.keys()).map((u) => ({ url: u })),
+      }
+    }
+
+    it('必须用 ignoreSearch 匹配，否则永远取不到外壳', async () => {
+      const js = read('src/composables/useAppUpdate.js')
+      // 去掉注释再断言，否则会误命中文档里解释性的示例代码
+      const code = js
+        .replace(/\/\*[\s\S]*?\*\//g, '')
+        .replace(/^\s*\/\/.*$/gm, '')
+      // 有字面量 cache.match('index.html') 就是错的 —— revision 让它必 MISS
+      expect(code).not.toMatch(/cache\.match\(\s*['"]index\.html['"]\s*\)/)
+      expect(code).toContain('ignoreSearch')
+    })
+
+    it('revision 键存在时，自愈必须判出「旧外壳」并注销旧注册', async () => {
+      const pwa = useAppUpdate()
+
+      // 本次文档加载的是新入口
+      document.head.innerHTML = ''
+      document.body.innerHTML = ''
+      const s = document.createElement('script')
+      s.src = '/assets/index-NEWBUILD.js'
+      document.head.appendChild(s)
+
+      const staleHtml =
+        '<!doctype html><html><body><script type="module" src="/assets/index-OLDBUILD.js"></script></body></html>'
+
+      const cachesStub = {
+        keys: async () => ['workbox-precache-v2-http://localhost/'],
+        open: async (name) => fakeCache(name, { '/index.html': { body: staleHtml, revision: 'aedb5520' } }),
+      }
+      globalThis.caches = cachesStub
+
+      const cacheApi = {
+        match: async () => null,
+        add: async () => {},
+        keys: async () => [],
+      }
+      const sw = {
+        controller: null,
+        getRegistration: async () => ({ unregister: async () => true, cache: cacheApi }),
+        register: async () => {},
+      }
+      Object.defineProperty(navigator, 'serviceWorker', { value: sw, configurable: true })
+
+      await expect(pwa.isPrecachedShellStale()).resolves.toBe(true)
+      await expect(pwa.healStaleShell()).resolves.toBe('healed')
+    })
+
+    it('外壳就是当前构建时不该误判（没发新版时硬刷新不受牵连）', async () => {
+      const pwa = useAppUpdate()
+
+      document.head.innerHTML = ''
+      const s = document.createElement('script')
+      s.src = '/assets/index-SAME.js'
+      document.head.appendChild(s)
+
+      const sameHtml =
+        '<!doctype html><html><body><script type="module" src="/assets/index-SAME.js"></script></body></html>'
+
+      globalThis.caches = {
+        keys: async () => ['workbox-precache-v2-http://localhost/'],
+        open: async (name) => fakeCache(name, { '/index.html': { body: sameHtml, revision: 'ff00aa' } }),
+      }
+      const sw = {
+        controller: null,
+        getRegistration: async () => ({ unregister: async () => true }),
+        register: async () => {},
+      }
+      Object.defineProperty(navigator, 'serviceWorker', { value: sw, configurable: true })
+
+      await expect(pwa.isPrecachedShellStale()).resolves.toBe(false)
+      await expect(pwa.healStaleShell()).resolves.toBe('fresh')
+    })
+  })
 })

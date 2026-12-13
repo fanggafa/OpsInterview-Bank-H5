@@ -661,9 +661,7 @@ export function useAppUpdate() {
       } catch {
         continue
       }
-      const hit =
-        (await cache.match('index.html').catch(() => null)) ||
-        (await cache.match(new URL('index.html', window.location.href).href).catch(() => null))
+      const hit = await matchPrecachedShell(cache)
       if (!hit) continue
       const html = await hit.text().catch(() => '')
       const m = html.match(/<script[^>]+src="([^"]+)"/i)
@@ -679,6 +677,53 @@ export function useAppUpdate() {
       if (!own.includes(shellPath)) return true
     }
     return false
+  }
+
+  /**
+   * 在预缓存里找到外壳 `index.html` 的那条响应。
+   *
+   * ## 为什么不能直接 `cache.match('index.html')`
+   *
+   * Workbox 存预缓存时会把 revision 拼进查询串：
+   * `/index.html?__WB_REVISION__=aedb5520…`。而 `cache.match` 默认按
+   * **整条 URL（含 search）** 精确比对，所以不带 query 的字面量必然 MISS ——
+   * 这里曾因此**静默失效**：`isPrecachedShellStale()` 恒为 `false`，
+   * v1.4.1 的自愈逻辑一次也没真正跑过，用户看到的现象和修复前一模一样。
+   *
+   * 两级兜底：
+   * 1. `ignoreSearch: true` —— 正常路径，多数浏览器支持
+   * 2. 扫 `cache.keys()` 自己挑 —— 上面的选项在个别实现里不生效时仍能命中
+   *
+   * @returns {Promise<Response|null>}
+   */
+  async function matchPrecachedShell(cache) {
+    const abs = new URL('index.html', window.location.href).href
+    for (const target of ['index.html', abs]) {
+      for (const opts of [{ ignoreSearch: true }, undefined]) {
+        const hit = await cache.match(target, opts).catch(() => null)
+        if (hit) return hit
+      }
+    }
+    // 兜底：直接扫键名，认 pathname 以 /index.html 结尾的那些
+    let reqs = []
+    try {
+      reqs = await cache.keys()
+    } catch {
+      return null
+    }
+    for (const req of reqs) {
+      let pathname = ''
+      try {
+        pathname = new URL(req.url).pathname
+      } catch {
+        continue
+      }
+      if (pathname === '/index.html' || pathname.endsWith('/index.html')) {
+        const hit = await cache.match(req).catch(() => null)
+        if (hit) return hit
+      }
+    }
+    return null
   }
 
   /**
