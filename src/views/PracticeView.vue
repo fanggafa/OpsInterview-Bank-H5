@@ -2251,15 +2251,33 @@ const emptyDesc = computed(() => {
   color: var(--c-text-3);
 }
 .cat-grid {
-  /* 唯一可滚动的区域：分类再多也只滚这里 */
-  flex: 1;
+  /*
+   * 可滚动区域：默认露出**整数 8 行**（两列 = 16 个分类），其余靠滚动。
+   *
+   * 行高与 gap 提成变量，max-height 直接用它们算 —— 改 padding 或字号时
+   * 只改这里一处，不会出现「改了行高、8 行就不整了」的错位。
+   *
+   * flex 用 `0 1 auto` 而不是 `1`：既不让它把弹窗撑高（撑了底部按钮就被挤出屏幕），
+   * 又允许它在小屏上被压缩（catbox 有 max-height 兜底，压缩后自己的
+   * overflow-y 接管滚动）。
+   */
+  --chip-h: 42px;
+  --chip-gap: 9px;
+  --grid-pad-y: 4px;
+  flex: 0 1 auto;
   min-height: 0;
+  /*
+   * 8 行 + 7 个行间距 + 上下 padding（底部多留 14 是为了最后一行不贴边）。
+   * padding 必须算进来：只算行的话可视区会少 14px，
+   * 第 8 行只露出半截，看着像「少了一行」。
+   */
+  max-height: calc(var(--chip-h) * 8 + var(--chip-gap) * 7 + var(--grid-pad-y) + 14px);
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 9px;
-  padding: 4px 18px 14px;
+  gap: var(--chip-gap);
+  padding: var(--grid-pad-y) 18px 14px;
 }
 .cat-chip {
   display: flex;
@@ -2267,7 +2285,9 @@ const emptyDesc = computed(() => {
   justify-content: space-between;
   gap: 8px;
   min-width: 0;
-  padding: 12px 13px;
+  /* 显式定高：上面的 8 行计算依赖它，不写死的话字体一变高度就飘 */
+  height: var(--chip-h);
+  padding: 0 13px;
   border-radius: 12px;
   /* 左边一道分类色相，与题库页的分类标记同源，扫一眼就能定位 */
   border: 1px solid var(--c-border);
