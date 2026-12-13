@@ -341,6 +341,7 @@ studyStore（records / favorites / progress）→ localStorage
 | key | 结构 | 用途 |
 |---|---|---|
 | `oi_practice_session` | `{ review, mode, studyMode, category, ids, cursor, roundAnswers, startedAt, elapsedSec, remainSec }` | 刷题进行中快照：**刷新不丢**题组 / 当前位置 / 作答（每日一刷另含倒计时） |
+| `oi_bank_scroll` | 数字字符串（`window.scrollY`） | 题库列表的滚动位置：进详情再返回时回到原处。卸载时写、挂载后恢复 |
 
 **普通刷题与每日一刷共用这一份快照**。
 
@@ -366,6 +367,13 @@ studyStore（records / favorites / progress）→ localStorage
 - JSON 损坏自动回退默认值并清理脏数据；配额超限时静默降级，不阻塞使用。
 - `streak` / `inWrong` 是后加字段：`normalizeRecord()` 读取时补齐，
   旧数据按「最近一次是否答错」推断 `inWrong` —— 升级后错题本不会被凭空清空。
+
+**`oi_bank_scroll` 为什么要在 `requestAnimationFrame` 里重试恢复**：列表是异步渲染的，
+`onMounted` 时文档高度还不够，直接 `scrollTo` 会被浏览器夹到当前可滚范围内（等于白设）。
+所以在 rAF 里反复试到高度足够或次数用尽。
+
+> 筛选状态走 URL（`?category=…`）而不是 storage，因此**刷新也能保持**；
+> 滚动位置只在本次会话内有效，关标签页即清。两者配合才是完整的「返回原处」。
 
 ## 视觉材质：液态玻璃（Liquid Glass）
 
@@ -492,6 +500,17 @@ studyStore（records / favorites / progress）→ localStorage
 - 答案走「白名单语法」解析成真实 DOM 块（标题/列表/表格/代码块/引用）
 
 因此题库内容（哪怕被人恶意改动）无法注入脚本。
+
+**URL 参数同样按白名单处理**：路由里所有「跳转目标」和「还原状态」的参数都来自地址栏，
+用户可以随便改，所以不能整串信任。
+
+| 参数 | 校验方式 | 不校验的后果 |
+|---|---|---|
+| `?from=` | 只接受 `FROM_ROUTES` 内的**裸路径** | 可构造任意站外跳转 |
+| `?backQuery=` | `BACK_QUERY_ALLOWED` 逐项枚举校验；`page` 限整数 >1；`q` 限 100 字 | 任意参数注入到返回目标 |
+
+`from` 与 `backQuery` **必须分开**：`from` 走整串白名单匹配，
+拼上 query 就匹配不上，返回目标会静默失效。
 
 ## 渲染：答案的结构化排版
 
