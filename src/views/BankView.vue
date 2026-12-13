@@ -383,8 +383,20 @@ const twoColPageSize = computed(() => {
 /** 双列每页最多 12 条 —— 再多一屏就看不完了 */
 const TWO_COL_MAX = 12
 
-/** 一排在双列下的固定高度（实测 89px，含卡片 79 与内边距） */
-const CARD_ROW_HEIGHT = 89
+/**
+ * 一排在双列下的固定高度（实测 100px）。
+ *
+ * 2026-12 由 89 提到 100：题干高度锁成「两行 + 半行呼吸区」，
+ * 卡片实际高 100px（20px 内边距 + 47px 题干 + 11px 半行间距 + 12px 徽标 + 8px 间隔）。
+ *
+ * ⚠️ 这个数必须跟着 `.qcard__summary` 的高度一起改。它是「一屏能放几排」
+ * 的唯一依据，写小了就会多算一排 —— 分页条压住最后一张卡、页面凭空多出
+ * 滚动（v1.8.0 的 3 行题干事故就是这么来的）。
+ *
+ * 注意半行间距是 `margin-bottom: 0.5lh` 而不是 `min-height: 2.5lh`：
+ * 后者撑高的是盒子、会放跑被 clamp 裁掉的第 3 行，详见 QuestionCard 注释。
+ */
+const CARD_ROW_HEIGHT = 100
 
 /** 单列 / 双列共用的当前页大小 */
 const pageSize = computed(() => twoColPageSize.value)

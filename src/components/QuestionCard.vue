@@ -4,7 +4,6 @@ import { useRouter } from 'vue-router'
 import QuestionMeta from '@/components/QuestionMeta.vue'
 import { useStudyStore } from '@/stores/studyStore'
 import { STATUS, TYPE_LABEL, categoryColor } from '@/utils/constants'
-import { truncate } from '@/utils/format'
 import { highlightSegments } from '@/utils/highlight'
 import { isChoice, getType } from '@/utils/question'
 
@@ -45,15 +44,42 @@ const study = useStudyStore()
 
 const status = computed(() => (props.showStatus ? study.statusOf(props.question.id) : null))
 const favorite = computed(() => study.isFavorite(props.question.id))
-const summary = computed(() => truncate(props.question.question, 50))
 /**
- * 题干高亮片段。
+ * 题干摘要 —— **完整文本，不做字符截断**。
  *
- * 顺序很重要：**先截断、再高亮**。
- * 若反过来（先高亮再截断），截断点可能切在一个 <mark> 片段中间，
- * 拼接出来的文本会缺字或多字。截断后的文本才是实际显示的内容，
- * 高亮应基于它来切分。
+ * ## ⚠️ 别再按字数截（2026-12 用户反馈「这不就有截断题干的」）
+ *
+ * 这里原本是 `truncate(question, 50)`，按 **50 个字符**硬截。
+ * 字符数和「显示几行」之间没有换算关系，行数取决于题干宽度：
+ *
+ * | 视口 | 题干宽 | 一行放得下 | 两行放得下 | 50 字实际占几行 |
+ * |---|---|---|---|---|
+ * | 375×667 | 295px | 21.1 字 | 42 字 | **3 行** |
+ * | 360×640 | 280px | 20 字 | 40 字 | **3 行** |
+ * | 1024×768 双列 | 378px | 24.4 字 | 48.7 字 | **3 行** |
+ * | 1440×900 双列 | 427px | 27.5 字 | 55 字 | 2 行 |
+ *
+ * 也就是说 50 字只在**足够宽**时才约等于两行，屏幕一窄就溢成三行
+ * （375×667 全库 130 条、360×640 有 227 条）。
+ *
+ * 双列又开了 `grid-auto-rows: 1fr`（整页统一高度 = 最高那排），
+ * 一条三行题干就把整页 8 张卡从 89px 拉到 112px，而分页条数按
+ * 89px 算 —— 于是「算出来放得下、实际放不下」，分页条压住 TabBar。
+ *
+ * ## 现在的做法：把行数交给 CSS
+ *
+ * 这里输出**完整**文本，由 `.qcard__summary` 的 `-webkit-line-clamp`
+ * 让浏览器按真实宽度决定断在第几个字。好处：
+ *
+ * - 任何宽度都**精确两行**，不存在「三行」这种状态
+ * - 窄屏不再虚占第三行（字被砍了位置还占着，两头不讨好）
+ * - 宽屏自动多显示（1440px 两行能放 55 字，比原来多 5 字）
+ *
+ * 高亮因此也必须在**完整文本**上切分 —— 先按字数截再高亮的老路
+ * 已经没有了。命中位置由 `highlightSegments` 算，与截断无关。
  */
+const summary = computed(() => props.question.question || '')
+/** 题干高亮片段（基于完整文本切分，见上面对截断的说明） */
 const summarySegments = computed(() => highlightSegments(summary.value, props.keyword))
 const choice = computed(() => isChoice(props.question))
 const typeLabel = computed(() => TYPE_LABEL[getType(props.question)])
@@ -260,6 +286,151 @@ function toggleFavorite(e) {
    * 中文题干里夹的 `nginx`、`iptables` 会被切成 `ngi|nx`，很难读。
    */
   overflow-wrap: anywhere;
+  /**
+   * ⚠️ 两行封顶 —— 替代原来的「按 50 字截断」。
+   *
+   * 为什么必须交给 CSS 而不是 JS：字数不等于行数，两行能放几个字取决于
+   * **题干可用宽度**。同一个 50 字，295px 宽要占 3 行（一行 21 字），
+   * 427px 宽只占 2 行（一行 27.5 字）。写死字数必然在某些宽度下多占一行。
+   *
+   * `-webkit-line-clamp` 由浏览器按真实排版算断点，任何宽度都精确两行：
+   * - 375×667：约 40 字（原来硬截 50 字、虚占第三行）
+   * - 1024×768 双列：约 48 字
+   * - 1440×900 双列：约 55 字（比原来多显示 5 字）
+   *
+   * 三个属性缺一不可：
+   * - `-webkit-box` + `-webkit-box-orient: vertical`：clamp 只在旧式
+   *   flexbox 布局里生效，缺了 `-webkit-box-orient` 完全不工作
+   * - `overflow: hidden`：不带则第 3 行会溢出到下方徽标上（只是不显示
+   *   省略号，字还在）
+   *
+   * ## ⚠️ 别再写标准 `line-clamp`
+   *
+   * 标准 `line-clamp`（不带 `-webkit-`）在 Chromium 下不被识别，
+   * 写了等于白写，反而让人以为它在生效。只留 `-webkit-` 版本：
+   * Chromium / Safari / 新 Firefox 都支持。
+   *
+   * ## ⚠️ `display` 会被算成 `flow-root`，但 clamp 仍然生效
+   *
+   * 实测 `getComputedStyle(s).display` 报的是 `flow-root` 而不是
+   * `-webkit-box` —— 这是 Chromium 对旧式 flexbox 的类型块化，
+   * **不是 bug**，clamp 照样把内容裁到两行（内容盒恒为 2.00 行高）。
+   *
+   * 与此配套的另一个误判：`scrollHeight` 永远返回**未裁剪**的完整
+   * 文字高度（116px），所以 `scrollHeight > clientHeight` 是**正常现象**，
+   * 不能拿它当「截断失效」的判据。判断有没有裁住，要看内容盒高度
+   * 是否等于 `行数 × 行高`。
+   *
+   * 省略号由 `-webkit-line-clamp` 自带，不用 `text-overflow`（那是单行的）。
+   */
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  /**
+   * ⚠️ 高度**固定为两行**，短题也把第二行留空。
+   *
+   * 断点既然由宽度决定，高度就不该再由内容决定 —— 否则同一屏里
+   * 一行题（60px）和两行题（79px）交错，列表看着高低起伏，双列里
+   * 更会破坏 `grid-auto-rows: 1fr` 的等高假设。
+   *
+   * 用 `lh` 单位而不是 `em`：`2lh` 正好等于「2 × 当前行高」，
+   * 矮屏密度块把 `line-height` 改成 1.35 时它自动跟着变（2.7 行高），
+   * 写死 `2.9em` 就会在矮屏下多留 6px。
+   *
+   * ## 半行呼吸区用 `margin-bottom`，**不能用 `min-height`**
+   *
+   * 用户反馈「感觉好拥挤，2.5 行可不可以，那半行是间距，视觉上和题干
+   * 跟下面的标签不会挤在一块」。方向对，但**加在哪个属性上很关键**：
+   *
+   * 一开始写成 `min-height: 2.5lh`，结果第 3 行露了半截压在标签上。
+   * 原因：`-webkit-line-clamp` 只裁**内容盒**（仍是两行 47px），
+   * `min-height` 撑高的是**盒子**（58px），多出来的 11px 落在盒子底部 ——
+   * 而 clamp 在 Chromium 下 `display` 会被块化成 `flow-root`，
+   * 溢出的第 3 行不再被 clip 住，正好落进那 11px 空白里。
+   *
+   * 实测（行高 23.25，两行 46.5，半行 11.6）：
+   *
+   * | 写法 | 盒高 | 内容高 | 第 3 行 |
+   * |---|---|---|---|
+   * | `min-height: 2.5lh` | 58 | 47 | **露出 11px** ✗ |
+   * | `padding-bottom: 0.5lh` | 58 | 47 | 被 clip ✓ |
+   * | `margin-bottom: 0.5lh` | 47 | 47 | 被 clip ✓ |
+   *
+   * 选 `margin-bottom`：间距就该用 margin 表达，且不参与内容盒尺寸，
+   * clamp 的裁剪区域完全不变，最不容易踩坑。
+   *
+   * 用 `lh` 单位：半行自动跟随字号与行高（矮屏 1.35 → 大屏 1.45），
+   * 比写死 `padding: 12px` 更协调。前一行 `0.725em` 是旧引擎回退
+   * （0.5 × 默认行高 1.45）。
+   */
+  min-height: 2.9em;
+  min-height: 2lh;
+  margin-bottom: 0.725em;
+  margin-bottom: 0.5lh;
+}
+
+/**
+ * ⚠️ 让题干**第二行**收在「未刷」左边缘，第一行保持满宽。
+ *
+ * 用户先画了红竖杠：「题干第二行能不能以未刷这个为分界开始」，
+ * 随后纠正：「不是啊，第一行正常，就第二行在这个位置」——
+ * 所以是**只缩第二行**，不是整体让出右侧宽度。
+ *
+ * 问题：题干是 `flex: 1` 撑满整行的，右边缘贴着卡片内边距；而「未刷」
+ * 在**下一行**被 `margin-left: auto` 顶到右边。两者不在同一行、没有
+ * 任何布局关联，所以第二行天然会越过「未刷」左边缘约 61~63px。
+ *
+ * ## 为什么用浮动占位块 + shape-outside
+ *
+ * 直觉做法是加 `padding-right`，但那会**同时缩窄两行**（24 字 → 20 字，
+ * 第一行白白少 4 个字），已被用户否掉。
+ *
+ * 往文本里插一个 `float: right` 占位块能让文字绕排，但普通浮动块会
+ * 从**第一行**就开始挤占宽度。关键在 `shape-outside`：浮动块做成
+ * **两行高**，再用 `inset(1lh 0 0 0)` 把它的上半行裁出形状之外 ——
+ * 这样第一行「看不见」这个浮块（照常满宽），第二行才被它推开。
+ *
+ * 实测（1024×768 双列，行高 23.25，让出 63px）：
+ *
+ * | 写法 | 第一行右缘 | 第二行右缘 | 未刷左缘 |
+ * | --- | --- | --- | --- |
+ * | 无处理 | 478 | 489 | 431 |
+ * | `padding-right: 64px` | **424**（压窄 ✗） | 427 | 431 |
+ * | 浮块 + `shape-outside` | **478**（满宽 ✓） | 423 ✓ | 431 |
+ *
+ * 十种视口（360×640 … 1920×1080）实测：第一行字符数与「完全不加处理」
+ * 100% 一致，第二行 100% 不越过「未刷」左边缘，卡片高度不变（88/101/100）。
+ *
+ * ## 为什么用 `::before` 而不是插 DOM 节点
+ *
+ * 占位块只是纯排版工具，没有语义、没有内容和交互，用伪元素最干净，
+ * 也不用改模板和 `v-for` 结构（题干被高亮 `mark` 切成了多个文本节点，
+ * 插真实节点会打乱 `highlightSegments` 的渲染）。
+ *
+ * ## 数值怎么来的
+ *
+ * 需让出「未刷」徽标 + 星标按钮总宽（含两者间 gap）：
+ *
+ * | 字号 | 未刷 | 星标 | 实测需让 |
+ * | --- | --- | --- | --- |
+ * | 14px（手机/竖屏） | 34px | 30px | 61px |
+ * | 15.5px（横屏双列） | 36px | 30px | 63px |
+ *
+ * 取 **64px** 覆盖两种字号并留 1~3px 余量。星标有 `margin-right: -7px`
+ * （点击热区外扩），实际视觉右边缘还要再收回一点，不会顶到卡片边。
+ *
+ * ⚠️ 别改成百分比：徽标宽度由中文决定，是固定 px，不随容器缩放。
+ *
+ * ⚠️ `height` 必须正好是 `2lh`：撑满两行才能让「第二行」有浮块可绕。
+ * 若写成一行高，浮块会落在第一行，又变回压窄第一行。
+ */
+.qcard__summary::before {
+  content: '';
+  float: right;
+  width: 64px;
+  height: 2lh;
+  shape-outside: inset(1lh 0 0 0);
 }
 
 /**
