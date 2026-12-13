@@ -80,12 +80,38 @@ describe('刷题页 · 选择页（两个居中按钮）', () => {
     expect(wrapper.find('.qcard-p').exists()).toBe(false)
   })
 
-  it('选择页恰好两个按钮：做题模式 / 背题模式', async () => {
+  it('选择页三个按钮：做题模式 / 背题模式 / 专项模式', async () => {
     const { wrapper } = await mountPractice()
     const btns = wrapper.findAll('.picker__btn')
-    expect(btns).toHaveLength(2)
+    expect(btns).toHaveLength(3)
     expect(btns[0].text()).toContain('做题模式')
     expect(btns[1].text()).toContain('背题模式')
+    expect(btns[2].text()).toContain('专项模式')
+  })
+
+  it('专项模式进去要先选分类，没选分类不出题', async () => {
+    const { wrapper } = await mountPractice()
+    const special = wrapper.findAll('.picker__btn')[2]
+    await special.trigger('click')
+    await flushPromises()
+    // 停在分类选择屏，还没开始答题
+    expect(wrapper.find('.cat-grid').exists()).toBe(true)
+    expect(wrapper.find('.qcard-p').exists()).toBe(false)
+  })
+
+  it('专项模式列出的分类带题量，点一个就进答题态', async () => {
+    const { wrapper } = await mountPractice()
+    await wrapper.findAll('.picker__btn')[2].trigger('click')
+    await flushPromises()
+    const chips = wrapper.findAll('.cat-chip')
+    expect(chips.length).toBeGreaterThan(0)
+    // 每格都带数字题量，选之前就知道有多少题
+    expect(chips[0].find('.cat-chip__count').text()).toMatch(/\d+/)
+
+    await chips[0].trigger('click')
+    await flushPromises()
+    expect(wrapper.find('.cat-grid').exists()).toBe(false)
+    expect(wrapper.find('.qcard-p').exists()).toBe(true)
   })
 
   it('两个按钮各自说明自己的题型（互斥，不是共用同一套题库）', async () => {

@@ -19,6 +19,8 @@ import {
   TIMED_REVIEW_MODES,
   DAILY_DRILL_LIMIT_SEC,
   WRONG_CLEAR_STREAK,
+  SPECIAL_MODE,
+  categoryColor,
   STORAGE_KEYS,
 } from '@/utils/constants'
 import {
@@ -69,11 +71,29 @@ const study = useStudyStore()
 /** 错误态文案（含重试退避冷却提示） */
 const retryHint = computed(() => buildRetryHint(bank))
 
+/**
+ * 是否「专项模式」：选定一个分类，只刷这个分类的题。
+ *
+ * 判定依据是 URL 上的 `special=1`，而不是「有没有 category」——
+ * 普通刷题也允许带 `?category=X`（从题库页带着筛选进来），
+ * 那种情况顶栏仍然该显示顺序/随机。两者靠这一个标记区分。
+ */
+const isSpecial = computed(() => route.query.special === '1')
+
+/**
+ * 队列顺序（顺序 / 随机）。
+ *
+ * 专项模式与普通刷题共用这一组开关，所以这里**不再对 special 做特判**。
+ * 唯一的区别是默认值：专项模式写 URL 时带 `mode=random`，
+ * 因为「把某个分类过一遍」时随机更不容易被开头的几道题卡住；
+ * 但用户点了「顺序」就按顺序走，专项模式照样有这个开关。
+ */
 const mode = computed(() => normalizeMode(route.query.mode))
 const studyMode = computed(() => normalizeStudyMode(route.query.studyMode || DEFAULT_STUDY_MODE))
 const category = computed(() =>
   CATEGORIES.includes(route.query.category) ? route.query.category : ''
 )
+
 
 /**
  * 复习赛（从首页直接进入的一次性题组）。
@@ -1084,6 +1104,13 @@ onBeforeUnmount(() => {
   if (total.value) persistProgress()
 })
 
+/**
+ * 顶栏分段控件的选项：顺序 / 随机（决定队列顺序）。
+ *
+ * 题型（选择/简答）**不在这里** —— 那是右侧那个做题/背题按钮的事：
+ * 做题模式只出选择题、背题模式只出简答题。两者是不同维度，
+ * 各有各的控件，不能互换位置。
+ */
 const modeOptions = computed(() =>
   PRACTICE_MODES.filter((m) => m !== 'wrong').map((m) => ({
     value: m,
@@ -1117,11 +1144,72 @@ const progressInfo = computed(() =>
   study.progress?.mode === 'random' ? null : describeProgress(study.progress),
 )
 
+/**
+ * 是否停在「专项模式 → 选分类」这一屏。
+ *
+ * 纯内存状态，不写 URL：它只是选模式流程中的一个中间步骤，
+ * 刷新后回到「选择练习方式」是合理的（此时还没开始刷题，没有东西会丢）。
+ */
+const pickingCategory = ref(false)
+
+/**
+ * 专项模式的分类列表（带题量）。
+ *
+ * 以 `CATEGORIES` 枚举顺序为准，只列题库里真的有题的分类 ——
+ * 点进去空队列比列表里少一项更让人困惑。
+ * 题量显示的是**该分类全部题**，不按题型拆：专项模式进去之后
+ * 可以在顶部切选择/简答，进去前不需要先决定刷哪种。
+ */
+const categoryOptions = computed(() => {
+  const counts = {}
+  bank.questions.forEach((q) => {
+    counts[q.category] = (counts[q.category] || 0) + 1
+  })
+  return CATEGORIES.filter((c) => counts[c]).map((name) => ({ name, count: counts[name] }))
+})
+
+/**
+ * 进入专项模式：锁定分类并开始答题。
+ *
+ * 写进 URL 的只有「哪个分类 + 这是专项模式」，顺序和题型也一并给默认值：
+ * - `mode=random`：进分类默认随机（进去后仍可切顺序）
+ * - `studyMode=practice`：默认选择题（进去后仍可切简答）
+ */
+function startSpecial(name) {
+  if (!name) return
+  pickingCategory.value = false
+  started.value = true
+  exited.value = false
+  study.clearProgress()
+  router.replace({
+    path: '/practice',
+    query: {
+      ...route.query,
+      special: '1',
+      category: name,
+      mode: SPECIAL_MODE.defaultOrder,
+      studyMode: SPECIAL_MODE.defaultStudyMode,
+      started: '1',
+    },
+  })
+}
+
 /** 选定练习方式并开始 */
 function startStudy(next) {
   started.value = true
   // 重新开始答题：解除「已退出」封锁
   exited.value = false
+  /**
+   * 从专项模式的分类选择进来 → 清掉专项标记。
+   *
+   * 选择页上点「做题 / 背题」的语义是「刷全库」，若还留着 `special=1`，
+   * 顶栏会继续显示分类专项的题型分段、队列也仍被限制在旧分类里。
+   */
+  if (route.query.special === '1') {
+    const { special, category: _c, ...rest } = route.query
+    router.replace({ path: '/practice', query: { ...rest, started: '1' } })
+    return
+  }
   /**
    * 把「已开始答题」写进 URL。
    *
@@ -1284,10 +1372,16 @@ function doExit() {
   /**
    * 回到「选择练习方式」时要从 URL 里摘掉 started。
    * 否则用户刷新一下又被送回答题态，等于「退不出去」。
+   *
+   * 专项标记和它的分类也要一并摘掉：那两者只在「正在刷专项」时有意义，
+   * 退回选择页还留着的话，用户之后点「做题模式」会被 startStudy 当成
+   * 「还在专项里」而继续锁在旧分类上。
    */
-  if (route.query.started === '1') {
+  if (route.query.started === '1' || route.query.special === '1' || route.query.category) {
     const next = { ...route.query }
     delete next.started
+    delete next.special
+    delete next.category
     router.replace({ path: '/practice', query: next })
   }
 }
@@ -1390,7 +1484,7 @@ const emptyDesc = computed(() => {
         </button>
       </div>
 
-      <!-- 模式切换：点一下切到另一种练习方式。复习赛不显示（抽好的题不该被中途换掉） -->
+      <!-- 模式切换：点一下切到另一种练习方式（做题↔背题，即选择↔简答）。复习赛不显示 -->
       <button
         v-if="!isReview"
         class="practice__mode-btn practice__mode-btn--compact"
@@ -1444,11 +1538,11 @@ const emptyDesc = computed(() => {
 
     <AppHeader v-else :title="headerTitle" :back="false" />
 
-    <!-- 选择页：两个居中按钮，选定后才进入刷题 -->
-    <section v-if="!started && !finished" class="picker">
+    <!-- 选择页：三个居中按钮，选定后才进入刷题 -->
+    <section v-if="!started && !finished && !pickingCategory" class="picker">
       <h1 class="picker__title">选择练习方式</h1>
       <p class="picker__tip muted">
-        两种方式题型不同：做题模式只考选择题，背题模式只背简答题
+        做题 / 背题按题型刷全库，专项模式只刷你选中的那个分类
       </p>
 
       <button class="picker__btn picker__btn--practice" @click="startStudy('practice')">
@@ -1478,10 +1572,52 @@ const emptyDesc = computed(() => {
         </span>
       </button>
 
+      <!-- 专项模式：先选分类，再进去只刷这个分类 -->
+      <button class="picker__btn picker__btn--special" @click="pickingCategory = true">
+        <span class="picker__icon picker__icon--special" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="24" height="24">
+            <path
+              d="M4 5.5h7v5H4v-5zm0 8h7v5H4v-5zM13 5.5h7v5h-7v-5zm0 8h7v5h-7v-5z"
+              fill="currentColor"
+              opacity=".9"
+            />
+          </svg>
+        </span>
+        <span class="picker__body">
+          <span class="picker__name">专项模式</span>
+          <span class="picker__desc">只刷一个分类 · 顺序随机自选 · 做题背题自选</span>
+        </span>
+      </button>
+
       <p v-if="progressInfo" class="picker__resume muted">
         上次停在 {{ progressInfo.studyModeLabel }} · {{ progressInfo.category }} ·
         {{ progressInfo.positionText }}
       </p>
+    </section>
+
+    <!--
+      专项模式的分类选择页。
+      独立一屏而不是弹窗：32 个分类在 390px 下弹窗要滚很久，
+      独立页还能保留「返回选择练习方式」的退路。
+    -->
+    <section v-else-if="pickingCategory && !started" class="picker picker--category">
+      <h1 class="picker__title">选择分类</h1>
+      <p class="picker__tip muted">选定后只刷这个分类的题，进去可切顺序/随机和做题/背题</p>
+
+      <div class="cat-grid">
+        <button
+          v-for="c in categoryOptions"
+          :key="c.name"
+          class="cat-chip"
+          :style="{ '--chip-hue': categoryColor(c.name) }"
+          @click="startSpecial(c.name)"
+        >
+          <span class="cat-chip__name">{{ c.name }}</span>
+          <span class="cat-chip__count">{{ c.count }}</span>
+        </button>
+      </div>
+
+      <button class="picker__cancel muted" @click="pickingCategory = false">返回</button>
     </section>
 
     <!-- 刷题中：只在 started 之后渲染 -->
@@ -1990,6 +2126,12 @@ const emptyDesc = computed(() => {
 .picker__icon--memorize {
   background: var(--grad-teal);
 }
+.picker__btn--special {
+  border-color: var(--c-border);
+}
+.picker__icon--special {
+  background: var(--grad-amber);
+}
 .picker__body {
   display: flex;
   flex-direction: column;
@@ -2014,6 +2156,63 @@ const emptyDesc = computed(() => {
   font-size: 11px;
   line-height: 1.6;
   text-align: center;
+}
+
+/**
+ * 专项模式的分类网格。
+ *
+ * 32 个分类，用两列小卡而不是整行按钮：整行按钮一屏只放得下 6 个，
+ * 要滑五屏才能看完；两列能在一屏内看到十几个，找分类快得多。
+ * 每格右侧带题量，选之前就知道这个分类有多少题。
+ */
+.picker--category {
+  justify-content: flex-start;
+  padding-top: 26px;
+}
+.cat-grid {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 9px;
+}
+.cat-chip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+  padding: 13px 13px;
+  border-radius: 12px;
+  /* 左边一道分类色相，与题库页的分类标记同源，扫一眼就能定位 */
+  border: 1px solid var(--c-border);
+  border-left: 3px solid var(--chip-hue, var(--c-primary));
+  background: var(--c-card);
+  box-shadow: var(--shadow-card);
+  text-align: left;
+  transition: transform 0.14s ease;
+}
+.cat-chip:active {
+  transform: scale(0.97);
+}
+.cat-chip__name {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--c-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cat-chip__count {
+  flex-shrink: 0;
+  font-size: 11px;
+  color: var(--c-text-3);
+}
+.picker__cancel {
+  margin-top: 16px;
+  padding: 9px 22px;
+  border: none;
+  background: none;
+  font-size: 13px;
 }
 
 /**
