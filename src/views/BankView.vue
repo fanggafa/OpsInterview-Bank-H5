@@ -276,20 +276,127 @@ const list = computed(() => applyFilters(bank.questions, state.value))
  */
 const retryHint = computed(() => buildRetryHint(bank))
 
-/** 当前页码（来自 URL，非法值会由 pageMeta 收敛） */
-const currentPage = computed(() => {
+/** 当前页码（来自 URL，非法值会由 pageMeta 收敛） */const currentPage = computed(() => {
   const n = Number(route.query.page)
   return Number.isFinite(n) && n > 0 ? Math.floor(n) : 1
 })
 
+/**
+ * 视口变化令牌 —— 只用来让依赖它的 computed 重算。
+ *
+ * 分页条数依赖窗口尺寸，但 `window.innerWidth` 不是响应式的，
+ * 所以拿一个自增计数器当「版本号」，resize 时 `++` 一下把下游全部失效。
+ */
+const viewportTick = ref(0)
+
+/** 当前是否处于「双列」档（与 CSS 里那条 media query 保持一致） */
+const isTwoColumn = ref(false)
+
+/** 双列下列表实际可用的高度（视口高 − 列表顶 − 底部分页条 − TabBar） */
+const availableListHeight = ref(0)
+
+const TWO_COL_MEDIA =
+  '(min-width: 900px) and (orientation: landscape) and (min-height: 500px)'
+
+/** 读数：是否双列 + 列表可用高度 */
+function measureViewport() {
+  if (typeof window === 'undefined') return
+
+  /**
+   * ⚠️ `matchMedia` 必须做能力检测，不能直接调。
+   *
+   * jsdom（Vitest 的测试环境）没有实现 `window.matchMedia`，
+   * 直接调会抛 `TypeError: window.matchMedia is not a function`，
+   * 而这个函数由 `onMounted` 里的 `nextTick` 回调触发 ——
+   * 属于**异步未捕获异常**，本地若碰巧有 polyfill 就绿，
+   * CI 干净环境必红（2026-12：本地 1565 全过，CI 两个 Node 版本都挂）。
+   *
+   * 没有 matchMedia 时视为「不是双列」，回落到单列的 `PAGE_SIZE`，
+   * 测试与老浏览器都能安全跑。
+   */
+  if (typeof window.matchMedia === 'function') {
+    isTwoColumn.value = window.matchMedia(TWO_COL_MEDIA).matches
+  } else {
+    isTwoColumn.value = false
+  }
+  viewportTick.value++
+
+  // 列表顶 = 页头 + 搜索 + 筛选（CSS 里已算好，这里直接量真实位置）
+  const listEl = document.querySelector('.app-shell .page .list')
+  const tabEl = document.querySelector('.tabbar')
+  const pagerEl = document.querySelector('.pager')
+  if (!listEl) {
+    availableListHeight.value = 0
+    return
+  }
+  const listTop = listEl.getBoundingClientRect().top
+  const tabTop = tabEl ? tabEl.getBoundingClientRect().top : window.innerHeight
+  const pagerH = pagerEl ? pagerEl.getBoundingClientRect().height : 0
+  // 留 8px 余量，避免占满时贴边
+  availableListHeight.value = Math.max(0, tabTop - listTop - pagerH - 8)
+}
+
+let resizeRaf = 0
+function onViewportResize() {
+  if (resizeRaf) return
+  resizeRaf = requestAnimationFrame(() => {
+    resizeRaf = 0
+    measureViewport()
+  })
+}
+
+/**
+ * 双列时一页放几条 —— 按**视口高度**算，不是写死。
+ *
+ * ## 问题
+ *
+ * 双列若沿用 `PAGE_SIZE = 8`，每列只有 **4 条**，比手机单列还少，
+ * 完全没有利用横屏多出来的空间（1440×900 下方空了近 200px 没人用）。
+ *
+ * ## 为什么不能直接改成 12
+ *
+ * 1024×768 这类矮横屏（横屏 iPad）放 12 条会溢出：6 排 × 89 + 5 × 10
+ * = 584px，而可用高度只有 475px，页面被迫滚动，底部分页条压住最后一张卡。
+ *
+ * 所以按可用高度实时算：每排（卡片 89 + 间距 10）占 99px，
+ * 能塞几排就取几排 × 2 列，再把结果**对齐到 2 的倍数**。
+ *
+ * 实测：1024×768 → 8；1180×820 → 10；1280×800 → 10；1440×900 及以上 → 12。
+ *
+ * ## 为什么不监听 resize
+ *
+ * 用 `visualViewport` 改动太大。横屏/竖屏切换本来就会触发一次路由重算，
+ * 这条 computed 依赖 `viewportTick` 即可（组件挂载与 resize 时更新）。
+ */
+const twoColPageSize = computed(() => {
+  void viewportTick.value
+  if (!isTwoColumn.value) return PAGE_SIZE
+  const rowH = CARD_ROW_HEIGHT
+  const gap = 10
+  const avail = availableListHeight.value
+  if (avail <= 0) return PAGE_SIZE
+  const rows = Math.floor((avail + gap) / (rowH + gap))
+  // 按 2 的倍数取整，保证每列条数相同，不会出现「左 5 右 4」
+  return Math.max(2, Math.min(TWO_COL_MAX, Math.floor(rows) * 2))
+})
+
+/** 双列每页最多 12 条 —— 再多一屏就看不完了 */
+const TWO_COL_MAX = 12
+
+/** 一排在双列下的固定高度（实测 89px，含卡片 79 与内边距） */
+const CARD_ROW_HEIGHT = 89
+
+/** 单列 / 双列共用的当前页大小 */
+const pageSize = computed(() => twoColPageSize.value)
+
 /** 分页元信息：总页数、区间、上下页可用性 */
-const meta = computed(() => pageMeta(list.value.length, currentPage.value, PAGE_SIZE))
+const meta = computed(() => pageMeta(list.value.length, currentPage.value, pageSize.value))
 
 /** 当前页的题目切片（配序号继续用全局序号） */
-const pagedList = computed(() => paginate(list.value, meta.value.page, PAGE_SIZE))
+const pagedList = computed(() => paginate(list.value, meta.value.page, pageSize.value))
 
 /** 渲染卡片时的全局序号起点 */
-const pageStartIndex = computed(() => (meta.value.page - 1) * PAGE_SIZE)
+const pageStartIndex = computed(() => (meta.value.page - 1) * pageSize.value)
 
 /**
  * 交给卡片的「回来时用哪套筛选」查询串。
@@ -466,10 +573,21 @@ watch([dimsExpanded, () => DIMENSIONS.length], async () => {
 
 onMounted(() => {
   document.getElementById('bank-dims')?.addEventListener('scroll', onDimsScroll, { passive: true })
+  /**
+   * 视口测量：必须在列表渲染**之后**读 `.list` 的真实位置。
+   * 首次挂载时数据可能还在加载（列表为空、`.list` 不存在），
+   * 所以等一拍 nextTick，再在列表数据变化时补测一次。
+   */
+  nextTick(measureViewport)
+  window.addEventListener('resize', onViewportResize, { passive: true })
+  window.addEventListener('orientationchange', onViewportResize, { passive: true })
 })
 
 onBeforeUnmount(() => {
   document.getElementById('bank-dims')?.removeEventListener('scroll', onDimsScroll)
+  window.removeEventListener('resize', onViewportResize)
+  window.removeEventListener('orientationchange', onViewportResize)
+  if (resizeRaf) cancelAnimationFrame(resizeRaf)
 })
 
 /* ==================== 筛选面板 ==================== */
@@ -1356,6 +1474,178 @@ const resultText = computed(() => {
   margin: 0;
   padding: 0;
   list-style: none;
+}
+
+/**
+ * 单列密度压缩（矮视口）—— 一屏看得见几道题
+ *
+ * ## 问题
+ *
+ * 375×667 下**只能看到 4 题**（390×844 是 6 题，667×375 横屏只有 2 题）。
+ * 题库是停留时间最长的页面，一屏 4 题意味着翻页极频繁。
+ *
+ * ## 纵向空间的账（375×667 实测）
+ *
+ * ```
+ * 视口 667
+ * ├─ 页头     48 + 12(下边距)   ← 压到 40 + 8
+ * ├─ 搜索框   38 + 8            ← 压到 32 + 6
+ * ├─ 筛选栏   38 + 6            ← 压到 32 + 6
+ * ├─ 列表顶   150  → 124        （省 26px）
+ * ├─ 卡片 91 → 79 × N           （每张省 12px）
+ * └─ TabBar   浮动胶囊，盖住底部约 62px
+ * ```
+ *
+ * 卡片 91px 的构成与压法：内边距 10/10 → 7/7（省 6）、徽标上边距 8 → 5（省 3）、
+ * 题干行高 1.45 → 1.35（两行省 3，且**不截断**）。
+ *
+ * ## 为什么这些值不能再往下压
+ *
+ * - 内边距 7px 是卡片「浮起」观感的下限，再低会贴边；
+ * - 题干行高 1.35 对 14px 字号仍有 19px 行距，中文不拥挤；
+ * - 徽标行 20px 高由标签自身 `padding` 决定，压它会让徽章变形。
+ *
+ * 若还想更多，唯一的路是**把题干截成 1 行**（91→64px，能到 6~7 题），
+ * 但那会砍掉长题干一半内容，需要点进详情才看得全 —— 属产品取舍，未采用。
+ *
+ * ## 为什么用 `max-height` 而不是 `max-width`
+ *
+ * 缺的是**纵向**空间。同样是手机宽度，844 高的机器已经能看 8 题，
+ * 不需要压；而 667/640 高的才紧。按高度触发能精准命中「矮屏」，
+ * 不会把高屏手机也一起压扁。
+ *
+ * 540px 这个界线沿用 `styles.css` 里既有的矮视口断点（页头/底栏压缩同一处）。
+ * 但题库自己的问题从 667 高就开始了，所以另开 **720px** 一档。
+ */
+@media (max-height: 720px) and (max-width: 899px) {
+  /* 卡片：内边距 + 徽标上边距 + 题干行高，三处一起省出 12px */
+  .app-shell .page .list > li > :deep(.qcard) {
+    padding-top: 7px;
+    padding-bottom: 7px;
+    margin-bottom: 5px;
+  }
+  /**
+   * ⚠️ `:deep()` 只能用**一次**，且必须是一条复合选择器的最后一段。
+   *
+   * 写成 `> :deep(.qcard) > :deep(.qcard__meta)` 时，第二个 `:deep` 前面
+   * 紧跟着 `>`，Vue 的 scoped 编译器**不再转换它** —— 编译结果是字面量
+   * `> :deep(.qcard__meta)`，匹配不到任何元素，规则静默失效
+   * （实测徽标上边距仍是 8px，卡片高 85 而非 79）。
+   *
+   * 正确写法：`:deep()` 之后用**后代选择器**（空格）续写。
+   */
+  .app-shell .page .list > li > :deep(.qcard) .qcard__meta {
+    margin-top: 5px;
+  }
+  /**
+   * 行高 1.45 → 1.35：14px 字号下从 20.3px 变 18.9px，两行省 2.8px。
+   * 仍远高于「中文正文建议 1.2 倍」的下限，不挤。
+   */
+  .app-shell .page .list > li > :deep(.qcard) .qcard__summary {
+    line-height: 1.35;
+  }
+
+  /* 搜索框与筛选栏：38 → 32，仍是 44px 触摸热区（有透明外扩） */
+  .app-shell .page .search {
+    height: 32px;
+  }
+  .app-shell .page .bank-filters {
+    height: 32px;
+  }
+  /**
+   * 页头 48 → 40。
+   *
+   * 这是**全站共用**组件，本该谨慎 —— 但它只在 `max-height: 720px` 且
+   * 窄屏时生效，高屏手机与平板不受影响。40px 仍高于 iOS 建议的 36px
+   * 最小可视高度，标题 17px 在其中垂直居中不显局促。
+   */
+  .app-shell .page .header {
+    height: 40px;
+    margin-bottom: 8px;
+  }
+}
+
+/**
+ * 大屏（≥900px）题库列表改**双列**。
+ *
+ * ## 为什么值得单独做
+ *
+ * 题库是停留时间最长的页面。横屏下单列每行 73px，一屏只看得到 6 题；
+ * 而外壳放宽到 939px 后，单列的行宽已经到了「标题离右侧星标 800px」的程度 ——
+ * 空间浪费在行内，而不是行数不够。改双列后一屏能看 10~12 题。
+ *
+ * ## 为什么用 grid 而不是 `column-count`
+ *
+ * `column-count` 是纵向优先（先填满第一列再开第二列），阅读顺序变成
+ * 1↓2↓3 再 4↓5↓6，与 DOM 顺序不一致，键盘 Tab 和读屏都会错位。
+ * grid 是横向优先：1 2 / 3 4，和列表序号完全对应。
+ *
+ * ## 卡片自带的 `margin-bottom: 8px` 必须清掉
+ *
+ * `.qcard` 自己带 `margin-bottom: 8px`（单列时的行间距）。在 grid 里
+ * 间距应由 `gap` 统一管理，否则纵向是 8(gap)+8(margin)=16px、
+ * 横向只有 8px，行列不均。这里用 `> li > :deep(*)` 把子项 margin 归零，
+ * 交还给 `gap`。
+ *
+ * 为什么是 `:deep()`：单子项在 `QuestionCard` 组件内部，父组件的
+ * scoped 选择器默认进不去（同 `QuestionView` 横滚区那个坑）。
+ *
+ * ## 为什么条件是「横屏 + 足够宽」，不能只写 `min-width: 900px`
+ *
+ * 只按宽度判会误伤**大屏手机横屏**：iPhone 15 Pro Max 横过来是
+ * 932×430，宽度过了 900px，但它只有 430px 高 —— 双列一屏只放得下
+ * 4 行(8题里的前 4 题)，还不如图库单列看得多，且每张卡片只剩 220px 宽，
+ * 题干被挤成 3~4 行，比竖屏更难看。
+ *
+ * 加 `orientation: landscape` 解决手机横屏问题，再加 `min-height`
+ * 兜住「横向但很扁」的窗口（比如 1024×400 的开发者工具里的预览）。
+ */
+@media (min-width: 900px) and (orientation: landscape) and (min-height: 500px) {
+  .app-shell .page .list {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    /**
+     * 所有排**统一高度**，不只是「同排等高」。
+     *
+     * grid 默认 `grid-auto-rows: auto` —— 每一排各自按内容定高，于是
+     * 两行题干的排是 89px、一行题干的排是 65px，整列看下来高低起伏
+     * （实测 1440×900：89/89 89/89 **65/65** 89/89，第 3 排凹进去一截）。
+     * 用户一眼就看出「这个列表没对齐」。
+     *
+     * `1fr` 会把所有隐式行拉成同一高度（取最高的那排），四排全是 89px。
+     */
+    grid-auto-rows: 1fr;
+    gap: 10px;
+  }
+  /**
+   * 同一排的两张卡片必须**等高**。
+   *
+   * grid 默认会把同一排的 `li` 拉成等高，但卡片本身（`article.qcard`）
+   * 是 `li` 里的普通块级元素，不会自动撑满 —— 结果一行文字的卡片
+   * 只有 73px、两行的 97px，卡片底下漏出 23px 空白，一排看着像错位。
+   *
+   * 所以这里把 `li` 和卡片都设成纵向 flex + 撑满：
+   * - `li > :deep(*)` 高度 100%：卡片跟着 `li` 的等高撑开
+   * - 卡片内部 `display: flex`：让 `qcard__meta` 能用 `margin-top: auto`
+   *   顶到卡片底部，于是「题干在上、徽标在下」的骨架对齐，
+   *   多余的高度落在题干与徽标之间的空白里，视觉上不突兀。
+   */
+  .app-shell .page .list > li {
+    display: flex;
+    flex-direction: column;
+  }
+  .app-shell .page .list > li > :deep(*),
+  .app-shell .page .list > .skeleton {
+    margin-bottom: 0;
+    height: 100%;
+  }
+  .app-shell .page .list > li > :deep(.qcard) {
+    display: flex;
+    flex-direction: column;
+  }
+  .app-shell .page .list > li > :deep(.qcard) .qcard__meta {
+    margin-top: auto;
+  }
 }
 .skeleton {
   height: 76px;

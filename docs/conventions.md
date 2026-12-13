@@ -451,6 +451,170 @@ node scripts/audit-option-length.mjs --strict-tierA   # 极端档与 A 档必须
 所以大屏覆盖统一写三档，并且**必须在生产构建（`vite preview`）上复验**，
 不能只在 dev 上看。
 
+### ⚠️ grid 拉齐了网格项，网格项里的卡片不会自己撑满（2026-12 踩坑）
+
+把列表改成 `grid` 双列后，**同一排的卡片高度仍可能不一致**，而且底下会漏白。
+
+原因：grid 会把同一排的**网格项**（`li`）拉伸到等高，但网格项里那个
+普通块级元素（卡片 `article`）不会跟着撑满 ——
+实测 `li` 都是 97px，卡片却一个 97px、一个 73px，差 24px 漏在卡片底下。
+
+修法三件套，缺一不可：
+
+```css
+.list > li             { display: flex; flex-direction: column; }  /* ① 给子项可撑满的容器 */
+.list > li > *         { height: 100%; }                           /* ② 卡片跟着 li 的等高走 */
+.qcard                 { display: flex; flex-direction: column; }
+.qcard > .qcard__meta  { margin-top: auto; }                       /* ③ 徽标行顶到底部 */
+```
+
+③ 让多余高度落在「题干与徽标之间」，而不是卡片底部留白 ——
+一排卡片看起来才是对齐的，而不是错位的。
+
+另：卡片自带的 `margin-bottom` 在 grid 里要归零，间距交给 `gap`，
+否则纵向变成 `gap + margin`、横向只有 `gap`，行列不均。
+
+> 这一节只解决了「同排内」。**排与排之间**仍会高低不一，
+> 见下面《grid 等高不等于「整个列表等高」》—— 两条都要做。
+
+### ⚠️ 异步未捕获异常不会让测试变红（2026-12 真实事故）
+
+本地 `vitest run` 报 **86 文件 / 1565 测试全部通过**，CI 上同一提交
+**两个 Node 版本都挂**。原因是一行代码：
+
+```js
+isTwoColumn.value = window.matchMedia(TWO_COL_MEDIA).matches
+// TypeError: window.matchMedia is not a function
+```
+
+`matchMedia` 由 `onMounted` 里的 `nextTick` 回调触发 —— 属于**异步**
+执行。Vitest 把它归到「Unhandled Errors」区里，**用例本身仍然 pass**：
+
+```
+⎯⎯⎯⎯⎯⎯ Unhandled Errors ⎯⎯⎯⎯⎯⎯
+Vitest caught 27 unhandled errors during the test run.
+This might cause false positive tests. Resolve unhandled errors...
+```
+
+而 CI 的退出码取决于它，所以 CI 红、本地绿。
+
+**两个教训**：
+
+1. 跑完测试要看有没有 `Unhandled Errors` / `Unhandled Rejection` 段落，
+   不能只看 `Tests N passed`。用 PowerShell 过滤时千万别把这几行滤掉 ——
+   这次就是把输出 `Select-String` 成只剩 `Tests` 行，硬生生漏掉了 27 个报错。
+   ```powershell
+   $o = npx vitest run 2>&1
+   $o | Select-String 'Test Files|Tests '            # 汇总
+   $o | Select-String 'Unhandled Error|Unhandled Rejection'   # 必须为空！
+   ```
+2. 浏览器 API 在 jsdom 里未必存在。`matchMedia`、`IntersectionObserver`、
+   `ResizeObserver`、`scrollTo` 都要做能力检测，或给一个安全的降级分支。
+   ```js
+   if (typeof window.matchMedia === 'function') {
+     isTwoColumn.value = window.matchMedia(TWO_COL_MEDIA).matches
+   } else {
+     isTwoColumn.value = false   // 回落单列，测试与老浏览器都能跑
+   }
+   ```
+
+### ⚠️ `min-width` 一个条件判「大屏」会误伤手机横屏（2026-12 踩坑）
+
+双列原本只写 `@media (min-width: 900px)`。iPhone 15 Pro Max 横过来是
+**932×430** —— 宽度过线，被判成双列，但它只有 430px 高：一屏只放得下
+4 行，每张卡片剩 220px 宽，题干挤成 3~4 行，比单列更难看。
+
+判定「平板/桌面」需要**三个条件**，缺一不可：
+
+```css
+@media (min-width: 900px)              /* 够宽 */
+  and (orientation: landscape)         /* 是横屏，挡掉手机横过来 */
+  and (min-height: 500px) { }          /* 够高，挡掉超扁窗口 */
+```
+
+实测边界：手机横屏 568~956 宽全部保持单列；iPad 竖屏 768/820 单列；
+iPad 横屏 1024/1180 与桌面 1280+ 双列；1024×400 预览窗口回退单列。
+
+**JS 里的 `matchMedia` 字符串必须与 CSS 逐字一致** —— 两处是同一件事
+的两个实现，漂移就会出现「CSS 已双列、分页还是按单列算」。有测试比对。
+
+### ⚠️ grid 等高不等于「整个列表等高」（2026-12 踩坑）
+
+`grid-auto-rows` 默认是 `auto`：**每一排各自按内容定高**。
+所以「同排等高」做到了，排与排之间仍然参差不齐。
+
+实测 1440×900 的双列题库，四排卡片高度是：
+
+```
+89 / 89      两行题干
+89 / 89
+65 / 65   ←  一行题干，整排凹进去 24px
+89 / 89
+```
+
+用户看到的就是「这个列表没对齐」。修法是 `grid-auto-rows: 1fr`，
+把所有隐式行拉成同一高度（取最高的那排）。
+
+记住三件事的区别：
+
+| 属性 | 管什么 |
+| --- | --- |
+| `align-items: stretch`（默认） | 同排**内**的网格项等高 |
+| `grid-auto-rows: 1fr` | **所有排**统一高度 |
+| `height: 100%`（子元素） | 网格项内的元素撑满网格项 |
+
+三者互不替代。只做前两个中的一个，就会出现「明明写了等高却还是不平」。
+
+### ⚠️ 文档里写死的分页条数，会随响应式布局失效（2026-12）
+
+`PAGE_SIZE = 8` 是**单列**时期的数。改双列后它变成「每列 4 条」——
+比手机单列还少，横屏多出来的空间全浪费（1440×900 下方空 200px）。
+
+但也不能直接把常量改成 12：1024×768 放 12 条会溢出（6 排 × 89 +
+5 × 10 = 584px > 可用 475px），页面被迫滚动，分页条压住最后一张卡。
+
+正确做法是**按可用高度实时算**，并向下取到 `列数` 的倍数
+（否则会出现「左 5 右 4」）。同一个页面在不同尺寸下每页条数不同，
+这是响应式布局的必然结果，写死任何一个数都会在某个尺寸下出错。
+
+### ⚠️ `>` 后面不能再跟 `:deep()`（2026-12 踩坑）
+
+Vue scoped 的 `:deep()` **只能是最后一个复合选择器的最后一段**。
+写成这样，第二个 `:deep` **不会**被编译：
+
+```css
+/* ❌ 编译成字面量 `.qcard > :deep(.qcard__meta)`，匹配不到任何元素 */
+.list > li > :deep(.qcard) > :deep(.qcard__meta) { margin-top: 5px; }
+/* ✅ `:deep()` 之后改用后代选择器（空格） */
+.list > li > :deep(.qcard) .qcard__meta { margin-top: 5px; }
+```
+
+最坑的地方是它**静默失败** —— 构建不报错、控制台不警告，
+只是规则没生效。实测那次：卡片内边距 7px 生效了（那条只有一个
+`:deep`），但徽标上边距仍是 8px、题干行高仍是 20.3px，卡片 85px
+而非预期的 79px，一屏少看 1 题 —— **看起来像「压力度不够」，
+其实是选择器根本没命中**。
+
+守卫测试：剥离注释后断言源码里不存在 `:deep(...) > :deep(`。
+（剥离注释是必须的 —— 注释里写着这个反例，不剥会匹配到自己。）
+
+### ⚠️ 源码级断言会被注释骗过（2026-12 踩坑）
+
+写布局守卫测试时，`expect(src).toMatch(/margin-top:\s*auto/)` **会匹配到注释里
+的同一串文字** —— 把对应的 CSS 规则整条删掉，测试照样绿。
+
+修法：断言绑定到选择器，而不是裸露的属性名。
+
+```js
+// ❌ 注释里也写着 `margin-top: auto` 时，误判通过
+expect(src).toMatch(/margin-top:\s*auto/)
+// ✅ 必须出现在这条规则的花括号内
+expect(src).toMatch(/:deep\(\.qcard__meta\)\s*\{[^}]*margin-top:\s*auto/)
+```
+
+这类「测试以为自己守着、其实什么都没守」的问题只有**变异测试**能发现：
+把规则删掉，看测试是不是真的红。新增的布局守卫一律做一遍变异。
+
 ### 约定
 
 **① 任何布局类结论必须带宽度**
@@ -488,11 +652,10 @@ for (const w of [320, 360, 390])      // 手机三档
 > 9 张图 SHA256 全等，才能说「手机端零影响」。
 > 这条比「我看了一眼，好像没变」可靠得多，而且**成本极低**。
 
-**③ 本项目的主基准是 390×844**（iPhone 12/13 逻辑像素）。
+**④ 本项目的主基准是 390×844**（iPhone 12/13 逻辑像素）。
 文档里凡是写具体 px 结论的地方，默认都是这个宽度，并应显式标注。
 
-**④ 记住「写死尺寸」与「响应式」的区别**
-
+**⑤ 记住「写死尺寸」与「响应式」的区别**
 | 写法 | 窄屏 | 宽屏 |
 |---|---|---|
 | `repeat(6, 45px)` 固定列数 | 刚好 | **留白** |
