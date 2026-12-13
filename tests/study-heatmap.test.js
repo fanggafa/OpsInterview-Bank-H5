@@ -76,19 +76,58 @@ describe('StudyHeatmap · 半年切换', () => {
     expect(wrapper.find('.heatmap__switch-btn--on').text()).toBe('上半年')
   })
 
-  it('统计只算当前半年内的数据', async () => {
+  /**
+   * 统计行是**全年**合计，切上下半年不动它。
+   *
+   * 这个用例原先叫「统计只算当前半年内的数据」，断言切到上半年后
+   * 「10」变成「99」—— 它把 bug 当成规格锁住了。实际表现是：
+   * 左侧胶囊写着「2026 年」，右侧却只算一半，切一下就跳数。
+   * 用户原话：「这个不应该是全计吗」。
+   *
+   * 现在的口径：胶囊标哪一年，统计行就是那一年的全年合计。
+   * 半年维度的量交给网格本身表达。
+   */
+  it('统计是全年合计，切换上下半年不改变数字', async () => {
     const wrapper = mountHeatmap({
-      [daysAgo(1)]: 10, // 12 月，属于下半年
+      [daysAgo(1)]: 10, // 12 月，下半年
       '2026-03-10': 99, // 上半年
-      '2025-12-20': 50, // 去年下半年，不属于今年任何半年
+      '2025-12-20': 50, // 去年，不属于 2026
     })
 
-    // 默认下半年：只算 10
-    expect(wrapper.find('.heatmap__stats').text()).toContain('10')
+    // 下半年：全年 = 10 + 99 = 109
+    expect(wrapper.find('.heatmap__num').text()).toBe('109')
 
     await wrapper.findAll('.heatmap__switch-btn')[0].trigger('click')
-    // 切到上半年：只算 99
-    expect(wrapper.find('.heatmap__stats').text()).toContain('99')
+    // 切到上半年，数字仍然是全年 109，不能变成只剩上半年的 99
+    expect(wrapper.find('.heatmap__num').text()).toBe('109')
+    expect(wrapper.find('.heatmap__switch-btn--on').text()).toBe('上半年')
+  })
+
+  it('切到上半年时，上半年的数已包含在全年里（不会比它小）', async () => {
+    const wrapper = mountHeatmap({
+      [daysAgo(1)]: 10,
+      '2026-03-10': 99,
+      '2026-04-01': 1,
+    })
+    const nums = () => wrapper.findAll('.heatmap__num').map((n) => Number(n.text()))
+    const [totalAll, daysAll] = nums()
+    expect(totalAll).toBe(110)
+    expect(daysAll).toBe(3)
+
+    await wrapper.findAll('.heatmap__switch-btn')[0].trigger('click')
+    const [totalAfter, daysAfter] = nums()
+    expect(totalAfter).toBe(totalAll)
+    expect(daysAfter).toBe(daysAll)
+  })
+
+  it('统计行标明口径：当年是「今年」，往年是「全年」', async () => {
+    const wrapper = mountHeatmap({})
+    // 当年只过到今天，「全年」不成立
+    expect(wrapper.find('.heatmap__stats-scope').text()).toBe('今年')
+
+    // 翻到去年：365 天都在了，才是真正的「全年」
+    await wrapper.findAll('.heatmap__year-btn')[0].trigger('click')
+    expect(wrapper.find('.heatmap__stats-scope').text()).toBe('全年')
   })
 
   /**

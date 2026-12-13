@@ -163,17 +163,59 @@ function levelOf(count) {
   return 1
 }
 
-/** 该半年总作答次数（只算已发生、且属于本半年的） */
-const total = computed(() =>
-  grid.value
-    .flat()
-    .reduce((sum, day) => sum + (Number(day.count) || 0), 0)
-)
+/**
+ * 所选**年份**逐日的作答次数列表，只到「今天」为止。
+ *
+ * 只算当年、且不含未来 —— 与网格里的上色口径一致：
+ * 网格里 `future` 的格子既不上色也不计入，统计行也必须同样排除，
+ * 否则「练习 630 题」会比整张图里能看到的绿色多出一部分。
+ */
+const yearDays = computed(() => {
+  const start = new Date(year.value, 0, 1)
+  const end = new Date(year.value, 11, 31)
+  // 当年就是今天封顶；往年取满 365/366 天
+  const lastDay = end > today ? today : end
+  const out = []
+  for (let d = new Date(start); d <= lastDay; d.setDate(d.getDate() + 1)) {
+    out.push(Number(props.stats[toKey(d)]) || 0)
+  }
+  return out
+})
 
-/** 有练习的天数 */
-const activeDays = computed(
-  () => grid.value.flat().filter((day) => day.count > 0).length
-)
+/**
+ * 统计行的两个数：**全年**合计，不随上下半年切换而变。
+ *
+ * ## 2026-12 之前错在哪
+ *
+ * 原先 `total` / `activeDays` 都是从 `grid` 汇总的 —— 而 `grid` 只装**当前那半年**。
+ * 于是左侧胶囊写着「2026 年」、右侧数字却只算一半：切到上半年，
+ * 「练习 30 题」直接掉成 0。用户的原话是「这个不应该是全计吗」。
+ *
+ * 真正的矛盾不在算法，在**口径没写出来**：本文件 L221 附近的注释
+ * 早就要求「必须写出是哪个半年」，但模板里的胶囊始终只渲染 `{{ year }} 年`。
+ * 两个办法里选了这一个：
+ *
+ * - ① 让数字跟着半年走，并在统计行补上「下半年」字样 —— 信息更细，
+ *   但一行里塞「2026 年下半年 · 练习 30 题 · 坚持 1 天」在 375px 上会换行。
+ * - ② 让数字就是全年合计（**采用**）—— 与「2026 年」这个标签彻底对齐，
+ *   切半年只换网格、不动数字，读者不会觉得「数变了」。
+ *
+ * 半年维度的量并没有丢：想单独看某半年练了多少，
+ * 那恰好是网格本身在回答的问题（一片绿还是一半空白）。
+ */
+const total = computed(() => yearDays.value.reduce((sum, n) => sum + n, 0))
+
+/** 该年有练习的天数 */
+const activeDays = computed(() => yearDays.value.filter((n) => n > 0).length)
+
+/**
+ * 统计行的口径词。
+ *
+ * 当年只过到今天，「全年」并不成立 —— 说「今年」才准确；
+ * 往年的 365 天都在了，才是真正的「全年」。
+ * 一个词之差，但它决定了「练习 30 题」倒底是「今年到现在」还是「十二个月」。
+ */
+const scopeLabel = computed(() => (year.value === today.getFullYear() ? '今年' : '全年'))
 
 /** 整个半年都还没到（1 月看下半年时会遇到） */
 const allFuture = computed(() => range.value.start > today)
@@ -261,12 +303,15 @@ const weekdayRows = computed(() =>
     </div>
 
     <!--
-      统计行：练习题数与坚持天数。
+      统计行：练习题数与坚持天数，口径是**左边胶囊标的那一年**。
+      切上下半年不会动这两个数 —— 只有换年份才会。
+      要单独看某半年的量，看网格本身的绿度即可。
 
       数字与量词之间**留出固定空槽**（见 .heatmap__num 的 min-width），
       否则「练习 35 题」贴成「练习 35题」，五位数时更会挤成一团。
     -->
     <p class="heatmap__stats">
+      <span class="heatmap__stats-scope">{{ scopeLabel }}</span>
       练习
       <b class="heatmap__num">{{ total }}</b>
       题 · 坚持
@@ -353,6 +398,18 @@ const weekdayRows = computed(() =>
   font-size: 12.5px;
   line-height: 1.4;
   color: var(--c-text-2);
+}
+/*
+ * 「全年」小标签：把口径写在一行最前面。
+ *
+ * 不写会回到老问题 —— 左边胶囊标「2026 年」、右边数字却是半年的，
+ * 用户看不出这个数到底覆盖多久。用最淡一档 + 略小字号，
+ * 让它读起来是「限定词」而不是「数据」。
+ */
+.heatmap__stats-scope {
+  margin-right: 5px;
+  font-size: 11.5px;
+  color: var(--c-text-3);
 }
 .heatmap__stats b {
   color: var(--c-text);
