@@ -3,7 +3,7 @@ import { computed, ref } from 'vue'
 import { useBankStore } from '@/stores/bankStore'
 import { STATUS, STORAGE_KEYS, WRONG_CLEAR_STREAK, CATEGORIES } from '@/utils/constants'
 import { readJSON, writeJSON, writeJSONThrottled } from '@/utils/storage'
-import { isToday, ratio } from '@/utils/format'
+import { isToday, ratio, ratioPrecise, toDateKey } from '@/utils/format'
 import { recommendWeakItems, pickWeakQuestions, weakRecommendGate } from '@/utils/recommend'
 
 /**
@@ -18,12 +18,18 @@ const isPlainObject = (v) => v !== null && typeof v === 'object' && !Array.isArr
 /**
  * 单条记录校验 + 归一化。
  *
- * 记录结构：{ status, times, lastReviewed, streak, inWrong }
+ * 记录结构：{ status, times, lastReviewed, streak, inWrong, right, wrong }
  * - streak：自上次答错以来「连续答对」的次数，答错即归零
  * - inWrong：是否在错题本里（答错进入，连续对满 3 次移出）
+ * - right / wrong：**累计**答对、答错次数（2026-12 新增）
+ *
+ * 为什么要累计对错，而不是只看 status：
+ * 正确率原先用 `status` 算，而 status 只记**最后一次**作答结果 ——
+ * 同一道题错 4 次、最后一次蒙对，它就算「已掌握」，正确率虚高。
+ * 累计值让反复刷的题按真实作答次数加权。
  *
  * 老数据没有这些字段（旧版本只有 status/times/lastReviewed），
- * 读取时按「最近一次是不是答错」补出来，避免升级后错题本凭空清空。
+ * 按 times 与 status 反推补齐，并把差值吞掉（见下方注释）。
  */
 function normalizeRecord(r) {
   if (!isPlainObject(r)) return null
@@ -44,12 +50,33 @@ function normalizeRecord(r) {
       : r.status === STATUS.UNKNOWN
 
   /**
+   * 累计对错缺省时按老数据反推：
+   * 老记录只存了「最后一次结果 + 总次数」，精确的历史对错分布已不可知。
+   * 取**保守**假设 —— 除了最后一次，其余 `times - 1` 次都当作答错。
+   *
+   * 为什么不把它们都当答对：那会让老用户正确率凭空变好看；
+   * 为什么不按 50% 折中：编造一个没发生过的数字更难解释。
+   * 往低估是可控的（继续刷会自然修正），往高估会让人误以为已经掌握。
+   */
+  const impliedWrong = Math.max(0, times - 1)
+  const right = Number.isFinite(r.right)
+    ? Math.max(0, r.right)
+    : r.status === STATUS.KNOW
+      ? 1
+      : 0
+  const wrong = Number.isFinite(r.wrong)
+    ? Math.max(0, r.wrong)
+    : r.status === STATUS.UNKNOWN
+      ? times
+      : impliedWrong
+
+  /**
    * 旧版本存在 localStorage 里的 `level` / `dueAt`（间隔重复的档位与下次复习时间）
    * **有意丢弃**：该功能已下线，这两个字段不再有任何读的地方。
    * 不清理 localStorage 本身就是安全的 —— 这里只挑已知字段重建对象，
    * 残留字段会在下次写入时自然消失，不需要一次迁移去改用户数据。
    */
-  return { status: r.status, times, lastReviewed, streak, inWrong }
+  return { status: r.status, times, lastReviewed, streak, inWrong, right, wrong }
 }
 
 const isValidFavorites = (v) => Array.isArray(v) && v.every((id) => typeof id === 'number')
@@ -80,6 +107,22 @@ export const useStudyStore = defineStore('study', () => {
   const favorites = ref(readJSON(STORAGE_KEYS.FAVORITES, [], isValidFavorites))
   /** @type {Ref<{mode:string, category:string|null, index:number, updatedAt:number}|null>} */
   const progress = ref(readJSON(STORAGE_KEYS.PROGRESS, null, (v) => v === null || isValidProgress(v)))
+
+  /**
+   * 按天累计的作答次数：`{ "2026-12-13": 27 }`。
+   *
+   * `records` 里每题只有一个 `lastReviewed`，一道题刷 10 次也只留最后一次 ——
+   * 够算「今天刷了几题」，但画不出「这一年每天刷了多少」。热力图要逐日历史，
+   * 所以单独维护一份只增不减的日计数。
+   *
+   * 只保留最近 400 天：热力图最多显示一年，更早的没必要占存储。
+   */
+  const dailyStats = ref(
+    readJSON(STORAGE_KEYS.DAILY_STATS, {}, (v) => {
+      if (!isPlainObject(v)) return false
+      return Object.entries(v).every(([k, n]) => /^\d{4}-\d{2}-\d{2}$/.test(k) && Number.isFinite(n))
+    })
+  )
 
   // ---------- 基础读取 ----------
 
@@ -165,14 +208,84 @@ export const useStudyStore = defineStore('study', () => {
   const shortTotal = computed(() => bank.questions.filter((q) => isShort(q)).length)
   const choiceTotal = computed(() => bank.questions.filter((q) => !isShort(q)).length)
 
-  /** 掌握率 = 简答答对 / (简答答对 + 简答答错)；分母为 0 返回 null */
-  const masteryRate = computed(() =>
-    ratio(shortKnowCount.value, shortKnowCount.value + shortUnknownCount.value)
+  /** 累计答对 / 答错次数（分母，含重复作答） */
+  const shortRightTotal = computed(() =>
+    shortIds.value.reduce((sum, id) => sum + (records.value[id].right || 0), 0)
+  )
+  const shortWrongTotal = computed(() =>
+    shortIds.value.reduce((sum, id) => sum + (records.value[id].wrong || 0), 0)
+  )
+  const choiceRightTotal = computed(() =>
+    choiceIds.value.reduce((sum, id) => sum + (records.value[id].right || 0), 0)
+  )
+  const choiceWrongTotal = computed(() =>
+    choiceIds.value.reduce((sum, id) => sum + (records.value[id].wrong || 0), 0)
   )
 
-  /** 选择题正确率（独立指标，展示在「我的」页） */
+  /** 自评「会」的简答题数量（分子，去重按题算） */
+  const shortKnownTotal = computed(
+    () => shortIds.value.filter((id) => records.value[id].status === STATUS.KNOW).length
+  )
+
+  /**
+   * 简答掌握率 = 自评「会」的简答题数 ÷ **全库简答题数**（1096）。
+   *
+   * ## 为什么分母是全库而不是「已自评的题」（2026-12 修正）
+   *
+   * 旧口径是 `答对 ÷ (答对 + 答错)`，分母只含**已经作答过的题** ——
+   * 结果只背了 3 道简答题、且都自评「会」，首页就显示「简答掌握 100%」。
+   * 用户直接指出这不像「题库的掌握程度」：题库有 1096 道简答题，
+   * 掌握 3 道显然是 0.3%，不是 100%。
+   *
+   * 指标名叫「掌握率」，就该回答「全库这些题里我掌握了多大比例」，
+   * 没做过的题等同于没掌握。现在分母固定为全库题数，数字不再虚高。
+   *
+   * 分子仍按**题**去重（自评会就 +1），不按累计次数 ——
+   * 同一道题反复答对不能让它占两份分子。
+   */
+  const masteryRate = computed(() => ratioPrecise(shortKnownTotal.value, shortTotal.value))
+
+  /**
+   * 选择**掌握**率 = 最近一次自评「会」的选择题数 ÷ 全库选择题数（2596）。
+   *
+   * ## 与「选择正确率」是两个不同的问题
+   *
+   * - 选择**正确**率 = 累计答对 ÷ 累计作答：衡量**做得准不准**（准确率），
+   *   刷得越多越稳，但**永远到不了 100%**（做过 500 题全对也只是这 500 题）。
+   * - 选择**掌握**率 = 已掌握 ÷ 全库：衡量**覆盖到没有**（覆盖率），
+   *   和简答掌握率同一算法，两个掌握率可以横向比较。
+   *
+   * 用户需要「覆盖率」这个视角，是因为正确率再高也不知道「我还有多少没做」——
+   * 16/56 全对是 100%，可全库有 2596 道选择题。
+   *
+   * ## 为什么分母是全库
+   *
+   * 与简答掌握率一致：没做过的题等同于没掌握。
+   * 若分母用「已作答的题」，做 1 道对了就显示 100%，正是简答
+   * 早期被诟病的那个错误（2026-12 修过一次，不能在选择上再犯）。
+   *
+   * 分子按题去重，不按累计次数 —— 同一题反复答对不能占两份。
+   */
+  const choiceMasteryRate = computed(() =>
+    ratioPrecise(choiceKnowCount.value, choiceTotal.value)
+  )
+
+  /**
+   * 选择正确率 = 累计答对次数 ÷ 累计作答次数。
+   *
+   * ## 与简答掌握率口径不同的原因
+   *
+   * 简答是「自评会/不会」，衡量的是**覆盖**（背到没有）；
+   * 选择题有客观对错，衡量的是**准确率**（做得准不准）。
+   * 这两件事不能用同一个公式，否则其中一个必然是错的：
+   * - 用「答对 ÷ 全库选择题」会把「还没刷」和「做错了」混为一谈，
+   *   刷得少就永远接近 0，看不出进步；
+   * - 用「答对 ÷ 已作答」对简答又不成立（见上）。
+   *
+   * 分母为 0（还没做过选择题）返回 null，页面显示「—」。
+   */
   const choiceRate = computed(() =>
-    ratio(choiceKnowCount.value, choiceKnowCount.value + choiceUnknownCount.value)
+    ratio(choiceRightTotal.value, choiceRightTotal.value + choiceWrongTotal.value)
   )
 
   /** 今日已刷题数（lastReviewed 落在本地时区今天） */
@@ -379,6 +492,97 @@ export const useStudyStore = defineStore('study', () => {
   }
 
   /**
+   * 今日作答次数 +1，并顺手裁掉 400 天以前的数据。
+   *
+   * 计数发生在**每次作答**（`mark`），不是每题首次作答 ——
+   * 热力图表达的是「投入了多少次练习」，同一道题反复刷也是练。
+   */
+  const MAX_DAILY_AGE_DAYS = 400
+
+  /**
+   * 从 `records` 回填历史日计数（**只跑一次**）。
+   *
+   * ## 为什么需要
+   *
+   * `oi_daily_stats` 是 2026-12 才加的键。在此之前的所有作答都没写进去，
+   * 于是老用户升级后热力图显示「练习 0 次 · 坚持 0 天」——
+   * 明明「今日已刷」有数，热力图却说我一次没练过。
+   *
+   * ## 能补多少
+   *
+   * `records` 里每题只留**最后一次** `lastReviewed`，所以：
+   * - 补得回「哪天练过、练了多少道**不同的题**」
+   * - 补不回「同一道题跨多日的历史」（同一个 id 只剩最后一个时间戳）
+   *
+   * 因此回填值是**下界**：宁可少算，也不虚构没发生的练习。
+   * 反复刷同一题的老用户，历史密度会被低估 —— 这比反向虚高好。
+   *
+   * ## 只跑一次
+   *
+   * 用 `MIGRATED_KEY` 标记。若不做标记，每次启动都会把同一批
+   * `lastReviewed` 再加一遍，日计数会随启动次数线性膨胀。
+   */
+  const MIGRATED_KEY = 'oi_daily_stats_backfilled'
+
+  function backfillDailyStatsOnce() {
+    try {
+      if (localStorage.getItem(MIGRATED_KEY)) return
+    } catch {
+      // 隐私模式下 localStorage 可能抛错，直接跳过回填（不影响新计数）
+      return
+    }
+
+    // 只在「一份日计数都没有」时回填，避免覆盖真实数据
+    if (Object.keys(dailyStats.value).length === 0) {
+      const cutoffKey = toDateKey(Date.now() - MAX_DAILY_AGE_DAYS * 24 * 60 * 60 * 1000)
+      const next = {}
+      Object.values(records.value).forEach((rec) => {
+        if (!rec?.lastReviewed) return
+        const key = toDateKey(rec.lastReviewed)
+        if (key < cutoffKey) return
+        next[key] = (next[key] || 0) + 1
+      })
+      if (Object.keys(next).length > 0) {
+        dailyStats.value = next
+        writeJSONThrottled(STORAGE_KEYS.DAILY_STATS, next)
+      }
+    }
+
+    try {
+      localStorage.setItem(MIGRATED_KEY, '1')
+    } catch {
+      // 写不进标记也不影响：下次启动会再判一次「已有数据则跳过」
+    }
+  }
+
+  /**
+   * 当天练过的题目数 +1，并顺手裁掉 400 天以前的数据。
+   *
+   * 计数口径是**题目**：同一道题当天反复刷只算 1 题。
+   * 与「今日已刷」`todayReviewedCount`（去重后的题目数）保持一致 ——
+   * 两个数字都在说「今天练了多少题」，口径必须相同，否则首页和热力图对不上。
+   *
+   * @param {number} [lastReviewed] 这道题上一次作答的时间戳，用来判断今天是否已计过
+   */
+  function bumpDailyStats(lastReviewed) {
+    // 今天已经练过这道题：不重复计入（按题去重）
+    if (lastReviewed && toDateKey(lastReviewed) === toDateKey()) return
+
+    const key = toDateKey()
+    const next = { ...dailyStats.value, [key]: (dailyStats.value[key] || 0) + 1 }
+
+    // 裁掉过老的数据（热力图最多显示一年，留 400 天富余）
+    const cutoff = Date.now() - MAX_DAILY_AGE_DAYS * 24 * 60 * 60 * 1000
+    const cutoffKey = toDateKey(cutoff)
+    Object.keys(next).forEach((k) => {
+      if (k < cutoffKey) delete next[k]
+    })
+
+    dailyStats.value = next
+    writeJSONThrottled(STORAGE_KEYS.DAILY_STATS, next)
+  }
+
+  /**
    * 记录一次作答。
    *
    * 错题本规则（三条路径都适用——刷题、每日一题、复习赛，只要调到这里）：
@@ -445,9 +649,22 @@ export const useStudyStore = defineStore('study', () => {
         lastReviewed: Date.now(),
         streak,
         inWrong,
+        // 累计对错：正确率的分母，让反复刷的题按真实作答次数加权
+        right: (prev?.right || 0) + (status === STATUS.KNOW ? 1 : 0),
+        wrong: (prev?.wrong || 0) + (status === STATUS.UNKNOWN ? 1 : 0),
       },
     }
     persistRecords()
+
+    /**
+     * 日计数按**题目**算，不按作答次数。
+     *
+     * 热力图旁边写的是「练习 N 题」—— 若同一道题刷 3 次算 3 题，
+     * 这个数字就是次数而不是题数，量词与统计口径对不上。
+     * 所以只有「这道题今天第一次出现」才 +1：`prev.lastReviewed`
+     * 不是今天就说明它今天还没进过账。
+     */
+    bumpDailyStats(prev?.lastReviewed)
 
     // 本次作答是否让这道题「毕业」（上一刻在错题本、这一刻不在）
     return { graduated: prevInWrong && !inWrong }
@@ -504,11 +721,26 @@ export const useStudyStore = defineStore('study', () => {
     writeJSON(STORAGE_KEYS.PROGRESS, null)
   }
 
+  /**
+   * 清空学习记录。
+   *
+   * 热力图日计数**必须一起清**，否则会出现自相矛盾的画面：
+   * 「已刷 0 题 / 错题 0 题」，热力图却还挂着之前几百次练习的绿格子 ——
+   * 用户会以为清空没生效，或者热力图是假的。
+   */
   function clearRecords() {
     records.value = {}
     progress.value = null
+    dailyStats.value = {}
     writeJSON(STORAGE_KEYS.RECORDS, {})
     writeJSON(STORAGE_KEYS.PROGRESS, null)
+    writeJSON(STORAGE_KEYS.DAILY_STATS, {})
+    // 清空后重新允许回填：否则下次启动会认为「已经迁移过」而不再补
+    try {
+      localStorage.removeItem(MIGRATED_KEY)
+    } catch {
+      // 隐私模式下忽略
+    }
   }
 
   function clearFavorites() {
@@ -544,6 +776,7 @@ export const useStudyStore = defineStore('study', () => {
     knowCount,
     unknownCount,
     masteryRate,
+    choiceMasteryRate,
     shortIds,
     choiceIds,
     shortKnowCount,
@@ -552,8 +785,13 @@ export const useStudyStore = defineStore('study', () => {
     choiceUnknownCount,
     shortTotal,
     choiceTotal,
+    // 两个掌握度指标的分子分母（页面用来显示计算式，如「3 / 1096 题」）
+    shortKnownTotal,
+    choiceRightTotal,
+    choiceWrongTotal,
     choiceRate,
     todayReviewedCount,
+    dailyStats,
     categoryStats,
     wrongList,
     weakCategories,
@@ -570,6 +808,8 @@ export const useStudyStore = defineStore('study', () => {
     streakOf,
     getMastery,
     weakQuestionsOf,
+    // 一次性历史回填（老用户升级后热力图才不会显示「练习 0 次」）
+    backfillDailyStatsOnce,
     // actions
     markKnow,
     markUnknown,

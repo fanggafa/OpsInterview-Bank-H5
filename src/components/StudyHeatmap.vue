@@ -1,0 +1,588 @@
+<script setup>
+import { computed, ref } from 'vue'
+
+/**
+ * 学习热力图（仿 GitHub 贡献图）。
+ *
+ * 一列一周、一行一天（周一到周日），按**半年**分屏显示：
+ * 上半年 1–6 月、下半年 7–12 月，用标题行右侧的按钮切换。
+ *
+ * ## 为什么按半年分屏
+ *
+ * 一整年 53 列挤在 390px 屏上，每格只有 4px 宽 —— 只能看出「像条形码的密度纹理」，
+ * 单格根本读不出信息。拆成半年后降到 26–27 列，格子回到 ~12px 的正方形，
+ * 既保持了「一眼看全」的整体感，又让每天的浓淡真正可辨。
+ * 年份不拆（只切上下半年）：跨年的「去年下半年」和「今年上半年」连着看并不连续，
+ * 拼在一年里反而更容易误读成同一年。
+ *
+ * ## 为什么从周一开始
+ *
+ * 中文语境里「周一到周日」比 GitHub 的周日起算更自然。
+ * 左侧七行全标（一 → 日），隔行标虽然清爽但会让人数格子找周几。
+ */
+
+const props = defineProps({
+  /** `{ "2026-12-13": 27 }`，本地时区日期键 → 当天作答次数 */
+  stats: { type: Object, required: true },
+})
+
+const WEEKDAY_LABELS = ['一', '二', '三', '四', '五', '六', '日']
+const DAY_MS = 24 * 60 * 60 * 1000
+
+/** 当天是周几（0=周一 … 6=周日） */
+function weekdayIndex(d) {
+  // JS 的 getDay()：0=周日、1=周一 … 6=周六 → 换算成「周一是 0」
+  return (d.getDay() + 6) % 7
+}
+
+function toKey(d) {
+  const m = String(d.getMonth() + 1).padStart(2, '0')
+  const day = String(d.getDate()).padStart(2, '0')
+  return `${d.getFullYear()}-${m}-${day}`
+}
+
+const today = new Date()
+today.setHours(0, 0, 0, 0)
+const todayKey = toKey(today)
+
+/** 当前日期落在哪个半年：1 = 上半年，2 = 下半年 */
+const currentHalf = today.getMonth() < 6 ? 1 : 2
+
+/** 当前显示哪半年（默认跟着「今天」走，用户可手动切） */
+const half = ref(currentHalf)
+
+/**
+ * 当前查看的年份。
+ *
+ * 默认今年；左右箭头可以往前翻，但**不能往未来翻** ——
+ * 明年那半年一格数据都没有，翻过去只有一片空白。
+ */
+const year = ref(today.getFullYear())
+
+/** 最早可查的年份：`oi_daily_stats` 只保留 400 天，再往前必然全空 */
+const MIN_YEAR = today.getFullYear() - 1
+const canPrevYear = computed(() => year.value > MIN_YEAR)
+const canNextYear = computed(() => year.value < today.getFullYear())
+
+function shiftYear(delta) {
+  const next = year.value + delta
+  if (next < MIN_YEAR || next > today.getFullYear()) return
+  year.value = next
+}
+
+/**
+ * 所选半年的显示范围，**向外对齐到整周**。
+ *
+ * 首尾按自然月取（7/1–12/31），但对齐到周一 / 周日才能形成完整列：
+ * 2026 下半年从 6/29（周一）画到次年 1/3（周日），共 27 列。
+ * 落在半年前后的那几天不做统计（`inHalf = false`），只在网格里占位。
+ */
+const range = computed(() => {
+  const startMonth = half.value === 1 ? 0 : 6
+  const start = new Date(year.value, startMonth, 1)
+  const end = new Date(year.value, startMonth + 6, 0) // 第 0 天 = 上个月最后一天
+
+  const first = new Date(start)
+  first.setDate(first.getDate() - weekdayIndex(first))
+
+  const last = new Date(end)
+  last.setDate(last.getDate() + (6 - weekdayIndex(last)))
+
+  return { first, last, start, end }
+})
+
+/** 列数（每周一列） */
+const weeks = computed(() => {
+  const days = Math.round((range.value.last - range.value.first) / DAY_MS) + 1
+  return Math.round(days / 7)
+})
+
+/**
+ * 构建网格：`grid[weekIndex][weekdayIndex]`。
+ *
+ * 每格记录 `inHalf`（是否属于所选半年）与 `future`（是否还没到）——
+ * 两者都影响是否统计、是否上色，但都保留占位，否则网格缺角。
+ */
+const grid = computed(() => {
+  const { first } = range.value
+  const startMonth = half.value === 1 ? 0 : 6
+  const endMonth = startMonth + 6
+
+  const cols = []
+  for (let w = 0; w < weeks.value; w += 1) {
+    const days = []
+    for (let d = 0; d < 7; d += 1) {
+      const date = new Date(first)
+      date.setDate(date.getDate() + w * 7 + d)
+      const key = toKey(date)
+      const month = date.getMonth()
+      const inHalf = date.getFullYear() === year.value && month >= startMonth && month < endMonth
+      const future = date > today
+
+      days.push({
+        key,
+        date,
+        inHalf,
+        future,
+        count: inHalf && !future ? props.stats[key] || 0 : 0,
+      })
+    }
+    cols.push(days)
+  }
+  return cols
+})
+
+/** 摊平成按行优先的顺序，供 CSS grid 逐个定位 */
+const cells = computed(() => {
+  const flat = []
+  grid.value.forEach((days, w) => {
+    days.forEach((day, d) => {
+      // CSS grid 的行优先填充顺序：行 = 星期几，列 = 第几周
+      flat[d * weeks.value + w] = day
+    })
+  })
+  return flat
+})
+
+/**
+ * 颜色分档。
+ *
+ * 六档，阈值按「当天作答总数」定死：
+ * 0 / 1–25 / 26–50 / 51–75 / 76–100 / 101+。
+ *
+ * 分段宽 25 是等距的 —— 这样图例上的「少 → 多」才是线性渐变，
+ * 不会出现「前两档挤在一起、后面一档跳很远」的错觉。
+ * 上限不封顶（101 题以上都算最绿），否则重度那天会没有颜色。
+ */
+function levelOf(count) {
+  if (!count) return 0
+  if (count >= 101) return 5
+  if (count >= 76) return 4
+  if (count >= 51) return 3
+  if (count >= 26) return 2
+  return 1
+}
+
+/** 该半年总作答次数（只算已发生、且属于本半年的） */
+const total = computed(() =>
+  grid.value
+    .flat()
+    .reduce((sum, day) => sum + (Number(day.count) || 0), 0)
+)
+
+/** 有练习的天数 */
+const activeDays = computed(
+  () => grid.value.flat().filter((day) => day.count > 0).length
+)
+
+/** 整个半年都还没到（1 月看下半年时会遇到） */
+const allFuture = computed(() => range.value.start > today)
+
+/**
+ * 月份标签：标在该月**第一个完整列**上方。
+ *
+ * 不能直接用「1 号所在的列」：1 号可能落在周中（那列大部分日子属于上个月），
+ * 标签就会压在上一月的格子上，看起来偏左。这里改成找 1 号之后
+ * **第一个周一**所在的列 —— 那一列整列都属于本月，标签与格子对齐。
+ */
+const monthLabels = computed(() => {
+  const { first } = range.value
+  const startMonth = half.value === 1 ? 0 : 6
+  const labels = []
+  for (let i = 0; i < 6; i += 1) {
+    const month = startMonth + i
+    const firstOfMonth = new Date(year.value, month, 1)
+    // 该月第一个周一（若 1 号本身就是周一则用它）
+    const offset = (7 - weekdayIndex(firstOfMonth)) % 7
+    const firstMonday = new Date(firstOfMonth)
+    firstMonday.setDate(firstMonday.getDate() + offset)
+
+    const col = Math.round((firstMonday - first) / DAY_MS / 7)
+    labels.push({ col: col + 2, text: `${month + 1}月` })
+  }
+  return labels
+})
+
+/**
+ * 左侧星期标签：七行全标。
+ *
+ * 早先只标「一 / 三 / 五」，隔行标确实更清爽，但少了「二 / 四 / 六 / 日」
+ * 就分不清某一行到底对应周几 —— 想找「上周三」得靠数格子。
+ * 半年视图每格约 10px、行高足够，七行全标不会挤。
+ */
+const weekdayRows = computed(() =>
+  WEEKDAY_LABELS.map((label) => ({ text: label }))
+)
+</script>
+
+<template>
+  <div class="heatmap">
+    <div class="heatmap__head">
+      <!--
+        统计范围跟着切换走，所以必须写出是「哪个半年」——
+        只写「2026 年 · 练习 630 次」的话，切到上半年变成 159 次，
+        会被误读成「全年的数变了」。
+      -->
+      <!--
+        年份切换：箭头 + 年份。
+        只显示不可切会被当成装饰，所以给箭头；
+        未来年份没有数据、更早的年份超出保留期，两端都禁用。
+      -->
+      <div class="heatmap__year">
+        <button
+          type="button"
+          class="heatmap__year-btn"
+          :disabled="!canPrevYear"
+          aria-label="上一年"
+          @click="shiftYear(-1)"
+        >‹</button>
+        <em class="heatmap__scope">{{ year }} 年</em>
+        <button
+          type="button"
+          class="heatmap__year-btn"
+          :disabled="!canNextYear"
+          aria-label="下一年"
+          @click="shiftYear(1)"
+        >›</button>
+      </div>
+
+      <!-- 半年切换：分段按钮，高亮当前选中的一半 -->
+      <div class="heatmap__switch" role="group" aria-label="切换半年">
+        <button
+          v-for="h in [1, 2]"
+          :key="h"
+          type="button"
+          class="heatmap__switch-btn"
+          :class="{ 'heatmap__switch-btn--on': half === h }"
+          :aria-pressed="half === h"
+          @click="half = h"
+        >{{ h === 1 ? '上半年' : '下半年' }}</button>
+      </div>
+    </div>
+
+    <!--
+      统计行：练习题数与坚持天数。
+
+      数字与量词之间**留出固定空槽**（见 .heatmap__num 的 min-width），
+      否则「练习 35 题」贴成「练习 35题」，五位数时更会挤成一团。
+    -->
+    <p class="heatmap__stats">
+      练习
+      <b class="heatmap__num">{{ total }}</b>
+      题 · 坚持
+      <b class="heatmap__num">{{ activeDays }}</b>
+      天
+    </p>
+
+    <!--
+      单一 grid 布局：第 1 列是星期标签，第 2 列起是每周一列。
+
+      不用「标签 div + 格子 div」两栏并行 —— 那样两边的行高必须手工对齐，
+      字号一变就错位。放进同一个 grid，标签和格子天然同高。
+    -->
+    <div
+      class="heatmap__grid"
+      :style="{ gridTemplateColumns: `16px repeat(${weeks}, minmax(0, 1fr))` }"
+    >
+      <!-- 第一行：月份标签 -->
+      <span
+        v-for="(m, i) in monthLabels"
+        :key="`m-${m.col}`"
+        class="heatmap__month"
+        :class="{ 'heatmap__month--last': i === monthLabels.length - 1 }"
+        :style="{ gridColumn: m.col, gridRow: 1 }"
+      >{{ m.text }}</span>
+
+      <!-- 左侧星期标签 -->
+      <span
+        v-for="(row, i) in weekdayRows"
+        :key="`w-${i}`"
+        class="heatmap__weekday"
+        :style="{ gridColumn: 1, gridRow: i + 2 }"
+      >{{ row.text }}</span>
+
+      <!-- 格子 -->
+      <span
+        v-for="(day, i) in cells"
+        :key="day.key"
+        class="heatmap__cell"
+        :class="[
+          `heatmap__cell--lv${levelOf(day.count)}`,
+          {
+            'heatmap__cell--stub': !day.inHalf,
+            'heatmap__cell--future': day.future && day.inHalf,
+            'heatmap__cell--today': day.key === todayKey,
+          },
+        ]"
+        :style="{ gridColumn: (i % weeks) + 2, gridRow: Math.floor(i / weeks) + 2 }"
+        :title="day.inHalf && !day.future ? `${day.key}　${day.count} 次` : ''"
+      />
+    </div>
+
+    <div class="heatmap__foot">
+      <span class="heatmap__hint">{{ allFuture ? '这一半年还没到' : '越绿练得越多' }}</span>
+      <span class="heatmap__legend" aria-hidden="true">
+        <span>少</span>
+        <i class="heatmap__cell heatmap__cell--lv0" />
+        <i class="heatmap__cell heatmap__cell--lv1" />
+        <i class="heatmap__cell heatmap__cell--lv2" />
+        <i class="heatmap__cell heatmap__cell--lv3" />
+        <i class="heatmap__cell heatmap__cell--lv4" />
+        <i class="heatmap__cell heatmap__cell--lv5" />
+        <span>多</span>
+      </span>
+    </div>
+  </div>
+</template>
+
+<style scoped>
+.heatmap {
+  padding: 12px 13px 10px;
+}
+
+.heatmap__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 6px;
+}
+/* 统计行：不再和按钮抢同一行，字号可以放开 */
+.heatmap__stats {
+  margin: 0 0 8px;
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: var(--c-text-2);
+}
+.heatmap__stats b {
+  color: var(--c-text);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+/*
+ * 数字空槽：给整数留够**五位数**的宽度。
+ *
+ * 不预留的话有两个毛病：
+ * 1. 数字和量词贴在一起（「练习 35题」），像少了个空格；
+ * 2. 位数一变整行就左右跳 —— 从「9 题」到「10000 题」，
+ *    后面的「· 坚持 N 天」会跟着横向移动，看着不稳。
+ *
+ * 用 `min-width` 锁宽 + **居中对齐**：数字始终落在槽的中线上，
+ * 位数增减时向两侧对称生长，两边的空隙也一样宽 ——
+ * 右对齐会让「35」贴着量词、离「练习」很远，看着偏右。
+ * 等宽数字（tabular-nums）保证同位数字等宽。
+ */
+.heatmap__num {
+  display: inline-block;
+  min-width: 3.2em;
+  margin: 0 0.2em;
+  text-align: center;
+}
+/* 年份切换器：胶囊 + 左右箭头，与右侧半年按钮同高 */
+.heatmap__year {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+}
+.heatmap__year-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--c-text-3);
+  font-size: 15px;
+  line-height: 1;
+  font-family: inherit;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+.heatmap__year-btn:hover:not(:disabled) {
+  background: var(--c-primary-weak);
+  color: var(--c-primary);
+}
+.heatmap__year-btn:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+
+/*
+ * 年份胶囊：字号、内边距、行高都与右侧半年按钮**完全一致**。
+ *
+ * 只对字号会留下视觉落差 —— 半年按钮 padding 是 3px 9px，
+ * 胶囊若是 2px 7px，同为 12px 也会看着小一圈。
+ */
+.heatmap__scope {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border-radius: 4px;
+  background: var(--c-primary-weak);
+  color: var(--c-primary);
+  font-size: 12px;
+  font-style: normal;
+  font-weight: 600;
+  font-family: inherit;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+
+/* 半年分段切换 */
+.heatmap__switch {
+  display: flex;
+  flex-shrink: 0;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 6px;
+  background: var(--c-primary-weak);
+  /* 标题换行时按钮留在右侧，不被拉伸 */
+  margin-left: auto;
+}
+.heatmap__switch-btn {
+  padding: 3px 9px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--c-text-2);
+  font-size: 12px;
+  line-height: 1.5;
+  font-family: inherit;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+.heatmap__switch-btn--on {
+  background: var(--c-primary);
+  color: #fff;
+  font-weight: 600;
+}
+
+.heatmap__grid {
+  display: grid;
+  gap: 2px;
+  align-items: center;
+}
+
+/* 月份标签：只占第一行 */
+.heatmap__month {
+  font-size: 12px;
+  line-height: 1.15;
+  color: var(--c-text-3);
+  /* 标签比格子列宽，允许溢出到右侧，否则「12月」会被压成「12…」 */
+  white-space: nowrap;
+  overflow: visible;
+  text-align: left;
+  padding-bottom: 3px;
+}
+/* 末尾那个月（12 月）右对齐，否则放大字号后会被卡片右边裁掉 */
+.heatmap__month--last {
+  text-align: right;
+}
+
+/* 星期标签：右对齐贴着格子 */
+.heatmap__weekday {
+  font-size: 12px;
+  line-height: 1;
+  color: var(--c-text-3);
+  text-align: right;
+  padding-right: 4px;
+}
+
+/*
+ * 格子恢复到正方形。
+ *
+ * 一整年 53 列时每格只有 4px，只能压扁成条状才看得下去；
+ * 拆成半年后降到 26–27 列，每格约 12px —— 正方形又成立，
+ * 也更接近参考图的观感。
+ */
+.heatmap__cell {
+  width: 100%;
+  aspect-ratio: 1;
+  border-radius: 2px;
+  /* 空格子用边框色：比背景略深一档，能看出网格但不抢眼 */
+  background: var(--c-border);
+}
+
+/*
+ * 六档颜色：0 = 空白，1–5 由浅到深。
+ *
+ * 具体色值都在 styles.css 的 `--c-heat-*` 里，深浅主题各一套 ——
+ * 组件内不写死颜色（见 styles.css 顶部的主题约定）。
+ */
+.heatmap__cell--lv0 {
+  background: var(--c-border);
+}
+.heatmap__cell--lv1 {
+  background: var(--c-heat-1);
+}
+.heatmap__cell--lv2 {
+  background: var(--c-heat-2);
+}
+.heatmap__cell--lv3 {
+  background: var(--c-heat-3);
+}
+.heatmap__cell--lv4 {
+  background: var(--c-heat-4);
+}
+.heatmap__cell--lv5 {
+  background: var(--c-heat-5);
+}
+
+/* 半年前后对齐出来的那几天：只占位，不上色也不显示提示 */
+.heatmap__cell--stub {
+  background: transparent;
+}
+
+/*
+ * 还没到的日期：留形状但压到最淡。
+ *
+ * 不能设成 transparent —— 那样 12 月只会画到今天（12/13），
+ * 后面的格子整片消失，看起来像「这个月的格子没画全」。
+ * 用「边框色 + 虚线描边」：轮廓还在，但和「练过但 0 次」能区分开。
+ */
+.heatmap__cell--future {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--c-border);
+  opacity: 0.55;
+}
+
+/*
+ * 今天加一圈描边，定位「我现在在哪」。
+ *
+ * 描边放在**外面**（0 0 0 而不是 inset），否则会吃掉格子本身的颜色面积：
+ * 一格 10px 里扣掉 1.5px 内描边，绿色只剩中心一小块，看着反而更淡。
+ */
+.heatmap__cell--today {
+  box-shadow: 0 0 0 1.5px var(--c-primary);
+}
+
+.heatmap__foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 9px;
+}
+.heatmap__hint {
+  font-size: 12px;
+  color: var(--c-text-3);
+}
+.heatmap__legend {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 12px;
+  color: var(--c-text-3);
+}
+.heatmap__legend i {
+  display: block;
+  width: 11px;
+  height: 11px;
+  aspect-ratio: auto;
+  flex-shrink: 0;
+}
+</style>

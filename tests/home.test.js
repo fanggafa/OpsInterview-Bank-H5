@@ -84,28 +84,48 @@ function reviewBy(wrapper, title) {
 }
 
 describe('首页 · 总进度与双指标', () => {
-  it('未作答时两个指标显示「—」而不是 0%', async () => {
+  /**
+   * 2026-12 口径修正：两个指标的分母不再相同。
+   *
+   * - **简答掌握率** = 自评「会」的简答题 ÷ **全库简答题**。
+   *   分母是固定的 3 道（夹具），没自评过就是 0/3 = 0% —— 这是**准确的**：
+   *   用户确实还没掌握任何一道。「—」只该用于「分母为 0」的情况。
+   * - **选择正确率** = 累计答对 ÷ 累计作答。没答过选择题时分母为 0，
+   *   正确率无从谈起，继续显示「—」（不是 0%，那会被读成「全错」）。
+   */
+  it('未作答时：简答覆盖率为 0%，选择正确率显示「—」', async () => {
     const { wrapper } = await mountHome()
     const rows = wrapper.findAll('.hero__stat strong').map((r) => r.text())
-    expect(rows[1]).toBe('—') // 简答掌握率
-    expect(rows[2]).toBe('—') // 选择正确率
+    expect(rows[1]).toBe('0%') // 简答：0 / 3 道
+    expect(rows[2]).toBe('—') // 选择：还没答过，分母为 0
   })
 
-  it('无数据时百分比显示「—」（而非 0%）', async () => {
+  it('无数据时选择正确率显示「—」（而非 0%）', async () => {
     const { wrapper } = await mountHome()
     const strongs = wrapper.findAll('.hero__stat strong')
-    expect(strongs[1].text()).toBe('—')
     expect(strongs[2].text()).toBe('—')
   })
 
-  it('有数据后按各自口径显示（简答/选择分开算）', async () => {
+  it('简答掌握率按「会 ÷ 全库简答」算，不受未自评的题影响', async () => {
     study.markKnow(1)
     study.markUnknown(2)
     const { wrapper } = await mountHome()
     const strongs = wrapper.findAll('.hero__stat strong')
-    expect(strongs[1].text()).toBe('50%')
+    // 1 道会 / 共 3 道简答 = 33%，**不是** 1/(1+1) = 50%
+    expect(strongs[1].text()).toBe('33%')
     // 选择题还没答，仍为「—」
     expect(strongs[2].text()).toBe('—')
+  })
+
+  it('简答掌握率是覆盖率：只背 1 道不会显示 100%', async () => {
+    /**
+     * 用户报的原始问题 ——「简答掌握 100% / 选择正确 29%」看着不对。
+     * 旧口径下只自评 1 道题且答「会」，就会显示 100%（1/(1+0)）。
+     * 覆盖率口径下是 1/3 = 33%。
+     */
+    study.markKnow(1)
+    const { wrapper } = await mountHome()
+    expect(wrapper.findAll('.hero__stat strong')[1].text()).toBe('33%')
   })
 
   it('已刷数与总数正确', async () => {

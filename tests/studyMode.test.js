@@ -242,16 +242,28 @@ describe('刷题页练习方式（源码级约束）', () => {
 })
 
 describe('模拟面试已移除（源码级约束）', () => {
+  /**
+   * 只匹配**功能标识符**，不匹配裸词 `interview`。
+   *
+   * 最初这里是 `/interview/i`，在 2026-12 挂掉 —— 个人卡要显示仓库名
+   * `fanggafa/OpsInterview-Bank-H5`，而仓库名里天然含 "Interview"。
+   * 裸词匹配把「仓库叫什么」和「有没有面试功能」混为一谈，属于误报。
+   *
+   * 真正要防的是这几个具体标识符复活：`/interview` 路由、`Interview*View`
+   * 组件、`interviewStore`，以及「模拟面试」这四个中文字。
+   */
+  const INTERVIEW_FEATURE = /模拟面试|['"/]interview|Interview(Setup|Run|Result)View|interviewStore/
+
   it('路由里不再注册面试相关页面', () => {
     const router = readFileSync(resolve(process.cwd(), 'src/router/index.js'), 'utf8')
-    expect(router).not.toMatch(/interview/i)
+    expect(router).not.toMatch(INTERVIEW_FEATURE)
   })
 
   it('首页与「我的」页都不再有面试入口', () => {
     const home = readFileSync(resolve(process.cwd(), 'src/views/HomeView.vue'), 'utf8')
     const me = readFileSync(resolve(process.cwd(), 'src/views/MeView.vue'), 'utf8')
-    expect(home).not.toMatch(/interview/i)
-    expect(me).not.toMatch(/interview/i)
+    expect(home).not.toMatch(INTERVIEW_FEATURE)
+    expect(me).not.toMatch(INTERVIEW_FEATURE)
   })
 })
 

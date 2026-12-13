@@ -15,7 +15,7 @@ import VersionBadge from '@/components/VersionBadge.vue'
 import { useBankStore } from '@/stores/bankStore'
 import { useStudyStore } from '@/stores/studyStore'
 import { useSettingsStore } from '@/stores/settingsStore'
-import { formatPercent, isToday, truncate } from '@/utils/format'
+import { formatPercent, formatPercentPrecise, isToday, truncate } from '@/utils/format'
 import { pickDailyQuestion } from '@/utils/daily'
 import { describeWeakItem } from '@/utils/recommend'
 import { STATUS, TYPE_LABEL, categoryColor } from '@/utils/constants'
@@ -40,9 +40,16 @@ onMounted(() => {
 /** 今日是否有刷题记录 */
 const todayDone = computed(() => study.todayReviewedCount > 0)
 
-/** 掌握率只统计简答题（PRD §五.4） */
-const masteryText = computed(() => formatPercent(study.masteryRate))
-const choiceText = computed(() => formatPercent(study.choiceRate))
+/**
+ * 两个掌握度指标的口径不同（2026-12 修正）：
+ * - 简答掌握 = 自评「会」的简答题 ÷ 全库简答题 → 覆盖率
+ * - 选择正确 = 累计答对 ÷ 累计作答次数 → 准确率
+ *
+ * 用 `formatPercentPrecise`：简答分母是几千道，0.3% 不能显示成 0%。
+ * 计算式只在「我的」页展示，首页保持三行紧凑布局。
+ */
+const masteryText = computed(() => formatPercentPrecise(study.masteryRate))
+const choiceText = computed(() => formatPercentPrecise(study.choiceRate))
 
 /**
  * 每日一记。
@@ -237,6 +244,10 @@ function openDaily() {
             <span>已刷</span>
             <strong>{{ study.reviewedCount }}<em> / {{ bank.total }}</em></strong>
           </div>
+          <!--
+            首页只给数值，不展示计算式 —— 卡片本身窄（390px），
+            多一行小字会把三行统计挤成五行。计算式放在「我的」页。
+          -->
           <div class="hero__stat">
             <span>简答掌握</span>
             <strong>{{ masteryText }}</strong>

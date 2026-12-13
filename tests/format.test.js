@@ -1,12 +1,15 @@
 import { describe, expect, it } from 'vitest'
 import {
   formatPercent,
+  formatPercentPrecise,
   isToday,
   matchKeyword,
   ratio,
+  ratioPrecise,
   relativeTime,
   shuffle,
   startOfToday,
+  toDateKey,
   truncate,
 } from '@/utils/format'
 
@@ -63,6 +66,57 @@ describe('formatPercent / ratio', () => {
   })
 })
 
+describe('ratioPrecise / formatPercentPrecise（小比例覆盖率）', () => {
+  /**
+   * 简答掌握率的分母是全库 1096 道题，掌握 3 道是 0.27%。
+   *
+   * 用 `ratio` + `formatPercent` 这条链路会先在 `ratio` 里取整成 `0`，
+   * 最终显示「0%」—— 用户会读成「一道都没掌握」。所以覆盖率走这条精确链路。
+   */
+  it('ratioPrecise 不取整', () => {
+    expect(ratioPrecise(3, 1096)).toBeCloseTo(0.2737, 3)
+    expect(ratioPrecise(1096, 1096)).toBe(100)
+    expect(ratioPrecise(0, 1096)).toBe(0)
+  })
+
+  it('ratioPrecise 分母为 0 返回 null', () => {
+    expect(ratioPrecise(1, 0)).toBeNull()
+    expect(ratioPrecise(0, 0)).toBeNull()
+  })
+
+  it('小于 1% 保留两位小数，避免 0.27% 被读成 0%', () => {
+    expect(formatPercentPrecise(0.2737)).toBe('0.27%')
+    // 掌握 1 道 / 1096 道 = 0.091%，两位小数给到 0.09%
+    expect(formatPercentPrecise(1 / 1096 * 100)).toBe('0.09%')
+  })
+
+  it('1% ~ 10% 保留一位小数', () => {
+    expect(formatPercentPrecise(3.2)).toBe('3.2%')
+    expect(formatPercentPrecise(9.94)).toBe('9.9%')
+  })
+
+  it('大于等于 10% 保留整数（精度没有意义）', () => {
+    expect(formatPercentPrecise(33.333)).toBe('33%')
+    expect(formatPercentPrecise(100)).toBe('100%')
+  })
+
+  it('极小但非零的比例也显示成数字，不用「<0.1%」那种报错感写法', () => {
+    // 掌握 1 道 / 3692 道 = 0.027%
+    expect(formatPercentPrecise(1 / 3692 * 100)).toBe('0.03%')
+    expect(formatPercentPrecise(0.004)).toBe('0%')
+  })
+
+  it('真正的 0（一道都没掌握）仍显示 0%', () => {
+    expect(formatPercentPrecise(0)).toBe('0%')
+  })
+
+  it('null 与非法值显示 —', () => {
+    expect(formatPercentPrecise(null)).toBe('—')
+    expect(formatPercentPrecise(undefined)).toBe('—')
+    expect(formatPercentPrecise(NaN)).toBe('—')
+  })
+})
+
 describe('startOfToday / isToday', () => {
   it('startOfToday 是当天 0 点', () => {
     const now = new Date(2026, 9, 26, 15, 30, 0).getTime()
@@ -83,6 +137,27 @@ describe('startOfToday / isToday', () => {
   it('空值返回 false', () => {
     expect(isToday(0)).toBe(false)
     expect(isToday(null)).toBe(false)
+  })
+})
+
+describe('toDateKey', () => {
+  it('输出 YYYY-MM-DD，月日补零', () => {
+    expect(toDateKey(new Date(2026, 0, 5, 12).getTime())).toBe('2026-01-05')
+    expect(toDateKey(new Date(2026, 11, 13, 12).getTime())).toBe('2026-12-13')
+  })
+
+  /**
+   * 必须走**本地时区**。用 `toISOString()` 会切到 UTC，
+   * 东八区凌晨 0–8 点刷的题会被算到前一天，热力图整列错位。
+   */
+  it('用本地时区而不是 UTC（凌晨也不例外）', () => {
+    // 本地 2026-12-13 01:00，在 UTC+8 下 UTC 时间还是 12-12 17:00
+    const localEarlyMorning = new Date(2026, 11, 13, 1, 0, 0).getTime()
+    expect(toDateKey(localEarlyMorning)).toBe('2026-12-13')
+  })
+
+  it('不传参数时用当前时间', () => {
+    expect(toDateKey()).toMatch(/^\d{4}-\d{2}-\d{2}$/)
   })
 })
 
