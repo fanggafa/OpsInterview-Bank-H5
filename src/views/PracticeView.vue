@@ -2216,7 +2216,10 @@ const emptyDesc = computed(() => {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 20px;
+  /* 边距压到 14px：两列分类名的宽度全靠这里挤出来。
+     20px 时单列 153px，长名字必须截断；14px 时单列约 166px，
+     配合下方 12px 字号，32 个分类名全部完整显示。 */
+  padding: 14px;
   background: rgba(0, 0, 0, 0.5);
   animation: exitFadeIn 0.16s ease-out;
 }
@@ -2224,7 +2227,7 @@ const emptyDesc = computed(() => {
   display: flex;
   flex-direction: column;
   width: 100%;
-  max-width: 380px;
+  max-width: 420px;
   /* 留出上下边距，弹窗永远不顶到屏幕边缘 */
   max-height: calc(100vh - 80px);
   border-radius: 16px;
@@ -2261,7 +2264,7 @@ const emptyDesc = computed(() => {
    * 又允许它在小屏上被压缩（catbox 有 max-height 兜底，压缩后自己的
    * overflow-y 接管滚动）。
    */
-  --chip-h: 42px;
+  --chip-h: 38px;
   --chip-gap: 9px;
   --grid-pad-y: 4px;
   flex: 0 1 auto;
@@ -2277,17 +2280,30 @@ const emptyDesc = computed(() => {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--chip-gap);
-  padding: var(--grid-pad-y) 18px 14px;
+  /* 左右 12px（原 18px）：省下的 12px 全给分类名 */
+  padding: var(--grid-pad-y) 12px 14px;
 }
 .cat-chip {
+  /*
+   * 单行横排：分类名在左、题量靠右。
+   *
+   * 早先 13px 字号 + 18px 边距时横排会截断（单列只有 153px，
+   * 名字只剩 65px，`iptables/firewalld` 变成 `iptables/fire...`）。
+   * 现在靠三件事把名字的位置腾出来，横排就不再需要截断：
+   * 字号降到 12px、遮罩边距 20→14px、网格横内距 18→12px。
+   * 单行也比竖排省约 6px 高度，8 行累计省 48px。
+   *
+   * 若以后要调字号/边距，务必重跑「无截断」那条断言 ——
+   * 这里一旦变窄，最先被截掉的就是最长的那几个分类名。
+   */
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: 6px;
   min-width: 0;
   /* 显式定高：上面的 8 行计算依赖它，不写死的话字体一变高度就飘 */
   height: var(--chip-h);
-  padding: 0 13px;
+  padding: 0 9px;
   border-radius: 12px;
   /* 左边一道分类色相，与题库页的分类标记同源，扫一眼就能定位 */
   border: 1px solid var(--c-border);
@@ -2306,8 +2322,21 @@ const emptyDesc = computed(() => {
   background: var(--c-primary-weak);
 }
 .cat-chip__name {
-  font-size: 13px;
+  /*
+   * 字号随屏宽自适应：390px 及以上 12px，360px 这类小屏收到约 11px。
+   *
+   * 固定 12px 时，360px 屏上名字只剩 103px，而 `iptables/firewalld`
+   * （最长分类名，18 个字符）需要 118px —— 会被截成 `iptables/fire...`。
+   * 用 vw 让它跟着可用宽度缩，各种屏都不截断，也不用为小屏单独写媒体查询。
+   * 下限 11px、上限 12px 都夹住：再小在手机上就看不清了。
+   *
+   * 改这一处务必重跑「无截断」断言（360 / 390 / 414 三档）。
+   */
+  flex: 1;
+  min-width: 0;
+  font-size: clamp(11px, 3.05vw, 12px);
   font-weight: 600;
+  line-height: 1.25;
   color: var(--c-text);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -2315,8 +2344,21 @@ const emptyDesc = computed(() => {
 }
 .cat-chip__count {
   flex-shrink: 0;
-  font-size: 11px;
+  font-size: 10.5px;
+  line-height: 1.2;
   color: var(--c-text-3);
+}
+/*
+ * 320px 这类极窄屏（iPhone SE 一代）兜底改单列。
+ *
+ * 双列时名字只剩 83px，`iptables/firewalld`（118px）、`自动化与配置管理`、
+ * `AIOps 与智能运维` 三个都会被截。单列后名字有 250px 左右，全都放得下。
+ * 「8 行」的口径不变 —— 只是每行从两个变成一个。
+ */
+@media (max-width: 340px) {
+  .cat-grid {
+    grid-template-columns: 1fr;
+  }
 }
 .catbox__actions {
   flex-shrink: 0;
