@@ -61,18 +61,25 @@ describe('题型区分统计', () => {
   })
 })
 
+/**
+ * 掌握率只看简答题（分母 = 全库 3 道简答）。
+ *
+ * 2026-12 改口径后，分母从「已自评的简答」变成「全库简答」：
+ * 一道都没自评时是 0/3 = 0%，不再是 null —— 分母不为 0，
+ * 「还没掌握任何一道」本身就是有意义的 0%。
+ */
 describe('掌握率只统计简答题', () => {
   it('选择题答对不影响掌握率', () => {
     study.markKnow(4) // 选择题答对
     expect(study.choiceKnowCount).toBe(1)
-    // 没有简答题答过，掌握率仍为 null
-    expect(study.masteryRate).toBeNull()
+    // 简答一道没自评 → 0/3
+    expect(study.masteryRate).toBe(0)
   })
 
   it('选择题答错不影响掌握率', () => {
     study.markUnknown(5)
     expect(study.choiceUnknownCount).toBe(1)
-    expect(study.masteryRate).toBeNull()
+    expect(study.masteryRate).toBe(0)
   })
 
   it('简答 + 选择题混合，掌握率只用简答计算', () => {
@@ -80,17 +87,18 @@ describe('掌握率只统计简答题', () => {
     study.markUnknown(2) // 简答不会
     study.markKnow(4) // 选择答对
     study.markUnknown(5) // 选择答错
-    // 简答：1 会 1 不会 → 50%；若把选择题算进来会是 50% → 无法区分，故单独断言分子分母
+    // 简答：1 道会 / 全库 3 道 = 33.3%（不是 1/(1+1) = 50%）
     expect(study.shortKnowCount).toBe(1)
     expect(study.shortUnknownCount).toBe(1)
-    expect(study.masteryRate).toBe(50)
+    expect(study.masteryRate).toBeCloseTo(33.33, 1)
   })
 
-  it('简答全对占多数时，选择题答错不拉低掌握率', () => {
+  it('简答全对时掌握率为 100%，选择题答错不影响', () => {
     study.markKnow(1)
     study.markKnow(2)
     study.markKnow(3)
     study.markUnknown(4) // 选择题答错
+    // 3 道全掌握 / 全库 3 道
     expect(study.masteryRate).toBe(100)
   })
 })
@@ -203,8 +211,10 @@ describe('getMastery 汇总', () => {
       shortUnknownCount: 0,
       choiceKnowCount: 0,
       choiceUnknownCount: 1,
-      masteryRate: 100,
+      // 简答覆盖率：1 道会 / 全库 3 道 ≈ 33.3%（旧口径是 100%）
+      // 选择正确率：0 答对 / 1 次作答 = 0%
       choiceRate: 0,
     })
+    expect(m.masteryRate).toBeCloseTo(33.33, 1)
   })
 })

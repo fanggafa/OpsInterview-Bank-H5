@@ -27,10 +27,20 @@ settings.init()
 // 这里只预热**索引**（gzip 约 121 KB），不是全量 1455 KB —— 首屏的列表/统计/筛选
 // 只需要摘要字段。需要答案的页面（详情/刷题）会调 load() 或 hydrateCategory() 补齐。
 const bank = useBankStore()
-bank.loadIndex().catch(() => {})
 
 // 触达一次 studyStore，确保记录从 localStorage 读入
-useStudyStore()
+const study = useStudyStore()
+
+/**
+ * 索引就绪后，一次性回填热力图的历史日计数。
+ *
+ * 必须等索引到位：回填要遍历 `records`，而那里可能混着已从题库移除的 id，
+ * 索引没到时无法判断哪些该算。失败不阻塞启动 —— 回填本身只是「尽量补」，
+ * 补不上就是原来的空图，不影响任何新计数。
+ */
+const bankReady = bank.loadIndex().catch(() => {})
+
+bankReady.then(() => study.backfillDailyStatsOnce()).catch(() => {})
 
 app.mount('#app')
 

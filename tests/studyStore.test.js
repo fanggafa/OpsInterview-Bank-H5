@@ -3,6 +3,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { useStudyStore } from '@/stores/studyStore'
 import { useBankStore } from '@/stores/bankStore'
 import { STATUS, STORAGE_KEYS } from '@/utils/constants'
+import { toDateKey } from '@/utils/format'
 
 /**
  * 构造一个最小的题库：3分类，各若干题（**简答题**）。
@@ -77,12 +78,89 @@ describe('统计口径（PRD §五.4）', () => {
     expect(study.progressRate).toBe(40) // 2/5
   })
 
-  it('masteryRate = 会 / (会 + 不会)，分母为 0 时为 null', () => {
-    expect(study.masteryRate).toBeNull()
+  /**
+   * 2026-12 口径修正：简答掌握率改为**覆盖率**。
+   *
+   * 旧口径 `会 / (会 + 不会)` 的分母只含已自评的题，导致「只背了 3 道且都答会」
+   * 显示成「掌握 100%」—— 用户直接指出这不代表题库的掌握程度。
+   * 现在分母固定为**全库简答题数**，没自评的题等同于没掌握。
+   */
+  it('masteryRate = 会 ÷ 全库简答（覆盖率），全库为空时为 null', () => {
+    // 夹具 5 道全是简答：一道没自评 → 0/5 = 0%，这是准确的「还没掌握」
+    expect(study.masteryRate).toBe(0)
     study.markKnow(1)
-    expect(study.masteryRate).toBe(100)
+    // 1/5 = 20%，**不是** 1/(1+0) = 100%
+    expect(study.masteryRate).toBe(20)
     study.markUnknown(2)
-    expect(study.masteryRate).toBe(50)
+    // 仍然只有 1 道会 → 1/5 = 20%，答错不会扣分，只是没加分
+    expect(study.masteryRate).toBe(20)
+
+    // 全库无简答题 → 分母为 0 → null
+    bank.questions = []
+    expect(study.masteryRate).toBeNull()
+  })
+
+  it('masteryRate 不因重复自评同一题而虚高', () => {
+    study.markKnow(1)
+    study.markKnow(1)
+    study.markKnow(1)
+    // 分子按题去重：还是 1 道题 / 5 道 = 20%
+    expect(study.masteryRate).toBe(20)
+  })
+
+  it('choiceRate = 累计答对 ÷ 累计作答（含重复作答）', () => {
+    bank.questions = CHOICE_FIXTURE
+    // 没答过 → 分母为 0 → null（不是 0%，那会被读成「全错」）
+    expect(study.choiceRate).toBeNull()
+
+    study.markKnow(1)
+    expect(study.choiceRate).toBe(100) // 1/1
+
+    study.markUnknown(2)
+    expect(study.choiceRate).toBe(50) // 1/2
+
+    // 同一道题再答对两次：累计 3 对 / 4 次 = 75%
+    study.markKnow(1)
+    study.markKnow(1)
+    expect(study.choiceRate).toBe(75)
+  })
+
+  it('choiceMasteryRate = 已掌握 ÷ 全库选择（覆盖率），与正确率不是一回事', () => {
+    bank.questions = CHOICE_FIXTURE // 5 道选择题
+    // 一道没做 → 0/5 = 0%，准确表示「还没掌握」，不是 null
+    expect(study.choiceMasteryRate).toBe(0)
+
+    study.markKnow(1)
+    // 1/5 = 20%，**不是** 1/1 = 100%
+    expect(study.choiceMasteryRate).toBe(20)
+    // 同一时刻正确率是 100%（做 1 道对 1 道）—— 两个数必须不同
+    expect(study.choiceRate).toBe(100)
+
+    // 答错只是没加分，不扣掌握率
+    study.markUnknown(2)
+    expect(study.choiceMasteryRate).toBe(20)
+    expect(study.choiceRate).toBe(50)
+
+    // 分母是全库选择题，与作答次数无关：再答对同一题不改变掌握率
+    study.markKnow(1)
+    expect(study.choiceMasteryRate).toBe(20)
+  })
+
+  it('choiceMasteryRate 不把简答题算进分母', () => {
+    /**
+     * 简答题没有 `type` 字段，选择题有（`single` / `multiple`）。
+     * 这里混入 1 道简答（id 99，避开重复）+ 5 道选择。
+     */
+    const shortQ = { id: 99, category: 'A', difficulty: '简单', question: 'qs', answer: 'as', tags: ['t'], frequency: '高频' }
+    bank.questions = [...CHOICE_FIXTURE, shortQ]
+
+    study.markKnow(99) // 掌握的是简答题
+    // 分子为 0（没掌握任何选择题），分母只算 5 道选择题 → 0%
+    expect(study.choiceMasteryRate).toBe(0)
+
+    // 全库无选择题 → null，避免 0/0 变 NaN
+    bank.questions = [shortQ]
+    expect(study.choiceMasteryRate).toBeNull()
   })
 
   it('今日已刷只统计今天的记录', () => {
@@ -323,7 +401,207 @@ describe('getMastery', () => {
     study.markKnow(1)
     study.markUnknown(2)
     const m = study.getMastery()
-    expect(m).toMatchObject({ knowCount: 1, unknownCount: 1, reviewedCount: 2, masteryRate: 50 })
+    // masteryRate 是覆盖率：1 道会 / 5 道简答 = 20%（旧口径是 50%）
+    expect(m).toMatchObject({ knowCount: 1, unknownCount: 1, reviewedCount: 2, masteryRate: 20 })
     expect(m.progressRate).toBe(40)
+  })
+})
+
+describe('dailyStats · 热力图日计数', () => {
+  /**
+   * 口径是**题目**，不是作答次数。
+   *
+   * 热力图旁边写「练习 N 题」，若同一题刷 3 次算 3 题，
+   * 这个数字就是次数、量词却是「题」，对不上。
+   * 同时也要和「今日已刷」（去重题数）一致，否则首页和热力图打架。
+   */
+  it('同一道题当天刷多次只算 1 题', () => {
+    study.markKnow(1)
+    expect(study.dailyStats[toDateKey()]).toBe(1)
+
+    study.markKnow(1)
+    study.markUnknown(1)
+    expect(study.dailyStats[toDateKey()]).toBe(1)
+  })
+
+  it('不同的题各算 1 题', () => {
+    study.markKnow(1)
+    study.markKnow(2)
+    study.markUnknown(3)
+    expect(study.dailyStats[toDateKey()]).toBe(3)
+  })
+
+  it('与「今日已刷」口径一致（同一题反复刷，两边都不涨）', () => {
+    study.markKnow(1)
+    study.markKnow(2)
+    const before = { daily: study.dailyStats[toDateKey()], tile: study.todayReviewedCount }
+
+    study.markKnow(1)
+    study.markKnow(2)
+    expect(study.dailyStats[toDateKey()]).toBe(before.daily)
+    expect(study.todayReviewedCount).toBe(before.tile)
+  })
+
+  it('答错也计入（练了就是练了，不分对错）', () => {
+    study.markKnow(1)
+    study.markUnknown(2)
+    expect(study.dailyStats[toDateKey()]).toBe(2)
+  })
+
+  it('日计数落盘，重新读取后仍在', async () => {
+    study.markKnow(1)
+    study.markUnknown(2)
+    // 写入是节流的，必须 flush 后才能真正落盘
+    const { flushAll } = await import('@/utils/storage')
+    flushAll()
+
+    setActivePinia(createPinia())
+    const fresh = useStudyStore()
+    expect(fresh.dailyStats[toDateKey()]).toBe(2)
+  })
+
+  it('超过 400 天的旧数据在下次写入时被裁掉', async () => {
+    const oldKey = toDateKey(Date.now() - 500 * 24 * 60 * 60 * 1000)
+    localStorage.setItem(STORAGE_KEYS.DAILY_STATS, JSON.stringify({ [oldKey]: 99 }))
+    const { __resetPending } = await import('@/utils/storage')
+    __resetPending()
+
+    setActivePinia(createPinia())
+    const fresh = useStudyStore()
+    expect(fresh.dailyStats[oldKey]).toBe(99)
+
+    fresh.markKnow(1)
+    expect(fresh.dailyStats[oldKey]).toBeUndefined()
+    expect(fresh.dailyStats[toDateKey()]).toBe(1)
+  })
+
+  it('结构损坏的数据整体丢弃，不污染统计', async () => {
+    localStorage.setItem(STORAGE_KEYS.DAILY_STATS, JSON.stringify({ 不合法: 'x' }))
+    const { __resetPending } = await import('@/utils/storage')
+    __resetPending()
+    setActivePinia(createPinia())
+    const fresh = useStudyStore()
+    expect(fresh.dailyStats).toEqual({})
+  })
+})
+
+/**
+ * 历史回填：老用户升级上来时 `oi_daily_stats` 是空的，
+ * 但 `records` 里有一堆 `lastReviewed` —— 不回填的话热力图
+ * 会对着有几百道作答记录的用户显示「练习 0 次 · 坚持 0 天」。
+ */
+describe('backfillDailyStatsOnce · 历史回填', () => {
+  /** 造一批「N 天前作答过」的记录 */
+  function seedRecords(specs) {
+    const records = {}
+    specs.forEach(([daysAgo, count], gi) => {
+      const ts = Date.now() - daysAgo * 24 * 60 * 60 * 1000
+      for (let i = 0; i < count; i += 1) {
+        records[1000 + gi * 100 + i] = {
+          status: 'know',
+          times: 1,
+          lastReviewed: ts,
+          streak: 1,
+          inWrong: false,
+          right: 1,
+          wrong: 0,
+        }
+      }
+    })
+    localStorage.setItem(STORAGE_KEYS.RECORDS, JSON.stringify(records))
+    return records
+  }
+
+  it('把 records 的 lastReviewed 按天汇总成日计数', async () => {
+    seedRecords([[0, 5], [1, 3], [2, 7]])
+    const { __resetPending } = await import('@/utils/storage')
+    __resetPending()
+    setActivePinia(createPinia())
+    const fresh = useStudyStore()
+
+    expect(fresh.dailyStats).toEqual({}) // 回填前是空的
+    fresh.backfillDailyStatsOnce()
+
+    expect(fresh.dailyStats[toDateKey()]).toBe(5)
+    expect(fresh.dailyStats[toDateKey(Date.now() - 86400000)]).toBe(3)
+    expect(fresh.dailyStats[toDateKey(Date.now() - 2 * 86400000)]).toBe(7)
+  })
+
+  /**
+   * 最关键的一条：不做标记的话，每次启动都会把同一批
+   * `lastReviewed` 再加一遍，日计数会随启动次数线性膨胀。
+   */
+  it('只跑一次，重复调用不会把计数翻倍', async () => {
+    seedRecords([[0, 5]])
+    const { __resetPending } = await import('@/utils/storage')
+    __resetPending()
+    setActivePinia(createPinia())
+    const fresh = useStudyStore()
+
+    fresh.backfillDailyStatsOnce()
+    fresh.backfillDailyStatsOnce()
+    fresh.backfillDailyStatsOnce()
+
+    expect(fresh.dailyStats[toDateKey()]).toBe(5)
+  })
+
+  it('已有日计数时不覆盖（真实数据优先于回填）', async () => {
+    seedRecords([[0, 5]])
+    localStorage.setItem(STORAGE_KEYS.DAILY_STATS, JSON.stringify({ [toDateKey()]: 42 }))
+    const { __resetPending } = await import('@/utils/storage')
+    __resetPending()
+    setActivePinia(createPinia())
+    const fresh = useStudyStore()
+
+    fresh.backfillDailyStatsOnce()
+    expect(fresh.dailyStats[toDateKey()]).toBe(42)
+  })
+
+  it('超过 400 天的记录不回填（热力图显示不到那么早）', async () => {
+    seedRecords([[500, 9], [1, 2]])
+    const { __resetPending } = await import('@/utils/storage')
+    __resetPending()
+    setActivePinia(createPinia())
+    const fresh = useStudyStore()
+
+    fresh.backfillDailyStatsOnce()
+    expect(fresh.dailyStats[toDateKey(Date.now() - 500 * 86400000)]).toBeUndefined()
+    expect(fresh.dailyStats[toDateKey(Date.now() - 86400000)]).toBe(2)
+  })
+
+  it('没有任何记录时保持空对象，不写脏数据', async () => {
+    setActivePinia(createPinia())
+    const fresh = useStudyStore()
+    fresh.backfillDailyStatsOnce()
+    expect(fresh.dailyStats).toEqual({})
+  })
+})
+
+describe('clearRecords · 连热力图一起清', () => {
+  /**
+   * 只清 `records` 不清日计数，会出现自相矛盾的画面：
+   * 顶部「已刷 0 题」，热力图却还挂着几百次练习的绿格子。
+   */
+  it('清空记录后日计数也清零', () => {
+    study.markKnow(1)
+    study.markKnow(2)
+    expect(study.dailyStats[toDateKey()]).toBe(2)
+
+    study.clearRecords()
+    expect(study.dailyStats).toEqual({})
+  })
+
+  it('清空后允许重新回填（标记要一并清掉）', async () => {
+    localStorage.setItem(STORAGE_KEYS.DAILY_STATS, JSON.stringify({ [toDateKey()]: 3 }))
+    const { __resetPending } = await import('@/utils/storage')
+    __resetPending()
+    setActivePinia(createPinia())
+    const fresh = useStudyStore()
+
+    fresh.backfillDailyStatsOnce() // 打上「已迁移」标记
+    fresh.clearRecords()
+
+    // 再回填时应能重新写入（标记被清掉了）
+    expect(localStorage.getItem('oi_daily_stats_backfilled')).toBeNull()
   })
 })

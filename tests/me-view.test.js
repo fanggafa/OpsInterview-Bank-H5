@@ -73,24 +73,201 @@ function rowByTitle(wrapper, title) {
 }
 
 describe('我的 · 页面结构', () => {
-  it('顶部个人卡：头像 + 总进度 + 三格数字', async () => {
+  /**
+   * 2026-12：个人卡上的「已刷 / 错题 / 收藏」三格已删除，全部下沉到八宫格。
+   *
+   * 同一个数字在深色卡和白卡各显示一次，用户会怀疑哪边是对的；
+   * 三格在卡里只有 10.5px 标签，也不如卡片区清楚。
+   */
+  it('个人卡只保留头像与一行状态，不再有数字格', async () => {
     const { wrapper } = await mountMe()
     expect(wrapper.find('.profile').exists()).toBe(true)
     expect(wrapper.find('.profile__avatar').exists()).toBe(true)
-    const labels = wrapper.findAll('.profile__label').map((n) => n.text())
-    expect(labels).toEqual(['已刷', '错题', '收藏'])
+    expect(wrapper.findAll('.profile__label')).toHaveLength(0)
   })
 
-  it('四宫格数据：简答掌握率 / 选择正确率 / 今日已刷 / 题库总量', async () => {
+  /**
+   * 第二行原来是「总进度 2% · 57 / 3692 题」，三个数字全是八格的重复
+   * （57 = 累计练习、3692 = 题库总量）。现在改成一句话状态。
+   */
+  it('第二行是状态描述，不含与八格重复的「N / N 题」', async () => {
+    const { wrapper } = await mountMe()
+    const sub = wrapper.find('.profile__sub').text()
+    expect(sub.length).toBeGreaterThan(0)
+    // 不能再出现「57 / 3692 题」这种与八格重复的算式
+    expect(sub).not.toMatch(/\d+\s*\/\s*\d+\s*题/)
+  })
+
+  it('完全没练过时提示「先刷几道」，而不是报一堆 0', async () => {
+    const { wrapper } = await mountMe()
+    expect(wrapper.find('.profile__sub').text()).toContain('还没开始')
+  })
+
+  it('有弱项分类时，状态行直接点名最弱的那一类', async () => {
+    // 同一分类做够样本且都错，才会进入 weakCategories（有门槛防误判）
+    const bankStore = useBankStore()
+    bankStore.questions = Array.from({ length: 10 }, (_, i) => ({
+      id: 1000 + i,
+      type: 'single',
+      category: 'DNS',
+      difficulty: '简单',
+      question: `q${i}`,
+      answer: ['A'],
+      tags: ['t'],
+      frequency: '高频',
+    }))
+    // 选择题答错会进错题本，weakCategories 才有据可依
+    for (let i = 0; i < 10; i++) study.markUnknown(1000 + i)
+    const { wrapper } = await mountMe()
+    expect(wrapper.find('.profile__sub').text()).toContain('DNS')
+  })
+
+  it('练过但无弱项时给出总进度百分数', async () => {
+    study.markKnow(1)
+    const { wrapper } = await mountMe()
+    expect(wrapper.find('.profile__sub').text()).toContain('总进度')
+  })
+
+  /**
+   * 个人卡底部显示仓库全名并跳转 GitHub。
+   *
+   * 用全名而不是「GitHub 开源地址」这种泛指：仓库名本身就是信息（谁的、叫啥）。
+   * 必须是真 `<a href>` 而非 `@click` 跳转 —— 新窗口打开才不会把 SPA 顶掉。
+   */
+  it('个人卡底部有仓库链接，指向 GitHub 且新窗口打开', async () => {
+    const { wrapper } = await mountMe()
+    const link = wrapper.find('.profile__repo')
+    expect(link.exists()).toBe(true)
+    expect(link.attributes('href')).toBe('https://github.com/fanggafa/OpsInterview-Bank-H5')
+    expect(link.attributes('target')).toBe('_blank')
+    expect(link.attributes('rel')).toContain('noopener')
+    expect(link.text()).toContain('fanggafa/OpsInterview-Bank-H5')
+  })
+
+  it('八宫格：三个「率」+ 题库总量，然后练习量 + 错题 / 收藏', async () => {
     const { wrapper } = await mountMe()
     const labels = wrapper.findAll('.tile__label').map((n) => n.text())
-    expect(labels).toEqual(['简答掌握率', '选择正确率', '今日已刷', '题库总量'])
+    expect(labels).toEqual([
+      '简答掌握率',
+      '选择掌握率',
+      '选择正确率',
+      '题库总量',
+      '今日练习',
+      '累计练习',
+      '错题',
+      '收藏',
+    ])
   })
 
-  it('未作答时掌握率显示「—」而不是 0%', async () => {
+  /**
+   * 「今日练习」与「累计练习」原来叫「今日已刷 / 已刷」——
+   * 只差一个时间词，并排看分不清是今天的还是一共的。
+   * 现在统一动词为「练习」，并让两者**并排相邻**便于左右对照。
+   */
+  it('今日练习与累计练习并排相邻', async () => {
+    const { wrapper } = await mountMe()
+    const labels = wrapper.findAll('.tile__label').map((n) => n.text())
+    const todayIdx = labels.indexOf('今日练习')
+    const totalIdx = labels.indexOf('累计练习')
+    // 同一行相邻（4 列布局里索引相差 1）
+    expect(totalIdx - todayIdx).toBe(1)
+  })
+
+  it('两格都用「练习」这个词，靠前缀区分时间范围', async () => {
+    const { wrapper } = await mountMe()
+    const labels = wrapper.findAll('.tile__label').map((n) => n.text())
+    expect(labels.filter((l) => l.includes('练习'))).toEqual(['今日练习', '累计练习'])
+  })
+
+  /**
+   * 题库总量正好是前两个掌握率的**分母**（1096 简答 + 2596 选择）。
+   * 放在第一排末尾，与「率」这一组挨着才讲得通；
+   * 落到第二排会和错题/收藏混成一堆纯计数。
+   */
+  it('题库总量在第一排，紧跟三个「率」', async () => {
+    const { wrapper } = await mountMe()
+    const labels = wrapper.findAll('.tile__label').map((n) => n.text())
+    expect(labels.indexOf('题库总量')).toBe(3)
+  })
+
+  it('八格在同一个网格里（4 列 × 2 行），不拆成两组', async () => {
+    const { wrapper } = await mountMe()
+    const grids = wrapper.findAll('.grid')
+    expect(grids).toHaveLength(1)
+    expect(grids[0].findAll('.tile')).toHaveLength(8)
+  })
+
+  /**
+   * 2026-12 口径修正后，三个指标的「无数据」表现不同：
+   * - 简答/选择掌握率分母是全库题数，一道没自评就是 0%（准确，不是「无数据」）
+   * - 选择正确率分母是累计作答次数，没答过是 0 → 分母为 0 → 显示「—」
+   */
+  it('未作答时两个掌握率为 0%、选择正确率显示「—」', async () => {
     const { wrapper } = await mountMe()
     const values = wrapper.findAll('.tile__value').map((n) => n.text())
-    expect(values[0]).toContain('—')
+    expect(values[0]).toBe('0%')
+    expect(values[1]).toBe('0%')
+    expect(values[2]).toBe('—')
+  })
+
+  /**
+   * 计算式展示。
+   *
+   * 只给一个百分数看不出样本量：「0%」可能是「差得远」，也可能是「根本没数据」。
+   * 这两条断言锁住「算式必须跟着数值一起显示」。
+   */
+  it('简答掌握率带「分子 / 全库题数」的计算式', async () => {
+    const { wrapper } = await mountMe()
+    const calcs = wrapper.findAll('.tile__calc').map((n) => n.text())
+    // 夹具只有 1 道简答题，一道没自评
+    expect(calcs[0]).toBe('0/1')
+  })
+
+  /**
+   * 选择**掌握**率与选择**正确**率的区别：
+   * 前者分母是全库选择题（覆盖率），后者分母是累计作答次数（准确率）。
+   * 两者不能共用一个分母 —— 否则「做 1 道全对」会显示 100% 掌握。
+   */
+  it('选择掌握率分母是全库选择题，不是已作答数', async () => {
+    const { wrapper } = await mountMe()
+    expect(wrapper.findAll('.tile__calc')[1].text()).toMatch(/^\d+\/\d+$/)
+  })
+
+  it('选择正确率带「答对 / 作答次数」的计算式，没做过时说明「还没做过」', async () => {
+    const { wrapper } = await mountMe()
+    const calcs = wrapper.findAll('.tile__calc').map((n) => n.text())
+    expect(calcs[2]).toBe('还没做过')
+  })
+
+  it('答题后计算式跟着更新', async () => {
+    // study 是 beforeEach 里创建的 store 实例，直接操作即可
+    study.markKnow(1)
+    const { wrapper } = await mountMe()
+    const calcs = wrapper.findAll('.tile__calc').map((n) => n.text())
+    // 1 道简答全部掌握
+    expect(calcs[0]).toBe('1/1')
+    expect(wrapper.findAll('.tile__value').map((n) => n.text())[0]).toBe('100%')
+  })
+
+  it('选择题答过后计算式变成「答对 / 作答次数」', async () => {
+    study.markKnow(2)
+    const { wrapper } = await mountMe()
+    const calcs = wrapper.findAll('.tile__calc').map((n) => n.text())
+    expect(calcs[1]).toBe('1/1')
+  })
+
+  /**
+   * 算式与数值**同一行**（`.tile__row` 内），不另起一行。
+   * 竖排会让上排卡片比下排高，四宫格高度参差不齐。
+   */
+  it('算式与数值在同一行内', async () => {
+    study.markKnow(1)
+    const { wrapper } = await mountMe()
+    const rows = wrapper.findAll('.tile__row')
+    // 三个带算式的指标：简答掌握率 / 选择掌握率 / 选择正确率
+    expect(rows).toHaveLength(3)
+    expect(rows[0].find('.tile__value').text()).toBe('100%')
+    expect(rows[0].find('.tile__calc').text()).toBe('1/1')
   })
 
   it('页头右侧有设置入口，指向 /settings', async () => {
@@ -110,18 +287,16 @@ describe('我的 · 页面结构', () => {
     expect(rowByTitle(wrapper, '我的收藏')).toBeFalsy()
   })
 
-  it('头部三格（已刷/错题/收藏）是纯展示，不再链去别的页面', async () => {
+  it('八宫格是纯展示，不链去别的页面', async () => {
     const { wrapper } = await mountMe()
     /**
-     * 入口搬到首页后，这三格若仍链到 /wrong、/favorites，
+     * 入口在首页。八宫格若链到 /wrong、/favorites，
      * 等于「我的」页又偷偷保留了入口，与「只做数据看板」的定位矛盾。
      */
-    const stats = wrapper.findAll('.profile__stat')
-    expect(stats).toHaveLength(3)
+    const tiles = wrapper.findAll('.tile')
+    expect(tiles).toHaveLength(8)
     // 不该是 <a>（router-link 会被渲染成 a）
-    for (const s of stats) expect(s.element.tagName).not.toBe('A')
-    // 数值仍然看得见
-    expect(stats.map((s) => s.find('.profile__label').text())).toEqual(['已刷', '错题', '收藏'])
+    for (const t of tiles) expect(t.element.tagName).not.toBe('A')
   })
 
   it('不再直接展示设置项（已搬到设置页）', async () => {

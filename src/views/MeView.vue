@@ -2,10 +2,11 @@
 import { computed } from 'vue'
 import AppHeader from '@/components/AppHeader.vue'
 import StudyAnalysis from '@/components/StudyAnalysis.vue'
+import StudyHeatmap from '@/components/StudyHeatmap.vue'
 import { useStudyStore } from '@/stores/studyStore'
 import { useBankStore } from '@/stores/bankStore'
-import { formatPercent } from '@/utils/format'
-import { APP_VERSION } from '@/utils/version'
+import { formatPercent, formatPercentPrecise } from '@/utils/format'
+import { APP_VERSION, REPO_LINKS } from '@/utils/version'
 
 /**
  * 「我的」页：只做「看我自己的数据 + 快速进入错题/收藏」。
@@ -17,24 +18,63 @@ import { APP_VERSION } from '@/utils/version'
 const study = useStudyStore()
 const bank = useBankStore()
 
-const masteryText = computed(() => formatPercent(study.masteryRate))
-const choiceText = computed(() => formatPercent(study.choiceRate))
+/**
+ * 两个**覆盖率**指标（掌握率）用 `formatPercentPrecise`：
+ * 简答掌握率的分母是全库 1096 道，掌握 3 道只有 0.3%，
+ * 用整数格式化会显示成 0%（看着像一道都没掌握）。
+ *
+ * 选择正确率也走 precise：54/56 是 96%，但 1/56 只有 1.8%，
+ * 整数化会把早期几道题的进步抹平成 0%。
+ */
+const masteryText = computed(() => formatPercentPrecise(study.masteryRate))
+const choiceMasteryText = computed(() => formatPercentPrecise(study.choiceMasteryRate))
+const choiceText = computed(() => formatPercentPrecise(study.choiceRate))
+
+/** 选择题累计作答次数（正确率的分母），0 表示还没做过 */
+const choiceAnsweredTotal = computed(() => study.choiceRightTotal + study.choiceWrongTotal)
 const favCount = computed(() => study.favorites.length)
 const wrongCount = computed(() => study.wrongList.length)
 const percentText = computed(() => formatPercent(study.progressRate))
 
 /**
- * 头部三格数据：**纯展示，不再做跳转**。
+ * 个人卡第二行：**一句话状态**，替代原来的「总进度 2% · 57 / 3692 题」。
  *
- * 2026-11 错题本/收藏入口搬到首页后，这三格若仍链到 /wrong 与 /favorites，
- * 等于「我的」页又偷偷留了入口，与「本页只做数据看板」的定位矛盾。
- * 数字留在这一页，去哪儿看题由首页负责。
+ * 原来那行三个数字全部与下面八格重复（57 = 累计练习、3692 = 题库总量、
+ * 2% 是两者相除），读过一次八格就再没有信息增量。
+ * 卡片这行是整页唯一能写字的地方，而八格只能放数字，
+ * 所以这里回答「八格回答不了的问题」—— 当前处于什么阶段、下一步做什么。
+ *
+ * 优先级从「最该被提醒的」往下排，命中即止：
+ * 1. 一条记录都没有 → 引导开始（此时任何指标都是 0，说「你练了 0%」毫无意义）
+ * 2. 有弱项分类 → 直接点名最弱的一类（这正是用户来这页想知道的事）
+ * 3. 全库刷完 → 恭喜 + 建议复习错题
+ * 4. 其余 → 用进度百分数说清「走到哪了」
  */
-const summary = computed(() => [
-  { label: '已刷', value: study.reviewedCount },
-  { label: '错题', value: wrongCount.value },
-  { label: '收藏', value: favCount.value },
-])
+const statusLine = computed(() => {
+  if (study.reviewedCount === 0) return '还没开始，先刷 10 道找找感觉'
+
+  const weakest = study.weakestCategory
+  // 弱项门槛由 store 的 weakGate 控制：样本太少时 weakCategories 为空，
+  // 此时不点名分类（「做了 1 题错了 1 题」不足以判定一个分类弱）
+  if (weakest) {
+    return `最弱是「${weakest.category}」，错误率 ${formatPercent(weakest.rate)}`
+  }
+
+  if (study.reviewedCount >= bank.total) {
+    return study.wrongList.length ? `全库已刷完，还有 ${wrongCount.value} 道错题要回看` : '全库已刷完，保持复习节奏'
+  }
+
+  return `总进度 ${percentText.value}，继续往前走`
+})
+
+/*
+ * 2026-12：个人卡上原有的「已刷 / 错题 / 收藏」三格已删除。
+ *
+ * 三个数字全部下沉到八宫格（错题、收藏、已刷各占一格）——
+ * 同一个数字出现在深色卡和白卡两处，用户会怀疑哪边是对的；
+ * 而且三格挤在卡里只有 10.5px 标签，不如卡片区看得清。
+ * 「已刷」也不再单独留一份：卡上的「总进度 N / 3692 题」已经说明同一件事。
+ */
 
 /*
  * 2026-11：移除了两张按分类细分的图表。
@@ -91,39 +131,125 @@ const summary = computed(() => [
         </div>
         <div class="profile__info">
           <p class="profile__name">运维刷题备考</p>
-          <p class="profile__sub">
-            总进度 {{ percentText }} · {{ study.reviewedCount }} / {{ bank.total }} 题
-          </p>
+          <!--
+            第二行原来是「总进度 2% · 57 / 3692 题」，与下面八格完全重复：
+            `57` 就是「累计练习」、`3692` 就是「题库总量」、`2%` 是两者相除。
+            同一个数字在深色卡和白卡各出现一次，用户会怀疑哪个准。
+
+            改成**一句话状态**：卡片是这页唯一的「有空间写句子」的地方，
+            而八格只能放数字。这里回答八格回答不了的问题 ——
+            「我现在什么水平、下一步该干嘛」。
+          -->
+          <p class="profile__sub">{{ statusLine }}</p>
         </div>
       </div>
 
-      <div class="profile__stats">
-        <div v-for="s in summary" :key="s.label" class="profile__stat">
-          <span class="profile__num">{{ s.value }}</span>
-          <span class="profile__label">{{ s.label }}</span>
-        </div>
-      </div>
+      <!--
+        仓库地址：卡片底部一行。
+        放这里而不是设置页「关于」里，是因为用户看到卡片会想「这是谁的、有没有源码」，
+        就地给出来不用多跳一层；`target="_blank"` 跳外链，不会把 SPA 顶掉。
+
+        显示 `fanggafa/OpsInterview-Bank-H5` 全名而不用「GitHub 开源地址」这种泛指 ——
+        仓库名本身就是信息（谁的、叫啥），泛指文案等于什么都没说。
+      -->
+      <a class="profile__repo" :href="REPO_LINKS.home" target="_blank" rel="noopener noreferrer">
+        <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true">
+          <path
+            fill="currentColor"
+            d="M8 0C3.58 0 0 3.58 0 8a8 8 0 0 0 5.47 7.59c.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.4 7.4 0 0 1 4 0c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"
+          />
+        </svg>
+        <span class="profile__repo-name">fanggafa/OpsInterview-Bank-H5</span>
+      </a>
     </section>
 
-    <!-- 数据概览（纯展示，统计页已并入本页） -->
+    <!--
+      数据概览：**一个 8 格网格，2 列 × 4 行**。
+
+      2026-12 从「两种分组各 4 格、各带标题」合并成单个区块 ——
+      拆两段时「题集」那个小标题占掉一行高度，却只统领 4 个数字，
+      看着像两页内容各开了个头。合成 8 格后阅读顺序是
+      「掌握率 → 今日 → 题集计数」，一路往下，不用中途重新找入口。
+
+      每格都等高：三个带算式的格子若算式另起一行，会让整行被撑高、其余格留白。
+      算式横向贴着数值（`.tile__row`）解决这个问题。
+    -->
     <h2 class="section-title">掌握情况</h2>
     <div class="grid">
       <div class="tile card">
         <span class="tile__label">简答掌握率</span>
-        <span class="tile__value">{{ masteryText }}</span>
+        <span class="tile__row">
+          <span class="tile__calc">{{ study.shortKnownTotal }}/{{ study.shortTotal }}</span>
+          <span class="tile__value">{{ masteryText }}</span>
+        </span>
+      </div>
+      <div class="tile card">
+        <span class="tile__label">选择掌握率</span>
+        <span class="tile__row">
+          <span class="tile__calc">{{ study.choiceKnowCount }}/{{ study.choiceTotal }}</span>
+          <span class="tile__value">{{ choiceMasteryText }}</span>
+        </span>
       </div>
       <div class="tile card">
         <span class="tile__label">选择正确率</span>
-        <span class="tile__value">{{ choiceText }}</span>
+        <span class="tile__row">
+          <span class="tile__calc">
+            {{ choiceAnsweredTotal ? `${study.choiceRightTotal}/${choiceAnsweredTotal}` : '还没做过' }}
+          </span>
+          <span class="tile__value">{{ choiceText }}</span>
+        </span>
       </div>
-      <div class="tile card">
-        <span class="tile__label">今日已刷</span>
-        <span class="tile__value">{{ study.todayReviewedCount }}<em>题</em></span>
-      </div>
+      <!--
+        题库总量放在第一排末尾：它就是上面两个掌握率的**分母**（1096 + 2596），
+        与「率」这一组挨着才讲得通；放到第二排会和错题/收藏混成一堆计数。
+      -->
       <div class="tile card">
         <span class="tile__label">题库总量</span>
         <span class="tile__value">{{ bank.total }}<em>题</em></span>
       </div>
+
+      <!--
+        「今日练习」= `todayReviewedCount`：`lastReviewed` 落在今天的**去重题数**。
+
+        与热力图今日格同口径（那边 `dailyStats` 也按题去重），
+        但两者数据源不同：这个直接扫 `records`，热力图读日计数。
+        日计数是「每次作答时」写的，若某天数据被回填或裁掉，
+        两者会有轻微差异 —— 都以「题」为单位，量级不会骗人。
+
+        **命名**：原来叫「今日已刷 / 已刷」，两格只差一个时间词，
+        放一起根本分不清是「今天的」还是「一共的」。现在统一动词为「练习」，
+        前缀 `今日 / 累计` 明确时间范围。
+
+        **顺序**：这两格排在最前，因为它们是「今天做了多少 / 一共做了多少」，
+        是打开页面最想知道的一句话；错题和收藏是**派生结果**，跟在后面。
+      -->
+      <div class="tile card">
+        <span class="tile__label">今日练习</span>
+        <span class="tile__value">{{ study.todayReviewedCount }}<em>题</em></span>
+      </div>
+      <div class="tile card">
+        <span class="tile__label">累计练习</span>
+        <span class="tile__value">{{ study.reviewedCount }}<em>题</em></span>
+      </div>
+      <div class="tile card">
+        <span class="tile__label">错题</span>
+        <span class="tile__value">{{ wrongCount }}<em>题</em></span>
+      </div>
+      <div class="tile card">
+        <span class="tile__label">收藏</span>
+        <span class="tile__value">{{ favCount }}<em>题</em></span>
+      </div>
+    </div>
+
+    <!--
+      学习热力图（仿 GitHub 贡献图）。
+
+      紧跟四宫格：四宫格是「此刻的存量」（掌握率多少），
+      热力图是「这一年的投入」（每天练没练）—— 存量看一次就够，
+      投入看的是连续性，放在一起正好构成「现在怎样 / 一路怎么来的」。
+    -->
+    <div class="heatmap-card card">
+      <StudyHeatmap :stats="study.dailyStats" />
     </div>
 
     <!--
@@ -209,35 +335,43 @@ const summary = computed(() => [
 }
 .profile__sub {
   margin: 0;
-  font-size: 11.5px;
-  color: rgba(255, 255, 255, 0.78);
+  font-size: 13px;
+  color: rgba(255, 255, 255, 0.8);
 }
-
-.profile__stats {
+/*
+ * 仓库链接：卡片底部一条，与上方信息用一条淡分隔线断开。
+ *
+ * 白字 0.72 透明度：卡片是深蓝渐变，纯白会抢主体（名字 + 状态），
+ * 太淡又对不起它是个可点的链接 —— 0.72 是「看得见但不喧宾」的位置。
+ *
+ * 字号 13px 与 `.profile__sub` 齐平：11.5px 在手机上（390px 宽、DPR 3）
+ * 实际只有 ~34 个物理像素高，斜杠和小写字母会糊在一起看不清；
+ * 再大就会压过 15.5px 的名称，卡片变成「链接比名字显眼」。
+ *
+ * `width: 100%` 让分隔线横贯整张卡片，而图标 + 文字仍靠 `align-items` 居中；
+ * 图标与文字用 `gap: 6px` 固定距离，不随字号变化。
+ */
+.profile__repo {
   display: flex;
-  margin-top: 14px;
-  padding-top: 12px;
-  border-top: 1px solid rgba(255, 255, 255, 0.18);
-}
-.profile__stat {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
   align-items: center;
-  gap: 2px;
+  gap: 6px;
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(255, 255, 255, 0.18);
+  width: 100%;
+  font-size: 13px;
+  color: rgba(255, 255, 255, 0.72);
+  text-decoration: none;
+  transition: color 0.15s;
+}
+.profile__repo:active {
   color: #fff;
 }
-.profile__stat + .profile__stat {
-  border-left: 1px solid rgba(255, 255, 255, 0.16);
-}
-.profile__num {
-  font-size: 17px;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-}
-.profile__label {
-  font-size: 10.5px;
-  color: rgba(255, 255, 255, 0.72);
+.profile__repo-name {
+  /* 仓库全名在 320px 下也不能折行断成两截 */
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 /* ---------- 版本条 ---------- */
@@ -264,23 +398,54 @@ const summary = computed(() => [
 .version__label {
   font-weight: 600;
 }
-/* ---------- 四宫格 ---------- */
+/* ---------- 八宫格 ---------- */
+/*
+ * **2 行 × 4 列**（2026-12）。
+ *
+ * 从 2×4（2 列 4 行）改过来：八格里六格是「一个数字 + 单位」，
+ * 竖着排要多滚两屏才看完，横着四列能一屏收进 —— 这些数字都很短，
+ * 不需要 179px 的宽度。
+ *
+ * 4 列下每格约 84px（390px 屏减掉页边距和 gap）：
+ * 标签 11.5px、数值 17px 刚好放得下；算式挪到数值下方单独一行，
+ * 因为 `16/2596` 在 84px 里和 `0.62%` 挤同一行会互相压。
+ */
 .grid {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  /*
+   * 两行等高。
+   *
+   * 第一行三格带算式（标签 + 算式 + 数值 = 三行），第二行只有两行，
+   * 默认 `auto` 时实测 78px vs 72px —— 上下两排卡片高矮不一，
+   * 一眼能看出来。`1fr` 让两行都取较高的那个高度。
+   */
+  grid-auto-rows: 1fr;
+  gap: 6px;
 }
 .tile {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  padding: 12px 13px;
+  justify-content: space-between;
+  gap: 3px;
+  /* 八格必须等高：带算式的格多一行，不锁高度会参差不齐 */
+  min-height: 72px;
+  /* 4 列下每格只有 87px，左右各 10px 内边距吃掉 20px，
+     压到 7px 才够放大字号（实测文字墨迹只需 52px，问题一直在内边距）
+     minmax(0,1fr) 保证不撑破网格 */
+  padding: 9px 7px;
   color: var(--c-text);
 }
 
 /* 图表卡（分类掌握度） */
 .chart-card {
   padding: 14px 14px 8px;
+}
+
+/* 热力图卡：与其他卡保持同一间距节奏 */
+.heatmap-card {
+  margin-top: 8px;
+  padding: 0;
 }
 
 /* 页头右上角的设置入口 */
@@ -307,22 +472,83 @@ const summary = computed(() => [
 /* 设置入口现在用 .group 包裹（与「我的题目」同一容器），
    不需要单独的 .row--entry —— 曾用「独立 card + 自己加 padding」的方式，
    结果卡片比上面那张宽出 28px（2×14px），与截图里对不齐的现象一致。 */
+/*
+ * 字号受**最长标签**约束，不是受数值约束。
+ *
+ * 实测（390px 屏、4 列）：格内可用 67px，而「简答掌握率」5 个字
+ * 在 10.5px 时墨迹只有 52px —— 右边一直空着 15px，说明还能再大。
+ * 12px 时该标签约 59px，仍在 73px 可用宽度内（内边距收到 7px）。
+ */
 .tile__label {
-  font-size: 11.5px;
+  font-size: 13px;
   color: var(--c-text-3);
+  white-space: nowrap;
 }
 .tile__value {
-  font-size: 19px;
+  font-size: 20px;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
   line-height: 1.2;
+  white-space: nowrap;
 }
 .tile__value em {
-  margin-left: 2px;
-  font-size: 11px;
+  /*
+   * 与数字之间留 3px。
+   *
+   * 原来 1px，实测「57题」的数字与「题」几乎黏在一起 ——
+   * 20px 粗体数字旁边紧跟 12px 细体单位，1px 的间隙视觉上等于没有。
+   */
+  margin-left: 3px;
+  font-size: 12px;
   font-style: normal;
   font-weight: 400;
   color: var(--c-text-3);
+}
+/*
+ * 小屏降级（≤360px）：4 列在 320px 下每格只有 56px 可用，
+ * 13px 的「简答掌握率」需要 65px，会顶出格子。
+ * 这里只降标签与数值，不动列数 —— 分栏一旦变化，
+ * 八格的阅读顺序就乱了。
+ */
+@media (max-width: 360px) {
+  .tile__label {
+    font-size: 11px;
+  }
+  .tile__value {
+    font-size: 17px;
+  }
+  .tile__value em {
+    font-size: 10px;
+  }
+  .tile__calc {
+    font-size: 10px;
+  }
+}
+/**
+ * 数值 + 算式：4 列下**竖排，且算式在上、数值在下**。
+ *
+ * 2 列时两者能同排（`1.1%  12/1096`），横向省下一行；
+ * 但 4 列每格只有约 84px，`0.62%` 加 `16/2596` 挤在一行必然互相压。
+ *
+ * 算式放上方还有个对齐全的好处：八格里只有三格带算式，
+ * 剩下的（今日已刷 / 错题 / 收藏 / 已刷 / 题库总量）没有这一行。
+ * 数值在下时靠 `justify-content: space-between` 压到底部，
+ * 于是**八个大数字落在同一条基线上**；反过来的话，
+ * 带算式的三格数值会往上顶，与另五格错开一行。
+ */
+.tile__row {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  min-width: 0;
+}
+.tile__calc {
+  font-size: 11px;
+  line-height: 1.25;
+  color: var(--c-text-3);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 /* ---------- 岗位方向入口 ---------- */

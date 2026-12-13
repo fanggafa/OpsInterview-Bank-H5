@@ -1,0 +1,289 @@
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
+import { mount } from '@vue/test-utils'
+import StudyHeatmap from '@/components/StudyHeatmap.vue'
+
+/**
+ * 学习热力图。
+ *
+ * 组件只吃一个 `stats` 对象（日期键 → 次数），不碰 store，
+ * 所以这里直接用固定日期注入。时间用 `vi.setSystemTime` 钉死，
+ * 否则「今天」「当前半年」「未来格子」的断言会随真实日期漂移。
+ */
+
+const NOW = new Date('2026-12-13T12:00:00')
+
+function daysAgo(n, from = NOW) {
+  const d = new Date(from)
+  d.setDate(d.getDate() - n)
+  const m = String(d.getMonth() + 1).padStart(2, '0')
+  const day = String(d.getDate()).padStart(2, '0')
+  return `${d.getFullYear()}-${m}-${day}`
+}
+
+function mountHeatmap(stats) {
+  return mount(StudyHeatmap, { props: { stats } })
+}
+
+/** 网格里的格子（排除图例中的 5 个） */
+function gridCells(wrapper) {
+  return wrapper.findAll('.heatmap__cell').filter((c) => !c.element.closest('.heatmap__legend'))
+}
+
+describe('StudyHeatmap · 半年切换', () => {
+  beforeEach(() => {
+    vi.useFakeTimers()
+    vi.setSystemTime(NOW)
+  })
+  afterEach(() => vi.useRealTimers())
+
+  it('12 月属于下半年，默认显示下半年', () => {
+    const wrapper = mountHeatmap({})
+    const on = wrapper.find('.heatmap__switch-btn--on')
+    expect(on.text()).toBe('下半年')
+  })
+
+  it('有上半年 / 下半年两个按钮', () => {
+    const wrapper = mountHeatmap({})
+    const btns = wrapper.findAll('.heatmap__switch-btn')
+    expect(btns).toHaveLength(2)
+    expect(btns[0].text()).toBe('上半年')
+    expect(btns[1].text()).toBe('下半年')
+  })
+
+  it('点「上半年」只显示 1–6 月，点「下半年」只显示 7–12 月', async () => {
+    const wrapper = mountHeatmap({})
+    const monthTexts = () => wrapper.findAll('.heatmap__month').map((n) => n.text())
+
+    expect(monthTexts()).toEqual(['7月', '8月', '9月', '10月', '11月', '12月'])
+
+    await wrapper.findAll('.heatmap__switch-btn')[0].trigger('click')
+    expect(monthTexts()).toEqual(['1月', '2月', '3月', '4月', '5月', '6月'])
+
+    await wrapper.findAll('.heatmap__switch-btn')[1].trigger('click')
+    expect(monthTexts()).toEqual(['7月', '8月', '9月', '10月', '11月', '12月'])
+  })
+
+  it('半年视图约 26–27 列', () => {
+    const wrapper = mountHeatmap({})
+    const cells = gridCells(wrapper)
+    // 26 或 27 列 × 7 天
+    expect([26 * 7, 27 * 7]).toContain(cells.length)
+  })
+
+  it('当天在上半年时默认显示上半年', () => {
+    vi.setSystemTime(new Date('2026-03-05T12:00:00'))
+    const wrapper = mountHeatmap({})
+    expect(wrapper.find('.heatmap__switch-btn--on').text()).toBe('上半年')
+  })
+
+  it('统计只算当前半年内的数据', async () => {
+    const wrapper = mountHeatmap({
+      [daysAgo(1)]: 10, // 12 月，属于下半年
+      '2026-03-10': 99, // 上半年
+      '2025-12-20': 50, // 去年下半年，不属于今年任何半年
+    })
+
+    // 默认下半年：只算 10
+    expect(wrapper.find('.heatmap__stats').text()).toContain('10')
+
+    await wrapper.findAll('.heatmap__switch-btn')[0].trigger('click')
+    // 切到上半年：只算 99
+    expect(wrapper.find('.heatmap__stats').text()).toContain('99')
+  })
+
+  /**
+   * 胶囊只写年份，半年由右侧按钮高亮表达。
+   *
+   * 早先是「2026 年下半年」，和按钮上的「下半年」重复了一遍。
+   */
+  it('年份胶囊只写年份，半年靠按钮高亮表达', async () => {
+    const wrapper = mountHeatmap({})
+    expect(wrapper.find('.heatmap__scope').text()).toBe('2026 年')
+
+    // 切换后胶囊不变，变的是按钮高亮
+    await wrapper.findAll('.heatmap__switch-btn')[0].trigger('click')
+    expect(wrapper.find('.heatmap__scope').text()).toBe('2026 年')
+    expect(wrapper.find('.heatmap__switch-btn--on').text()).toBe('上半年')
+  })
+})
+
+describe('StudyHeatmap · 配色与标记', () => {
+  beforeEach(() => {
+    vi.useFakeTimers()
+    vi.setSystemTime(NOW)
+  })
+  afterEach(() => vi.useRealTimers())
+
+  /**
+   * 六档阈值：0 / 1–25 / 26–50 / 51–75 / 76–100 / 101+。
+   *
+   * 每档都测**边界上下**，否则差一（把 26 归到 lv1）这种错测不出来。
+   */
+  it.each([
+    [1, 1],
+    [25, 1],
+    [26, 2],
+    [50, 2],
+    [51, 3],
+    [75, 3],
+    [76, 4],
+    [100, 4],
+    [101, 5],
+    [500, 5],
+  ])('%i 次落在 lv%i', (count, lv) => {
+    const wrapper = mountHeatmap({ [daysAgo(1)]: count })
+    const target = gridCells(wrapper).find((c) => c.attributes('title')?.includes(daysAgo(1)))
+    expect(target.classes().join(' ')).toContain(`--lv${lv}`)
+  })
+
+  it('图例有 0–5 共六个格子', () => {
+    const wrapper = mountHeatmap({})
+    const legend = wrapper.find('.heatmap__legend')
+    expect(legend.findAll('i')).toHaveLength(6)
+  })
+
+  it('没有数据的格子是 lv0', () => {
+    const wrapper = mountHeatmap({})
+    const nonEmpty = gridCells(wrapper).filter((c) => {
+      const cls = c.classes().join(' ')
+      return !cls.includes('lv0') && !cls.includes('future') && !cls.includes('stub')
+    })
+    expect(nonEmpty).toHaveLength(0)
+  })
+
+  it('今天那格有 today 标记和次数提示', () => {
+    const wrapper = mountHeatmap({ [daysAgo(0)]: 5 })
+    const today = wrapper.findAll('.heatmap__cell--today')
+    expect(today).toHaveLength(1)
+    expect(today[0].attributes('title')).toContain('2026-12-13')
+    expect(today[0].attributes('title')).toContain('5')
+  })
+
+  it('未来日期标 future 且不带 title', () => {
+    const wrapper = mountHeatmap({})
+    const future = wrapper.findAll('.heatmap__cell--future')
+    // 今天 12/13，但下半年画到 12/31 —— 12/14–12/31 共 18 格属于「未来」
+    expect(future).toHaveLength(18)
+
+    // 换到年中：周五往后本周还有周六、周日
+    vi.setSystemTime(new Date('2026-08-14T12:00:00')) // 周五
+    const w2 = mountHeatmap({})
+    expect(w2.findAll('.heatmap__cell--future').length).toBe(
+      // 8/15 起的每个未来日，直到 12/31
+      Math.round((new Date('2026-12-31') - new Date('2026-08-15')) / (24 * 60 * 60 * 1000)) + 1
+    )
+  })
+
+  it('去除半年前后占位的格子（stub）不显示颜色', () => {
+    const wrapper = mountHeatmap({})
+    const stubs = wrapper.findAll('.heatmap__cell--stub')
+    // 2026 下半年 = 6/29(一) – 1/3(日)，前后各有几天不属于 7–12 月
+    expect(stubs.length).toBeGreaterThan(0)
+    stubs.forEach((s) => {
+      expect(s.classes().join(' ')).toContain('heatmap__cell--lv0')
+    })
+  })
+
+  it('左侧七行星期标签全标（一 → 日）', () => {
+    const wrapper = mountHeatmap({})
+    const labels = wrapper.findAll('.heatmap__weekday').map((n) => n.text())
+    expect(labels).toEqual(['一', '二', '三', '四', '五', '六', '日'])
+  })
+
+  /**
+   * 月份 / 星期标签的字号回归。
+   *
+   * 半年视图一屏只有 6 个月标签，字号小到 9px 时几乎读不出来，
+   * 用户反馈过两次「字太小」。这里直接读源码锁住下限 ——
+   * jsdom 不解析 scoped style，getComputedStyle 拿到的是 NaN。
+   */
+  it('月份与星期标签字号不小于 12px', async () => {
+    const { readFileSync } = await import('node:fs')
+    const src = readFileSync('src/components/StudyHeatmap.vue', 'utf8')
+    const size = (sel) => {
+      const m = src.match(new RegExp(`\\${sel}\\s*\\{[^}]*?font-size:\\s*([\\d.]+)px`))
+      return m ? parseFloat(m[1]) : NaN
+    }
+    expect(size('.heatmap__month')).toBeGreaterThanOrEqual(12)
+    expect(size('.heatmap__weekday')).toBeGreaterThanOrEqual(12)
+  })
+
+  it('count 不是数字时按 0 处理，不显示 NaN', () => {
+    const wrapper = mountHeatmap({ [daysAgo(1)]: null })
+    expect(wrapper.find('.heatmap__stats').text()).not.toContain('NaN')
+  })
+})
+
+describe('StudyHeatmap · 年份切换', () => {
+  beforeEach(() => {
+    vi.useFakeTimers()
+    vi.setSystemTime(NOW) // 2026-12-13
+  })
+  afterEach(() => vi.useRealTimers())
+
+  it('默认今年；可以往前翻一年', async () => {
+    const wrapper = mountHeatmap({})
+    expect(wrapper.find('.heatmap__scope').text()).toBe('2026 年')
+
+    await wrapper.findAll('.heatmap__year-btn')[0].trigger('click')
+    expect(wrapper.find('.heatmap__scope').text()).toBe('2025 年')
+  })
+
+  it('不能翻到明年（没有数据）', () => {
+    const wrapper = mountHeatmap({})
+    const next = wrapper.findAll('.heatmap__year-btn')[1]
+    expect(next.attributes('disabled')).toBeDefined()
+  })
+
+  it('最早只到去年（保留期 400 天，再往前必然全空）', async () => {
+    const wrapper = mountHeatmap({})
+    await wrapper.findAll('.heatmap__year-btn')[0].trigger('click')
+    expect(wrapper.find('.heatmap__scope').text()).toBe('2025 年')
+    // 2025 已是下限，上一年按钮应禁用
+    expect(wrapper.findAll('.heatmap__year-btn')[0].attributes('disabled')).toBeDefined()
+  })
+
+  it('翻到去年后统计只算去年的数', async () => {
+    const wrapper = mountHeatmap({
+      '2026-12-13': 10, // 今年
+      '2025-12-13': 7, // 去年同一天
+    })
+    expect(wrapper.find('.heatmap__stats').text()).toContain('10')
+
+    await wrapper.findAll('.heatmap__year-btn')[0].trigger('click')
+    expect(wrapper.find('.heatmap__stats').text()).toContain('7')
+  })
+
+  it('翻年后再切半年，年份保持不变', async () => {
+    const wrapper = mountHeatmap({})
+    await wrapper.findAll('.heatmap__year-btn')[0].trigger('click')
+    await wrapper.findAll('.heatmap__switch-btn')[0].trigger('click')
+    expect(wrapper.find('.heatmap__scope').text()).toBe('2025 年')
+    expect(wrapper.find('.heatmap__switch-btn--on').text()).toBe('上半年')
+  })
+})
+
+describe('StudyHeatmap · 边界', () => {
+  beforeEach(() => {
+    vi.useFakeTimers()
+  })
+  afterEach(() => vi.useRealTimers())
+
+  it('1 月时看下半年提示「这一半年还没到」', async () => {
+    vi.setSystemTime(new Date('2026-01-15T12:00:00'))
+    const wrapper = mountHeatmap({})
+    // 1 月默认上半年，此时下半年全部未到
+    await wrapper.findAll('.heatmap__switch-btn')[1].trigger('click')
+    expect(wrapper.find('.heatmap__hint').text()).toBe('这一半年还没到')
+  })
+
+  it('没有数据时全年都是 0 次 / 0 天，不报错', () => {
+    vi.setSystemTime(NOW)
+    const wrapper = mountHeatmap({})
+    const scope = wrapper.find('.heatmap__scope').text()
+    const stats = wrapper.find('.heatmap__stats').text()
+    expect(scope).toContain('2026')
+    expect(stats).toContain('0')
+    expect(stats).not.toContain('NaN')
+  })
+})

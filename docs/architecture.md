@@ -233,17 +233,32 @@ studyStore（records / favorites / progress）→ localStorage
 |---|---|---|
 | `reviewedCount` | 有效记录中 `times > 0` 的题数（含选择题） | 仅统计题库中存在的 id |
 | `progressRate` | `reviewedCount / total` | 总题为 0 → `null`，UI 显示「—」 |
-| `masteryRate` | **仅简答题**：`shortKnow / (shortKnow + shortUnknown)` | 分母为 0 → `null` |
-| `choiceRate` | **仅选择题**：`choiceKnow / (choiceKnow + choiceUnknown)` | 分母为 0 → `null` |
+| `masteryRate` | **仅简答题**：`shortKnownTotal / shortTotal`（自评「会」的题 ÷ **全库简答**） | 无简答题 → `null` |
+| `choiceMasteryRate` | **仅选择题**：`choiceKnowCount / choiceTotal`（自评「会」的题 ÷ **全库选择**） | 无选择题 → `null` |
+| `choiceRate` | **仅选择题**：`choiceRightTotal / (choiceRightTotal + choiceWrongTotal)`（**累计**对错次数） | 没答过 → `null` |
 | `todayReviewedCount` | `lastReviewed` 落在本地时区今天的题数 | 含选择题 |
+| `dailyStats` | `{ "YYYY-MM-DD": n }`，**n 是当天练过的题目数**（同题重复只算 1） | 保留 400 天 |
 | 分类掌握度 | 该分类内**简答题**的 `know / (know + unknown)` | 该分类无简答 → `null` |
 
 - 百分比统一 `Math.round` 取整；`null` 一律渲染「—」，**不显示 0%**。
+  **例外**：分母是几千道题的覆盖率指标（`masteryRate` / `choiceMasteryRate`）走 `ratioPrecise` +
+  `formatPercentPrecise`，位数随量级自动调整（≥10% 整数 / 1–10% 一位小数 /
+  <1% 两位小数）。掌握 1 / 1096 显示 `0.09%` —— 取整会变成 `0%`，读起来像「一道都没掌握」。
 - **掌握率只算简答题，选择题单独算正确率** —— 两者的「会」含义不同，混在一起会让数字失真。
+- **三个指标分母不同，这是有意的**（2026-12 定型）：
+  - `masteryRate` 的分母是**全库简答题数**，衡量「背到没有」。原口径分母只含已自评的题，
+    只背 3 道且都答「会」会显示 100%，用户明确指出这不代表题库掌握程度。
+  - `choiceMasteryRate` 与 `masteryRate` **同算法**（覆盖率，分母是全库该类题数），
+    所以两个掌握率可以横向比较。它回答的是「2596 道选择题碰过多少」。
+  - `choiceRate` 的分子分母都是**累计作答次数**，衡量「做得准不准」，反复刷的题按真实次数加权。
+    原口径只看最后一次 `status`，错 4 次后蒙对也算「会」。
+- **`choiceMasteryRate` 与 `choiceRate` 必须并存，不要合成一个**：
+  只做 56 道且全对时 `choiceRate` = 100%，但全库还有 2540 道没碰过 ——
+  单看正确率会误以为选择题已经拿下。覆盖率与正确率各回答一半问题。
 - 错题本**由 `inWrong` 标记驱动**：答错 / 自评「不会」进入，之后任意方式连续答对 **3** 次才移出。
 - 未知 id 保留在 localStorage（便于题库回滚），但不参与统计与列表展示。
 
-**这三个指标必须在 `studyStore` 的 getters 里算，不允许各地各算。**
+**这几个指标必须在 `studyStore` 的 getters 里算，不允许各地各算。**
 
 ## 分类汇总型列表（`WrongView` / `FavoritesView`）
 
@@ -296,10 +311,30 @@ studyStore（records / favorites / progress）→ localStorage
 
 | key | 结构 |
 |---|---|
-| `oi_records` | `{ [id]: { status: "know"\|"unknown", times, lastReviewed, streak, inWrong } }` |
+| `oi_records` | `{ [id]: { status: "know"\|"unknown", times, lastReviewed, streak, inWrong, right, wrong } }` |
 | `oi_favorites` | `[id, ...]`（按收藏先后 push，展示倒序） |
 | `oi_settings` | `{ theme: "light"\|"dark"\|"system", studyMode }` |
 | `oi_progress` | `{ mode, studyMode, category, index, updatedAt }`（**仅顺序模式写**） |
+| `oi_daily_stats` | `{ "YYYY-MM-DD": n }`，n = 当天练过的**题目数**（同题重复只算 1），保留 400 天 |
+| `oi_daily_stats_backfilled` | `"1"`：历史回填已执行的标记，防止每次启动重复累加 |
+
+> **`right` / `wrong` 是累计对错次数**（2026-12 新增，选择题正确率的分母）。
+> 老记录没有这两个字段，`normalizeRecord` 按**保守假设**补齐：除最后一次外都算答错
+> （`wrong = times - 1`）。精确历史已不可知，往低估可控 —— 继续刷会自然修正，
+> 往高估则会让人误以为已经掌握。这段归一化逻辑不要删，删了老用户正确率会突然虚高。
+
+> **`oi_daily_stats` 为什么要单独存**：`oi_records` 每题只有一个 `lastReviewed`，
+> 同一道题刷 10 次也只留最后一次 —— 够算「今天刷了几题」，画不出「这一年每天练了多少」，
+> 而热力图要的正是逐日历史。
+>
+> 口径是**题目数**（同题当天重复只算 1），与 `todayReviewedCount` 一致；
+> 早期版本按「每次作答 +1」，会让「练习 35 题」实际表示 35 次作答，已修正。
+>
+> **历史回填**（`backfillDailyStatsOnce`，仅在 `oi_daily_stats` 为空时跑一次）：
+> 这个键是后来才加的，之前所有作答都没写进去，老用户升级后热力图会显示
+> 「练习 0 题」而顶部「今日练习」却有数。回填从 `records.lastReviewed` 反推，
+> **只能得到下界** —— 每题只剩最后一个时间戳，补不出同一题跨多日的历史；
+> 宁可少算（继续使用会自然修正），不虚构没发生的练习。
 
 ### sessionStorage（会话级，关标签页即清）
 
@@ -510,7 +545,7 @@ bankStore     ──► 题目数据 ──► views/components
 studyStore    ──► 记录/收藏/进度 ──► 统计 getters ──► 首页与「我的」
 ```
 
-**答题结果统一映射到 `know` / `unknown`**，所以「今日已刷数」无需按题型特殊处理。
+**答题结果统一映射到 `know` / `unknown`**，所以「今日练习数」无需按题型特殊处理。
 
 > **但题型决定「进不进哪些集合」** —— 这条规则在 `studyStore` 里集中实现，
 > 页面不要各自再判一遍：
