@@ -12,6 +12,29 @@ function isActive(item) {
   return route.path.startsWith(item.path + '/')
 }
 
+/**
+ * 切 Tab 用 **replace 而不是 push**（模板里那个 `replace` 属性）。
+ *
+ * ## 为什么（2026-12 用户反馈「赛博鬼打墙」）
+ *
+ * `router-link` 默认是 `push`，于是**每点一次 Tab 就压一条历史**。
+ * 实测 390×844：首页 → 题库 → 我的 → 题库 → 我的，
+ * `history.length` 从 2 一路涨到 6，然后按后退就在 `/bank` 和 `/me`
+ * 之间来回跳：「进入 a 退出 b 再进 c 退出到 b，继续退回 a」。
+ * 用户想的是「退一步」，实际退的是「上一次点过哪个 Tab」。
+ *
+ * ## 为什么 replace 是对的语义
+ *
+ * 底部 Tab 是**同级切换**，不是「进入下一层」。同级切换不该产生可回退的层级，
+ * 否则历史里会堆满用户根本不认为「去过」的中间态。
+ * iOS 原生 TabBar、以及所有规范实现都是这个做法：切 Tab 不写历史。
+ *
+ * 副作用是好的：从首页点「题库」再点「我的」，按一次后退直接回首页，
+ * 而不是先在 `/bank` 弹一下。
+ *
+ * 二级页面之间（如题库 → 题目详情）仍然是 push，那里「退一步」的语义成立。
+ * 守卫测试见 `tests/history-hygiene.test.js`。
+ */
 const items = computed(() => TAB_ITEMS)
 </script>
 
@@ -21,6 +44,7 @@ const items = computed(() => TAB_ITEMS)
       v-for="item in items"
       :key="item.path"
       :to="item.path"
+      replace
       class="tabbar__item"
       :class="{ 'tabbar__item--active': isActive(item) }"
       :aria-label="item.label"

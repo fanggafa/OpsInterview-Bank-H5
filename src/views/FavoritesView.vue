@@ -100,9 +100,17 @@ const detailMeta = computed(() => ({
 const detailList = computed(() => paginate(categoryList.value, detailMeta.value.page, PAGE_SIZE))
 const detailStartIndex = computed(() => (detailMeta.value.page - 1) * PAGE_SIZE)
 
+/**
+ * 进入某一分类的明细。
+ *
+ * `replace`：汇总 ↔ 明细是**同一页的两种视图**（共用 `/favorites`，
+ * 靠 `?category=` 区分），不是「进入下一层」。用 `push` 的话
+ * 进分类、返回、再进分类，历史里会一条条攒下重复的 `/favorites`，
+ * 浏览器后退时就会在同一个页面上反复弹（用户反馈的「赛博鬼打墙」）。
+ */
 function openCategory(category) {
   page.value = 1
-  router.push({ path: '/favorites', query: { category } })
+  router.replace({ path: '/favorites', query: { category } })
 }
 
 /**
