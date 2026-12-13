@@ -64,11 +64,14 @@ describe('个人资料页 · 结构', () => {
     expect(labels[5]).toContain('仓库链接')
   })
 
-  it('输入框预填当前值，不是空白', async () => {
+  it('输入框预填当前值：名称 / 格言有默认，联系方式为空', async () => {
     const { wrapper } = await mountProfile()
     expect(inputOf(wrapper, '名称').element.value).toBe(PROFILE_DEFAULTS.name)
     expect(inputOf(wrapper, '格言').element.value).toBe(PROFILE_DEFAULTS.motto)
-    expect(inputOf(wrapper, '邮箱').element.value).toBe(PROFILE_DEFAULTS.email)
+    // 微信 / QQ / 邮箱默认是空串，输入框就该是空的
+    expect(inputOf(wrapper, '微信').element.value).toBe('')
+    expect(inputOf(wrapper, 'QQ').element.value).toBe('')
+    expect(inputOf(wrapper, '邮箱').element.value).toBe('')
   })
 
   it('没有「保存」按钮 —— 失焦即存', async () => {
@@ -167,27 +170,57 @@ describe('个人资料页 · 提示与保护', () => {
   })
 
   /**
-   * placeholder 必须带「默认：」前缀（2026-12）。
+   * placeholder 分两类：**有默认值**的写「默认：xxx」，**没有的**写「选填」。
    *
-   * 真实踩到过：早先 placeholder 直接写默认值本身，
+   * 第一层是 2026-12 踩过的：早先 placeholder 直接写默认值本身，
    * 输入框空着却显示着「独学而无友，则孤陋而寡闻」，
    * 用户以为这格填好了，回卡片发现那一行不见了 —— 报「有默认信息怎么卡片不显示」。
    * 占位符是**建议值**，长得像已有值就是 bug。
+   *
+   * 第二层是同一批改默认值时冒出来的：微信 / QQ / 邮箱的默认值改成空串后，
+   * 无脑套 `默认：${DEFAULTS}` 会让占位符变成光秃秃一个「默认：」，
+   * 看着像渲染漏了个值。默认值不存在时就不该提「默认」二字。
    */
-  it('占位符带「默认：」前缀，不会被误读成已填内容', async () => {
+  it('占位符：有默认值的写「默认：」，没有的写「选填」', async () => {
     const { wrapper } = await mountProfile()
-    for (const label of ['名称', '格言', '仓库链接', '邮箱']) {
-      const input = inputOf(wrapper, label)
-      expect(input.attributes('placeholder')).toMatch(/^默认：/)
+
+    // 这三格有默认值
+    for (const label of ['名称', '格言', '仓库链接']) {
+      const ph = inputOf(wrapper, label).attributes('placeholder')
+      expect(ph).toMatch(/^默认：/)
+      // 「默认：」后面必须真的有内容
+      expect(ph.replace(/^默认：/, '').trim().length).toBeGreaterThan(0)
+    }
+
+    // 这三格默认是空串，不能再写「默认：」
+    for (const label of ['微信', 'QQ', '邮箱']) {
+      const ph = inputOf(wrapper, label).attributes('placeholder')
+      expect(ph).not.toMatch(/^默认：/)
+      // 空占位符也算不合格 —— 用户不知道该不该填
+      expect(ph.trim().length).toBeGreaterThan(0)
+      expect(ph).toContain('选填')
     }
   })
 
   it('每格标出「卡片上显示 / 隐藏」的实际后果', async () => {
     const { wrapper } = await mountProfile()
     const states = wrapper.findAll('.field__state')
-    // 六格默认都有值 → 六个「卡片上显示」
     expect(states).toHaveLength(6)
-    expect(states.every((s) => s.text() === '卡片上显示')).toBe(true)
+    /**
+     * 默认状态下不再是六个「显示」：名称 / 格言 / 仓库有值，
+     * 微信 / QQ / 邮箱是空串 —— 那三格应当是「卡片上隐藏」，
+     * 而且带 --off 类。否则用户看着六个「显示」，
+     * 回卡片只找到三行，又是「怎么没显示」。
+     */
+    const on = states.map((s) => s.text())
+    expect(on[0]).toBe('卡片上显示') // 名称
+    expect(on[1]).toBe('卡片上显示') // 格言
+    expect(on[2]).toBe('卡片上隐藏') // 微信
+    expect(on[3]).toBe('卡片上隐藏') // QQ
+    expect(on[4]).toBe('卡片上隐藏') // 邮箱
+    expect(on[5]).toBe('卡片上显示') // 仓库
+    expect(states[2].classes()).toContain('field__state--off')
+    expect(states[4].classes()).toContain('field__state--off')
 
     await inputOf(wrapper, '格言').setValue('')
     await flushPromises()

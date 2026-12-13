@@ -4,7 +4,9 @@ import AppHeader from '@/components/AppHeader.vue'
 import { PROFILE_LIMITS, PROFILE_DEFAULTS, useProfileStore } from '@/stores/profileStore'
 
 /**
- * 个人资料：编辑卡片上的名称、格言、仓库链接、邮箱。
+ * 个人资料：编辑卡片上的名称、格言、微信、QQ、邮箱、仓库链接。
+ * 对外统称「个人资料」—— 不写「格言 / 链接 / 邮箱」这类枚举，
+ * 字段一多就必然漏，也不利于以后加字段。
  *
  * ## 为什么单独一页而不是塞进 /settings
  *
@@ -39,14 +41,23 @@ const savedField = ref(null)
 let savedTimer = null
 
 /**
- * 占位符一律加「默认：」前缀。
+ * 占位符：**有默认值的写「默认：xxx」，没有的写「选填」**。
  *
  * 这是个**必须**的改造：早先 placeholder 直接写默认值本身，
  * 于是输入框空着、却显示着一整句「独学而无友，则孤陋而寡闻」，
  * 用户以为这格已经填好了，回到卡片发现那一行不见了 —— 看着像 bug，
  * 其实是这格根本没值。既然「空 = 不显示」是既定语义，
  * 输入框就不能把「建议值」画得像「已有值」。
+ *
+ * 2026-12 微信 / QQ / 邮箱的默认值改成空串之后，这里还多了一层：
+ * 不能再无脑拼「默认：${DEFAULTS}` —— 默认值是空的，占位符就成了
+ * 光秃秃一个「默认：」，看着像渲染漏了。没有默认值的格改说「选填」。
  */
+function placeholderOf(key) {
+  const def = PROFILE_DEFAULTS[key]
+  return def ? `默认：${def}` : '选填，留空则不显示'
+}
+
 /**
  * 字段顺序**与卡片上的显示顺序一致**：格言 → 微信 → QQ → 邮箱 → 仓库。
  *
@@ -59,42 +70,42 @@ const FIELDS = [
     key: 'name',
     label: '名称',
     hint: '显示在头像右边，建议用昵称；留空会回到默认名',
-    placeholder: `默认：${PROFILE_DEFAULTS.name}`,
+    placeholder: placeholderOf('name'),
     type: 'text',
   },
   {
     key: 'motto',
     label: '格言',
     hint: '个人卡上那一行座右铭；留空则卡片不显示这一行',
-    placeholder: `默认：${PROFILE_DEFAULTS.motto}`,
+    placeholder: placeholderOf('motto'),
     type: 'text',
   },
   {
     key: 'wechat',
     label: '微信',
     hint: '卡片上显示为「微信 你的号」；留空则不显示这一行',
-    placeholder: `默认：${PROFILE_DEFAULTS.wechat}`,
+    placeholder: placeholderOf('wechat'),
     type: 'text',
   },
   {
     key: 'qq',
     label: 'QQ',
     hint: '卡片上显示为「QQ 你的号」；留空则不显示这一行',
-    placeholder: `默认：${PROFILE_DEFAULTS.qq}`,
+    placeholder: placeholderOf('qq'),
     type: 'text',
   },
   {
     key: 'email',
     label: '邮箱',
     hint: '点卡片上那行会唤起邮件客户端；留空则不显示这一行',
-    placeholder: `默认：${PROFILE_DEFAULTS.email}`,
+    placeholder: placeholderOf('email'),
     type: 'email',
   },
   {
     key: 'repo',
     label: '仓库链接',
     hint: '点卡片上那行会新窗口打开；留空则不显示这一行',
-    placeholder: `默认：${PROFILE_DEFAULTS.repo}`,
+    placeholder: placeholderOf('repo'),
     type: 'url',
   },
 ]
@@ -180,11 +191,11 @@ const emailLooksWrong = computed(() => {
     </p>
 
     <!--
-      卡片信息全空时给一句提示 —— 否则用户进这一页看到四个输入框都空着，
+      卡片信息全空时给一句提示 —— 否则用户进这一页看到六个输入框都空着，
       回卡片也看不到任何信息，会以为是坏了。顺带把「一键恢复」放在手边。
     -->
     <p v-if="profile.isEmpty" class="hint hint--empty">
-      目前卡片上只有名称和状态行。点下面的「恢复默认资料」可以填回作者的格言 / 仓库 / 邮箱。
+      目前卡片上只有名称和状态行。点下面的「恢复默认资料」可以填回作者的格言 / 仓库。
     </p>
 
     <div class="fields">
