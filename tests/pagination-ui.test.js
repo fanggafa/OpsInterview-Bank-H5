@@ -240,18 +240,19 @@ describe('错题本 · 分类汇总 → 明细', () => {
     expect(wrapper.findAll('.cat__name').map((n) => n.text())).toEqual(CATS)
   })
 
-  it('每行显示该分类的错题数与「查看」按钮', async () => {
+  it('每格显示该分类的错题数与分类色', async () => {
     markWrongMulti(MULTI_CHOICE.length)
     const { wrapper } = await mountView(WrongView, '/wrong')
     // 行内只写数字（「道错题」由页头统说，不再逐行重复）
     expect(wrapper.findAll('.cat__count')[0].text()).toBe(String(PER_CAT))
-    expect(wrapper.findAll('.cat__act').map((b) => b.text())).toEqual(Array(CATS.length).fill('查看'))
+    // 2026-12 改成两列网格后去掉了「查看」按钮，整格可点（见下一个用例）
+    expect(wrapper.findAll('.cat__act')).toHaveLength(0)
   })
 
-  it('点「查看」进入该分类的明细，只显示这一类的题', async () => {
+  it('点整格进入该分类的明细，只显示这一类的题', async () => {
     markWrongMulti(MULTI_CHOICE.length)
     const { wrapper, router } = await mountView(WrongView, '/wrong')
-    await wrapper.findAll('.cat__act')[2].trigger('click')
+    await wrapper.findAll('.cat')[2].trigger('click')
     await flushPromises()
     await wrapper.vm.$nextTick()
 
@@ -281,13 +282,15 @@ describe('错题本 · 分类汇总 → 明细', () => {
   })
 
   /**
-   * 汇总行改版（2026-12，用户逐次确认后的最终形态）：
-   * **单行** —— 分类色圆点 + 分类名（分类色）+ 错题数（分类色）+「查看」。
+   * 汇总格改版（2026-12，两列网格）：
+   * 每格 = 分类色圆点 + 分类名（分类色）+ 错题数（分类色），**整格可点**。
    *
-   * 演进：比例横条 → 连对进度（理解偏差，已否掉）→ 单行纯文字。
-   * 进度条最终整体去掉：用户认为它「作用尴尬」，一个纯数字不需要再画一条长度。
+   * 演进：比例横条 → 连对进度（理解偏差，已否掉）→ 单行 +「查看」按钮
+   * → 两列网格、去掉按钮。用户反馈「高度太高，分类越多滑动成本越高」，
+   * 两列后行数减半；横向只有一半宽，再塞按钮分类名就没地方了，
+   * 于是改成整格可点（移动端本来也更好点）。
    */
-  it('汇总行是单行：圆点 + 名称 + 错题数 + 查看', async () => {
+  it('汇总格：圆点 + 名称 + 错题数，整格可点', async () => {
     markWrongMulti(MULTI_CHOICE.length)
     const { wrapper } = await mountView(WrongView, '/wrong')
     const cats = wrapper.findAll('.cat')
@@ -296,7 +299,6 @@ describe('错题本 · 分类汇总 → 明细', () => {
       expect(c.find('.cat__dot').exists()).toBe(true)
       expect(c.find('.cat__name').exists()).toBe(true)
       expect(c.find('.cat__count').exists()).toBe(true)
-      expect(c.find('.cat__act').exists()).toBe(true)
     }
   })
 
@@ -465,10 +467,10 @@ describe('收藏页 · 分类汇总 → 明细', () => {
     expect(wrapper.findAll('.cat__name').map((n) => n.text())).toEqual(CATS)
   })
 
-  it('点「查看」进入该分类明细', async () => {
+  it('点整格进入该分类明细', async () => {
     markFavMulti(MULTI_SHORT.length)
     const { wrapper, router } = await mountView(FavoritesView, '/favorites')
-    await wrapper.findAll('.cat__act')[1].trigger('click')
+    await wrapper.findAll('.cat')[1].trigger('click')
     await flushPromises()
     await wrapper.vm.$nextTick()
 
@@ -515,17 +517,18 @@ describe('收藏页 · 分类汇总 → 明细', () => {
   })
 
   /**
-   * 2026-12 收藏页与错题本对齐：单行布局、按收藏数降序、明细接分页。
+   * 2026-12 收藏页与错题本对齐：两列网格、按收藏数降序、明细接分页。
    * 两页结构一致，靠颜色区分（错题本红 / 收藏金）。
    */
-  it('汇总行是单行：圆点 + 名称 + 收藏数 + 查看', async () => {
+  it('汇总格：圆点 + 名称 + 收藏数，整格可点', async () => {
     markFavMulti(MULTI_SHORT.length)
     const { wrapper } = await mountView(FavoritesView, '/favorites')
     const first = wrapper.findAll('.cat')[0]
     expect(first.find('.cat__dot').exists()).toBe(true)
     expect(first.find('.cat__name').exists()).toBe(true)
     expect(first.find('.cat__count').exists()).toBe(true)
-    expect(first.find('.cat__act').exists()).toBe(true)
+    // 「查看」按钮随两列改版删除，整格可点
+    expect(first.find('.cat__act').exists()).toBe(false)
     // 两段式布局（名称与「N 道收藏」竖排）已随改版删除
     expect(first.find('.cat__info').exists()).toBe(false)
     expect(first.find('.cat__text').exists()).toBe(false)
@@ -537,6 +540,60 @@ describe('收藏页 · 分类汇总 → 明细', () => {
     const { wrapper } = await mountView(FavoritesView, '/favorites')
     expect(wrapper.find('.cat__bar').exists()).toBe(false)
     expect(wrapper.find('.cat__fill').exists()).toBe(false)
+  })
+
+  /**
+   * 两列网格（2026-12）。
+   *
+   * 用户反馈：「错题本和我的收藏分类页面排版是好看的，但高度还是太高了，
+   * 涉及的分类越多，移动端滑动成本越高」。
+   *
+   * 单列时 32 个分类 = 32 行 × 40px + 间距 ≈ 1623px，移动端要滑 2 屏多。
+   * 改成两列后行数减半，实测列表 1623px → 706px、整页 1726px → 844px（正好一屏）。
+   *
+   * 这里断言的是 **CSS 源码里的布局声明**，不是 DOM 结构 ——
+   * 单列时 `.cat` 也是 32 个、class 一个不差，能区分两种布局的只有列数。
+   * jsdom 不做 grid 布局计算，所以没法断言渲染后每行几个，
+   * 退一步直接校验「声明的确写成两列」，至少能在有人把 grid 改回单列时变红。
+   */
+  it.each([
+    ['FavoritesView', 'favorites'],
+    ['WrongView', 'wrong'],
+  ])('%s 分类数为奇数时为右下角的空槽补一个填充格', async (view) => {
+    const { readFileSync } = await import('node:fs')
+    const { resolve } = await import('node:path')
+    const src = readFileSync(resolve(process.cwd(), 'src/views', `${view}.vue`), 'utf8')
+
+    // 2026-12：分类数是奇数时右下角会空一格，露出容器边框色变成突兀的空洞。
+    // 试过让末格 `span 2`，用户否掉了（末行突然变成一整条，节奏不对）。
+    // 现在靠 `:has()` 在奇数时生成一个卡片色 `::after` 填进空槽。
+    // jsdom 不算布局，只能断言 CSS 源码里这条规则存在 —— 但它必须成对出现：
+    // `:has(> .cat:last-child:nth-child(odd))` 守卫 + `::after` 填充。
+    expect(src).toMatch(/\.list--cats:has\(> \.cat:last-child:nth-child\(odd\)\)::after\s*\{[^}]*\}/)
+    // 填充格必须与普通格同色，否则空槽还是能看到一块异色
+    // 注意用贪婪的 `.*`：`:has(...)` 内部有 `nth-child(odd)` 的括号，
+    // `[^)]*` 会在第一个 `)` 处提前收尾，匹配不到整条规则。
+    const filler = src.match(/\.list--cats:has\(.*?\)::after\s*\{([^}]*)\}/)
+    expect(filler, `${view} 里找不到填充格规则`).toBeTruthy()
+    expect(filler[1]).toContain('background: var(--c-card)')
+
+    // 横跨两列的旧方案要彻底移除，避免与填充格叠加成两个视觉修正。
+    // 只看**声明**（`grid-column: span 2;` 带分号），不看注释里的历史描述。
+    expect(src).not.toMatch(/grid-column:\s*span 2\s*;/)
+  })
+
+  it.each([
+    ['FavoritesView', 'favorites'],
+    ['WrongView', 'wrong'],
+  ])('%s 的分类汇总声明为两列网格', async (view) => {
+    const { readFileSync } = await import('node:fs')
+    const { resolve } = await import('node:path')
+    // vitest 的根是项目根目录；不用 import.meta.url（在 jsdom 环境下会解析错）
+    const src = readFileSync(resolve(process.cwd(), 'src/views', `${view}.vue`), 'utf8')
+    const block = src.match(/\.list\.list--cats\s*\{[^}]*\}/)
+    expect(block, `${view} 里找不到 .list.list--cats 规则`).toBeTruthy()
+    expect(block[0]).toContain('display: grid')
+    expect(block[0]).toMatch(/grid-template-columns:\s*repeat\(2,/)
   })
 
   it('收藏数只显示数字，不重复写「道收藏」', async () => {
