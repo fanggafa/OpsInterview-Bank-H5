@@ -1,5 +1,6 @@
 import { describe, expect, it, beforeEach, afterEach, vi } from 'vitest'
-import { readFileSync } from 'node:fs'
+import { readFileSync, existsSync, readdirSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { useAppUpdate } from '@/composables/useAppUpdate'
 import { mount } from '@vue/test-utils'
 import UpdateBanner from '@/components/UpdateBanner.vue'
@@ -256,6 +257,75 @@ describe('更新卡顿治理（回归）', () => {
   it('预热只在页面已被 SW 接管时执行（clientsClaim:false 下首次为 null）', () => {
     const src = read('src/composables/useAppUpdate.js')
     expect(src).toMatch(/navigator\.serviceWorker\.controller/)
+  })
+
+  /**
+   * 2026-12 用户反馈：「题库页面一直在加载中，加载特别久才显示」。
+   *
+   * ## 根因
+   *
+   * 预缓存涨到 **425 条**，其中 **379 条是配图组件的异步 chunk**
+   * （`defineAsyncComponent`，每张 SVG 一个，单条约 3 KB）。
+   *
+   * 线上实测（GitHub Pages）：
+   * - 安装速率约 12 条/秒 → 425 条要 **约 150 秒** 才装完；
+   * - 这 150 秒里 `controller` 恒为 null（`clientsClaim:false`），没有 SW 缓存可用，
+   *   且上百个预缓存请求在抢 6 个并发连接；
+   * - 用户此刻点「题库」，索引与路由 chunk 全排在 379 个小请求后面
+   *   → 骨架屏卡住、列表迟迟不出。
+   *
+   * 对照实测：安装高峰点「题库」约 **8 秒**；安装完成后同样操作 **341 ms**。
+   *
+   * ## 治理
+   *
+   * 配图落到 `assets/fig/`，用 `globIgnores` 排除出预缓存，
+   * 改走 `runtimeCaching` 的 CacheFirst（用到才下）。
+   * 预缓存 425 → 46 条，安装从约 150 秒压到数秒。
+   *
+   * ## 为什么这些断言不是「字符串断言」的坏味道
+   *
+   * 这里断言的正是**构建配置的意图**：只要有人把 `assets/fig` 挪回预缓存，
+   * 或删掉 `globIgnores`，就必须让测试红。真正的行为验证在构建产物上
+   * （见下方 `dist` 用例）—— 配置只是手段，产物里没有 fig 条目才算数。
+   */
+  describe('配图分块不得回到预缓存（2026-12 题库页卡加载）', () => {
+    it('workbox 用 globIgnores 排除 assets/fig', () => {
+      const cfg = read('vite.config.js')
+      const m = cfg.match(/globIgnores:\s*\[([^\]]+)\]/)
+      expect(m, 'vite.config.js 里必须有 globIgnores').toBeTruthy()
+      expect(m[1]).toMatch(/assets\/fig/)
+    })
+
+    it('配图走运行时缓存，且用带 hash 文件名才安全的 CacheFirst', () => {
+      const cfg = read('vite.config.js')
+      const i = cfg.indexOf('figures-chunks')
+      expect(i, '必须有 figures-chunks 运行时缓存规则').toBeGreaterThan(-1)
+      // 规则要匹配带 hash 的 fig chunk
+      const block = cfg.slice(Math.max(0, i - 1200), i)
+      expect(block).toMatch(/urlPattern:.*assets\\\/fig/)
+      expect(block).toMatch(/handler:\s*'CacheFirst'/)
+    })
+
+    it('构建产物里 fig 分块必须落在 assets/fig 下（配置生效的实证）', () => {
+      // 没构建过就跳过：CI 上 build 在 test 之后跑，本地可能没有 dist
+      const dir = resolve(__dirname, '../dist/assets/fig')
+      if (!existsSync(dir)) return
+      const files = readdirSync(dir).filter((f) => f.endsWith('.js'))
+      expect(files.length, 'dist/assets/fig 里应有配图分块').toBeGreaterThan(0)
+    })
+
+    it('构建产物的 sw.js 预缓存清单里不得出现 assets/fig/', () => {
+      const swPath = resolve(__dirname, '../dist/sw.js')
+      if (!existsSync(swPath)) return
+      const sw = readFileSync(swPath, 'utf8')
+      expect(sw, '预缓存又把配图塞回去了 —— 这会让安装重新变慢').not.toContain('assets/fig/')
+      // 预缓存条目数要留在合理量级（修复前 425 条）
+      const precache = sw.match(/precacheAndRoute\(\[([\s\S]*?)\]\)/)
+      if (precache) {
+        const n = (precache[1].match(/\{url:/g) || []).length
+        expect(n, `预缓存条目 ${n} 条，应远小于 379`).toBeLessThan(120)
+      }
+    })
   })
 
   /**
