@@ -518,7 +518,7 @@ npm run next-version -- --type feat # 还没提交时显式指定类型
 
 | 位置 | 来源 |
 | --- | --- |
-| 设置页「关于」`v1.4.2` | `vite.config.js` 构建期注入 `__APP_VERSION__` |
+| 设置页「关于」`v1.4.3` | `vite.config.js` 构建期注入 `__APP_VERSION__` |
 | 首页右上角版本徽标 | 同上（`VersionBadge`） |
 | 设置页复制文本 | 版本 + `git rev-parse --short HEAD` + 构建时间 |
 
@@ -601,6 +601,23 @@ npm run next-version -- --type feat # 还没提交时显式指定类型
 > 第三条件之所以要**反向**断言，是因为早先的 `grep -q 'answers' dist/sw.js`
 > 在分片移出 precache 后**仍然通过** —— 它命中的只是缓存名 `answers-shards`，
 > 等于什么都没验证。这类「假通过」的断言比没有断言更危险。
+
+### 读预缓存必须带 `ignoreSearch`（2026-12 二次回归）
+
+Workbox 存预缓存时把 revision 拼进查询串，键名实际是
+`index.html?__WB_REVISION__=aedb5520…`。而 `cache.match('index.html')`
+默认按**整条 URL（含 search）** 精确比对 —— 不带 query 的字面量**必然 MISS**。
+
+这个坑真实发生过：v1.4.1 的「硬刷新后 F5 不退回旧版」自愈逻辑因此
+`isPrecachedShellStale()` 恒为 `false`，整条分支一次也没执行，用户看到的
+现象和修复前一模一样。**代码写对了，取数取不到。**
+
+所以凡是读预缓存里的外壳，一律走 `matchPrecachedShell()`：
+先 `ignoreSearch: true`，再扫 `cache.keys()` 按 pathname 兜底。
+
+> **教训**：v1.4.1 配的测试全在比源码字符串（`toContain('healStaleShell')`），
+> 只证明「代码里有这段」，不证明「这段跑得出正确结论」。
+> 现在补的用例用**带 revision 的真实键名**驱动，并在旧实现上验证过会红。
 
 测试：`tests/pwaUpdate.test.js`。
 
