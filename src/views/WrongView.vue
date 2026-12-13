@@ -346,8 +346,9 @@ const headerBackTo = computed(() => (inCategory.value ? '/wrong' : '/'))
   display: flex;
   width: fit-content;
   align-items: center;
-  /* 下边距 14px：原来 6px 时下面那行规则说明贴着胶囊，看着被压住了 */
-  margin: 0 auto 14px;
+  /* 顶部 12px：原来上边距是 0，胶囊紧贴页头，看着像被压住了。
+     下边距 14px：原来 6px 时下面那行规则说明贴着胶囊。 */
+  margin: 12px auto 14px;
   padding: 6px 12px;
   border-radius: 999px;
   background: var(--c-bg);

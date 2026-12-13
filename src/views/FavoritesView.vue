@@ -446,9 +446,10 @@ watch(detailMeta, (m) => {
   display: flex;
   width: fit-content;
   align-items: center;
-  /* 16px 而不是错题本的 14px：这一页统计条下面直接就是卡片，
+  /* 顶部 12px：原来上边距是 0，胶囊紧贴页头，看着像被压住了。
+     下 16px 而不是错题本的 14px：这一页统计条下面直接就是卡片，
      没有 `.rule` 那行文字过渡，留白要更大一点才不贴。 */
-  margin: 0 auto 16px;
+  margin: 12px auto 16px;
   padding: 6px 12px;
   border-radius: 999px;
   background: var(--c-bg);
