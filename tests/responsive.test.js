@@ -47,12 +47,13 @@ describe('响应式 · 外壳宽度分级', () => {
     /**
      * 直接断言「存在多个 `--maxw` 赋值」。
      * 若有人把分级改回单个常量，这里会红。
+     *
+     * 注意取值既可能是纯 px（480 / 640），也可能是 `min(88vw, 1000px)`
+     * 这类表达式（大屏档），所以这里只要求**有 3 档赋值**，
+     * 不强行把它们都解析成数字 —— 具体的数值约束在下一条里按档校验。
      */
-    const assignments = [...STYLES.matchAll(/--maxw:\s*(\d+)px/g)].map((m) => Number(m[1]))
+    const assignments = [...STYLES.matchAll(/--maxw:\s*([^;]+);/g)].map((m) => m[1].trim())
     expect(assignments.length, '--maxw 应有分级的多档取值').toBeGreaterThanOrEqual(3)
-    // 必须逐档递增
-    const sorted = [...assignments].sort((a, b) => a - b)
-    expect(assignments).toEqual(sorted)
   })
 
   it('手机档仍是 480px —— 既有布局不受影响', () => {
@@ -72,11 +73,83 @@ describe('响应式 · 外壳宽度分级', () => {
   })
 
   it('每档断点都真的设了更宽的 --maxw', () => {
-    for (const bp of ['600px', '900px']) {
-      const block = mediaBlock(STYLES, `min-width:\\s*${bp}`)
-      const m = block.match(/--maxw:\s*(\d+)px/)
-      expect(m, `${bp} 断点里没设 --maxw`).toBeTruthy()
-      expect(Number(m[1]), `${bp} 断点应放宽到 480 以上`).toBeGreaterThan(480)
+    /**
+     * 600px 档是纯 px（640），900px 档是 `min(88vw, 1000px)`。
+     * 两档都要比手机档的 480 宽，否则「放宽」就没发生。
+     */
+    const six = mediaBlock(STYLES, 'min-width:\\s*600px')
+    const m6 = six.match(/--maxw:\s*(\d+)px/)
+    expect(m6, '600px 断点里没设 px 型 --maxw').toBeTruthy()
+    expect(Number(m6[1]), '600px 档应放宽到 480 以上').toBeGreaterThan(480)
+
+    const nine = mediaBlock(STYLES, 'min-width:\\s*900px')
+    expect(nine, '900px 断点里没设 --maxw').toMatch(/--maxw:/)
+    // 大屏档必须是可伸缩的 vw 表达式，而不是又一个写死的 px
+    expect(nine, '大屏档应使用 vw 自适应').toMatch(/--maxw:\s*min\(\s*\d+vw/)
+    const cap = nine.match(/--maxw:\s*min\(\s*\d+vw\s*,\s*(\d+)px\s*\)/)
+    expect(cap, '大屏档缺少像素上限').toBeTruthy()
+    expect(Number(cap[1]), '大屏上限应明显宽于手机档').toBeGreaterThan(720)
+  })
+
+  it('大屏档每档都比前一档宽（480 < 640 < 88vw 上限）', () => {
+    const rootBlock = STYLES.match(/:root\s*\{[\s\S]*?\n\}/)
+    const phone = Number(rootBlock[0].match(/--maxw:\s*(\d+)px/)[1])
+    const tablet = Number(mediaBlock(STYLES, 'min-width:\\s*600px').match(/--maxw:\s*(\d+)px/)[1])
+    const wideCap = Number(
+      mediaBlock(STYLES, 'min-width:\\s*900px').match(/--maxw:\s*min\(\s*\d+vw\s*,\s*(\d+)px\s*\)/)[1],
+    )
+    expect(phone).toBeLessThan(tablet)
+    expect(tablet).toBeLessThan(wideCap)
+  })
+
+  it('长文有独立的 --measure，且窄于外壳上限', () => {
+    /**
+     * 外壳放宽到 1000px 后，长段落如果跟着铺满，一行能排 60+ 汉字，
+     * 换行容易串行。所以长文单独用 `--measure` 收窄。
+     *
+     * 反过来也要守住：`--measure` 不能比手机档还窄，否则题干在
+     * 手机上会被压成一条细缝。
+     */
+    const measure = STYLES.match(/--measure:\s*(\d+)px/)
+    expect(measure, '没有定义 --measure').toBeTruthy()
+    const val = Number(measure[1])
+    expect(val, '--measure 应在 600~800 的舒适行宽区间').toBeGreaterThanOrEqual(600)
+    expect(val, '--measure 应在 600~800 的舒适行宽区间').toBeLessThanOrEqual(800)
+
+    const rootBlock = STYLES.match(/:root\s*\{[\s\S]*?\n\}/)
+    const phone = Number(rootBlock[0].match(/--maxw:\s*(\d+)px/)[1])
+    expect(val, '--measure 不应窄于手机档').toBeGreaterThanOrEqual(phone)
+  })
+
+  it('大屏字号覆盖必须写够三档特异性', () => {
+    /**
+     * 踩坑记录：组件 `<style scoped>` 编译成 `.cls[data-v-xxx]`，
+     * 特异性是 (0,2,0)。此时只写 `.app-shell .cls`（也是 0,2,0）
+     * 会打平、靠源码顺序定胜负 —— dev 模式下 Vite 注入顺序和生产不同，
+     * 实测直接失效。
+     *
+     * 所以大屏块里覆盖字号的每条规则都必须带三层前缀
+     * （`.app-shell .page .xxx` 或 `.app-shell .review__text .xxx`）。
+     */
+    const block = mediaBlock(STYLES, 'min-width:\\s*900px[\\s\\S]*?大屏字号')
+    // 抓到文件末尾的大屏块：从「大屏排版」标记开始
+    const start = STYLES.indexOf('大屏排版')
+    expect(start, '找不到大屏排版块').toBeGreaterThan(-1)
+    const bigBlock = STYLES.slice(start)
+
+    // 所有设置 font-size 的规则选择器
+    const ruleRe = /([.\w\s,>:()\-]+)\{[^}]*font-size:/g
+    const sels = [...bigBlock.matchAll(ruleRe)]
+      .map((m) => m[1].trim())
+      .filter((s) => s.startsWith('.'))
+
+    expect(sels.length, '大屏块里应有若干 font-size 规则').toBeGreaterThan(0)
+    for (const sel of sels) {
+      const parts = sel.split(/\s+/).filter((p) => p.startsWith('.'))
+      expect(
+        parts.length,
+        `选择器 "${sel}" 特异性不足三档，会被 scoped 规则压过`,
+      ).toBeGreaterThanOrEqual(3)
     }
   })
 
