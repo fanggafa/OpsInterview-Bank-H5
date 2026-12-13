@@ -194,6 +194,32 @@ export default defineConfig({
         globPatterns: ['**/*.{js,css,html,svg,woff2,png,ico}'],
 
         /**
+         * 配图分块**不进预缓存**（2026-12 修复「题库页一直加载中」）。
+         *
+         * ## 真实故障
+         *
+         * 预缓存条目一度达到 **425 条**，其中 **379 条是配图组件的异步 chunk**
+         * （每张 SVG 一个，单条约 3 KB）。GitHub Pages 上实测：
+         *
+         * - 安装速率约 **12 条/秒**，425 条要跑 **约 150 秒** 才装完；
+         * - 这 150 秒里没有 SW 缓存可用（`clientsClaim:false`，controller 为 null），
+         *   同时还有上百个预缓存请求在抢占 6 个并发连接；
+         * - 用户此刻点「题库」，`questions-index.json` 与 `BankView` 路由 chunk
+         *   全排在这 379 个小请求后面 —— 表现为**骨架屏卡住、列表迟迟不出**。
+         *
+         * 实测对照：安装高峰点「题库」列表 **约 8 秒**才出现；安装完成后同样操作 **341 ms**。
+         *
+         * ## 为什么配图可以移出
+         *
+         * 配图只在**看某道题的解析**时才渲染，不是首屏必需，
+         * 和答案分片的性质完全一致 —— 用 `runtimeCaching` 的 CacheFirst，
+         * 用户真的翻到那张图时自然缓存下来，第二次就离线可用。
+         *
+         * 移出后预缓存降到 **约 46 条**，安装时间从约 150 秒压到**数秒**。
+         */
+        globIgnores: ['**/assets/fig/**'],
+
+        /**
          * 索引单独放回预缓存。
          *
          * `globPatterns` 去掉了 json，但 `questions-index.json`（原始 609 KB / gzip 151 KB）是**首屏必需**的：
@@ -297,6 +323,32 @@ export default defineConfig({
               cacheableResponse: { statuses: [0, 200] },
             },
           },
+          /**
+           * 配图分块：按需缓存（CacheFirst）。
+           *
+           * 这些是 `assets/fig/*.js`，被 `globIgnores` 排除出预缓存
+           * （原因见上方 globIgnores 处的大段说明）。
+           *
+           * 用 CacheFirst 而不是 NetworkFirst：文件名带 content hash，
+           * 内容一变文件名就变，不存在「缓存到旧内容」的问题 ——
+           * 这正是 CacheFirst 最安全的适用场景。
+           *
+           * `maxEntries` 给 400：现有 379 张图，留一点余量。
+           * 超出时 workbox 按 LRU 淘汰，用户最常看的图会留在缓存里。
+           */
+          {
+            urlPattern: /\/assets\/fig\/.*\.js$/,
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'figures-chunks',
+              expiration: {
+                maxEntries: 400,
+                // 带 hash 的文件名不会变，一年也不会「过期」；这条只是兜底清理
+                maxAgeSeconds: 60 * 60 * 24 * 365,
+              },
+              cacheableResponse: { statuses: [0, 200] },
+            },
+          },
         ],
 
         // 单个文件上限 6 MB：留给将来可能变大的索引，分片最大 gzip 60 KB
@@ -322,6 +374,31 @@ export default defineConfig({
   // 兼容微信内置浏览器 / 老 X5 内核
   build: {
     target: 'es2018',
+    rollupOptions: {
+      output: {
+        /**
+         * 把 379 个配图组件分块单独落到 `assets/fig/` 下。
+         *
+         * ## 为什么按目录区分
+         *
+         * 配图是 `defineAsyncComponent`（见 `src/components/figures/index.js`），
+         * 每张图一个独立 chunk。改名之前它们和路由 chunk 混在 `assets/` 里，
+         * 无法在 Workbox 的 glob 里区分 —— 只能要么全预缓存、要么全不缓存。
+         *
+         * 落到独立子目录后，`globIgnores` 一句 `assets/fig/**` 就能把它们
+         * 整体排除出预缓存（见下方 workbox 注释）。
+         *
+         * 注意 Windows 的 `facadeModuleId` 是反斜杠路径，先归一化再判断。
+         */
+        chunkFileNames(chunkInfo) {
+          const id = String(chunkInfo.facadeModuleId || '').replace(/\\/g, '/')
+          if (id.includes('/components/figures/')) {
+            return 'assets/fig/[name]-[hash].js'
+          }
+          return 'assets/[name]-[hash].js'
+        },
+      },
+    },
   },
   server: {
     host: '127.0.0.1',

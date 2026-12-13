@@ -621,6 +621,33 @@ Workbox 存预缓存时把 revision 拼进查询串，键名实际是
 
 测试：`tests/pwaUpdate.test.js`。
 
+### 配图分块不得进预缓存（2026-12 题库页卡加载）
+
+用户反馈：「题库页面一直在加载中，加载特别久才显示」。
+
+**不是**加载逻辑的问题，是**预缓存条目爆炸**：预缓存涨到 425 条，
+其中 **379 条是配图组件的异步 chunk**（`defineAsyncComponent`，每张 SVG 一个，约 3 KB）。
+GitHub Pages 实测安装速率约 12 条/秒 → **425 条约需 150 秒**装完。
+
+这 150 秒里 `clientsClaim:false` 导致 `controller` 恒为 null，
+**没有任何 SW 缓存可用**，同时上百个预缓存请求在抢 6 个并发连接。
+用户此刻点「题库」，索引与路由 chunk 全排在 379 个小请求后面。
+
+实测对照（线上）：安装高峰点「题库」**约 16 秒**才出列表；安装完成后同样操作 **341 ms**。
+
+**修法**：配图落到 `assets/fig/`（`chunkFileNames` 按 `components/figures/` 分流），
+`globIgnores: ['**/assets/fig/**']` 排除出预缓存，改走 `runtimeCaching` 的
+CacheFirst（`figures-chunks`）—— 用到才下，带 hash 的文件名让 CacheFirst 完全安全。
+
+预缓存 **425 → 46 条（439 KiB）**；模拟 450 ms 延迟实测安装 **2.4 秒**，
+安装期间点「题库」**346 ms**。
+
+> **教训**：预缓存条目数本身就是性能指标。`defineAsyncComponent` 会把每个组件
+> 拆成独立 chunk，379 个组件就是 379 次预缓存请求 —— 拆得越细，安装越慢。
+> 判断标准不是「文件多大」，而是「**首屏是否真的需要**」。
+
+测试：`tests/pwaUpdate.test.js`（`配图分块不得回到预缓存`），并断言构建产物 `sw.js` 里不含 `assets/fig/`。
+
 ## 安装到手机桌面
 
 **线上地址**：https://fanggafa.github.io/OpsInterview-Bank-H5/
