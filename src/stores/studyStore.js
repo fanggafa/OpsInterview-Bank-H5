@@ -492,12 +492,19 @@ export const useStudyStore = defineStore('study', () => {
   }
 
   /**
-   * 今日作答次数 +1，并顺手裁掉 400 天以前的数据。
+   * 今日作答次数 +1，**永久保留**历史。
    *
    * 计数发生在**每次作答**（`mark`），不是每题首次作答 ——
    * 热力图表达的是「投入了多少次练习」，同一道题反复刷也是练。
+   *
+   * ## 为什么不再裁剪（2026-12）
+   *
+   * 原先超过 400 天的键会在每次写入时被删掉，理由是「热力图最多看一年」。
+   * 但那是**界面能力**，不是**数据该有的寿命** —— 结果是用户练了两年，
+   * 回头翻「2026 全年」时前半年的格子是空的，看起来像那段时间没学过。
+   * 日计数一天一条，一年 365 个键、约 12KB，留十年也不到 120KB，
+   * 完全不值得为这点空间丢历史。
    */
-  const MAX_DAILY_AGE_DAYS = 400
 
   /**
    * 从 `records` 回填历史日计数（**只跑一次**）。
@@ -534,12 +541,11 @@ export const useStudyStore = defineStore('study', () => {
 
     // 只在「一份日计数都没有」时回填，避免覆盖真实数据
     if (Object.keys(dailyStats.value).length === 0) {
-      const cutoffKey = toDateKey(Date.now() - MAX_DAILY_AGE_DAYS * 24 * 60 * 60 * 1000)
       const next = {}
+      // 不再按 400 天裁剪：`records` 里能翻到多早，就补到多早
       Object.values(records.value).forEach((rec) => {
         if (!rec?.lastReviewed) return
         const key = toDateKey(rec.lastReviewed)
-        if (key < cutoffKey) return
         next[key] = (next[key] || 0) + 1
       })
       if (Object.keys(next).length > 0) {
@@ -556,11 +562,14 @@ export const useStudyStore = defineStore('study', () => {
   }
 
   /**
-   * 当天练过的题目数 +1，并顺手裁掉 400 天以前的数据。
+   * 当天练过的题目数 +1，历史**永久保留**。
    *
    * 计数口径是**题目**：同一道题当天反复刷只算 1 题。
    * 与「今日已刷」`todayReviewedCount`（去重后的题目数）保持一致 ——
    * 两个数字都在说「今天练了多少题」，口径必须相同，否则首页和热力图对不上。
+   *
+   * 这里原先会删掉 400 天以前的键，2026-12 去掉了：删了之后热力图
+   * 翻到去年会出现「明明练过却是空格子」，而省下的空间可以忽略不计。
    *
    * @param {number} [lastReviewed] 这道题上一次作答的时间戳，用来判断今天是否已计过
    */
@@ -570,13 +579,6 @@ export const useStudyStore = defineStore('study', () => {
 
     const key = toDateKey()
     const next = { ...dailyStats.value, [key]: (dailyStats.value[key] || 0) + 1 }
-
-    // 裁掉过老的数据（热力图最多显示一年，留 400 天富余）
-    const cutoff = Date.now() - MAX_DAILY_AGE_DAYS * 24 * 60 * 60 * 1000
-    const cutoffKey = toDateKey(cutoff)
-    Object.keys(next).forEach((k) => {
-      if (k < cutoffKey) delete next[k]
-    })
 
     dailyStats.value = next
     writeJSONThrottled(STORAGE_KEYS.DAILY_STATS, next)

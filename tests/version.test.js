@@ -43,25 +43,21 @@ describe('版本标识 · 不能硬编码', () => {
     expect(src).toContain('APP_VERSION')
   })
 
-  it('「我的」页底部也展示版本', () => {
-    const src = read('src/views/MeView.vue')
-    expect(src).toContain("@/utils/version")
-    expect(src).toContain('APP_VERSION')
-    // 有对应的模板节点
-    expect(src).toMatch(/class="version"/)
-  })
-
-  it('「我的」页版本条只显 `vX.Y.Z`，不带 sha 和构建日期', () => {
+  it('「我的」页不再挂版本条（版本只在设置页与首页徽标）', () => {
     /**
-     * 两轮演进，别退回去：
+     * 三轮演进，别退回去：
      *
      * ① 最早是 `v1.0.0 · ae245d1 · 2026-11-27 14:22` —— 日期长得像右上角的时钟，
      *    会被误读成「当前时间」。
      * ② 之后改成 `v1.0.0 · ae245d1` —— 但版本号现在每个 PR 都动，
-     *    sha 每次都变，对用户就是纯噪声：他只需要知道「我这是 v1.42.0」。
+     *    sha 每次都变，对用户就是纯噪声。
+     * ③ 再后来只留 `v1.4.0`，仍挂在页面最底部。
+     * ④ 2026-12 连这一行也去掉了：查版本的真实时刻是「界面看着不对、
+     *    想确认自己是哪一版」，而那时用户正卡在页面顶部附近，
+     *    翻不到热力图 + 学习分析之后的页脚。
      *
-     * 精确信息没有消失，只是挪到了需要它的地方：设置页点版本行可一键复制
-     * 「版本 + sha + 构建时间」。
+     * 精确信息没有消失，只是都挪到了会去找它的地方：
+     * 设置页「关于」可一键复制「版本 + sha + 构建时间」，首页标题有版本徽标。
      */
     const src = read('src/views/MeView.vue')
 
@@ -71,15 +67,16 @@ describe('版本标识 · 不能硬编码', () => {
      * 按第一个切会把整个页面主体都切掉，测试变成永远通过的空断言。
      */
     const tpl = src.slice(src.indexOf('<template>'), src.lastIndexOf('</template>'))
-    // 模板里不能出现 sha / 构建时间
+    // 模板里不能出现 sha / 构建时间 / 版本号
     expect(tpl).not.toContain('builtAtText')
     expect(tpl).not.toContain('formatBuiltAt')
     expect(tpl).not.toContain('APP_SHA')
     expect(tpl).not.toContain('VERSION_LABEL')
+    expect(tpl).not.toContain('APP_VERSION')
+    expect(tpl).not.toContain('v{{')
     expect(src).not.toContain('version__time')
-
-    // 就显版本号本身
-    expect(tpl).toContain('v{{ APP_VERSION }}')
+    // 也不再引 APP_VERSION —— 引了不用等于留了个随时会被塞回模板的口子
+    expect(src).not.toMatch(/import\s*\{[^}]*APP_VERSION/)
   })
 })
 

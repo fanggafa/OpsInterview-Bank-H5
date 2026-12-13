@@ -76,19 +76,59 @@ describe('StudyHeatmap · 半年切换', () => {
     expect(wrapper.find('.heatmap__switch-btn--on').text()).toBe('上半年')
   })
 
-  it('统计只算当前半年内的数据', async () => {
+  /**
+   * 统计行是**全年**合计，切上下半年不动它。
+   *
+   * 这个用例原先叫「统计只算当前半年内的数据」，断言切到上半年后
+   * 「10」变成「99」—— 它把 bug 当成规格锁住了。实际表现是：
+   * 左侧胶囊写着「2026 年」，右侧却只算一半，切一下就跳数。
+   * 用户原话：「这个不应该是全计吗」。
+   *
+   * 现在的口径：胶囊标哪一年，统计行就是那一年的全年合计。
+   * 半年维度的量交给网格本身表达。
+   */
+  it('统计是全年合计，切换上下半年不改变数字', async () => {
     const wrapper = mountHeatmap({
-      [daysAgo(1)]: 10, // 12 月，属于下半年
+      [daysAgo(1)]: 10, // 12 月，下半年
       '2026-03-10': 99, // 上半年
-      '2025-12-20': 50, // 去年下半年，不属于今年任何半年
+      '2025-12-20': 50, // 去年，不属于 2026
     })
 
-    // 默认下半年：只算 10
-    expect(wrapper.find('.heatmap__stats').text()).toContain('10')
+    // 下半年：全年 = 10 + 99 = 109
+    expect(wrapper.find('.heatmap__num').text()).toBe('109')
 
     await wrapper.findAll('.heatmap__switch-btn')[0].trigger('click')
-    // 切到上半年：只算 99
-    expect(wrapper.find('.heatmap__stats').text()).toContain('99')
+    // 切到上半年，数字仍然是全年 109，不能变成只剩上半年的 99
+    expect(wrapper.find('.heatmap__num').text()).toBe('109')
+    expect(wrapper.find('.heatmap__switch-btn--on').text()).toBe('上半年')
+  })
+
+  it('切到上半年时，上半年的数已包含在全年里（不会比它小）', async () => {
+    const wrapper = mountHeatmap({
+      [daysAgo(1)]: 10,
+      '2026-03-10': 99,
+      '2026-04-01': 1,
+    })
+    const nums = () => wrapper.findAll('.heatmap__num').map((n) => Number(n.text()))
+    const [totalAll, daysAll] = nums()
+    expect(totalAll).toBe(110)
+    expect(daysAll).toBe(3)
+
+    await wrapper.findAll('.heatmap__switch-btn')[0].trigger('click')
+    const [totalAfter, daysAfter] = nums()
+    expect(totalAfter).toBe(totalAll)
+    expect(daysAfter).toBe(daysAll)
+  })
+
+  it('统计行标明口径：当年是「今年」，往年是「全年」', async () => {
+    // 给去年放一条数据，箭头才可翻（无数据时默认禁用，见「年份切换」那组）
+    const wrapper = mountHeatmap({ '2025-06-01': 3 })
+    // 当年只过到今天，「全年」不成立
+    expect(wrapper.find('.heatmap__stats-scope').text()).toBe('今年')
+
+    // 翻到去年：365 天都在了，才是真正的「全年」
+    await wrapper.findAll('.heatmap__year-btn')[0].trigger('click')
+    expect(wrapper.find('.heatmap__stats-scope').text()).toBe('全年')
   })
 
   /**
@@ -196,8 +236,17 @@ describe('StudyHeatmap · 配色与标记', () => {
    * 半年视图一屏只有 6 个月标签，字号小到 9px 时几乎读不出来，
    * 用户反馈过两次「字太小」。这里直接读源码锁住下限 ——
    * jsdom 不解析 scoped style，getComputedStyle 拿到的是 NaN。
+   *
+   * ## 2026-12：星期列单独降到 11px，下限跟着拆开
+   *
+   * 两条断言本是同一个 12px 下限，但两者约束的来源不同：
+   * 月份标签横跨在上方、是「内容」，掉到 11px 会把「12月」糊掉；
+   * 星期列挤在左侧 16px 一列里、只是「刻度」，12px 时「一」的墨迹几乎
+   * 顶满列宽、和旁边格子抢注意力。用户明确要求星期列小 1px，
+   * 所以把星期列的下限单独放到 11px —— 仍是「能读出来」的尺寸，
+   * 不是把下限整体放宽（那样月份标签退回 9px 也不会红）。
    */
-  it('月份与星期标签字号不小于 12px', async () => {
+  it('月份标签不小于 12px，星期标签不小于 11px', async () => {
     const { readFileSync } = await import('node:fs')
     const src = readFileSync('src/components/StudyHeatmap.vue', 'utf8')
     const size = (sel) => {
@@ -205,7 +254,9 @@ describe('StudyHeatmap · 配色与标记', () => {
       return m ? parseFloat(m[1]) : NaN
     }
     expect(size('.heatmap__month')).toBeGreaterThanOrEqual(12)
-    expect(size('.heatmap__weekday')).toBeGreaterThanOrEqual(12)
+    expect(size('.heatmap__weekday')).toBeGreaterThanOrEqual(11)
+    // 星期列仍须小于月份标签：它只是刻度，不该和内容同权重
+    expect(size('.heatmap__weekday')).toBeLessThan(size('.heatmap__month'))
   })
 
   it('count 不是数字时按 0 处理，不显示 NaN', () => {
@@ -221,8 +272,8 @@ describe('StudyHeatmap · 年份切换', () => {
   })
   afterEach(() => vi.useRealTimers())
 
-  it('默认今年；可以往前翻一年', async () => {
-    const wrapper = mountHeatmap({})
+  it('默认今年；有去年数据时可以往前翻一年', async () => {
+    const wrapper = mountHeatmap({ '2025-06-01': 3 })
     expect(wrapper.find('.heatmap__scope').text()).toBe('2026 年')
 
     await wrapper.findAll('.heatmap__year-btn')[0].trigger('click')
@@ -235,12 +286,50 @@ describe('StudyHeatmap · 年份切换', () => {
     expect(next.attributes('disabled')).toBeDefined()
   })
 
-  it('最早只到去年（保留期 400 天，再往前必然全空）', async () => {
-    const wrapper = mountHeatmap({})
-    await wrapper.findAll('.heatmap__year-btn')[0].trigger('click')
+  /**
+   * 可回溯范围由**数据**决定，不再钉死「去年」。
+   *
+   * 日计数改成永久保留后，用户有几年的历史就该翻得到几年 ——
+   * 否则数据在 localStorage 里、界面上却够不着。
+   */
+  it('最早翻到有数据的那一年', async () => {
+    const wrapper = mountHeatmap({ '2023-06-01': 5, '2025-06-01': 3 })
+    const prev = () => wrapper.findAll('.heatmap__year-btn')[0]
+
+    // 2026 → 2025 → 2024 →（此处无数据）→ 仍可继续往下到 2023
+    await prev().trigger('click')
     expect(wrapper.find('.heatmap__scope').text()).toBe('2025 年')
-    // 2025 已是下限，上一年按钮应禁用
+    await prev().trigger('click')
+    expect(wrapper.find('.heatmap__scope').text()).toBe('2024 年')
+    await prev().trigger('click')
+    expect(wrapper.find('.heatmap__scope').text()).toBe('2023 年')
+
+    // 2023 已是最早一年，再往前禁用
+    expect(prev().attributes('disabled')).toBeDefined()
+  })
+
+  it('一份数据都没有时不给翻（避免翻出一片空白）', () => {
+    const wrapper = mountHeatmap({})
     expect(wrapper.findAll('.heatmap__year-btn')[0].attributes('disabled')).toBeDefined()
+  })
+
+  /**
+   * 翻到早年之后数据被清空，`year` 必须跟着下限回到今年。
+   *
+   * 不收敛的话栅格会画出整年空白，而左右箭头**同时禁用** ——
+   * 人卡在那一年，怎么点都不动。这条锁住那个死锁。
+   */
+  it('下限回升后，停着的年份被拉回合法区间', async () => {
+    const wrapper = mountHeatmap({ '2023-06-01': 5 })
+    const prev = () => wrapper.findAll('.heatmap__year-btn')[0]
+
+    // 2026 → 2025 → 2024 → 2023
+    for (let i = 0; i < 3; i += 1) await prev().trigger('click')
+    expect(wrapper.find('.heatmap__scope').text()).toBe('2023 年')
+
+    // 数据被清空：下限回到今年
+    await wrapper.setProps({ stats: {} })
+    expect(wrapper.find('.heatmap__scope').text()).toBe('2026 年')
   })
 
   it('翻到去年后统计只算去年的数', async () => {
@@ -255,7 +344,7 @@ describe('StudyHeatmap · 年份切换', () => {
   })
 
   it('翻年后再切半年，年份保持不变', async () => {
-    const wrapper = mountHeatmap({})
+    const wrapper = mountHeatmap({ '2025-06-01': 3 })
     await wrapper.findAll('.heatmap__year-btn')[0].trigger('click')
     await wrapper.findAll('.heatmap__switch-btn')[0].trigger('click')
     expect(wrapper.find('.heatmap__scope').text()).toBe('2025 年')

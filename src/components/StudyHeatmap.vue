@@ -1,5 +1,5 @@
 <script setup>
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 
 /**
  * 学习热力图（仿 GitHub 贡献图）。
@@ -59,14 +59,43 @@ const half = ref(currentHalf)
  */
 const year = ref(today.getFullYear())
 
-/** 最早可查的年份：`oi_daily_stats` 只保留 400 天，再往前必然全空 */
-const MIN_YEAR = today.getFullYear() - 1
-const canPrevYear = computed(() => year.value > MIN_YEAR)
+/**
+ * 最早可查的年份。
+ *
+ * 日计数现在是**永久保留**的（2026-12 去掉了 400 天裁剪），
+ * 所以下限不能再钉死成「去年」—— 否则用户存了三年的历史，
+ * 界面上却只翻得到最近两年，数据在、看不见。
+ *
+ * 取「有数据的最早一年」，没有数据时退化为今年（箭头保持禁用）。
+ * 只从 `props.stats` 推导，不读 localStorage —— 组件保持纯展示。
+ *
+ * 写成 computed 而不是常量：`stats` 是父级传进来的响应式对象，
+ * 回填或新计数都可能让它变化，一次性算出来会停在旧值上。
+ */
+const MIN_YEAR = computed(() => {
+  const years = Object.keys(props.stats)
+    .map((k) => Number(k.slice(0, 4)))
+    .filter((y) => Number.isFinite(y) && y > 2000)
+  if (years.length === 0) return today.getFullYear()
+  return Math.min(today.getFullYear(), ...years)
+})
+const canPrevYear = computed(() => year.value > MIN_YEAR.value)
 const canNextYear = computed(() => year.value < today.getFullYear())
+
+/**
+ * 把 `year` 收回到合法区间。
+ *
+ * 场景：用户翻到 2023 看着，随后清空数据 —— 此时 `MIN_YEAR` 回落到今年，
+ * 而 `year` 还停在 2023，栅格会画出一整年的空白且箭头两边都禁用，
+ * 人就卡在那一年出不来了。这里跟着下限把它拉回来。
+ */
+watch(MIN_YEAR, (min) => {
+  if (year.value < min) year.value = min
+})
 
 function shiftYear(delta) {
   const next = year.value + delta
-  if (next < MIN_YEAR || next > today.getFullYear()) return
+  if (next < MIN_YEAR.value || next > today.getFullYear()) return
   year.value = next
 }
 
@@ -163,17 +192,59 @@ function levelOf(count) {
   return 1
 }
 
-/** 该半年总作答次数（只算已发生、且属于本半年的） */
-const total = computed(() =>
-  grid.value
-    .flat()
-    .reduce((sum, day) => sum + (Number(day.count) || 0), 0)
-)
+/**
+ * 所选**年份**逐日的作答次数列表，只到「今天」为止。
+ *
+ * 只算当年、且不含未来 —— 与网格里的上色口径一致：
+ * 网格里 `future` 的格子既不上色也不计入，统计行也必须同样排除，
+ * 否则「练习 630 题」会比整张图里能看到的绿色多出一部分。
+ */
+const yearDays = computed(() => {
+  const start = new Date(year.value, 0, 1)
+  const end = new Date(year.value, 11, 31)
+  // 当年就是今天封顶；往年取满 365/366 天
+  const lastDay = end > today ? today : end
+  const out = []
+  for (let d = new Date(start); d <= lastDay; d.setDate(d.getDate() + 1)) {
+    out.push(Number(props.stats[toKey(d)]) || 0)
+  }
+  return out
+})
 
-/** 有练习的天数 */
-const activeDays = computed(
-  () => grid.value.flat().filter((day) => day.count > 0).length
-)
+/**
+ * 统计行的两个数：**全年**合计，不随上下半年切换而变。
+ *
+ * ## 2026-12 之前错在哪
+ *
+ * 原先 `total` / `activeDays` 都是从 `grid` 汇总的 —— 而 `grid` 只装**当前那半年**。
+ * 于是左侧胶囊写着「2026 年」、右侧数字却只算一半：切到上半年，
+ * 「练习 30 题」直接掉成 0。用户的原话是「这个不应该是全计吗」。
+ *
+ * 真正的矛盾不在算法，在**口径没写出来**：本文件 L221 附近的注释
+ * 早就要求「必须写出是哪个半年」，但模板里的胶囊始终只渲染 `{{ year }} 年`。
+ * 两个办法里选了这一个：
+ *
+ * - ① 让数字跟着半年走，并在统计行补上「下半年」字样 —— 信息更细，
+ *   但一行里塞「2026 年下半年 · 练习 30 题 · 坚持 1 天」在 375px 上会换行。
+ * - ② 让数字就是全年合计（**采用**）—— 与「2026 年」这个标签彻底对齐，
+ *   切半年只换网格、不动数字，读者不会觉得「数变了」。
+ *
+ * 半年维度的量并没有丢：想单独看某半年练了多少，
+ * 那恰好是网格本身在回答的问题（一片绿还是一半空白）。
+ */
+const total = computed(() => yearDays.value.reduce((sum, n) => sum + n, 0))
+
+/** 该年有练习的天数 */
+const activeDays = computed(() => yearDays.value.filter((n) => n > 0).length)
+
+/**
+ * 统计行的口径词。
+ *
+ * 当年只过到今天，「全年」并不成立 —— 说「今年」才准确；
+ * 往年的 365 天都在了，才是真正的「全年」。
+ * 一个词之差，但它决定了「练习 30 题」倒底是「今年到现在」还是「十二个月」。
+ */
+const scopeLabel = computed(() => (year.value === today.getFullYear() ? '今年' : '全年'))
 
 /** 整个半年都还没到（1 月看下半年时会遇到） */
 const allFuture = computed(() => range.value.start > today)
@@ -261,12 +332,15 @@ const weekdayRows = computed(() =>
     </div>
 
     <!--
-      统计行：练习题数与坚持天数。
+      统计行：练习题数与坚持天数，口径是**左边胶囊标的那一年**。
+      切上下半年不会动这两个数 —— 只有换年份才会。
+      要单独看某半年的量，看网格本身的绿度即可。
 
       数字与量词之间**留出固定空槽**（见 .heatmap__num 的 min-width），
       否则「练习 35 题」贴成「练习 35题」，五位数时更会挤成一团。
     -->
     <p class="heatmap__stats">
+      <span class="heatmap__stats-scope">{{ scopeLabel }}</span>
       练习
       <b class="heatmap__num">{{ total }}</b>
       题 · 坚持
@@ -354,6 +428,20 @@ const weekdayRows = computed(() =>
   line-height: 1.4;
   color: var(--c-text-2);
 }
+/*
+ * 统计行的口径词（「今年」/「全年」）。
+ *
+ * 字号**必须与本行一致**（继承 12.5px，不单独声明）。
+ * 最初写成 11.5px + 最淡一档，夹在「练习 30 题 · 坚持 1 天」中间
+ * 读起来像一个没渲染好的残片 —— 它其实是这句话的限定语，
+ * 既不是脚注也不是装饰，缩一号就变成了视觉噪声。
+ *
+ * 区分靠「弱一档的颜色 + 后面留 5px」，不靠缩字号。
+ */
+.heatmap__stats-scope {
+  margin-right: 5px;
+  color: var(--c-text-2);
+}
 .heatmap__stats b {
   color: var(--c-text);
   font-weight: 700;
@@ -390,14 +478,14 @@ const weekdayRows = computed(() =>
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 20px;
-  height: 24px;
+  width: 22px;
+  height: 26px;
   padding: 0;
   border: 0;
   border-radius: 4px;
   background: transparent;
   color: var(--c-text-3);
-  font-size: 15px;
+  font-size: 17px;
   line-height: 1;
   font-family: inherit;
   cursor: pointer;
@@ -413,19 +501,20 @@ const weekdayRows = computed(() =>
 }
 
 /*
- * 年份胶囊：字号、内边距、行高都与右侧半年按钮**完全一致**。
+ * 年份胶囊：字号、内边距都向右侧半年按钮看齐。
  *
- * 只对字号会留下视觉落差 —— 半年按钮 padding 是 3px 9px，
- * 胶囊若是 2px 7px，同为 12px 也会看着小一圈。
+ * 2026-12：12px → 13px，与半年按钮同步放大。
+ * 原先两者都是 12px，用户反馈「左上角的年份和切换按钮都偏小」——
+ * 这一行是本卡唯一的操作区，它比下面的统计行还小就说不过去了。
  */
 .heatmap__scope {
   display: inline-flex;
   align-items: center;
-  padding: 3px 9px;
+  padding: 4px 10px;
   border-radius: 4px;
   background: var(--c-primary-weak);
   color: var(--c-primary);
-  font-size: 12px;
+  font-size: 13px;
   font-style: normal;
   font-weight: 600;
   font-family: inherit;
@@ -445,12 +534,12 @@ const weekdayRows = computed(() =>
   margin-left: auto;
 }
 .heatmap__switch-btn {
-  padding: 3px 9px;
+  padding: 4px 10px;
   border: 0;
   border-radius: 4px;
   background: transparent;
   color: var(--c-text-2);
-  font-size: 12px;
+  font-size: 13px;
   line-height: 1.5;
   font-family: inherit;
   cursor: pointer;
@@ -485,8 +574,19 @@ const weekdayRows = computed(() =>
 }
 
 /* 星期标签：右对齐贴着格子 */
+/*
+ * 字号 12px → 11px（2026-12）。
+ *
+ * 七个字（一…日）只占左侧 16px 那一列，12px 时「一」的墨迹几乎顶满列宽，
+ * 卡片左右各 13px 内边距之外还要再挤 —— 视觉上和旁边的格子抢注意力。
+ * 11px 让它们退成「刻度」而不是「内容」，同时仍能一眼读出是周二还是周日。
+ *
+ * 注意 `.heatmap__month`（月份标签）保持 12px 不动：
+ * 两者本来同为 12px，但月份是 6 个双字标签、横跨在上方，
+ * 降到 11px 会让「12月」在高 DPR 屏上糊掉。这次只调星期列。
+ */
 .heatmap__weekday {
-  font-size: 12px;
+  font-size: 11px;
   line-height: 1;
   color: var(--c-text-3);
   text-align: right;

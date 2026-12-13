@@ -460,9 +460,20 @@ describe('dailyStats · 热力图日计数', () => {
     expect(fresh.dailyStats[toDateKey()]).toBe(2)
   })
 
-  it('超过 400 天的旧数据在下次写入时被裁掉', async () => {
+  /**
+   * 历史是永久保留的（2026-12 去掉 400 天裁剪）。
+   *
+   * 原先超过 400 天的键会在下次写入时被删掉，理由是「热力图最多看一年」——
+   * 但那是界面能力，不是数据寿命。删掉之后用户翻「2026 全年」，
+   * 前半年的格子是空的，看着像那段时间没学过。
+   */
+  it('再老的日计数也不会被裁掉', async () => {
     const oldKey = toDateKey(Date.now() - 500 * 24 * 60 * 60 * 1000)
-    localStorage.setItem(STORAGE_KEYS.DAILY_STATS, JSON.stringify({ [oldKey]: 99 }))
+    const veryOldKey = toDateKey(Date.now() - 1200 * 24 * 60 * 60 * 1000)
+    localStorage.setItem(
+      STORAGE_KEYS.DAILY_STATS,
+      JSON.stringify({ [oldKey]: 99, [veryOldKey]: 7 })
+    )
     const { __resetPending } = await import('@/utils/storage')
     __resetPending()
 
@@ -471,7 +482,9 @@ describe('dailyStats · 热力图日计数', () => {
     expect(fresh.dailyStats[oldKey]).toBe(99)
 
     fresh.markKnow(1)
-    expect(fresh.dailyStats[oldKey]).toBeUndefined()
+    // 三年多以前的也还在
+    expect(fresh.dailyStats[oldKey]).toBe(99)
+    expect(fresh.dailyStats[veryOldKey]).toBe(7)
     expect(fresh.dailyStats[toDateKey()]).toBe(1)
   })
 
@@ -557,7 +570,7 @@ describe('backfillDailyStatsOnce · 历史回填', () => {
     expect(fresh.dailyStats[toDateKey()]).toBe(42)
   })
 
-  it('超过 400 天的记录不回填（热力图显示不到那么早）', async () => {
+  it('再早的记录也照样回填（历史无限期保留）', async () => {
     seedRecords([[500, 9], [1, 2]])
     const { __resetPending } = await import('@/utils/storage')
     __resetPending()
@@ -565,7 +578,7 @@ describe('backfillDailyStatsOnce · 历史回填', () => {
     const fresh = useStudyStore()
 
     fresh.backfillDailyStatsOnce()
-    expect(fresh.dailyStats[toDateKey(Date.now() - 500 * 86400000)]).toBeUndefined()
+    expect(fresh.dailyStats[toDateKey(Date.now() - 500 * 86400000)]).toBe(9)
     expect(fresh.dailyStats[toDateKey(Date.now() - 86400000)]).toBe(2)
   })
 
