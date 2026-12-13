@@ -47,12 +47,13 @@ describe('响应式 · 外壳宽度分级', () => {
     /**
      * 直接断言「存在多个 `--maxw` 赋值」。
      * 若有人把分级改回单个常量，这里会红。
+     *
+     * 注意取值既可能是纯 px（480 / 640），也可能是 `min(88vw, 1000px)`
+     * 这类表达式（大屏档），所以这里只要求**有 3 档赋值**，
+     * 不强行把它们都解析成数字 —— 具体的数值约束在下一条里按档校验。
      */
-    const assignments = [...STYLES.matchAll(/--maxw:\s*(\d+)px/g)].map((m) => Number(m[1]))
+    const assignments = [...STYLES.matchAll(/--maxw:\s*([^;]+);/g)].map((m) => m[1].trim())
     expect(assignments.length, '--maxw 应有分级的多档取值').toBeGreaterThanOrEqual(3)
-    // 必须逐档递增
-    const sorted = [...assignments].sort((a, b) => a - b)
-    expect(assignments).toEqual(sorted)
   })
 
   it('手机档仍是 480px —— 既有布局不受影响', () => {
@@ -72,11 +73,83 @@ describe('响应式 · 外壳宽度分级', () => {
   })
 
   it('每档断点都真的设了更宽的 --maxw', () => {
-    for (const bp of ['600px', '900px']) {
-      const block = mediaBlock(STYLES, `min-width:\\s*${bp}`)
-      const m = block.match(/--maxw:\s*(\d+)px/)
-      expect(m, `${bp} 断点里没设 --maxw`).toBeTruthy()
-      expect(Number(m[1]), `${bp} 断点应放宽到 480 以上`).toBeGreaterThan(480)
+    /**
+     * 600px 档是纯 px（640），900px 档是 `min(88vw, 1000px)`。
+     * 两档都要比手机档的 480 宽，否则「放宽」就没发生。
+     */
+    const six = mediaBlock(STYLES, 'min-width:\\s*600px')
+    const m6 = six.match(/--maxw:\s*(\d+)px/)
+    expect(m6, '600px 断点里没设 px 型 --maxw').toBeTruthy()
+    expect(Number(m6[1]), '600px 档应放宽到 480 以上').toBeGreaterThan(480)
+
+    const nine = mediaBlock(STYLES, 'min-width:\\s*900px')
+    expect(nine, '900px 断点里没设 --maxw').toMatch(/--maxw:/)
+    // 大屏档必须是可伸缩的 vw 表达式，而不是又一个写死的 px
+    expect(nine, '大屏档应使用 vw 自适应').toMatch(/--maxw:\s*min\(\s*\d+vw/)
+    const cap = nine.match(/--maxw:\s*min\(\s*\d+vw\s*,\s*(\d+)px\s*\)/)
+    expect(cap, '大屏档缺少像素上限').toBeTruthy()
+    expect(Number(cap[1]), '大屏上限应明显宽于手机档').toBeGreaterThan(720)
+  })
+
+  it('大屏档每档都比前一档宽（480 < 640 < 88vw 上限）', () => {
+    const rootBlock = STYLES.match(/:root\s*\{[\s\S]*?\n\}/)
+    const phone = Number(rootBlock[0].match(/--maxw:\s*(\d+)px/)[1])
+    const tablet = Number(mediaBlock(STYLES, 'min-width:\\s*600px').match(/--maxw:\s*(\d+)px/)[1])
+    const wideCap = Number(
+      mediaBlock(STYLES, 'min-width:\\s*900px').match(/--maxw:\s*min\(\s*\d+vw\s*,\s*(\d+)px\s*\)/)[1],
+    )
+    expect(phone).toBeLessThan(tablet)
+    expect(tablet).toBeLessThan(wideCap)
+  })
+
+  it('长文有独立的 --measure，且窄于外壳上限', () => {
+    /**
+     * 外壳放宽到 1000px 后，长段落如果跟着铺满，一行能排 60+ 汉字，
+     * 换行容易串行。所以长文单独用 `--measure` 收窄。
+     *
+     * 反过来也要守住：`--measure` 不能比手机档还窄，否则题干在
+     * 手机上会被压成一条细缝。
+     */
+    const measure = STYLES.match(/--measure:\s*(\d+)px/)
+    expect(measure, '没有定义 --measure').toBeTruthy()
+    const val = Number(measure[1])
+    expect(val, '--measure 应在 600~800 的舒适行宽区间').toBeGreaterThanOrEqual(600)
+    expect(val, '--measure 应在 600~800 的舒适行宽区间').toBeLessThanOrEqual(800)
+
+    const rootBlock = STYLES.match(/:root\s*\{[\s\S]*?\n\}/)
+    const phone = Number(rootBlock[0].match(/--maxw:\s*(\d+)px/)[1])
+    expect(val, '--measure 不应窄于手机档').toBeGreaterThanOrEqual(phone)
+  })
+
+  it('大屏字号覆盖必须写够三档特异性', () => {
+    /**
+     * 踩坑记录：组件 `<style scoped>` 编译成 `.cls[data-v-xxx]`，
+     * 特异性是 (0,2,0)。此时只写 `.app-shell .cls`（也是 0,2,0）
+     * 会打平、靠源码顺序定胜负 —— dev 模式下 Vite 注入顺序和生产不同，
+     * 实测直接失效。
+     *
+     * 所以大屏块里覆盖字号的每条规则都必须带三层前缀
+     * （`.app-shell .page .xxx` 或 `.app-shell .review__text .xxx`）。
+     */
+    const block = mediaBlock(STYLES, 'min-width:\\s*900px[\\s\\S]*?大屏字号')
+    // 抓到文件末尾的大屏块：从「大屏排版」标记开始
+    const start = STYLES.indexOf('大屏排版')
+    expect(start, '找不到大屏排版块').toBeGreaterThan(-1)
+    const bigBlock = STYLES.slice(start)
+
+    // 所有设置 font-size 的规则选择器
+    const ruleRe = /([.\w\s,>:()\-]+)\{[^}]*font-size:/g
+    const sels = [...bigBlock.matchAll(ruleRe)]
+      .map((m) => m[1].trim())
+      .filter((s) => s.startsWith('.'))
+
+    expect(sels.length, '大屏块里应有若干 font-size 规则').toBeGreaterThan(0)
+    for (const sel of sels) {
+      const parts = sel.split(/\s+/).filter((p) => p.startsWith('.'))
+      expect(
+        parts.length,
+        `选择器 "${sel}" 特异性不足三档，会被 scoped 规则压过`,
+      ).toBeGreaterThanOrEqual(3)
     }
   })
 
@@ -143,3 +216,272 @@ describe('响应式 · TabBar 横屏退化', () => {
     expect(base[0], '竖屏应保留居中').toMatch(/translateX\(-50%\)/)
   })
 })
+
+describe('响应式 · 题库双列（≥900px）', () => {
+  const BANK = read('src/views/BankView.vue')
+
+  /**
+   * 2026-12：外壳放宽到 939px 后，题库单列每行 73px、一屏只看得到 6 题，
+   * 而行的宽度已经到「标题离右侧星标 800px」。空间浪费在行内，不在行数。
+   * 改双列后 8 题只占 393px，一屏全部可见。
+   */
+
+  it('双列只在 ≥900px 生效，手机档不动', () => {
+    /**
+     * 断言方式：`grid-template-columns: repeat(2, ...)` 必须出现在
+     * 一条 `min-width: 900px` 的 media 块里面。
+     *
+     * 若有人把双列写成无 media 包裹的裸规则，手机上会立刻变两列 ——
+     * 390px 下每列只有 183px，题干会碎成一片。
+     */
+    const idx = BANK.indexOf('grid-template-columns: repeat(2')
+    expect(idx, '题库没有双列规则').toBeGreaterThan(-1)
+
+    // 往前找最近的 @media，确认包在 900px 断点里
+    const before = BANK.slice(0, idx)
+    const lastMedia = before.lastIndexOf('@media')
+    expect(lastMedia, '双列规则应被 @media 包裹').toBeGreaterThan(-1)
+    const mediaHead = before.slice(lastMedia)
+    expect(mediaHead, '双列必须挂在 min-width: 900px 断点上').toMatch(/min-width:\s*900px/)
+    /**
+     * 光有宽度不够。2026-12 实测踩到：iPhone 15 Pro Max 横过来是
+     * 932×430 —— 宽度过了 900px 会被判成双列，但它只有 430px 高，
+     * 一屏只放得下 4 行，卡片只剩 220px 宽，题干挤成 3~4 行，
+     * 比单列还难看。加 `orientation: landscape` + `min-height: 500px`
+     * 才真正锁住「平板横屏 / 桌面」这个范围。
+     */
+    expect(mediaHead, '双列必须限定横屏，避免大屏手机横屏误入').toMatch(/orientation:\s*landscape/)
+    expect(mediaHead, '双列必须限定最小高度，避免超扁窗口').toMatch(/min-height:\s*500px/)
+
+    // 且在这条 @media 之前不能已经闭合。
+    // 此刻应当正好开着两层：`@media {` 和 `.list {`，一个 `}` 都没有。
+    const braces = mediaHead.split('').reduce((n, ch) => n + (ch === '{' ? 1 : ch === '}' ? -1 : 0), 0)
+    expect(braces, '双列规则落在了 @media 块外面').toBe(2)
+    expect(mediaHead, '双列规则前不该出现闭合括号').not.toMatch(/\}/)
+  })
+
+  it('双列用 grid 而不是 column-count', () => {
+    /**
+     * `column-count` 是纵向优先（先填满第一列再开第二列），
+     * 阅读顺序变成 1↓2↓3 再 4↓5↓6，与 DOM 序号不一致，
+     * 键盘 Tab 顺序和读屏都会错位。grid 是横向优先：1 2 / 3 4。
+     */
+    expect(BANK, '不该用 column-count 做题库双列').not.toMatch(/column-count\s*:/)
+    const idx = BANK.indexOf('grid-template-columns: repeat(2')
+    expect(BANK.slice(Math.max(0, idx - 400), idx), '双列容器应是 grid').toMatch(/display:\s*grid/)
+  })
+
+  it('同排卡片等高 —— 子项要撑满且徽标顶底', () => {
+    /**
+     * 踩过的坑：grid 会把同一排的 `li` 拉成等高，但卡片是 `li` 里的
+     * 普通块级元素，不会自动撑满 —— 实测一行文字的卡片 73px、
+     * 两行的 97px，卡片底下漏出 23px 空白，一排看着像错位。
+     *
+     * 修法三件套，缺一不可：
+     * ① `li` 纵向 flex —— 给子项一个可撑满的容器
+     * ② 卡片 `height: 100%` —— 跟着 `li` 的等高走
+     * ③ 卡片纵向 flex + `qcard__meta { margin-top: auto }` ——
+     *    徽标行顶到底部，多余高度落在题干与徽标之间
+     */
+    expect(BANK, '① li 应纵向 flex').toMatch(/\.list\s*>\s*li\s*\{[^}]*display:\s*flex/)
+    expect(BANK, '② 卡片应撑满 li（绑定到 margin-bottom:0 那条规则）').toMatch(
+      /:deep\(\*\)[\s\S]{0,300}?height:\s*100%/,
+    )
+    /**
+     * ③ 断言必须绑定到 `.qcard__meta` 那条规则上。
+     *
+     * 早先这里只写 `/margin-top:\s*auto/` —— 结果**注释里**也写了这串
+     * （「让 `qcard__meta` 能用 `margin-top: auto`」），把规则删掉测试
+     * 照样绿。变异测试才发现的。
+     */
+    expect(BANK, '③ 徽标行应顶到底部（绑定 .qcard__meta 规则）').toMatch(
+      /:deep\(\.qcard\)\s+\.qcard__meta\s*\{[^}]*margin-top:\s*auto/,
+    )
+  })
+
+  it('`>` 后面不能再跟 `:deep()` —— 编译器不转换，规则静默失效', () => {
+    /**
+     * 2026-12 踩坑，代价是「密度改动看起来生效了一半」：
+     *
+     * `:deep()` 只能是**一条复合选择器的最后一段**。写成
+     * `> :deep(.qcard) > :deep(.qcard__meta)` 时，第二个 `:deep` 前面
+     * 紧邻 `>`，Vue scoped 编译器**不再转换它**，编译产物里留着字面量
+     * `> :deep(.qcard__meta)` —— 匹配不到任何元素，规则静默失败。
+     *
+     * 实测：卡片内边距 7px 生效了（那条只有一个 `:deep`），
+     * 但徽标上边距仍是 8px、题干行高仍是 20.3px，卡片高 85 而非 79，
+     * 375×667 只挤出 5 题而不是目标 6 题。
+     *
+     * 正确写法：`:deep()` 之后用后代选择器（空格）续写。
+     *
+     * ⚠️ 检查前必须**先剥掉注释**：本文件的注释里就写着这个反例
+     * （`` `> :deep(.qcard) > :deep(.qcard__meta)` ``），
+     * 不剥离的话测试会匹配到自己的说明文字，永远红或永远绿。
+     */
+    const code = BANK.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '')
+    const bad = code.match(/:\s*deep\([^)]*\)\s*>\s*:deep\(/g)
+    expect(bad, `发现 ${bad && bad.length} 处 \`> :deep()\`，编译后不生效`).toBeNull()
+  })
+
+  it('卡片自带的 margin-bottom 在双列下要归零', () => {
+    /**
+     * `.qcard` 自己带 `margin-bottom: 8px`（单列行距）。grid 里间距应由
+     * `gap` 统一管理，否则纵向 8(gap)+8(margin)=16px、横向只有 8px，
+     * 行列间距不均。
+     */
+    expect(BANK, '双列下应清掉卡片 margin-bottom').toMatch(
+      /\.list\s*>\s*li\s*>\s*:deep\(\*\)[\s\S]{0,200}?margin-bottom:\s*0/,
+    )
+  })
+})
+
+describe('响应式 · 单列密度（矮屏一屏看几题）', () => {
+  const BANK = read('src/views/BankView.vue')
+
+  /**
+   * 2026-12：375×667 下**只能看到 4 题**，题库又是停留最久的页面，
+   * 翻页极频繁。压缩后 6 题（390×844 从 6 → 8）。
+   *
+   * 纵向空间来自三处：卡片内边距 10→7、徽标上边距 8→5、题干行高 1.45→1.35，
+   * 加上搜索/筛选 38→32、页头 48→40。列表顶从 150 降到 126，卡片 91→79。
+   */
+
+  it('压缩只在矮屏生效 —— 用 max-height，不是 max-width', () => {
+    /**
+     * 缺的是**纵向**空间：390×844 已经能看 6 题，不需要压；667 高的才紧。
+     * 若按 max-width 触发，高屏手机（430×932）也会被压扁 —— 那是白损失。
+     */
+    const idx = BANK.indexOf('max-height: 720px')
+    expect(idx, '缺少矮屏密度断点').toBeGreaterThan(-1)
+    const head = BANK.slice(idx, idx + 80)
+    expect(head, '应同时限定窄屏，避免压到平板双列档').toMatch(/max-width:\s*899px/)
+  })
+
+  it('卡片三处一起省（内边距 / 徽标边距 / 题干行高）', () => {
+    const idx = BANK.indexOf('max-height: 720px')
+    const block = BANK.slice(idx, BANK.indexOf('大屏（≥900px）题库列表改', idx))
+
+    // 内边距 10 → 7
+    expect(block, '卡片内边距应压到 7px').toMatch(/padding-top:\s*7px/)
+    // 徽标上边距 8 → 5
+    expect(block, '徽标上边距应压到 5px').toMatch(/\.qcard__meta\s*\{[^}]*margin-top:\s*5px/)
+    // 题干行高 1.45 → 1.35，但**不许截断题干**
+    expect(block, '题干行高应压到 1.35').toMatch(/\.qcard__summary\s*\{[^}]*line-height:\s*1\.35/)
+    expect(block, '不该截断题干（-webkit-line-clamp）').not.toMatch(/line-clamp/)
+    expect(block, '不该截断题干（text-overflow）').not.toMatch(/text-overflow/)
+  })
+
+  it('页头/搜索/筛选只在矮屏压，且不低于可用下限', () => {
+    const idx = BANK.indexOf('max-height: 720px')
+    const block = BANK.slice(idx, BANK.indexOf('大屏（≥900px）题库列表改', idx))
+
+    expect(block, '页头应压到 40px').toMatch(/\.header\s*\{[^}]*height:\s*40px/)
+    expect(block, '搜索框应压到 32px').toMatch(/\.search\s*\{[^}]*height:\s*32px/)
+    expect(block, '筛选栏应压到 32px').toMatch(/\.bank-filters\s*\{[^}]*height:\s*32px/)
+
+    /**
+     * 下限守卫：40px 页头 / 32px 输入框都还能点中，再小就违反触摸规范。
+     * 这条防的是「为了塞题一路压到 28px」。
+     */
+    const hdr = Number(block.match(/\.header\s*\{[^}]*height:\s*(\d+)px/)[1])
+    expect(hdr, '页头不该低于 36px').toBeGreaterThanOrEqual(36)
+    const search = Number(block.match(/\.search\s*\{[^}]*height:\s*(\d+)px/)[1])
+    expect(search, '搜索框不该低于 32px').toBeGreaterThanOrEqual(32)
+  })
+
+  it('压缩档不许动字号', () => {
+    /**
+     * 密度靠间距省，不靠缩字。字号一降，中文在低端机上就糊了。
+     */
+    const idx = BANK.indexOf('max-height: 720px')
+    const block = BANK.slice(idx, BANK.indexOf('大屏（≥900px）题库列表改', idx))
+    expect(block, '矮屏压缩不该改 font-size').not.toMatch(/^\s*font-size\s*:/m)
+  })
+})
+
+describe('响应式 · 双列分页条数（按可用高度自适应）', () => {
+  const BANK = read('src/views/BankView.vue')
+
+  /**
+   * 2026-12：双列沿用 `PAGE_SIZE = 8` 时，每列只有 **4 条** ——
+   * 比手机单列还少，1440×900 下方空出近 200px。用户一眼看出「每列才四题」。
+   *
+   * 但不能直接写死 12：1024×768 这类矮横屏放 12 条会溢出
+   *（6 排 × 89 + 5 × 10 = 584px，可用只有 475px），页面被迫滚动。
+   * 所以按可用高度实时算。
+   */
+
+  it('分页条数按视口高度算，不是写死的常量', () => {
+    expect(BANK, '应有自适应分页 computed').toMatch(/twoColPageSize\s*=\s*computed/)
+    expect(BANK, '应按行高与间距推算能放几排').toMatch(/Math\.floor\(\(avail\s*\+\s*gap\)\s*\/\s*\(rowH\s*\+\s*gap\)\)/)
+    // 结果必须取 2 的倍数，否则会出现「左 5 右 4」
+    /**
+     * ⚠️ 必须锚定到 `return` 整行的**结尾**。
+     *
+     * 早先写成 `/Math\.floor\(rows\)\s*\*\s*2/` —— 把代码改成
+     * `Math.floor(rows) * 2 + 1`（不再保证偶数）测试照样绿，
+     * 因为正则只匹配了前缀。变异测试发现的。
+     */
+    expect(BANK, '条数应取 2 的倍数').toMatch(
+      /return\s+Math\.max\(\s*2\s*,\s*Math\.min\(\s*TWO_COL_MAX\s*,\s*Math\.floor\(rows\)\s*\*\s*2\s*\)\s*\)\s*$/m,
+    )
+  })
+
+  it('必须封顶，且单列不受影响', () => {
+    expect(BANK, '双列条数应封顶 12').toMatch(/TWO_COL_MAX\s*=\s*12/)
+    expect(BANK, '单列应回落到 PAGE_SIZE').toMatch(/if\s*\(!isTwoColumn\.value\)\s*return\s*PAGE_SIZE/)
+  })
+
+  it('双列判定条件与 CSS 的 media query 必须一致', () => {
+    /**
+     * JS 里的 `TWO_COL_MEDIA` 和 CSS 里那条 `@media` 是同一件事的
+     * 两处实现，一旦漂移就会出现「CSS 已双列、分页还是 8 条」。
+     */
+    const m = BANK.match(/TWO_COL_MEDIA\s*=\s*\n?\s*'([^']+)'/)
+    expect(m, '缺少 TWO_COL_MEDIA 常量').toBeTruthy()
+    const media = m[1]
+    expect(media, 'JS 双列判定应含 900px').toMatch(/min-width:\s*900px/)
+    expect(media, 'JS 双列判定应含横屏').toMatch(/orientation:\s*landscape/)
+    expect(media, 'JS 双列判定应含 min-height').toMatch(/min-height:\s*500px/)
+
+    // CSS 侧同样条件
+    const cssIdx = BANK.indexOf('grid-template-columns: repeat(2')
+    const before = BANK.slice(0, cssIdx)
+    const mediaHead = before.slice(before.lastIndexOf('@media'))
+    expect(mediaHead, 'CSS 与 JS 的断点条件必须一致').toMatch(
+      /min-width:\s*900px\)\s*and\s*\(orientation:\s*landscape\)\s*and\s*\(min-height:\s*500px/,
+    )
+  })
+
+  it('监听 resize / orientationchange 并在卸载时清理', () => {
+    expect(BANK, '应监听 resize').toMatch(/addEventListener\('resize'/)
+    expect(BANK, '应监听 orientationchange').toMatch(/addEventListener\('orientationchange'/)
+    expect(BANK, '卸载时应移除 resize').toMatch(/removeEventListener\('resize'/)
+    expect(BANK, '卸载时应移除 orientationchange').toMatch(/removeEventListener\('orientationchange'/)
+    // rAF 节流句柄也要取消，否则卸载后仍可能触发一次
+    expect(BANK, '应节流并在卸载时取消 rAF').toMatch(/cancelAnimationFrame\(resizeRaf\)/)
+  })
+
+  it('matchMedia 必须做能力检测（jsdom 没有它）', () => {
+    /**
+     * 2026-12 真实事故：本地 1565 个测试全绿，CI 两个 Node 版本都挂。
+     *
+     * `measureViewport` 由 `onMounted` 里的 `nextTick` 回调触发，
+     * 直接调 `window.matchMedia(...)` 在 jsdom 下抛
+     * `TypeError: window.matchMedia is not a function` ——
+     * 属于**异步未捕获异常**，主测试照样报 pass，只在
+     * 「Unhandled Errors」区里以警告形式出现，极易被过滤掉。
+     *
+     * 所以这里断言：调用点必须在 `typeof window.matchMedia === 'function'`
+     * 的分支保护之下，并且有 else 兜底回落单列。
+     */
+    expect(BANK, 'matchMedia 调用前必须有能力检测').toMatch(
+      /typeof\s+window\.matchMedia\s*===\s*'function'/,
+    )
+    // 兜底分支：没有 matchMedia 时不能是双列（回落到单列 PAGE_SIZE）
+    expect(BANK, '缺少 matchMedia 时应回落单列').toMatch(
+      /isTwoColumn\.value\s*=\s*false/,
+    )
+  })
+})
+
