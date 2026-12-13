@@ -54,6 +54,17 @@ const routes = [
     meta: { title: '我的' },
   },
   {
+    /**
+     * 个人资料：编辑卡片上的名称 / 格言 / 仓库 / 邮箱。
+     * 从「我的」卡片右上角进入（页面结构见 MeView 的 `.profile__actions`），
+     * 返回也回「我的」，与 /settings 同级。
+     */
+    path: '/profile',
+    name: 'profile',
+    component: () => import('@/views/ProfileView.vue'),
+    meta: { title: '个人资料', parent: '/me' },
+  },
+  {
     path: '/settings',
     name: 'settings',
     component: () => import('@/views/SettingsView.vue'),

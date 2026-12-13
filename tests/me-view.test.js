@@ -6,8 +6,10 @@ import { createPinia, setActivePinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import MeView from '@/views/MeView.vue'
 import SettingsView from '@/views/SettingsView.vue'
+import ProfileView from '@/views/ProfileView.vue'
 import { useBankStore } from '@/stores/bankStore'
 import { useStudyStore } from '@/stores/studyStore'
+import { useProfileStore } from '@/stores/profileStore'
 import { STORAGE_KEYS } from '@/utils/constants'
 
 /**
@@ -34,6 +36,7 @@ function makeRouter() {
       { path: '/practice', component: MeView },
       { path: '/wrong', component: MeView },
       { path: '/favorites', component: MeView },
+      { path: '/profile', component: ProfileView },
     ],
   })
 }
@@ -129,6 +132,279 @@ describe('我的 · 页面结构', () => {
   })
 
   /**
+   * 个人卡头部三行：名称 / 状态 / 格言。
+   *
+   * 格言与状态**必须分属两个元素**：早先只有一行 statusLine，
+   * 那句「总进度 2%，继续往前走」既当签名又当进度。
+   * 若以后有人图省事把格言拼进状态行，下面这些断言会失败。
+   *
+   * 2026-12 三处变化：
+   * 1. 名称 / 格言改为读 `profileStore`（可在 /profile 编辑）
+   * 2. **状态在上、格言在下** —— 状态天天变、该先看到；格言固定，压下面当签名
+   * 3. 格言行有了引号图标，`text()` 仍是纯文字（SVG 不产生文本节点）
+   */
+  it('个人卡名称是 fanggafa', async () => {
+    const { wrapper } = await mountMe()
+    expect(wrapper.find('.profile__name').text()).toBe('fanggafa')
+  })
+
+  it('格言独占一行，且不混进状态行', async () => {
+    const { wrapper } = await mountMe()
+    const motto = wrapper.find('.profile__motto')
+    expect(motto.exists()).toBe(true)
+    expect(motto.text()).toBe('独学而无友，则孤陋而寡闻')
+
+    // 状态行不重复格言 —— 两行各司其职
+    expect(wrapper.find('.profile__sub').text()).not.toContain('独学而无友')
+  })
+
+  it('格言是固定文案，不随练习状态变化', async () => {
+    const before = (await mountMe()).wrapper.find('.profile__motto').text()
+
+    // 换一种状态：从「还没开始」变成「有进度」
+    study.markKnow(1)
+    const after = (await mountMe()).wrapper.find('.profile__motto').text()
+
+    expect(after).toBe(before)
+    expect(after).toBe('独学而无友，则孤陋而寡闻')
+  })
+
+  /**
+   * 顺序：状态行在格言**上面**。
+   *
+   * 这条用 DOM 位置断言，不靠 CSS —— 调换只改模板两行的先后，
+   * 样式怎么改都不该影响阅读顺序。
+   *
+   * 2026-12 格言从「状态正下方」挪进信息区（格言 → 仓库 → 邮箱），
+   * 两组之间隔了一条分隔线：上面是算出来的状态，下面是「我是谁 + 怎么找我」。
+   */
+  it('状态行在格言上方（状态天天变，该先读到）', async () => {
+    const { wrapper } = await mountMe()
+    const card = wrapper.find('.profile').element
+    // 状态行在信息区**之外**、且排在信息区之前 ——
+    // 信息区内部现在的第一行是格言，所以不能再把两者放同一个选择器里数。
+    const sub = card.querySelector('.profile__sub')
+    const info = card.querySelector('.profile__info')
+    const firstInfoRow = info.firstElementChild
+    expect(firstInfoRow.classList.contains('profile__motto')).toBe(true)
+    // DOM 顺序：状态行先于信息区
+    expect(sub.compareDocumentPosition(info) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  /**
+   * 状态行**带图标**（2026-12），与下面三行同构。
+   *
+   * 早先它没图标、靠 `padding-left: 21px` 把文字拖到文字列 ——
+   * 左边缘看着齐，其实是凑数：改图标尺寸就全乱。
+   * 四行都是「15px 图标 + 文字」，对齐才是结构给的。
+   */
+  it('状态行与格言 / 微信 / QQ / 邮箱 / 仓库各行都有图标', async () => {
+    const { wrapper } = await mountMe()
+    for (const sel of [
+      '.profile__sub',
+      '.profile__motto',
+      '.profile__plain',
+      '.profile__repo:not(.profile__mail)',
+      '.profile__mail',
+    ]) {
+      const row = wrapper.find(sel)
+      expect(row.exists()).toBe(true)
+      const svg = row.find('svg')
+      expect(svg.exists()).toBe(true)
+      // 尺寸不再写在属性上：CSS 统一给 height: 11px、width: auto。
+      // 写死在属性里就得为每枚图形单独算一遍，正是上一轮大小不一的原因。
+      expect(svg.attributes('viewBox')).toBeTruthy()
+    }
+  })
+
+  /**
+   * 六枚图标必须共用**同一块画布 + 同一条 CSS 尺寸**。
+   *
+   * 这条规则是被反复踩出来的，每次都是「盒子一样大，看着却大小不一」：
+   *   1. 盒子都写 15px，但每枚图形在盒内占比 0.48 ~ 0.80 —— 同列里一大一小
+   *   2. 于是逐个内缩 viewBox 去补 —— 越补越歪，因为每枚空白量不同
+   *   3. viewBox 全裁到紧贴墨迹 + CSS 按高度缩放 ——
+   *      「等高」不等于「等大」：信封扁、企鹅竖，等高时宽度差一倍
+   *   4. 改按墨迹像素面积配平 —— 实测状态图标只有 41.9、企鹅 250.4，差 6 倍，
+   *      照此配平会把状态撑到 31px，明显过头
+   *
+   * 结论：视觉重量不是单一度量算得出来的，靠逐枚调数值永远调不平。
+   * 正确做法是**统一画布**：六枚都 `viewBox="0 0 16 16"`，
+   * 图形各自用 `<g transform>` 摆进画布（视觉配平收在几何里），
+   * CSS 只留一条 `width/height: 15px`。要调某枚的大小，改它的 transform，不改 CSS。
+   */
+  it('六枚图标共用 16x16 画布，CSS 只留一条尺寸规则', () => {
+    const vue = readFileSync(resolve(__dirname, '../src/views/MeView.vue'), 'utf8')
+    const style = vue.slice(vue.indexOf('<style'))
+    const template = vue.slice(0, vue.indexOf('<style'))
+
+    // CSS：一条共享规则，width 与 height 都是 15px（不是 width:auto + 逐枚高度）
+    const iconRule = style.match(
+      /\.profile__sub svg,\s*\.profile__motto svg,\s*\.profile__plain svg,\s*\.profile__repo svg \{([^}]*)\}/,
+    )
+    expect(iconRule).not.toBeNull()
+    const body = iconRule[1]
+    expect(body).toMatch(/width:\s*15px/)
+    expect(body).toMatch(/height:\s*15px/)
+    // getBBox 不含描边，紧贴图形时描边会被削掉
+    expect(body).toMatch(/overflow:\s*visible/)
+    // 不许再出现「按高度定尺」那套（width:auto + 逐枚 height）
+    expect(body).not.toMatch(/width:\s*auto/)
+
+    // 共享规则之外，不许再有别的地方给这几枚 svg 单独写尺寸
+    const rest = style.replace(iconRule[0], '')
+    expect(rest).not.toMatch(/\.profile__(sub|motto|plain|repo)\s+svg\s*\{[^}]*\bheight:/)
+
+    // 模板：信息区与状态行里每枚 svg 都是 0 0 16 16，且图形包在 <g transform> 里
+    const rowsAt = template.indexOf('class="profile__sub"')
+    const rowsEnd = template.indexOf('profile__empty')
+    expect(rowsAt).toBeGreaterThan(-1)
+    expect(rowsEnd).toBeGreaterThan(rowsAt)
+    const rowsHtml = template.slice(rowsAt, rowsEnd)
+
+    const svgs = [...rowsHtml.matchAll(/<svg([^>]*)>([\s\S]*?)<\/svg>/g)]
+    expect(svgs).toHaveLength(6)
+    for (const [, attrs, inner] of svgs) {
+      expect(attrs).toMatch(/viewBox="0 0 16 16"/)
+      // 尺寸只由 CSS 给，属性里不许写死（属性与 CSS 两处定尺必然打架）
+      expect(attrs).not.toMatch(/\bwidth="\d+"/)
+      expect(attrs).not.toMatch(/\bheight="\d+"/)
+      // 图形必须在 <g transform> 里 —— 那才是视觉配平的唯一入口
+      expect(inner).toMatch(/<g[^>]*transform="translate\([-\d.]+ [-\d.]+\) scale\([-\d.]+\)"/)
+    }
+  })
+
+  /**
+   * 品牌图标必须用官方路径，不能手画。
+   *
+   * 微信 / QQ / GitHub 都是有公认形状的品牌标志：自己照着「圆头 + 两只眼睛」
+   * 描企鹅，描出来必然是个四不像，用户一眼就看出不对。
+   * 官方路径取自 Simple Icons（CC0），改了就不是那个标志了。
+   *
+   * 这条测试锁住三枚品牌图标的路径特征，防止被重新手画替换。
+   */
+  it('微信 / QQ / GitHub 用官方路径，不是手画的', () => {
+    const vue = readFileSync(resolve(__dirname, '../src/views/MeView.vue'), 'utf8')
+    const template = vue.slice(0, vue.indexOf('<style'))
+
+    // 官方 WeChat（Simple Icons）：以 8.691 2.188 起笔
+    expect(template).toContain('M8.691 2.188')
+    // 官方 Tencent QQ（Simple Icons）：以 21.395 15.035 起笔
+    expect(template).toContain('M21.395 15.035')
+    // 官方 GitHub octocat：以 8 0C3.58 0 起笔
+    expect(template).toContain('M8 0C3.58 0')
+  })
+
+  /**
+   * 六行必须共用同一个 grid 列宽 —— 文字起点不能跟着图标宽度走。
+   *
+   * flex + gap 时「文字左边缘 = 图标宽 + gap」，图标一换宽度，整列就歪；
+   * 上一轮邮箱 / 仓库两行就因为还留着一条 `.profile__repo { display: flex; gap }`
+   * 覆盖了共享规则，比其余四行偏左 4px。
+   *
+   * 这条测试要求：四条行选择器出现在同一条 grid 规则里，
+   * 且 `.profile__repo` 自己的规则块里不许再写 display / gap / grid-template-columns。
+   */
+  it('六行共用 grid 固定列宽，文字起点不随图标宽度变化', () => {
+    const vue = readFileSync(resolve(__dirname, '../src/views/MeView.vue'), 'utf8')
+    const style = vue.slice(vue.indexOf('<style'))
+
+    const gridRule = style.match(
+      /\.profile__sub,\s*\.profile__motto,\s*\.profile__plain,\s*\.profile__repo \{([^}]*)\}/,
+    )
+    expect(gridRule).not.toBeNull()
+    expect(gridRule[1]).toMatch(/display:\s*grid/)
+    // 第一列写死 15px：图标在列内居中，多宽都不影响第二列起点
+    expect(gridRule[1]).toMatch(/grid-template-columns:\s*15px 1fr/)
+
+    // 单独那条 .profile__repo 规则不许覆盖排版（只准写链接观感）
+    const rest = style.replace(gridRule[0], '')
+    const repoBlock = rest.match(/^\s*\.profile__repo\s*\{([^}]*)\}/m)
+    if (repoBlock) {
+      expect(repoBlock[1]).not.toMatch(/display:/)
+      expect(repoBlock[1]).not.toMatch(/align-items:/)
+      expect(repoBlock[1]).not.toMatch(/^\s*gap:/m)
+      expect(repoBlock[1]).not.toMatch(/grid-template-columns:/)
+    }
+  })
+
+  /**
+   * 卡片下半四行的图标记在 `.profile__mark`（图标容器）而非文字里 ——
+   * 顺带锁住「状态行的文字不再靠 padding 假对齐」。
+   */
+  it('状态行不再用 padding-left 假对齐', () => {
+    const vue = readFileSync(resolve(__dirname, '../src/views/MeView.vue'), 'utf8')
+    const style = vue.slice(vue.indexOf('<style'))
+    const block = style.match(/^\s*\.profile__sub\s*\{([^}]*)\}/m)
+    expect(block).not.toBeNull()
+    expect(block[1]).not.toMatch(/padding-left/)
+  })
+
+  /**
+   * 名称 / 格言 / 仓库 / 邮箱四个字段都从 `profileStore` 来，
+   * 改 store 就该直接反映到卡片上 —— 这是 /profile 页编辑后不刷新也能生效的前提。
+   */
+  it('卡片名称 / 格言 / 仓库 / 邮箱都跟着 profileStore 走', async () => {
+    const profile = useProfileStore()
+    profile.setField('name', '某位运维')
+    profile.setField('motto', '纸上得来终觉浅')
+    profile.setField('repo', 'https://github.com/foo/bar')
+    profile.setField('email', 'hi@foo.dev')
+
+    const { wrapper } = await mountMe()
+    expect(wrapper.find('.profile__name').text()).toBe('某位运维')
+    expect(wrapper.find('.profile__motto').text()).toBe('纸上得来终觉浅')
+    const repoLink = wrapper.find('.profile__repo:not(.profile__mail)')
+    expect(repoLink.attributes('href')).toBe('https://github.com/foo/bar')
+    // 显示名从 URL 里取末两段，不是把整条 URL 贴出来
+    expect(repoLink.find('.profile__text').text()).toBe('foo/bar')
+    expect(wrapper.find('.profile__mail').attributes('href')).toBe('mailto:hi@foo.dev')
+  })
+
+  /**
+   * 删掉资料里的一格 → 卡片上那一行**整行不渲染**（2026-12）。
+   *
+   * 早先是「空值回填默认」，于是想清掉格言的人怎么删都删不掉。
+   * 现在空白就是空白：不留图标、不留空隙、不留一条孤零零的分隔线。
+   * 状态行不受影响 —— 它是算出来的，不属于资料。
+   */
+  it('资料删空后卡片只剩头像、名称与状态行，外加一个去填资料的入口', async () => {
+    const profile = useProfileStore()
+    profile.clear()
+
+    const { wrapper } = await mountMe()
+    expect(wrapper.find('.profile__avatar').exists()).toBe(true)
+    expect(wrapper.find('.profile__name').exists()).toBe(true)
+    expect(wrapper.find('.profile__sub').exists()).toBe(true)
+
+    expect(wrapper.find('.profile__motto').exists()).toBe(false)
+    expect(wrapper.find('.profile__repo').exists()).toBe(false)
+    expect(wrapper.find('.profile__mail').exists()).toBe(false)
+
+    /**
+     * 空着的时候不能什么都不给 —— 用户会以为页面坏了。
+     * 一条虚线框入口比空白有用。
+     */
+    const empty = wrapper.find('.profile__empty')
+    expect(empty.exists()).toBe(true)
+    expect(empty.attributes('href')).toBe('/profile')
+  })
+
+  it('资料不空时不出「去填资料」入口', async () => {
+    const { wrapper } = await mountMe()
+    expect(wrapper.find('.profile__empty').exists()).toBe(false)
+  })
+
+  it('只删邮箱时仓库行仍在，且邮箱行不留空壳', async () => {
+    const profile = useProfileStore()
+    profile.setField('email', '')
+
+    const { wrapper } = await mountMe()
+    expect(wrapper.find('.profile__mail').exists()).toBe(false)
+    expect(wrapper.find('.profile__repo:not(.profile__mail)').exists()).toBe(true)
+  })
+
+  /**
    * 个人卡底部显示仓库全名并跳转 GitHub。
    *
    * 用全名而不是「GitHub 开源地址」这种泛指：仓库名本身就是信息（谁的、叫啥）。
@@ -136,12 +412,113 @@ describe('我的 · 页面结构', () => {
    */
   it('个人卡底部有仓库链接，指向 GitHub 且新窗口打开', async () => {
     const { wrapper } = await mountMe()
-    const link = wrapper.find('.profile__repo')
+    // 用 `:not(.profile__mail)` 排除邮箱行 —— 两者共用 `.profile__repo` 排版类，
+    // 直接 find('.profile__repo') 拿到的是「第一个」，靠顺序的断言不算断言。
+    const link = wrapper.find('.profile__repo:not(.profile__mail)')
     expect(link.exists()).toBe(true)
     expect(link.attributes('href')).toBe('https://github.com/fanggafa/OpsInterview-Bank-H5')
     expect(link.attributes('target')).toBe('_blank')
     expect(link.attributes('rel')).toContain('noopener')
     expect(link.text()).toContain('fanggafa/OpsInterview-Bank-H5')
+  })
+
+  /**
+   * 邮箱：仓库链接下面一行，`mailto:` 直接唤起邮件客户端。
+   *
+   * 不用 `target="_blank"` —— `mailto:` 交给系统处理，加 target 没有意义。
+   */
+  it('仓库链接下面是邮箱，用 mailto 唤起邮件客户端', async () => {
+    const { wrapper } = await mountMe()
+    const mail = wrapper.find('.profile__mail')
+    expect(mail.exists()).toBe(true)
+    expect(mail.attributes('href')).toBe('mailto:fanggafa@163.com')
+    expect(mail.text()).toContain('fanggafa@163.com')
+    expect(mail.attributes('target')).toBeUndefined()
+  })
+
+  /**
+   * 信息区顺序：格言 → 微信 → QQ → 邮箱 → 仓库。
+   *
+   * 这条锁的是「顺序本身」。顺序是用户指定的，不是随手排的：
+   * 从最像人的那条（我是谁）往下排到最像资料的那条（看代码），
+   * 而仓库点的人最少、又最长，压在最末不挡路。
+   * 纯文本行（微信 / QQ）还必须是 `<p>` 而不是 `<a>` —— 它们没有可跳的地址。
+   */
+  it('信息区顺序是 格言 → 微信 → QQ → 邮箱 → 仓库', async () => {
+    const { wrapper } = await mountMe()
+    const rows = wrapper.findAll('.profile__info > *')
+
+    expect(rows[0].classes()).toContain('profile__motto')
+    expect(rows[0].text()).toContain('独学而无友')
+
+    // 微信 / QQ 只显示号码本身：图标已经说明是哪个，再写「微信」是重复。
+    expect(rows[1].classes()).toContain('profile__plain')
+    expect(rows[1].text()).toBe('123456789')
+    expect(rows[1].element.tagName).toBe('P') // 纯文本，不是链接
+
+    expect(rows[2].classes()).toContain('profile__plain')
+    expect(rows[2].text()).toBe('123456789')
+    expect(rows[2].element.tagName).toBe('P')
+
+    expect(rows[3].classes()).toContain('profile__mail')
+    expect(rows[3].text()).toContain('@')
+
+    expect(rows[4].classes()).toContain('profile__repo')
+    expect(rows[4].text()).toContain('OpsInterview-Bank-H5')
+  })
+
+  it('微信 / QQ 行不重复写「微信 / QQ」字样（图标已表明身份）', async () => {
+    const { wrapper } = await mountMe()
+    const rows = wrapper.findAll('.profile__plain')
+    expect(rows).toHaveLength(2)
+    for (const r of rows) {
+      expect(r.text()).not.toContain('微信')
+      expect(r.text()).not.toContain('QQ')
+    }
+  })
+
+  it('邮箱行在仓库链接之前，仓库在最末一行', async () => {
+    const { wrapper } = await mountMe()
+    const links = wrapper.findAll('.profile__repo')
+    expect(links).toHaveLength(2)
+    // 第一个是邮箱、第二个是仓库
+    expect(links[0].classes()).toContain('profile__mail')
+    expect(links[0].text()).toContain('@')
+    expect(links[1].text()).toContain('OpsInterview-Bank-H5')
+  })
+
+  /**
+   * 名称以下各行共用同一字号与颜色 —— jsdom 不算 scoped CSS，
+   * 所以直接读 `MeView.vue` 的 `<style>` 段做静态断言。
+   *
+   * 这条测试锁的是「不要再各写一份」：曾经各带 `font-size`，
+   * 格言 0.62、链接 0.72、状态 0.8，同一块里三种白。
+   * 现在值集中在一条共享规则里，谁再单独加一份就会在这里失败。
+   *
+   * `.profile__plain`（微信 / QQ）**曾经漏在这条规则外**：
+   * 换独立类时把它挪了出去，字号掉回浏览器默认 16px、颜色变纯白，
+   * 只有它两行明显偏大。所以这里逐个列出、缺一个就失败。
+   */
+  it('信息区各行共用同一条字号颜色规则', () => {
+    const vue = readFileSync(resolve(__dirname, '../src/views/MeView.vue'), 'utf8')
+    const style = vue.slice(vue.indexOf('<style'))
+    const shared = style.match(
+      /\.profile__motto,\s*\.profile__plain,\s*\.profile__sub,\s*\.profile__repo\s*\{([^}]*)\}/,
+    )
+    expect(shared).not.toBeNull()
+    expect(shared[1]).toMatch(/font-size:\s*13px/)
+    expect(shared[1]).toMatch(/color:\s*rgba\(255,\s*255,\s*255,\s*0?\.8\)/)
+
+    // 这些行不允许再各写一份 font-size / color（共享规则之外的单选规则里不能出现）。
+    // 必须先把共享规则整段挖掉再查：`.profile__repo {` 是那条合并选择器的最后一行，
+    // 用锚定行首仍会把它当成「单选规则」匹配到，从而误报。
+    const rest = style.replace(shared[0], '')
+    for (const sel of ['profile__motto', 'profile__plain', 'profile__sub', 'profile__repo']) {
+      const block = rest.match(new RegExp(`^\\s*\\.${sel}\\s*\\{([^}]*)\\}`, 'm'))
+      if (!block) continue
+      expect(block[1]).not.toMatch(/font-size:/)
+      expect(block[1]).not.toMatch(/color:/)
+    }
   })
 
   it('八宫格：三个「率」+ 题库总量，然后练习量 + 错题 / 收藏', async () => {
@@ -322,13 +699,32 @@ describe('我的 · 页面结构', () => {
      * 2026-12：齿轮从页头搬进个人卡右上角。
      * 页头那颗齿轮孤零零飘在「我的」标题右侧，与深色个人卡毫无关系；
      * 而它管的正是这张卡所属的「我」，贴进卡里才说得通。
+     *
+     * 2026-12 又加了一颗「个人资料」按钮在它左边，两颗共用 `.profile__action`，
+     * 所以这里按 href 精确找齿轮，而不是按类名取第一个。
      */
-    const entry = wrapper.find('.profile__settings')
+    const entry = wrapper.find('.profile__action[href*="/settings"]')
     expect(entry.exists()).toBe(true)
     expect(entry.attributes('href')).toContain('/settings')
     // 必须在个人卡之内，不是页头里
     expect(entry.element.closest('.profile')).toBeTruthy()
     expect(entry.element.closest('.header')).toBeFalsy()
+  })
+
+  /**
+   * 个人资料入口（2026-12 新增）：在设置齿轮**左边**。
+   *
+   * 顺序有意义 —— 「资料 → 设置」由轻到重，最右边那颗永远是最后才点的。
+   * 所以断言不是「有 /profile 链接」而是「它排在 /settings 前面」。
+   */
+  it('设置左边有个人资料入口，指向 /profile', async () => {
+    const { wrapper } = await mountMe()
+    const actions = wrapper.findAll('.profile__actions a')
+    expect(actions).toHaveLength(2)
+    expect(actions[0].attributes('href')).toContain('/profile')
+    expect(actions[1].attributes('href')).toContain('/settings')
+    // 同样在卡片内
+    expect(actions[0].element.closest('.profile')).toBeTruthy()
   })
 
   it('不再提供错题本 / 收藏入口（已搬到首页「我的题集」）', async () => {
