@@ -4,7 +4,6 @@ import { useRouter } from 'vue-router'
 import QuestionMeta from '@/components/QuestionMeta.vue'
 import { useStudyStore } from '@/stores/studyStore'
 import { STATUS, TYPE_LABEL, categoryColor } from '@/utils/constants'
-import { truncate } from '@/utils/format'
 import { highlightSegments } from '@/utils/highlight'
 import { isChoice, getType } from '@/utils/question'
 
@@ -45,15 +44,42 @@ const study = useStudyStore()
 
 const status = computed(() => (props.showStatus ? study.statusOf(props.question.id) : null))
 const favorite = computed(() => study.isFavorite(props.question.id))
-const summary = computed(() => truncate(props.question.question, 50))
 /**
- * 题干高亮片段。
+ * 题干摘要 —— **完整文本，不做字符截断**。
  *
- * 顺序很重要：**先截断、再高亮**。
- * 若反过来（先高亮再截断），截断点可能切在一个 <mark> 片段中间，
- * 拼接出来的文本会缺字或多字。截断后的文本才是实际显示的内容，
- * 高亮应基于它来切分。
+ * ## ⚠️ 别再按字数截（2026-12 用户反馈「这不就有截断题干的」）
+ *
+ * 这里原本是 `truncate(question, 50)`，按 **50 个字符**硬截。
+ * 字符数和「显示几行」之间没有换算关系，行数取决于题干宽度：
+ *
+ * | 视口 | 题干宽 | 一行放得下 | 两行放得下 | 50 字实际占几行 |
+ * |---|---|---|---|---|
+ * | 375×667 | 295px | 21.1 字 | 42 字 | **3 行** |
+ * | 360×640 | 280px | 20 字 | 40 字 | **3 行** |
+ * | 1024×768 双列 | 378px | 24.4 字 | 48.7 字 | **3 行** |
+ * | 1440×900 双列 | 427px | 27.5 字 | 55 字 | 2 行 |
+ *
+ * 也就是说 50 字只在**足够宽**时才约等于两行，屏幕一窄就溢成三行
+ * （375×667 全库 130 条、360×640 有 227 条）。
+ *
+ * 双列又开了 `grid-auto-rows: 1fr`（整页统一高度 = 最高那排），
+ * 一条三行题干就把整页 8 张卡从 89px 拉到 112px，而分页条数按
+ * 89px 算 —— 于是「算出来放得下、实际放不下」，分页条压住 TabBar。
+ *
+ * ## 现在的做法：把行数交给 CSS
+ *
+ * 这里输出**完整**文本，由 `.qcard__summary` 的 `-webkit-line-clamp`
+ * 让浏览器按真实宽度决定断在第几个字。好处：
+ *
+ * - 任何宽度都**精确两行**，不存在「三行」这种状态
+ * - 窄屏不再虚占第三行（字被砍了位置还占着，两头不讨好）
+ * - 宽屏自动多显示（1440px 两行能放 55 字，比原来多 5 字）
+ *
+ * 高亮因此也必须在**完整文本**上切分 —— 先按字数截再高亮的老路
+ * 已经没有了。命中位置由 `highlightSegments` 算，与截断无关。
  */
+const summary = computed(() => props.question.question || '')
+/** 题干高亮片段（基于完整文本切分，见上面对截断的说明） */
 const summarySegments = computed(() => highlightSegments(summary.value, props.keyword))
 const choice = computed(() => isChoice(props.question))
 const typeLabel = computed(() => TYPE_LABEL[getType(props.question)])
@@ -260,6 +286,47 @@ function toggleFavorite(e) {
    * 中文题干里夹的 `nginx`、`iptables` 会被切成 `ngi|nx`，很难读。
    */
   overflow-wrap: anywhere;
+  /**
+   * ⚠️ 两行封顶 —— 替代原来的「按 50 字截断」。
+   *
+   * 为什么必须交给 CSS 而不是 JS：字数不等于行数，两行能放几个字取决于
+   * **题干可用宽度**。同一个 50 字，295px 宽要占 3 行（一行 21 字），
+   * 427px 宽只占 2 行（一行 27.5 字）。写死字数必然在某些宽度下多占一行。
+   *
+   * `-webkit-line-clamp` 由浏览器按真实排版算断点，任何宽度都精确两行：
+   * - 375×667：约 40 字（原来硬截 50 字、虚占第三行）
+   * - 1024×768 双列：约 48 字
+   * - 1440×900 双列：约 55 字（比原来多显示 5 字）
+   *
+   * 三个属性缺一不可：
+   * - `-webkit-box` + `-webkit-box-orient: vertical`：clamp 只在旧式
+   *   flexbox 布局里生效，缺了 `-webkit-box-orient` 完全不工作
+   * - `overflow: hidden`：不带则第 3 行会溢出到下方徽标上（只是不显示
+   *   省略号，字还在）
+   *
+   * 省略号由 `line-clamp` 自带，不用 `text-overflow`（那是单行的）。
+   */
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  /**
+   * ⚠️ 高度**固定为两行**，短题也把第二行留空。
+   *
+   * 断点既然由宽度决定，高度就不该再由内容决定 —— 否则同一屏里
+   * 一行题（60px）和两行题（79px）交错，列表看着高低起伏，双列里
+   * 更会破坏 `grid-auto-rows: 1fr` 的等高假设。
+   *
+   * 用 `lh` 单位而不是 `em`：`2lh` 正好等于「2 × 当前行高」，
+   * 矮屏密度块把 `line-height` 改成 1.35 时它自动跟着变（2.7 行高），
+   * 写死 `2.9em` 就会在矮屏下多留 6px。
+   *
+   * 前一行 `2.9em` 是给不支持 `lh` 的旧引擎的近似回退
+   * （2 × 默认行高 1.45），现代浏览器都用 `2lh` 覆盖它。
+   */
+  min-height: 2.9em;
+  min-height: 2lh;
 }
 
 /**

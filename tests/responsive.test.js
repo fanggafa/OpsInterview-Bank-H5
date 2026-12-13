@@ -485,3 +485,100 @@ describe('响应式 · 双列分页条数（按可用高度自适应）', () => 
   })
 })
 
+describe('响应式 · 题干两行封顶（按行截断，不按字数）', () => {
+  const CARD = read('src/components/QuestionCard.vue')
+
+  /**
+   * 2026-12 用户反馈「这不就有截断题干的，没显示全」，
+   * 追问后又说「只显示 50 字并加省略号了，为什么还会出现三行」。
+   *
+   * 答案是：**字符数和行数从来不是一回事**。行数取决于题干宽度：
+   *
+   * | 视口 | 题干宽 | 一行放得下 | 50 字实际占几行 |
+   * |---|---|---|---|
+   * | 375×667 | 295px | 21.1 字 | **3 行** |
+   * | 360×640 | 280px | 20 字 | **3 行** |
+   * | 1024×768 双列 | 378px | 24.4 字 | **3 行** |
+   * | 1440×900 双列 | 427px | 27.5 字 | 2 行 |
+   *
+   * 全库实测：375×667 有 130 条超两行、360×640 有 227 条、1024×768 有 15 条。
+   * 双列开了 `grid-auto-rows: 1fr`（整页统一 = 最高那排），
+   * 一条三行题干就把整页 8 张卡从 89px 拉到 112px，而分页条数按 89px
+   * 算 —— 于是「算出来放得下、实际放不下」，分页条压住 TabBar。
+   *
+   * 修法：删掉 JS 的字数截断，改由 `-webkit-line-clamp: 2` 让浏览器
+   * 按真实宽度决定断点。任何宽度都精确两行。
+   */
+
+  it('不许再按字数截断题干', () => {
+    /**
+     * 50 字这个数字在任何单一宽度下都只是「大概两行」，
+     * 换个屏就多占一行。字符数无法换算成行数。
+     */
+    expect(CARD, '不许再用 truncate 截断题干').not.toMatch(
+      /truncate\(\s*props\.question\.question/,
+    )
+    expect(CARD, 'summary 应输出完整题干').toMatch(
+      /const summary = computed\(\(\) => props\.question\.question \|\| ''\)/,
+    )
+  })
+
+  it('题干两行封顶，四个属性齐全', () => {
+    /**
+     * ⚠️ 必须先剥掉注释再断言。
+     *
+     * 这条样式块的注释里写了「不用 text-overflow」「缺 -webkit-box-orient
+     * 则不工作」这类**反例说明**，直接匹配注释会命中说明文字本身，
+     * 出现「注释把测试骗过」或「注释让测试误红」。
+     */
+    const css = CARD.match(/\.qcard__summary\s*\{([^}]*)\}/)[1].replace(
+      /\/\*[\s\S]*?\*\//g,
+      '',
+    )
+
+    // clamp 只在 -webkit-box 布局里生效
+    expect(css, 'clamp 需要 display: -webkit-box').toMatch(/display:\s*-webkit-box/)
+    expect(css, '缺 -webkit-box-orient 则 clamp 不工作').toMatch(
+      /-webkit-box-orient:\s*vertical/,
+    )
+    expect(css, '应两行封顶').toMatch(/-webkit-line-clamp:\s*2/)
+    // 标准属性也写上，非 WebKit 引擎才认
+    expect(css, '应同时写标准 line-clamp').toMatch(/[^-]line-clamp:\s*2/)
+    // 不带 hidden 的话第 3 行会溢出到徽标上（只是不显示省略号，字还在）
+    expect(css, '缺 overflow: hidden 则第 3 行溢出到徽标').toMatch(/overflow:\s*hidden/)
+    // 单行的 text-overflow 不适用于多行 clamp
+    expect(css, '多行 clamp 不该用 text-overflow').not.toMatch(/text-overflow/)
+  })
+
+  it('题干高度恒定两行（短题也占位，不随内容伸缩）', () => {
+    /**
+     * 断点由宽度决定后，高度就必须固定 —— 否则同一屏里一行题 60px、
+     * 两行题 79px 交错，列表高低起伏，双列的等高等高假设也跟着失效。
+     *
+     * 用 `2lh` 而不是 `2.9em`：矮屏密度块把 line-height 改成 1.35 时，
+     * `lh` 单位自动跟着变（2.7 行高），写死 em 会在矮屏多留 6px。
+     */
+    const css = CARD.match(/\.qcard__summary\s*\{([^}]*)\}/)[1].replace(
+      /\/\*[\s\S]*?\*\//g,
+      '',
+    )
+    expect(css, '题干高度应锁定两行（2lh）').toMatch(/min-height:\s*2lh/)
+    // 旧引擎回退值，必须存在但会被 2lh 覆盖
+    expect(css, '缺少 2lh 的 em 回退').toMatch(/min-height:\s*2\.9em/)
+    // 2lh 必须写在回退之后，否则覆盖不到
+    const emAt = css.indexOf('2.9em')
+    const lhAt = css.indexOf('2lh')
+    expect(lhAt, '2lh 必须放在 em 回退之后才能生效').toBeGreaterThan(emAt)
+  })
+
+  it('高亮基于完整文本切分（不是截断后的）', () => {
+    /**
+     * 老代码是「先截断、再高亮」，注释里专门写过顺序不能反。
+     * 现在没有截断了，但这条顺序守卫要保留：高亮必须吃 summary
+     * （完整文本），不能吃某个截断后的中间变量。
+     */
+    expect(CARD, '高亮应基于 summary').toMatch(
+      /highlightSegments\(\s*summary\.value\s*,\s*props\.keyword\s*\)/,
+    )
+  })
+})
