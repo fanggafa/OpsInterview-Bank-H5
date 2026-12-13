@@ -136,4 +136,87 @@ router.afterEach((to) => {
   }
 })
 
+/**
+ * 懒加载 chunk 取不到时，**不要让路由静默卡死**。
+ *
+ * 2026-12 用户反馈：「更新了 1.4.5，移动端点击题库还是加载很久，
+ * 但一刷新当前页面就出来了」。
+ *
+ * 这个「刷新就好」是决定性线索 —— 说明数据没问题、网络也没问题，
+ * 卡的是**切换那一下**：SPA 的每个视图是 `() => import('@/views/xxx.vue')`，
+ * 构建后变成带 hash 的独立 chunk（如 `BankView-DyBrN88f.js`）。
+ * 发版后旧 hash 的文件被新部署覆盖，正在运行的旧页面再去 import 就 404。
+ *
+ * 实测（线上 v1.4.5，把 BankView chunk 拦成 404）：
+ * 点「题库」→ **URL 停在 `#/` 不动、没有骨架屏、也没有任何报错**，
+ * 25 秒后仍然如此；用户看到的就是「点了没反应 / 一直在加载」。
+ * 而刷新会重新取 index.html，拿到新 chunk 名，于是「一刷新就出来了」。
+ *
+ * 修法：捕获这类 chunk 加载错误，直接硬跳一次（`location.replace`）
+ * 去取新版本。**只自动重试一次**（`RELOAD_FLAG` 挡住死循环）——
+ * 万一重试后还是失败（真的断网），就交给页面正常报错，不能无限刷新。
+ */
+const RELOAD_FLAG = 'dsh:chunk-reload-at'
+
+/** 判断是不是「chunk 取不到」这一类错误 */
+export function isChunkLoadError(error) {
+  const msg = String(error?.message || error || '')
+  return (
+    /Failed to fetch dynamically imported module/i.test(msg) ||
+    /error loading dynamically imported module/i.test(msg) ||
+    /Importing a module script failed/i.test(msg) ||
+    /ChunkLoadError/i.test(msg)
+  )
+}
+
+/**
+ * 构造「重试一次」的跳转地址。
+ * hash 模式：`/app/#/bank`；history 模式：`/app/bank`。
+ */
+export function buildChunkReloadUrl(to, { useHash, baseUrl } = {}) {
+  const target = to?.fullPath || window.location.hash.slice(1) || '/'
+  const base = (baseUrl || '/').replace(/\/$/, '')
+  return useHash ? `${base}/#${target}` : `${base}${target}`
+}
+
+/**
+ * chunk 取不到时的处理：**最多自动跳一次**。
+ *
+ * @returns {string|null} 需要跳转的地址；null 表示不跳
+ *   （不是 chunk 错误，或 60 秒内已经重试过）。
+ */
+export function handleChunkLoadError(error, to, options = {}) {
+  if (!isChunkLoadError(error)) return null
+
+  const { useHash, baseUrl, now = Date.now(), storage } = options
+  const store = storage ?? (typeof sessionStorage !== 'undefined' ? sessionStorage : null)
+
+  let last = 0
+  try {
+    last = Number(store?.getItem(RELOAD_FLAG) || 0)
+  } catch {
+    // 隐私模式下 sessionStorage 可能不可用，当作没重试过
+  }
+
+  // 60 秒内只自动重试一次，避免「取不到 chunk → 刷新 → 还是取不到」死循环
+  if (now - last < 60_000) return null
+
+  try {
+    store?.setItem(RELOAD_FLAG, String(now))
+  } catch {
+    // 存不进去也不影响本次跳转；最坏情况是下次可能再跳一次
+  }
+
+  return buildChunkReloadUrl(to, { useHash, baseUrl })
+}
+
+router.onError((error, to) => {
+  const url = handleChunkLoadError(error, to, {
+    useHash: USE_HASH,
+    baseUrl: import.meta.env.BASE_URL,
+  })
+  // 带上原目标路由，刷新后直接落到用户想去的页面，而不是退回首页
+  if (url) window.location.replace(url)
+})
+
 export default router

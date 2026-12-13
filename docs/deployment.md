@@ -750,3 +750,52 @@ if (to.name !== 'home') bank.load()   // ← 只要不是首页
 （iOS 会自己加圆角遮罩，我们自己再圆角会出现双层毛边）。
 
 CI 已加断言：产物里必须有 `dist/apple-touch-icon.png`，且 `index.html` 里必须有引用。
+
+---
+
+## 懒加载 chunk 失效时，路由不能静默卡死
+
+> 2026-12 用户反馈：「更新了 1.4.5，移动端点击题库还是加载很久，
+> 但**一刷新当前页面就出来了**」。
+
+「刷新就好」是决定性线索 —— 说明**数据和网络都没问题**，卡的是切换那一下。
+
+### 症状
+
+每个视图都是 `() => import('@/views/xxx.vue')`，构建后是带 hash 的独立 chunk
+（如 `BankView-DyBrN88f.js`）。发版后旧 hash 的文件被新部署删掉，
+**还在运行的旧页面**再去 import 就 404。
+
+线上 v1.4.5 实测（把 BankView chunk 拦成 404）：
+
+| 操作 | 结果 |
+|---|---|
+| 点「题库」 | URL 停在 `#/` 不动，**无骨架屏、无任何报错**，25 秒后依然如此 |
+| 刷新当前页 | 重新取 `index.html` → 拿到新 chunk 名 → 秒开 |
+
+用户看到的正是「点了没反应 / 一直在加载」，所以会去刷新 —— 于是「刷新就好了」。
+
+### 修法
+
+`router.onError` 捕获 chunk 加载失败 → `location.replace()` 硬跳一次去取新版本。
+
+关键约束：**60 秒内只自动重试一次**（`sessionStorage` 里的 `dsh:chunk-reload-at`）。
+不加这个闸门，真断网时会变成「刷新 → 取不到 → 再刷新」的无限循环，比卡住更糟。
+
+跳转地址带上原目标路由，用户刷新后直接落到想去的页面，而不是退回首页：
+
+- hash 模式（线上 GitHub Pages）：`/OpsInterview-Bank-H5/#/bank`
+- history 模式：`/app/bank`
+
+本地实测（拦第一次 404、放行第二次）：点「题库」→ **368ms 进入列表**
+（修复前永久卡住）。
+
+### 相关代码
+
+- `src/router/index.js`：`isChunkLoadError()` / `buildChunkReloadUrl()` / `handleChunkLoadError()`
+- `tests/routerChunkFallback.test.js`：7 个用例，覆盖错误识别、地址拼接、60 秒闸门、隐私模式
+
+> **为什么不用 `vi.mock` 驱动 `router.push()` 来测**：
+> vitest 会把 mock 工厂抛出的异常替换成它自己的错误文本
+> （`No "__vccOpts" export is defined`），真实 chunk 错误根本到不了 `onError` ——
+> 那种写法看着在测行为，实际测的是 vitest 的包装层。所以直接测真正做决策的纯函数。
