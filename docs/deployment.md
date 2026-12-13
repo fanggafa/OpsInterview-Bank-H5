@@ -648,6 +648,42 @@ CacheFirst（`figures-chunks`）—— 用到才下，带 hash 的文件名让 C
 
 测试：`tests/pwaUpdate.test.js`（`配图分块不得回到预缓存`），并断言构建产物 `sw.js` 里不含 `assets/fig/`。
 
+### 路由不许给「只要索引」的页面拉全量（2026-12 题库页第三次回归）
+
+修完预缓存后用户仍反馈「移动端更新完，题库加载还是挺久」。
+
+**这次的元凶是 `router.afterEach`**：
+
+```js
+if (to.name !== 'home') bank.load()   // ← 只要不是首页
+```
+
+`bank.load()` = 索引 + **全部 58 个答案分片（原始约 5.2 MB）**。
+而 `/bank` 列表页只渲染题干/分类/难度，答案一个都不读；
+`/favorites`、`/wrong` 也只是按 id 过滤索引。
+
+移动端实测（4G + 4x CPU 降速）：
+
+| | 修复前 | 修复后 |
+|---|---|---|
+| 点「题库」→ 列表出现 | **6087 ms** | **1007 ms** |
+| 期间答案分片请求 | 59 个 | **0 个** |
+| SW 接管后再次进入 | — | **326 ms** |
+
+而索引本身 TTFB 只有 **441 ms**、解析 **8 ms** —— 6 秒里绝大部分是在等分片。
+
+**修法**：`ANSWER_ROUTES`（`question` / `practice`）才 `load()`，其余走 `loadIndex()`。
+
+> **注意 `CareerView` 不在其中**：它只用 `category` 和 `id` 算统计
+> （`careerStats` 只读 `q.category` / `q.id`），索引完全够用。
+> 判断依据是「这个页面读不读 `answer/explanation/options`」，不是「看起来复不复杂」。
+
+> **教训**：`afterEach` 里那句 `bank.load()` 写得像「顺手预热」，
+> 实际是每次导航都拉 5.2 MB。这类「通用兜底加载」最容易变成性能黑洞 ——
+> 兜底应该按**页面真实需要**分级，而不是一刀切。
+
+测试：`tests/routerDataLoad.test.js`（直接驱动路由，断言 `load` / `loadIndex` 的调用）。
+
 ## 安装到手机桌面
 
 **线上地址**：https://fanggafa.github.io/OpsInterview-Bank-H5/

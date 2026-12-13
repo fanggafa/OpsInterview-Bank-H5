@@ -100,14 +100,39 @@ const router = createRouter({
 
 const APP_NAME = '运维面试题库'
 
+/**
+ * 哪些路由**真的需要答案**（answer/explanation/options）。
+ *
+ * 2026-12 修复「移动端题库加载特别久」：
+ * 早先这里是 `if (to.name !== 'home') bank.load()` —— 只要不是首页，
+ * 就拉**索引 + 全部 58 个答案分片（原始约 5.2 MB）**。
+ *
+ * 但 `/bank` 列表页只渲染摘要字段（题干/分类/难度），答案一个都用不到；
+ * `/favorites`、`/wrong` 也只是按 id 过滤索引。于是在 4G 上点「题库」，
+ * 要等 5.2 MB 分片跑完才出列表 —— 实测 **6 秒以上**，
+ * 而索引本身 TTFB 只有 441ms。
+ *
+ * 现在按路由区分（见 `ANSWER_ROUTES`）：
+ * - 在 `ANSWER_ROUTES` 里（`question` 详情、`practice` 刷题）→ `load()`（全量）
+ * - 其余非首页路由 → `loadIndex()`（只要摘要，体积约为全量的 1/8）
+ *
+ * 具体页面若后来又需要答案，自己调 `hydrateCategory()` 补即可 ——
+ * `QuestionView` / `PracticeView` 本来就是这么做的。
+ */
+const ANSWER_ROUTES = new Set(['question', 'practice'])
+
 router.afterEach((to) => {
   const title = to.meta?.title
   document.title = title ? `${title} · ${APP_NAME}` : APP_NAME
 
-  // 非首页进入时确保题库已加载（失败由页面自身展示 error 态）
-  if (to.name !== 'home') {
-    const bank = useBankStore()
+  // 非首页进入时确保题库就绪（失败由页面自身展示 error 态）
+  if (to.name === 'home') return
+
+  const bank = useBankStore()
+  if (ANSWER_ROUTES.has(to.name)) {
     bank.load().catch(() => {})
+  } else {
+    bank.loadIndex().catch(() => {})
   }
 })
 
