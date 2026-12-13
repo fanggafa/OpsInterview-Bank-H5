@@ -335,7 +335,16 @@ describe('详情页 · 翻题（改为左右滑动）', () => {
      * 早先界面对越界毫无反应，用户会以为手势失灵。
      */
     expect(src).toMatch(/if \(!q\) \{[\s\S]*?flashBoundaryHint\(\)[\s\S]*?return/)
-    expect(src).toMatch(/backTo\.value/)
+    /**
+     * 切题必须保留返回目标。
+     *
+     * 2026-12 起 `go()` 里不再引用 `backTo.value` —— `backTo` 现在可能带
+     * 筛选查询串（`/bank?category=…`），整串塞进 `from` 会过不了白名单校验。
+     * 改为：`from` 传裸路径，筛选状态另走 `backQuery`。
+     * 因此断言从「出现 backTo.value」改为「同时透传 from 与 backQuery」。
+     */
+    expect(src).toMatch(/params\.set\('from', from\)/)
+    expect(src).toMatch(/params\.set\('backQuery', backQuery\)/)
     expect(first.find('.stage').exists()).toBe(true)
     expect(last.find('.stage').exists()).toBe(true)
   })

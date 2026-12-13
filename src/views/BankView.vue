@@ -291,6 +291,27 @@ const pagedList = computed(() => paginate(list.value, meta.value.page, PAGE_SIZE
 /** 渲染卡片时的全局序号起点 */
 const pageStartIndex = computed(() => (meta.value.page - 1) * PAGE_SIZE)
 
+/**
+ * 交给卡片的「回来时用哪套筛选」查询串。
+ *
+ * 详情页点返回时只跳到 `from`（裸路径 `/bank`），筛选条件会全丢 ——
+ * 用户筛好分类点进一道题，回来发现变回「全部」，得重筛一遍。
+ * 这里把当前筛选 + 页码序列化后一并带过去，返回时原样还原。
+ *
+ * 空筛选时返回空串，URL 保持干净（不会多一个 `?backQuery=`）。
+ */
+const backQuery = computed(() => {
+  const query = toQueryState(state.value, currentPage.value)
+  /**
+   * 这里**只编码一次**，交给 URLSearchParams 出串。
+   *
+   * 它会把空格写成 `+`，但 `new URLSearchParams()` 解析时也把 `+` 还原成
+   * 空格，来回一致。别手动 `encodeURIComponent` —— 那会与本层编码叠加，
+   * 变成 `%2520`（解码一次还剩 `%20`），URL 又长又难认。
+   */
+  return new URLSearchParams(query).toString()
+})
+
 /** 翻页：写 URL，并回到列表顶部 */
 function changePage(next) {
   const query = toQueryState(state.value, next)
@@ -460,9 +481,20 @@ onBeforeUnmount(() => {
  */
 const filtersOpen = ref(false)
 
-/** 已选筛选的摘要（收起态显示在那一行） */
+/**
+ * 已选筛选的摘要（收起态显示在那一行）。
+ *
+ * ⚠️ **新增任何筛选维度都必须加进这里**，否则面板收起来后
+ * 用户看不见自己筛了这一项 —— 会出现「明明筛了 Linux 基础，
+ * 顶部却像是没筛分类」的情况（分类就漏过一次）。
+ *
+ * 顺序按维度「由粗到细」：分类 → 题型 → 维度 → 频率 → 难度，最后是关键词。
+ * 与展开面板里五组的上下顺序一致，读摘要时能和面板对上号。
+ */
 const activeFilterSummary = computed(() => {
   const parts = []
+  // 分类：URL 里存的是分类全名，直接显示
+  if (state.value.category) parts.push(state.value.category)
   if (state.value.type) {
     const t = TYPES.find((x) => x.value === state.value.type)
     if (t) parts.push(t.label)
@@ -470,6 +502,8 @@ const activeFilterSummary = computed(() => {
   if (state.value.dimension) parts.push(state.value.dimension)
   if (state.value.frequency) parts.push(state.value.frequency)
   if (state.value.difficulty) parts.push(state.value.difficulty)
+  // 关键词加引号，不然会与筛选词混在一起看不出是搜索词
+  if (state.value.keyword) parts.push(`「${state.value.keyword}」`)
   return parts
 })
 
@@ -852,7 +886,6 @@ const resultText = computed(() => {
       >
         {{ diff }}
       </button>
-      <button v-if="hasFilter" class="chip chip--sm chip--reset" @click="resetAll">重置</button>
       </nav>
     </div>
 
@@ -873,6 +906,7 @@ const resultText = computed(() => {
       >
         {{ freq }}
       </button>
+      <button v-if="hasFilter" class="chip chip--sm chip--reset" @click="resetAll">重置</button>
       </nav>
     </div>
       </div>
@@ -916,6 +950,7 @@ const resultText = computed(() => {
           :index="pageStartIndex + i + 1"
           :keyword="state.keyword"
           from="/bank"
+          :back-query="backQuery"
         />
       </li>
     </ul>
@@ -1301,7 +1336,17 @@ const resultText = computed(() => {
   border-radius: 13px;
   width: auto;
 }
+/**
+ * 重置按钮：清空全部五组筛选。
+ *
+ * 位置固定在**末行（频率行）最右侧**，不跟着筛选项走。
+ * 早先它挂在「难度」组里，紧跟「全部/简单/中等/困难」后面 ——
+ * 夹在难度与频率两行之间，看着像难度这一个维度的重置，
+ * 而它实际清的是全部条件。放末行并靠右，才不会被误认成某一组的附属按钮。
+ */
 .chip--reset {
+  /* 推到行尾：与上方各行的 chip 右边界尽量靠拢 */
+  margin-left: auto;
   color: var(--c-primary);
   border-style: dashed;
 }

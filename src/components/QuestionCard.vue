@@ -28,6 +28,16 @@ const props = defineProps({
    */
   scope: { type: String, default: '' },
   category: { type: String, default: '' },
+  /**
+   * 来源页的完整查询串（如题库页的 `category=…&type=…`）。
+   *
+   * `from` 只带裸路径，回来时筛选条件就没了 —— 用户在题库筛好分类、
+   * 点进一道题再点返回，会退回「全部」，等于白筛。
+   *
+   * 单独用一个参数而不是把 query 拼进 `from`：`from` 要过白名单校验
+   * （`FROM_ROUTES.includes(from)`），拼上 query 就匹配不上了。
+   */
+  backQuery: { type: String, default: '' },
 })
 
 const router = useRouter()
@@ -68,6 +78,7 @@ function open() {
    */
   const params = new URLSearchParams()
   if (props.from) params.set('from', props.from)
+  if (props.backQuery) params.set('backQuery', props.backQuery)
   if (props.scope) {
     params.set('scope', props.scope)
     if (props.category) params.set('category', props.category)

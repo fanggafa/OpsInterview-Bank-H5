@@ -103,6 +103,102 @@ describe('详情页 · 返回来源', () => {
     expect(wrapper.find('.stage').exists()).toBe(true)
   })
 
+  describe('回来时还原筛选状态（backQuery）', () => {
+    it('backQuery 里的筛选条件被拼回返回目标', async () => {
+      const { wrapper, router } = await mountDetail({
+        from: '/bank',
+        backQuery: 'category=Linux 基础&type=single&page=2',
+      })
+      const back = wrapper.find('[aria-label="返回"]')
+      await back.trigger('click')
+      await flushPromises()
+
+      const r = router.currentRoute.value
+      expect(r.path).toBe('/bank')
+      // 关键词断言：筛选与页码都要回来，不能只剩裸 /bank
+      expect(r.query.category).toBe('Linux 基础')
+      expect(r.query.type).toBe('single')
+      expect(r.query.page).toBe('2')
+    })
+
+    it('没带 backQuery 时返回裸路径，不多出空参数', async () => {
+      const { wrapper, router } = await mountDetail({ from: '/bank' })
+      await wrapper.find('[aria-label="返回"]').trigger('click')
+      await flushPromises()
+
+      const r = router.currentRoute.value
+      expect(r.path).toBe('/bank')
+      expect(Object.keys(r.query)).toHaveLength(0)
+    })
+
+    it('非法枚举值被丢弃，不会注入到 URL', async () => {
+      const { wrapper, router } = await mountDetail({
+        from: '/bank',
+        backQuery: 'category=不存在的分类&type=single&evil=1',
+      })
+      await wrapper.find('[aria-label="返回"]').trigger('click')
+      await flushPromises()
+
+      const r = router.currentRoute.value
+      expect(r.query.category).toBeUndefined()
+      expect(r.query.evil).toBeUndefined()
+      // 合法项仍保留
+      expect(r.query.type).toBe('single')
+    })
+
+    /**
+     * 五个维度**全都要**能还原。
+     *
+     * 这条是回归测试：`FREQUENCIES` / `DIFFICULTIES` 是字符串数组，
+     * 若误写成 `.map(x => x.value)` 会得到 `[undefined, ...]`，
+     * `includes()` 永远 false —— 频率与难度被**静默丢弃**，
+     * 且不报错、界面也不提示，只有点返回时才发现少了两项筛选。
+     */
+    it('五个维度的筛选全部还原', async () => {
+      const { wrapper, router } = await mountDetail({
+        from: '/bank',
+        backQuery:
+          'category=Linux 基础&type=multiple&dimension=排查&frequency=低频&difficulty=中等&page=3',
+      })
+      await wrapper.find('[aria-label="返回"]').trigger('click')
+      await flushPromises()
+
+      const r = router.currentRoute.value
+      expect(r.path).toBe('/bank')
+      expect(r.query.category).toBe('Linux 基础')
+      expect(r.query.type).toBe('multiple')
+      expect(r.query.dimension).toBe('排查')
+      // 这两项最容易因为形状写错而丢失
+      expect(r.query.frequency).toBe('低频')
+      expect(r.query.difficulty).toBe('中等')
+      expect(r.query.page).toBe('3')
+    })
+
+    it('page=1 不写进 URL（第 1 页是默认值，URL 保持干净）', async () => {
+      const { wrapper, router } = await mountDetail({
+        from: '/bank',
+        backQuery: 'category=Linux 基础&page=1',
+      })
+      await wrapper.find('[aria-label="返回"]').trigger('click')
+      await flushPromises()
+
+      const r = router.currentRoute.value
+      expect(r.query.category).toBe('Linux 基础')
+      expect(r.query.page).toBeUndefined()
+    })
+
+    it('backQuery 不能把返回目标改成白名单外的页面', async () => {
+      const { wrapper, router } = await mountDetail({
+        from: 'https://evil.example.com',
+        backQuery: 'category=Linux 基础',
+      })
+      await wrapper.find('[aria-label="返回"]').trigger('click')
+      await flushPromises()
+      // from 不在白名单 → backTo 为空 → 走 router.back()，不会跳到外站
+      expect(router.currentRoute.value.path).not.toContain('evil')
+    })
+  })
+
   it('from 不在白名单时被忽略，不会变成任意跳转', async () => {
     const src = readFileSync(resolve(process.cwd(), 'src/views/QuestionView.vue'), 'utf8')
     // 白名单校验必须在源码里

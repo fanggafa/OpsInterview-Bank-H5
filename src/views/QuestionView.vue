@@ -11,7 +11,15 @@ import AnswerText from '@/components/AnswerText.vue'
 import { useBankStore } from '@/stores/bankStore'
 import { buildRetryHint } from '@/utils/retryHint'
 import { useStudyStore } from '@/stores/studyStore'
-import { STATUS, TYPE_LABEL } from '@/utils/constants'
+import {
+  CATEGORIES,
+  DIFFICULTIES,
+  DIMENSIONS,
+  FREQUENCIES,
+  STATUS,
+  TYPES,
+  TYPE_LABEL,
+} from '@/utils/constants'
 import { useStageSwipe } from '@/composables/useStageSwipe'
 import {
   isShort,
@@ -40,9 +48,67 @@ const study = useStudyStore()
  * 防止被构造成任意跳转。没带或不在白名单 → 用浏览器历史回退。
  */
 const FROM_ROUTES = ['/', '/bank', '/favorites', '/wrong', '/me']
+
+/**
+ * 返回目标页允许携带的查询参数白名单。
+ *
+ * `backQuery` 用来还原列表页的筛选状态，它同样来自 URL、同样可被伪造，
+ * 所以**不能整串信任**：只放行这几个已知参数并按值域过滤。
+ * 少了这层，`backQuery` 就成了任意参数注入的口子。
+ *
+ * ⚠️ 注意各常量的形状不同：
+ * - `CATEGORIES` / `DIFFICULTIES` / `FREQUENCIES` 是**字符串数组**，直接用
+ * - `TYPES` / `DIMENSIONS` 是 `{ value, label }`，要 `.map(x => x.value)`
+ *
+ * 弄反了不会报错，只会让 `includes()` 永远为 false，**筛选条件被静默丢掉**
+ * （频率/难度就踩过这个坑）。
+ */
+const BACK_QUERY_ALLOWED = {
+  category: CATEGORIES,
+  type: TYPES.map((t) => t.value),
+  dimension: DIMENSIONS.map((d) => d.value),
+  frequency: FREQUENCIES,
+  difficulty: DIFFICULTIES,
+  page: null,
+}
+
+/** 把 `backQuery` 清洗成可安全用于跳转的字符串（无效参数直接丢弃） */
+function sanitizeBackQuery(raw) {
+  if (typeof raw !== 'string' || !raw) return ''
+  let params
+  try {
+    params = new URLSearchParams(raw)
+  } catch {
+    return ''
+  }
+  const safe = new URLSearchParams()
+  for (const key of Object.keys(BACK_QUERY_ALLOWED)) {
+    const value = params.get(key)
+    if (!value) continue
+    if (key === 'page') {
+      const n = Number(value)
+      if (Number.isFinite(n) && n > 1) safe.set(key, String(Math.floor(n)))
+      continue
+    }
+    if (BACK_QUERY_ALLOWED[key].includes(value)) safe.set(key, value)
+  }
+  // 关键词是自由文本，只做长度限制（够显示即可，防止超长注入）
+  const q = params.get('q')
+  if (typeof q === 'string' && q.trim() && q.length <= 100) safe.set('q', q.trim())
+  return safe.toString()
+}
+
 const backTo = computed(() => {
   const from = route.query.from
-  return typeof from === 'string' && FROM_ROUTES.includes(from) ? from : ''
+  if (typeof from !== 'string' || !FROM_ROUTES.includes(from)) return ''
+  /**
+   * 带筛选状态回来：`/bank?category=…&type=…`。
+   *
+   * 早先只回裸 `/bank`，筛选与页码全丢 —— 用户筛好分类点进一道题，
+   * 返回后回到「全部 3692」，得从头再筛一遍。
+   */
+  const query = sanitizeBackQuery(route.query.backQuery)
+  return query ? `${from}?${query}` : from
 })
 
 /** 错误态文案（含重试退避冷却提示） */
@@ -285,7 +351,12 @@ function go(q) {
    *   于是一路滑下去会串到别的分类、别的来源（正是用户报的 bug）
    */
   const params = new URLSearchParams()
-  if (backTo.value) params.set('from', backTo.value)
+  // 注意：`from` 仍传裸路径，筛选状态单独走 `backQuery`。
+  // 若这里把带 query 的 backTo 整个塞进 from，白名单校验会对不上。
+  const from = route.query.from
+  if (typeof from === 'string' && FROM_ROUTES.includes(from)) params.set('from', from)
+  const backQuery = sanitizeBackQuery(route.query.backQuery)
+  if (backQuery) params.set('backQuery', backQuery)
   const scope = route.query.scope
   if (scope === 'wrong' || scope === 'favorites' || scope === 'daily') {
     params.set('scope', scope)
