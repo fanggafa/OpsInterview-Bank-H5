@@ -5,18 +5,22 @@ import StudyAnalysis from '@/components/StudyAnalysis.vue'
 import StudyHeatmap from '@/components/StudyHeatmap.vue'
 import { useStudyStore } from '@/stores/studyStore'
 import { useBankStore } from '@/stores/bankStore'
+import { useProfileStore } from '@/stores/profileStore'
 import { formatPercent, formatPercentPrecise } from '@/utils/format'
-import { REPO_LINKS } from '@/utils/version'
 
 /**
  * 「我的」页：只做「看我自己的数据 + 快速进入错题/收藏」。
  *
  * 外观主题、默认练习方式、清空数据这些配置项都移到了 /settings，
  * 页头右上角一个齿轮按钮进入——避免主页面被设置项撑得太长。
+ *
+ * 卡片上的名称 / 格言 / 仓库 / 邮箱来自 `profileStore`，
+ * 在 /profile 页可编辑 —— 这三样都属于「我是谁」，不属于「应用怎么工作」。
  */
 
 const study = useStudyStore()
 const bank = useBankStore()
+const profile = useProfileStore()
 
 /**
  * 两个**覆盖率**指标（掌握率）用 `formatPercentPrecise`：
@@ -98,28 +102,50 @@ const statusLine = computed(() => {
     <!-- 个人卡：头像 + 状态行 + 仓库链接，右上角齿轮进设置 -->
     <section class="profile">
       <!--
-        设置齿轮从页头搬到了卡内右上角（2026-12）。
-        放在页头时它孤零零飘在「我的」标题右侧，与这张深色个人卡毫无关系；
-        而它管的恰恰是这张卡所属的「我」—— 贴进卡里、压在角落，
-        「这是我的设置」才一眼说得通。绝对定位让它压住角落、不参与文字排版。
+        右上角两个按钮：个人资料 + 设置（2026-12 新增前者）。
+        设置齿轮原来独占这个角，个人资料加进来后并排成一小簇，
+        间距 8px 让它们是「同一类入口」；都绝对定位，不参与文字排版。
+
+        顺序是「资料 → 设置」：从左到右由轻到重，
+        最右边那颗永远是最后才想点的那一个。
       -->
-      <router-link to="/settings" class="profile__settings" aria-label="设置">
-        <svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true">
-          <path
-            d="M12 15.2a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4z"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="1.7"
-          />
-          <path
-            d="M19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-1.8-.3 1.6 1.6 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1A1.6 1.6 0 0 0 9 19.4a1.6 1.6 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.6 1.6 0 0 0 .3-1.8 1.6 1.6 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1A1.6 1.6 0 0 0 4.6 9a1.6 1.6 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.6 1.6 0 0 0 1.8.3H9a1.6 1.6 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.6 1.6 0 0 0 1 1.5 1.6 1.6 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.6 1.6 0 0 0-.3 1.8V9a1.6 1.6 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.6 1.6 0 0 0-1.5 1z"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="1.4"
-            stroke-linejoin="round"
-          />
-        </svg>
-      </router-link>
+      <div class="profile__actions">
+        <router-link to="/profile" class="profile__action" aria-label="个人资料">
+          <svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true">
+            <path
+              d="M12 12.2a4 4 0 1 0 0-8 4 4 0 0 0 0 8z"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.7"
+              stroke-linecap="round"
+            />
+            <path
+              d="M5 20c0-3.4 3.1-5.6 7-5.6s7 2.2 7 5.6"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.7"
+              stroke-linecap="round"
+            />
+          </svg>
+        </router-link>
+        <router-link to="/settings" class="profile__action" aria-label="设置">
+          <svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true">
+            <path
+              d="M12 15.2a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4z"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.7"
+            />
+            <path
+              d="M19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-1.8-.3 1.6 1.6 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1A1.6 1.6 0 0 0 9 19.4a1.6 1.6 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.6 1.6 0 0 0 .3-1.8 1.6 1.6 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1A1.6 1.6 0 0 0 4.6 9a1.6 1.6 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.6 1.6 0 0 0 1.8.3H9a1.6 1.6 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.6 1.6 0 0 0 1 1.5 1.6 1.6 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.6 1.6 0 0 0-.3 1.8V9a1.6 1.6 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.6 1.6 0 0 0-1.5 1z"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.4"
+              stroke-linejoin="round"
+            />
+          </svg>
+        </router-link>
+      </div>
 
       <div class="profile__top">
         <div class="profile__avatar" aria-hidden="true">
@@ -133,38 +159,195 @@ const statusLine = computed(() => {
             />
           </svg>
         </div>
-        <div class="profile__info">
-          <p class="profile__name">运维刷题备考</p>
-          <!--
-            第二行原来是「总进度 2% · 57 / 3692 题」，与下面八格完全重复：
-            `57` 就是「累计练习」、`3692` 就是「题库总量」、`2%` 是两者相除。
-            同一个数字在深色卡和白卡各出现一次，用户会怀疑哪个准。
-
-            改成**一句话状态**：卡片是这页唯一的「有空间写句子」的地方，
-            而八格只能放数字。这里回答八格回答不了的问题 ——
-            「我现在什么水平、下一步该干嘛」。
-          -->
-          <p class="profile__sub">{{ statusLine }}</p>
-        </div>
+        <p class="profile__name">{{ profile.name }}</p>
       </div>
 
       <!--
-        仓库地址：卡片底部一行。
-        放这里而不是设置页「关于」里，是因为用户看到卡片会想「这是谁的、有没有源码」，
-        就地给出来不用多跳一层；`target="_blank"` 跳外链，不会把 SPA 顶掉。
+        状态行：紧跟头像下方，**带图标**，与下面信息区三行同一左基准线。
 
-        显示 `fanggafa/OpsInterview-Bank-H5` 全名而不用「GitHub 开源地址」这种泛指 ——
-        仓库名本身就是信息（谁的、叫啥），泛指文案等于什么都没说。
+        早先这行没图标、靠 `padding-left: 21px` 假装对齐，
+        结果上面一行文字、下面一行图标 + 文字，左边缘看着齐、其实不是一回事。
+        给它配一个同尺寸（15px）图标后，四行都是「图标 + 文字」，对齐是结构给的。
+
+        状态是算出来的，不是资料：按原优先级
+        （未开始 / 最弱分类 / 全库刷完 / 进度百分数）随机应变。
       -->
-      <a class="profile__repo" :href="REPO_LINKS.home" target="_blank" rel="noopener noreferrer">
-        <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true">
-          <path
-            fill="currentColor"
-            d="M8 0C3.58 0 0 3.58 0 8a8 8 0 0 0 5.47 7.59c.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.4 7.4 0 0 1 4 0c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"
-          />
+      <p class="profile__sub">
+        <!--
+          状态图标：实心圆点 + 两道向外的短线（「正在发生」的信号）。
+          早先画的是折线脉冲，15px 下那根 8 字形的线细得几乎看不见，
+          而且和格言的引号块一样是「一堆小笔画」，四行图标反而显得杂乱。
+          这里改用「一个大色块 + 两道短线」，缩到 15px 仍有明确形状。
+        -->
+        <svg viewBox="0 0 16 16" aria-hidden="true">
+          <!--
+            状态图标：实心圆点 + 四道向外的短线（「正在发生」的信号）。
+            早先画的是折线脉冲，15px 下那根 8 字形的线细得几乎看不见。
+
+            用 <g transform> 把图形摆进 16x16 画布，而不是靠外层 viewBox 裁切 ——
+            六枚图标共用同一块画布，图形在画布内的大小就由各自的 transform 决定，
+            CSS 只需要一条尺寸规则。
+          -->
+          <g transform="translate(0.5 0.5) scale(0.9375)">
+            <circle cx="8" cy="8" r="2.9" fill="currentColor" />
+            <path
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.5"
+              stroke-linecap="round"
+              d="M8 1.6v1.9M8 12.5v1.9M1.6 8h1.9M12.5 8h1.9"
+            />
+          </g>
         </svg>
-        <span class="profile__repo-name">fanggafa/OpsInterview-Bank-H5</span>
-      </a>
+        <span>{{ statusLine }}</span>
+      </p>
+
+      <!--
+        信息区：**格言 → 邮箱 → 仓库**，三行同构（15px 图标 + 文字）。
+
+        顺序是「我是谁 → 怎么找我 → 看代码」，从最像人的那条排到最像
+        资料的那条。格言压在最前，因为它最能代表本人；仓库地址落到最后，
+        点它的人最少、又最长，不该挡在前面。
+
+        格言早先紧贴状态行、且字号相同，于是两行看着像同一段话的上下句 ——
+        可一个是算出来的结果、一个是用户写的签名。挪进信息区后，
+        上面是状态，下面是「我是谁 + 怎么找我」，分组由位置说清。
+
+        引号图标用「两道短杠 + 底横线」的实心块：
+        原来那个实心双引号在 15px 下糊成一坨黑，认不出是引号；
+        描边款又会糊成「66」。实心大色块在 15px 下形状最稳。
+
+        三行套在一个 .profile__info 里：分隔线只画一条，画在容器上。
+        之前挂在仓库行自身，一旦仓库留空、邮箱顶上第一行，线就跟着消失 ——
+        一条按「填没填」时有时无的分隔线比没有更让人困惑。
+        容器持线：无论隐藏哪几行，线都在；三行全空时整个容器不渲染。
+      -->
+      <div
+        v-if="
+          profile.showMotto ||
+          profile.showWechat ||
+          profile.showQq ||
+          profile.showEmail ||
+          profile.showRepo
+        "
+        class="profile__info"
+      >
+        <p v-if="profile.showMotto" class="profile__motto">
+          <svg viewBox="0 0 16 16" aria-hidden="true">
+            <!--
+              15px 下必须用**实心大色块**才认得出。
+              试过描边的引号轮廓（弧线 + 圆点），在 15px 里第二笔和横线糊成
+              「66」，越看越像两个数字；试过签名横线，又和下面链接图标撞脸。
+              最终取「两道粗竖排短杠 + 底横线」：三个实心块，缩到 15px
+              仍然是「引号」而不是字符。
+            -->
+            <g transform="translate(-0.296 0.067) scale(1.03704)">
+              <path
+                fill="currentColor"
+                d="M3.1 3.2h2.6v4.6H3.1zM7.9 3.2h2.6v4.6H7.9zM2.6 10.6h10.8v1.5H2.6z"
+              />
+            </g>
+          </svg>
+          <span class="profile__text">{{ profile.motto }}</span>
+        </p>
+
+        <!--
+          微信：纯文本，不做成链接 —— 微信号不是 URL，`weixin://` 在浏览器里
+          跳不动，做成可点的反而点了没反应。用户在微信里搜这一串就够了。
+          图标用两个对话气泡：微信的语义是「聊」，也比绿底白勾更中性。
+        -->
+        <p v-if="profile.showWechat" class="profile__plain profile__wechat">
+                    <svg viewBox="0 0 16 16" aria-hidden="true">
+            <!-- 官方 WeChat 图形（Simple Icons，CC0），摆进 16x16 画布 -->
+            <g transform="translate(1.700 1.700) scale(0.525)">
+              <path
+                fill="currentColor"
+                d="M8.691 2.188C3.891 2.188 0 5.476 0 9.53c0 2.212 1.17 4.203 3.002 5.55a.59.59 0 0 1 .213.665l-.39 1.48c-.019.07-.048.141-.048.213 0 .163.13.295.29.295a.326.326 0 0 0 .167-.054l1.903-1.114a.864.864 0 0 1 .717-.098 10.16 10.16 0 0 0 2.837.403c.276 0 .543-.027.811-.05-.857-2.578.157-4.972 1.932-6.446 1.703-1.415 3.882-1.98 5.853-1.838-.576-3.583-4.196-6.348-8.596-6.348zM5.785 5.991c.642 0 1.162.529 1.162 1.18a1.17 1.17 0 0 1-1.162 1.178A1.17 1.17 0 0 1 4.623 7.17c0-.651.52-1.18 1.162-1.18zm5.813 0c.642 0 1.162.529 1.162 1.18a1.17 1.17 0 0 1-1.162 1.178 1.17 1.17 0 0 1-1.162-1.178c0-.651.52-1.18 1.162-1.18zm5.34 2.867c-1.797-.052-3.746.512-5.28 1.786-1.72 1.428-2.687 3.72-1.78 6.22.942 2.453 3.666 4.229 6.884 4.229.826 0 1.622-.12 2.361-.336a.722.722 0 0 1 .598.082l1.584.926a.272.272 0 0 0 .14.047c.134 0 .24-.111.24-.247 0-.06-.023-.12-.038-.177l-.327-1.233a.582.582 0 0 1-.023-.156.49.49 0 0 1 .201-.398C23.024 18.48 24 16.82 24 14.98c0-3.21-2.931-5.837-6.656-6.088V8.89c-.135-.01-.27-.027-.407-.03zm-2.53 3.274c.535 0 .969.44.969.982a.976.976 0 0 1-.969.983.976.976 0 0 1-.969-.983c0-.542.434-.982.97-.982zm4.844 0c.535 0 .969.44.969.982a.976.976 0 0 1-.969.983.976.976 0 0 1-.969-.983c0-.542.434-.982.969-.982z"
+              />
+            </g>
+          </svg>
+          <span class="profile__text">{{ profile.wechat }}</span>
+        </p>
+
+        <!--
+          QQ：同样纯文本。数字账号做成 `tencent://` 各浏览器支持不一，
+          不如让用户直接搜这串号。
+
+          图标用 Simple Icons 的 Tencent QQ 官方路径（CC0，24×24）——
+          之前是照着「圆头 + 两只眼睛」手画的近似形，一眼不像。
+          品牌图标就得用本体，自己描只会描出个四不像。
+          缩到 15px 后眼睛会糊成实心，所以 `fill-rule="evenodd"` 把它们挖空。
+        -->
+        <p v-if="profile.showQq" class="profile__plain profile__qq">
+                    <svg viewBox="0 0 16 16" aria-hidden="true">
+            <g transform="translate(1.8 1.8) scale(0.51667)">
+              <path
+                fill="currentColor"
+                fill-rule="evenodd"
+                d="M21.395 15.035a40 40 0 0 0-.803-2.264l-1.079-2.695c.001-.032.014-.562.014-.836C19.526 4.632 17.351 0 12 0S4.474 4.632 4.474 9.241c0 .274.013.804.014.836l-1.08 2.695a39 39 0 0 0-.802 2.264c-1.021 3.283-.69 4.643-.438 4.673.54.065 2.103-2.472 2.103-2.472 0 1.469.756 3.387 2.394 4.771-.612.188-1.363.479-1.845.835-.434.32-.379.646-.301.778.343.578 5.883.369 7.482.189 1.6.18 7.14.389 7.483-.189.078-.132.132-.458-.301-.778-.483-.356-1.233-.646-1.846-.836 1.637-1.384 2.393-3.302 2.393-4.771 0 0 1.563 2.537 2.103 2.472.251-.03.581-1.39-.438-4.673"
+              />
+            </g>
+          </svg>
+          <span class="profile__text">{{ profile.qq }}</span>
+        </p>
+
+        <!--
+          邮箱：与格言 / 仓库同一列，图标同样 15px，`mailto:` 直接唤起邮件客户端。
+          格式不成立（没 @ 没点）也不出这一行 —— 点了打不开的链接比不显示更糟。
+        -->
+        <a
+          v-if="profile.showEmail"
+          class="profile__repo profile__mail"
+          :href="`mailto:${profile.email}`"
+        >
+          <svg viewBox="0 0 16 16" aria-hidden="true">
+            <g transform="translate(0 0) scale(1)">
+              <path
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.3"
+                d="M1.6 3.4h12.8v9.2H1.6zM1.6 4.2 8 8.8l6.4-4.6"
+              />
+            </g>
+          </svg>
+          <span class="profile__text">{{ profile.email }}</span>
+        </a>
+
+        <!--
+          仓库地址：信息区最后一行。`target="_blank"` 跳外链，不会把 SPA 顶掉。
+          空着就不渲染这一行（资料页把链接删掉 = 卡片上不出现）。
+
+          显示 `fanggafa/OpsInterview-Bank-H5` 全名而不用「GitHub 开源地址」这种泛指 ——
+          仓库名本身就是信息（谁的、叫啥），泛指文案等于什么都没说。
+        -->
+        <a
+          v-if="profile.showRepo"
+          class="profile__repo"
+          :href="profile.repo"
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+                    <svg viewBox="0 0 16 16" aria-hidden="true">
+            <g transform="translate(2 2.146) scale(0.75)">
+              <path
+                fill="currentColor"
+                fill-rule="evenodd"
+                d="M8 0C3.58 0 0 3.58 0 8a8 8 0 0 0 5.47 7.59c.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.4 7.4 0 0 1 4 0c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"
+              />
+            </g>
+          </svg>
+          <span class="profile__text profile__text--nowrap">{{ profile.repoLabel }}</span>
+        </a>
+      </div>
+
+      <!--
+        资料区全空时的兜底：给一行「去填资料」，而不是让卡片默默空着。
+        用户删光三项后回到这里只看到头像和状态，会以为页面坏了 ——
+        一条可点的入口比空白有用。
+      -->
+      <router-link v-if="profile.isEmpty" class="profile__empty" to="/profile">
+        点这里填格言、链接和邮箱
+      </router-link>
     </section>
 
     <!--
@@ -306,20 +489,30 @@ const statusLine = computed(() => {
 </template>
 
 <style scoped>
-/* ---------- 个人卡右上角的设置齿轮 ---------- */
+/* ---------- 个人卡右上角的入口按钮（资料 / 设置） ---------- */
 /*
  * 绝对定位压在卡片右上角，不参与头像 + 文字那行的排版 ——
- * 若放进 `flex` 流里，齿轮会把「运维刷题备考」和状态行挤窄，
- * 而这两行的长度是变长的（状态行会带分类名和百分比）。
+ * 若放进 `flex` 流里，按钮会把名称和下面两行文字挤窄，
+ * 而这三行的长度是变长的（格言可编辑、状态行会带分类名和百分比）。
  *
- * 22px 图标放进 34px 触摸区：视觉上比页头那颗 20px 略小一点，
- * 因为它现在贴在深蓝渐变上、离视线更近；触摸区仍留够 34px，
- * 卡片有 16px 内边距，齿轮的实际可点面积约 34×34。
+ * `.profile__actions` 是个 flex 小簇，只管摆两颗按钮的位置；
+ * 按钮本身的 34px 触摸区各自独立，挤在一起也不会互相吃掉点击。
+ * 间距 8px：够分开、又不至于读成两组不同的东西。
  */
-.profile__settings {
+.profile__actions {
   position: absolute;
   top: 10px;
   right: 10px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+/*
+ * 19px 图标放进 34px 触摸区：视觉上比页头那颗 20px 略小一点，
+ * 因为它现在贴在深蓝渐变上、离视线更近；触摸区仍留够 34px，
+ * 卡片有 16px 内边距，按钮的实际可点面积约 34×34。
+ */
+.profile__action {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -329,14 +522,14 @@ const statusLine = computed(() => {
   color: rgba(255, 255, 255, 0.82);
   transition: background 0.15s, color 0.15s;
 }
-.profile__settings:active {
+.profile__action:active {
   background: rgba(255, 255, 255, 0.18);
   color: #fff;
 }
 
 /* ---------- 个人卡 ---------- */
 .profile {
-  /* 齿轮绝对定位的参照物（`.profile__settings` 的 top/right） */
+  /* 右上角按钮绝对定位的参照物（`.profile__actions` 的 top/right） */
   position: relative;
   margin-top: 10px;
   padding: 16px;
@@ -361,49 +554,205 @@ const statusLine = computed(() => {
   background: rgba(255, 255, 255, 0.2);
   border: 1px solid rgba(255, 255, 255, 0.32);
 }
-.profile__info {
-  min-width: 0;
-}
 .profile__name {
-  margin: 0 0 3px;
-  font-size: 15.5px;
-  font-weight: 700;
-}
-.profile__sub {
   margin: 0;
+  /*
+   * 17.5px：46px 头像旁边的名字原来只有 15.5px，字高不到头像的 1/3，
+   * 看着像「头像 + 一行说明」而不是「头像 + 人名」。
+   * 名字是人物的主标识，字号应当接近头像的视觉重量。
+   * 再大会压过下面的状态行与卡片标题，17.5px 是这两者之间的位置。
+   */
+  font-size: 17.5px;
+  font-weight: 700;
+  line-height: 1.25;
+}
+/*
+ * 名称以下五行（格言 / 微信 / QQ / 状态 / 仓库 / 邮箱）共用同一字号与颜色。
+ *
+ * ## 为什么放在一条规则里
+ *
+ * 这四行本来各自写了 `font-size: 13px` 和白色的不同透明度
+ * （格言状态 0.8、两个链接 0.72）。改一处就得记着改另外三处，
+ * 而这种「四个地方存同一个值」的重复，本仓库已经栽过好几次。
+ * 现在只在这里写一次，四行永远同步。
+ *
+ * ## 0.8 是怎么定的
+ *
+ * 格言一度被单独调淡到 0.62 想弱化层级，结果看起来像禁用态/加载中 ——
+ * 同一块里两种白，反而让人以为那行有问题。链接原来 0.72，
+ * 与相邻的状态行差 0.08，凑近了看是「脏」而不是「主次」。
+ * 层级交给字号（名称 15.5px 加粗 vs 这里 13px 常规）就够了。
+ *
+ * ## 13px 的下限
+ *
+ * 手机 390px 宽、DPR 3 时 11.5px 实际只有约 34 个物理像素高，
+ * 斜杠和小写字母会糊在一起；再大就会压过名称，卡片变成「链接比名字显眼」。
+ */
+.profile__motto,
+.profile__plain,
+.profile__sub,
+.profile__repo {
   font-size: 13px;
   color: rgba(255, 255, 255, 0.8);
 }
 /*
- * 仓库链接：卡片底部一条，与上方信息用一条淡分隔线断开。
+ * 卡片下半四行：状态 +（格言 / 邮箱 / 仓库），**全部是「15px 图标 + 文字」**。
  *
- * 白字 0.72 透明度：卡片是深蓝渐变，纯白会抢主体（名字 + 状态），
- * 太淡又对不起它是个可点的链接 —— 0.72 是「看得见但不喧宾」的位置。
+ * 对齐靠结构而不是魔法数字：四行都是 flex、图标都 15px、gap 都 6px，
+ * 于是图标落一列、文字落另一列。早先状态行没有图标，
+ * 只能靠 `padding-left: 21px`（15 + 6）把文字硬推到文字列 ——
+ * 左边缘看着齐，但那不是对齐，是凑数：改图标尺寸就全乱。
  *
- * 字号 13px 与 `.profile__sub` 齐平：11.5px 在手机上（390px 宽、DPR 3）
- * 实际只有 ~34 个物理像素高，斜杠和小写字母会糊在一起看不清；
- * 再大就会压过 15.5px 的名称，卡片变成「链接比名字显眼」。
- *
- * `width: 100%` 让分隔线横贯整张卡片，而图标 + 文字仍靠 `align-items` 居中；
- * 图标与文字用 `gap: 6px` 固定距离，不随字号变化。
+ * 上下间距是这么分的：
+ * - 状态行紧接头像区（12px），它是「算出来的结果」，单独一句
+ * - 信息区容器带分隔线（`border-top`），把状态与「怎么找我 + 我是谁」分开
+ * - 格言 / 邮箱 / 仓库三行之间只留 3px：它们是同一组，不该读成三个区块
+ * - 格言排最前（最能代表本人），仓库排最后（点的人最少、又最长）
  */
+/*
+ * 六行统一用 grid：第一列固定 15px 放图标，第二列放文字。
+ *
+ * 早先是 flex + gap，于是「文字起点 = 图标宽 + gap」——
+ * 图标宽随图形比例变化，起点就跟着变，每加一枚图标都要重新对齐。
+ * grid 把列宽写死，图标在列内居中、想多宽就多宽，文字起点恒为 21px。
+ */
+.profile__sub,
+.profile__motto,
+.profile__plain,
 .profile__repo {
-  display: flex;
+  display: grid;
+  grid-template-columns: 15px 1fr;
   align-items: center;
-  gap: 6px;
+  column-gap: 6px;
+}
+.profile__sub {
+  margin: 12px 0 2px;
+}
+.profile__motto {
+  margin: 3px 0 0;
+}
+/*
+ * 纯文本行（微信 / QQ）：不可点，所以不该有链接的交互感 ——
+ * 去掉 `.profile__repo` 那点 hover/active 变化就够了，排版沿用同一套
+ * flex + 15px 图标 + 6px 间距，四行仍然对齐到同一条基准线。
+ * 文字用 `--nowrap` 之外的默认行为：微信号可能很长，允许省略号。
+ */
+/*
+ * 纯文本行（微信 / QQ）：不可点，所以自带一套 flex 排版，
+ * 不再借用 .profile__motto 这个类 —— 借用会让「格言那行是否渲染」
+ * 的测试同时命中微信 / QQ，断言就不再指向它以为的那个元素。
+ * 布局值与 .profile__motto 一致：15px 图标 + 6px 间距 + 3px 上边距，
+ * 五行仍然对齐到同一条基准线。
+ */
+.profile__plain {
+  margin: 3px 0 0;
+  cursor: default;
+}
+/*
+ * 图标：**只按高度定尺**（11px），宽度 auto 随图形比例。
+ *
+ * viewBox 现在紧贴各自墨迹（见模板注释），所以「盒子高 = 墨迹高」，
+ * 六枚墨迹高度都是 11px，视觉重量才一致 —— 之前每枚图形在盒内占比不同，
+ * 状态占 80%、格言才 56%，同列里看着一大一小。
+ *
+ * overflow: visible 是必须的：getBBox 量的是几何路径、不含描边，
+ * 状态那枚圆点带 1.5 描边、短线带圆头，紧贴 bbox 会被削掉。
+ */
+/*
+ * 六枚图标共用同一块 16x16 画布，所以这里只需要一条尺寸规则。
+ *
+ * 走过的弯路（记下来免得再犯）：
+ *   1. 盒子都写 15px，但每枚图形在盒内占比 0.48 ~ 0.80，同列看着一大一小
+ *   2. 逐个内缩 viewBox 去补 —— 越补越歪，因为每枚空白量都不同
+ *   3. viewBox 全裁到紧贴墨迹 + CSS 按高度缩放 ——
+ *      「等高」不等于「等大」：信封扁、企鹅竖，等高时宽度差一倍
+ *   4. 改按墨迹像素面积配平 —— 实测状态图标只有 41.9、企鹅 250.4，
+ *      相差 6 倍，照此配平会把状态撑到 31px，明显过头
+ *
+ * 教训：视觉重量不是单一度量能算出来的。状态那枚「点 + 四道短线」
+ * 墨迹像素虽少，形状却很明确，等高看着就正常；信封同理。
+ * 所以正确做法是**统一画布**：六枚都是 viewBox="0 0 16 16"，
+ * 图形各自用 <g transform> 摆进画布，视觉配平收在几何里，
+ * CSS 只留这一条尺寸 —— 不再为任何一枚单独写数值。
+ */
+.profile__sub svg,
+.profile__motto svg,
+.profile__plain svg,
+.profile__repo svg {
+  justify-self: center;
+  width: 15px;
+  height: 15px;
+  overflow: visible;
+}
+/*
+ * 文字单元格：允许收缩（长邮箱在 320px 下要能省略号），但不许把图标挤扁。
+ */
+.profile__text {
+  min-width: 0;
+}
+/*
+ * 仓库 / 邮箱链接：与上方两行同一左基准线。
+ *
+ * 分隔线要横贯整张卡片，所以缩进若要用，就必须是 `padding-left` 而不是 `margin-left`：
+ * border-box 下 `padding-left` 只把内容往里推，`border-top` 仍从元素左边缘起算，
+ * 整条线照样横贯；换成 margin 则线也跟着缩进，断在头像右边很难看。
+ *
+ * 字号与颜色由上面那条共享规则给出（13px / 0.8），这里只管排版。
+ */
+/*
+ * 信息区容器：分隔线画在这里，而不是某一行的身上。
+ *
+ * 早先 border-top 挂在仓库行上，于是「仓库留空、邮箱顶上第一行」时
+ * 那条线就跟着仓库一起消失了 —— 一条按内容是否填写而时有时无的分隔线，
+ * 比没有分隔线更让人困惑。容器持有边框，无论隐藏哪几行，线都还在；
+ * 三行全空时整个容器连同线一起不渲染。
+ */
+.profile__info {
+  display: flex;
+  flex-direction: column;
   margin-top: 12px;
   padding-top: 10px;
   border-top: 1px solid rgba(255, 255, 255, 0.18);
+}
+.profile__repo {
+  /*
+   * 只补链接本身的观感（下划线、hover、可点区域），
+   * **排版交给上面那条 grid 共享规则** —— 这里再写 display/gap 会把它覆盖掉，
+   * 邮箱与仓库两行的图标就退回 flex 左对齐，比其余四行偏左 4px。
+   */
   width: 100%;
-  font-size: 13px;
-  color: rgba(255, 255, 255, 0.72);
   text-decoration: none;
   transition: color 0.15s;
+}
+/*
+ * 邮箱行：紧跟在仓库链接下面，不重复那条分隔线。
+ * 上边距压到 2px —— 两行是并列的联系方式，不该读成两个区块。
+ */
+.profile__mail {
+  margin-top: 3px;
 }
 .profile__repo:active {
   color: #fff;
 }
-.profile__repo-name {
+/*
+ * 「资料全空」时的入口：虚线框、与上面几行同字号，
+ * 看着像「这里本该有内容」而不是又一个链接。
+ */
+.profile__empty {
+  display: block;
+  margin-top: 12px;
+  padding: 9px 11px;
+  border: 1px dashed rgba(255, 255, 255, 0.38);
+  border-radius: 9px;
+  font-size: 13px;
+  color: rgba(255, 255, 255, 0.78);
+  text-align: center;
+  text-decoration: none;
+}
+.profile__empty:active {
+  background: rgba(255, 255, 255, 0.1);
+}
+.profile__text--nowrap {
   /* 仓库全名在 320px 下也不能折行断成两截 */
   white-space: nowrap;
   overflow: hidden;
@@ -505,13 +854,18 @@ const statusLine = computed(() => {
  * 数值才是主体，标题只是它的标签。用主色把主体点亮，
  * 标题退成白／黑的正文色，层级反而比降灰度更清楚。
  *
- * `--c-primary` 在两个主题下都足够深（浅色 #0a84ff / 深色 #5ac8fa），
- * 落在白卡和深灰卡上都过 4.5:1，不像灰色那样在深色屏上糊掉。
+ * 但不能直接用满饱和的 `--c-primary`：`#0a84ff` 在 20px 粗体下
+ * 饱和得发刺，八格数字并排像八道描边，比正文还费眼。
+ * 用 `color-mix` 掺一档正文灰 —— 色相还是那个蓝，
+ * 但饱和度降下来，读起来是「蓝字」而不是「亮蓝块」。
+ * 不掺白：白会把它推淡成灰蓝，反而丢了「这是重点」的意思。
  */
 .tile__value {
   font-size: 20px;
   font-weight: 700;
+  /* 兜底：不支持 color-mix 时退回纯主色，绝不会变色块 */
   color: var(--c-primary);
+  color: color-mix(in srgb, var(--c-primary) 80%, var(--c-text-2));
   font-variant-numeric: tabular-nums;
   line-height: 1.2;
   white-space: nowrap;

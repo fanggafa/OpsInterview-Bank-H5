@@ -513,7 +513,13 @@ const weekdayRows = computed(() =>
   padding: 4px 10px;
   border-radius: 4px;
   background: var(--c-primary-weak);
+  /*
+   * 蓝字同样降一档饱和：浅蓝底上放满饱和的主色字，
+   * 底色和字色互相顶，整块看着发闷。掺一档正文灰后
+   * 字仍是蓝的，但与底底的对比柔下来。
+   */
   color: var(--c-primary);
+  color: color-mix(in srgb, var(--c-primary) 80%, var(--c-text-2));
   font-size: 13px;
   font-style: normal;
   font-weight: 600;
@@ -546,7 +552,13 @@ const weekdayRows = computed(() =>
   transition: background 0.15s, color 0.15s;
 }
 .heatmap__switch-btn--on {
+  /*
+   * 选中态不用满饱和的 `--c-primary`：深色卡上一块亮蓝疙瘩，
+   * 比它要表达的信息还抢眼。掺一档正文灰降饱和 ——
+   * 色相不变，仍能一眼看出「哪个被选中」。
+   */
   background: var(--c-primary);
+  background: color-mix(in srgb, var(--c-primary) 80%, var(--c-text-2));
   color: #fff;
   font-weight: 600;
 }

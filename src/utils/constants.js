@@ -560,6 +560,14 @@ export const STORAGE_KEYS = {
    * 只有「手滑刷新」才恢复 —— 这才是用户抱怨的那个场景。
    */
   PRACTICE_SESSION: 'oi_practice_session',
+  /**
+   * 个人资料：格言 / 仓库链接 / 邮箱。
+   *
+   * 与 SETTINGS 分开存：那边是「应用怎么工作」（主题、默认题型），
+   * 这里是「我是谁」。清空设置 / 恢复默认主题时不该把格言一起抹掉，
+   * 所以给一份独立的 key，互不牵连。
+   */
+  PROFILE: 'oi_profile',
 }
 
 /**
