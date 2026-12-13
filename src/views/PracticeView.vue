@@ -2370,6 +2370,25 @@ const emptyDesc = computed(() => {
 .catbox__actions .btn {
   flex: 1;
 }
+/*
+ * 没选分类时「确定」置灰，不是一个淡蓝按钮。
+ *
+ * 只降透明度的话，禁用中的主按钮看上去仍然是「蓝按钮，只是淡了点」，
+ * 用户会当成可点的去戳，戳了没反应更困惑。这里把底色和文字一起换成
+ * 中性灰 —— 形状还在、色相没了，「现在是灰的 = 现在不能点」不用猜。
+ *
+ * 只写在弹窗作用域内，不动全局 `.btn`：
+ * 答题页提交、详情页提交各有自己的 `.actions__submit:disabled`
+ * （opacity: .45 的淡蓝），它们的行为不该被这次改动带跑。
+ */
+.catbox__actions .btn--primary:disabled {
+  background: var(--c-border);
+  color: var(--c-text-3);
+  cursor: not-allowed;
+  /* 盖掉 .btn:active 的 0.75，否则按下去还会「亮一下」 */
+  opacity: 1;
+  pointer-events: none;
+}
 
 /**
  * 刷题中的紧凑顶栏（48px）。
