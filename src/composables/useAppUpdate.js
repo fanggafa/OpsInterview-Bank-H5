@@ -615,6 +615,119 @@ export function useAppUpdate() {
 
   // ------------------------------------------------------------ SW 生命周期
 
+  /** 本次文档真正加载的入口 bundle（`<script src>` + modulepreload） */
+  function ownEntryBundles() {
+    const urls = []
+    document.querySelectorAll('script[src]').forEach((s) => urls.push(s.src))
+    document.querySelectorAll('link[rel="modulepreload"]').forEach((l) => urls.push(l.href))
+    const out = []
+    for (const u of urls) {
+      try {
+        out.push(new URL(u, window.location.href).pathname)
+      } catch {
+        // 非法 URL 直接跳过
+      }
+    }
+    return out
+  }
+
+  /**
+   * 预缓存里的 `index.html` 是不是**旧外壳**。
+   *
+   * 判据只有一条：它引用的入口 bundle 和本次文档实际加载的那个不一致。
+   * 每次构建入口文件名都带内容哈希，所以这是「同一份构建」的精确判据 ——
+   * 比时间戳、比版本号都可靠，也不会因为「本来就没部署」而误判。
+   *
+   * @returns {Promise<boolean>}
+   */
+  async function isPrecachedShellStale() {
+    if (typeof caches === 'undefined') return false
+    const own = ownEntryBundles()
+    if (!own.length) return false
+
+    let keys = []
+    try {
+      keys = await caches.keys()
+    } catch {
+      return false
+    }
+
+    for (const name of keys) {
+      // 只看预缓存；answers 分片等运行时缓存与外壳无关
+      if (!name.includes('precache')) continue
+      let cache
+      try {
+        cache = await caches.open(name)
+      } catch {
+        continue
+      }
+      const hit =
+        (await cache.match('index.html').catch(() => null)) ||
+        (await cache.match(new URL('index.html', window.location.href).href).catch(() => null))
+      if (!hit) continue
+      const html = await hit.text().catch(() => '')
+      const m = html.match(/<script[^>]+src="([^"]+)"/i)
+      if (!m) continue
+      let shellPath = ''
+      try {
+        shellPath = new URL(m[1], window.location.href).pathname
+      } catch {
+        continue
+      }
+      // 只认带内容哈希的入口，开发环境的 `/src/main.js` 不参与判断
+      if (!/index-[\w-]+\.js$/.test(shellPath)) continue
+      if (!own.includes(shellPath)) return true
+    }
+    return false
+  }
+
+  /**
+   * 自愈：清掉「挡在门口」的旧注册，让下一次导航直达网络。
+   *
+   * ## 为什么会有这一步
+   *
+   * `registerType: 'prompt'` + `skipWaiting: false` + `clientsClaim: false`
+   * 下，旧 SW 会一直控制页面，导航请求被它从 precache 里直接返回旧
+   * `index.html`。于是出现过这样的现象：Ctrl+F5 已经看到新版了，随手一按
+   * F5 又退回旧版，还得再点一次「更新」。
+   *
+   * 硬刷新那一屏本身是**未被控制**的（页面从网络来），旧 SW 只是「躺在
+   * 注册表里等着拦下一次导航」。所以此时把它注销掉，再让本次启动正常注册
+   * 一个新 worker，普通刷新就能拿到新外壳 —— 全过程不需要 reload。
+   *
+   * ## 只在两种情况下动手
+   *
+   * 1. **本页没有控制器**：有控制器说明是「用户正在用的那一屏」，任何
+   *    注销都可能让 10 条懒加载路由取到已不存在的旧 chunk。宁可让更新
+   *    走正常提示流程，也绝不在这里动手。
+   * 2. **预缓存外壳确实是旧的**：没部署新版本时硬刷新不该被牵连。
+   *
+   * @returns {Promise<'healed'|'fresh'|'controlled'|'no-reg'|'failed'|'unsupported'>}
+   */
+  async function healStaleShell() {
+    if (typeof window === 'undefined') return 'unsupported'
+    if (!('serviceWorker' in navigator)) return 'unsupported'
+    if (navigator.serviceWorker.controller) return 'controlled'
+
+    let reg = null
+    try {
+      reg = await navigator.serviceWorker.getRegistration()
+    } catch {
+      return 'failed'
+    }
+    if (!reg) return 'no-reg'
+
+    const stale = await isPrecachedShellStale().catch(() => false)
+    if (!stale) return 'fresh'
+
+    try {
+      await reg.unregister()
+    } catch {
+      return 'failed'
+    }
+    return 'healed'
+  }
+
   /**
    * 注册 SW。
    *
@@ -635,6 +748,15 @@ export function useAppUpdate() {
      * 页面第三次加载回来仍是旧外壳。守卫明明发现了失败，却救不回来。
      */
     if (resetting) return
+
+    /**
+     * 先自愈「旧预缓存挡路」，再注册。
+     *
+     * 顺序不能反：如果先注册，`registerSW()` 会立刻把这个旧注册原样接管，
+     * 下一次普通刷新照样被旧 precache 拦回去。注销之后本次注册会装一个新
+     * worker，它的 precache 就是当前这份构建。
+     */
+    await healStaleShell().catch(() => {})
 
     try {
       const mod = await import('virtual:pwa-register')
@@ -1278,6 +1400,9 @@ export function useAppUpdate() {
     dismissed,
     bannerVisible,
     register,
+    /** 旧预缓存外壳自愈（硬刷新后普通刷新不该退回旧版） */
+    healStaleShell,
+    isPrecachedShellStale,
     applyUpdate,
     forceReload,
     dismiss,
