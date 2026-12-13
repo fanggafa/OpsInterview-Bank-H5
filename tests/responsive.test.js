@@ -542,8 +542,12 @@ describe('响应式 · 题干两行封顶（按行截断，不按字数）', () 
       /-webkit-box-orient:\s*vertical/,
     )
     expect(css, '应两行封顶').toMatch(/-webkit-line-clamp:\s*2/)
-    // 标准属性也写上，非 WebKit 引擎才认
-    expect(css, '应同时写标准 line-clamp').toMatch(/[^-]line-clamp:\s*2/)
+    /**
+     * ⚠️ 标准 `line-clamp`（不带 `-webkit-`）在 Chromium 里不被识别，
+     * 写了等于白写；旧版曾经断言「必须同时写」，那条断言维护的是
+     * 一个并不存在的能力，已删除。需要的是 -webkit- 版本。
+     */
+    expect(css, '不该写不被识别的标准 line-clamp').not.toMatch(/(^|[^-])line-clamp:\s*2/m)
     // 不带 hidden 的话第 3 行会溢出到徽标上（只是不显示省略号，字还在）
     expect(css, '缺 overflow: hidden 则第 3 行溢出到徽标').toMatch(/overflow:\s*hidden/)
     // 单行的 text-overflow 不适用于多行 clamp
@@ -569,6 +573,129 @@ describe('响应式 · 题干两行封顶（按行截断，不按字数）', () 
     const emAt = css.indexOf('2.9em')
     const lhAt = css.indexOf('2lh')
     expect(lhAt, '2lh 必须放在 em 回退之后才能生效').toBeGreaterThan(emAt)
+  })
+
+  it('半行呼吸区用 margin-bottom，不许用 min-height 撑高', () => {
+    /**
+     * ⚠️ 这条守的是一个真实踩过的坑（v1.8.1）。
+     *
+     * 用户要「两行 + 半行间距」。直觉写法是 `min-height: 2.5lh`，
+     * 结果第 3 行露半截压在标签上：
+     *
+     * - `-webkit-line-clamp` 只裁**内容盒**（仍是 2 行 = 47px）
+     * - `min-height` 撑高的是**盒子**（58px）
+     * - 多出的 11px 落在盒子底部，而 Chromium 下 clamp 的 display
+     *   会被块化成 `flow-root`，溢出的第 3 行不再被 clip 住，
+     *   正好落进这 11px 空白里，视觉上「文字压到标签上」
+     *
+     * 实测三种写法（行高 23.25）：
+     *
+     * | 写法 | 盒高 | 内容高 | 第 3 行 |
+     * |---|---|---|---|
+     * | `min-height: 2.5lh` | 58 | 47 | **露出 11px** ✗ |
+     * | `padding-bottom: 0.5lh` | 58 | 47 | 被 clip ✓ |
+     * | `margin-bottom: 0.5lh` | 47 | 47 | 被 clip ✓ |
+     *
+     * 选 `margin-bottom`：间距就该用 margin 表达，且不参与内容盒尺寸，
+     * clamp 的裁剪区域完全不变。
+     */
+    const css = CARD.match(/\.qcard__summary\s*\{([^}]*)\}/)[1].replace(
+      /\/\*[\s\S]*?\*\//g,
+      '',
+    )
+
+    // 半行间距必须存在
+    expect(css, '题干下方应有半行呼吸区').toMatch(/margin-bottom:\s*0\.5lh/)
+    // 且不能在 min-height 里把 2 行写成 2.5 行 —— 那样第 3 行会露出来
+    expect(css, 'min-height 必须锁 2 行，不能是 2.5lh').toMatch(/min-height:\s*2lh/)
+    expect(css, 'min-height 不许写成 2.5lh').not.toMatch(/min-height:\s*2\.5lh/)
+    expect(css, 'min-height 不许写成 3.6em（2.5 行的回退值）').not.toMatch(
+      /min-height:\s*3\.6em/,
+    )
+    // lh 版本必须写在 em 回退之后才能覆盖
+    const emAt = css.indexOf('margin-bottom: 0.725em')
+    const lhAt = css.indexOf('margin-bottom: 0.5lh')
+    expect(emAt, '缺少 margin-bottom 的 em 回退').toBeGreaterThan(-1)
+    expect(lhAt, 'margin-bottom 的 lh 版本必须在 em 回退之后').toBeGreaterThan(emAt)
+  })
+
+  it('题干第二行收在「未刷」左边缘，第一行保持满宽', () => {
+    /**
+     * 用户先画红竖杠要求「题干第二行以未刷这个为分界开始 …，这样好看点」，
+     * 随后纠正「不是啊，第一行正常，就第二行在这个位置」——
+     * 是**只缩第二行**，不是整体让出右侧宽度。
+     *
+     * 题干是 `flex: 1` 撑满整行，而「未刷」在**下一行**被
+     * `margin-left: auto` 顶到右边 —— 两者不在同一行、没有布局关联，
+     * 所以第二行天然会越过「未刷」左边缘（实测越界 61~63px）。
+     *
+     * ## 不许用 padding-right
+     *
+     * 那会**同时缩窄两行**：实测第一行从 24 字掉到 20 字，白白少 4 个字。
+     * 已被用户明确否掉。
+     *
+     * ## 用浮动占位块 + shape-outside
+     *
+     * 伪元素做成**两行高**的右浮动块，再用 `inset(1lh 0 0 0)` 把它的
+     * 上半行裁出形状之外：第一行「看不见」浮块（照常满宽），第二行才被推开。
+     *
+     * 实测（1024×768，行高 23.25，让出 63px）：
+     *
+     * | 写法 | 第一行右缘 | 第二行右缘 |
+     * | --- | --- | --- |
+     * | 无处理 | 478 | 489 |
+     * | `padding-right: 64px` | **424**（压窄 ✗） | 427 |
+     * | 浮块 + `shape-outside` | **478**（满宽 ✓） | 423 ✓ |
+     *
+     * 十种视口（360×640 … 1920×1080）实测：第一行字符数与「完全不加处理」
+     * 100% 一致，第二行 100% 不越过「未刷」左边缘。
+     *
+     * 需让宽度（徽标宽由中文决定，是固定 px，不随容器缩放）：
+     * 14px 字号 → 61px；15.5px 字号（横屏双列）→ 63px。取 64px 覆盖两者。
+     */
+    const css = CARD.replace(/\/\*[\s\S]*?\*\//g, '')
+    const summaryCss = /\.qcard__summary\s*\{([^}]*)\}/.exec(css)[1]
+
+    // ① 不许再用 padding-right 压窄两行
+    expect(summaryCss, 'padding-right 会同时压窄第一行，已被否掉').not.toMatch(
+      /padding-right:\s*\d/,
+    )
+
+    // ② 必须有 ::before 浮动占位块
+    const before = /\.qcard__summary::before\s*\{([^}]*)\}/.exec(css)
+    expect(before, '缺少 .qcard__summary::before 浮动占位块').not.toBeNull()
+    const beforeCss = before[1].trim()
+
+    expect(beforeCss, '占位块用浮动才能让文字绕排').toMatch(/float:\s*right/)
+    expect(
+      beforeCss,
+      '占位块必须有 content（哪怕是空串），否则伪元素不生成盒子',
+    ).toMatch(/content:\s*['"]/)
+
+    // ③ 高度必须正好两行 —— 一行高会退回压窄第一行
+    expect(beforeCss, '占位块高度必须是 2lh（撑满两行）').toMatch(/height:\s*2lh/)
+
+    // ④ shape-outside 必须精确裁掉「上半行」，不是随便一个形状
+    const shape = /shape-outside:\s*inset\(([^)]*)\)/.exec(beforeCss)
+    expect(shape, '缺少 shape-outside：没有它浮块会从第一行就开始挤宽').not.toBeNull()
+    const insetParts = shape[1].trim().split(/\s+/)
+    expect(insetParts.length, 'shape-outside 应写成 inset(1lh 0 0 0) 四值形式').toBe(4)
+    expect(
+      insetParts[0],
+      'shape-outside 的上边距必须是 1lh（裁掉上半行），否则第一行仍被压窄',
+    ).toMatch(/^1lh$/i)
+    for (const part of insetParts.slice(1)) {
+      expect(part, 'shape-outside 另外三边必须是 0').toMatch(/^0(?:px)?$/i)
+    }
+
+    // ⑤ 宽度取 64px，覆盖 14px（61px）与 15.5px（63px）两种字号
+    const width = /width:\s*(\d+)px/.exec(beforeCss)
+    expect(width, '占位块必须有固定宽度').not.toBeNull()
+    const px = parseInt(width[1], 10)
+    expect(px, `占位块需 ≥63px 才不会越过徽标，实际 ${px}px`).toBeGreaterThanOrEqual(63)
+    expect(px, '占位块过宽浪费题干宽度').toBeLessThanOrEqual(72)
+    // 别用百分比 —— 徽标是固定 px 宽，百分比会随容器漂移
+    expect(beforeCss, '右侧留白不该用百分比').not.toMatch(/width:\s*\d+%/)
   })
 
   it('高亮基于完整文本切分（不是截断后的）', () => {
