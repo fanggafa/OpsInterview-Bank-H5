@@ -121,7 +121,8 @@ describe('StudyHeatmap · 半年切换', () => {
   })
 
   it('统计行标明口径：当年是「今年」，往年是「全年」', async () => {
-    const wrapper = mountHeatmap({})
+    // 给去年放一条数据，箭头才可翻（无数据时默认禁用，见「年份切换」那组）
+    const wrapper = mountHeatmap({ '2025-06-01': 3 })
     // 当年只过到今天，「全年」不成立
     expect(wrapper.find('.heatmap__stats-scope').text()).toBe('今年')
 
@@ -271,8 +272,8 @@ describe('StudyHeatmap · 年份切换', () => {
   })
   afterEach(() => vi.useRealTimers())
 
-  it('默认今年；可以往前翻一年', async () => {
-    const wrapper = mountHeatmap({})
+  it('默认今年；有去年数据时可以往前翻一年', async () => {
+    const wrapper = mountHeatmap({ '2025-06-01': 3 })
     expect(wrapper.find('.heatmap__scope').text()).toBe('2026 年')
 
     await wrapper.findAll('.heatmap__year-btn')[0].trigger('click')
@@ -285,12 +286,50 @@ describe('StudyHeatmap · 年份切换', () => {
     expect(next.attributes('disabled')).toBeDefined()
   })
 
-  it('最早只到去年（保留期 400 天，再往前必然全空）', async () => {
-    const wrapper = mountHeatmap({})
-    await wrapper.findAll('.heatmap__year-btn')[0].trigger('click')
+  /**
+   * 可回溯范围由**数据**决定，不再钉死「去年」。
+   *
+   * 日计数改成永久保留后，用户有几年的历史就该翻得到几年 ——
+   * 否则数据在 localStorage 里、界面上却够不着。
+   */
+  it('最早翻到有数据的那一年', async () => {
+    const wrapper = mountHeatmap({ '2023-06-01': 5, '2025-06-01': 3 })
+    const prev = () => wrapper.findAll('.heatmap__year-btn')[0]
+
+    // 2026 → 2025 → 2024 →（此处无数据）→ 仍可继续往下到 2023
+    await prev().trigger('click')
     expect(wrapper.find('.heatmap__scope').text()).toBe('2025 年')
-    // 2025 已是下限，上一年按钮应禁用
+    await prev().trigger('click')
+    expect(wrapper.find('.heatmap__scope').text()).toBe('2024 年')
+    await prev().trigger('click')
+    expect(wrapper.find('.heatmap__scope').text()).toBe('2023 年')
+
+    // 2023 已是最早一年，再往前禁用
+    expect(prev().attributes('disabled')).toBeDefined()
+  })
+
+  it('一份数据都没有时不给翻（避免翻出一片空白）', () => {
+    const wrapper = mountHeatmap({})
     expect(wrapper.findAll('.heatmap__year-btn')[0].attributes('disabled')).toBeDefined()
+  })
+
+  /**
+   * 翻到早年之后数据被清空，`year` 必须跟着下限回到今年。
+   *
+   * 不收敛的话栅格会画出整年空白，而左右箭头**同时禁用** ——
+   * 人卡在那一年，怎么点都不动。这条锁住那个死锁。
+   */
+  it('下限回升后，停着的年份被拉回合法区间', async () => {
+    const wrapper = mountHeatmap({ '2023-06-01': 5 })
+    const prev = () => wrapper.findAll('.heatmap__year-btn')[0]
+
+    // 2026 → 2025 → 2024 → 2023
+    for (let i = 0; i < 3; i += 1) await prev().trigger('click')
+    expect(wrapper.find('.heatmap__scope').text()).toBe('2023 年')
+
+    // 数据被清空：下限回到今年
+    await wrapper.setProps({ stats: {} })
+    expect(wrapper.find('.heatmap__scope').text()).toBe('2026 年')
   })
 
   it('翻到去年后统计只算去年的数', async () => {
@@ -305,7 +344,7 @@ describe('StudyHeatmap · 年份切换', () => {
   })
 
   it('翻年后再切半年，年份保持不变', async () => {
-    const wrapper = mountHeatmap({})
+    const wrapper = mountHeatmap({ '2025-06-01': 3 })
     await wrapper.findAll('.heatmap__year-btn')[0].trigger('click')
     await wrapper.findAll('.heatmap__switch-btn')[0].trigger('click')
     expect(wrapper.find('.heatmap__scope').text()).toBe('2025 年')

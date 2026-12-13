@@ -518,8 +518,13 @@ npm run next-version -- --type feat # 还没提交时显式指定类型
 
 | 位置 | 来源 |
 | --- | --- |
-| 「我的」页底部 `1.0.0` | `vite.config.js` 构建期注入 `__APP_VERSION__` |
+| 设置页「关于」`v1.4.2` | `vite.config.js` 构建期注入 `__APP_VERSION__` |
+| 首页右上角版本徽标 | 同上（`VersionBadge`） |
 | 设置页复制文本 | 版本 + `git rev-parse --short HEAD` + 构建时间 |
+
+> 「我的」页底部原有一条 `v1.0.0 · 62018aa` 版本条，2026-12 已移除：
+> 同一个版本号在设置页与首页徽标各有一处，第三处只是重复占位。
+> 版本可见性不受影响 —— 设置页那条还能长按复制完整构建信息。
 
 `package.json` 的 `version` 是唯一真值，其它地方一律读它，**禁止硬编码**
 （早先设置页写着 `const appVersion = '0.3.0'`，而 `package.json` 是 `1.0.0`，

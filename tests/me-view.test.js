@@ -160,6 +160,52 @@ describe('我的 · 页面结构', () => {
   })
 
   /**
+   * 格内文字的配色契约。
+   *
+   * jsdom 不解析 scoped style，只能读源码断言 —— 但这条恰恰必须锁：
+   * 配色被反馈过三次（两次「太浅看不清」，一次「数值和标题撞色」）。
+   *
+   * 最终落点：
+   * - 标题 `--c-text`（正文色，最深那档）
+   * - 数值 `--c-primary`（主色，与标题分开）
+   * - 算式 `--c-text-2`
+   * - 量词继承数值主色 + 降透明度
+   *
+   * 任何一处都不许回到 `--c-text-3`：那是「次要说明」档，
+   * 而这四处分别是标题、主体数据、分子分母、量词 —— 都是要读的。
+   */
+  it('格内配色：标题正文色、数值主色、算式次深，都不回到 --c-text-3', () => {
+    const src = readFileSync(resolve(process.cwd(), 'src/views/MeView.vue'), 'utf8')
+    /**
+     * 同一选择器会出现多次：`@media (max-width: 360px)` 里那份只改字号、
+     * 没有 `color`。所以收集**所有**块，而不是撞到第一个就下结论。
+     */
+    const colorsOf = (sel) => {
+      const re = new RegExp(`\\${sel}\\s*\\{([^}]*)\\}`, 'g')
+      const out = []
+      let m
+      while ((m = re.exec(src))) {
+        const c = m[1].match(/color:\s*var\((--[\w-]+)\)/)
+        if (c) out.push(c[1])
+        if (/color:\s*inherit/.test(m[1])) out.push('inherit')
+      }
+      return out
+    }
+
+    expect(colorsOf('.tile__label')).toContain('--c-text')
+    expect(colorsOf('.tile__value')).toContain('--c-primary')
+    expect(colorsOf('.tile__calc')).toContain('--c-text-2')
+    // 量词跟随数值的颜色，靠 opacity 淡化
+    expect(colorsOf('.tile__value em')).toContain('inherit')
+
+    for (const sel of ['.tile__label', '.tile__value', '.tile__calc', '.tile__value em']) {
+      expect(colorsOf(sel)).not.toContain('--c-text-3')
+    }
+    // 标题与数值不能同色，否则又撞在一起
+    expect(colorsOf('.tile__label')).not.toContain('--c-primary')
+  })
+
+  /**
    * 「今日练习」与「累计练习」原来叫「今日已刷 / 已刷」——
    * 只差一个时间词，并排看分不清是今天的还是一共的。
    * 现在统一动词为「练习」，并让两者**并排相邻**便于左右对照。

@@ -1,5 +1,5 @@
 <script setup>
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 
 /**
  * 学习热力图（仿 GitHub 贡献图）。
@@ -59,14 +59,43 @@ const half = ref(currentHalf)
  */
 const year = ref(today.getFullYear())
 
-/** 最早可查的年份：`oi_daily_stats` 只保留 400 天，再往前必然全空 */
-const MIN_YEAR = today.getFullYear() - 1
-const canPrevYear = computed(() => year.value > MIN_YEAR)
+/**
+ * 最早可查的年份。
+ *
+ * 日计数现在是**永久保留**的（2026-12 去掉了 400 天裁剪），
+ * 所以下限不能再钉死成「去年」—— 否则用户存了三年的历史，
+ * 界面上却只翻得到最近两年，数据在、看不见。
+ *
+ * 取「有数据的最早一年」，没有数据时退化为今年（箭头保持禁用）。
+ * 只从 `props.stats` 推导，不读 localStorage —— 组件保持纯展示。
+ *
+ * 写成 computed 而不是常量：`stats` 是父级传进来的响应式对象，
+ * 回填或新计数都可能让它变化，一次性算出来会停在旧值上。
+ */
+const MIN_YEAR = computed(() => {
+  const years = Object.keys(props.stats)
+    .map((k) => Number(k.slice(0, 4)))
+    .filter((y) => Number.isFinite(y) && y > 2000)
+  if (years.length === 0) return today.getFullYear()
+  return Math.min(today.getFullYear(), ...years)
+})
+const canPrevYear = computed(() => year.value > MIN_YEAR.value)
 const canNextYear = computed(() => year.value < today.getFullYear())
+
+/**
+ * 把 `year` 收回到合法区间。
+ *
+ * 场景：用户翻到 2023 看着，随后清空数据 —— 此时 `MIN_YEAR` 回落到今年，
+ * 而 `year` 还停在 2023，栅格会画出一整年的空白且箭头两边都禁用，
+ * 人就卡在那一年出不来了。这里跟着下限把它拉回来。
+ */
+watch(MIN_YEAR, (min) => {
+  if (year.value < min) year.value = min
+})
 
 function shiftYear(delta) {
   const next = year.value + delta
-  if (next < MIN_YEAR || next > today.getFullYear()) return
+  if (next < MIN_YEAR.value || next > today.getFullYear()) return
   year.value = next
 }
 
@@ -400,16 +429,18 @@ const weekdayRows = computed(() =>
   color: var(--c-text-2);
 }
 /*
- * 「全年」小标签：把口径写在一行最前面。
+ * 统计行的口径词（「今年」/「全年」）。
  *
- * 不写会回到老问题 —— 左边胶囊标「2026 年」、右边数字却是半年的，
- * 用户看不出这个数到底覆盖多久。用最淡一档 + 略小字号，
- * 让它读起来是「限定词」而不是「数据」。
+ * 字号**必须与本行一致**（继承 12.5px，不单独声明）。
+ * 最初写成 11.5px + 最淡一档，夹在「练习 30 题 · 坚持 1 天」中间
+ * 读起来像一个没渲染好的残片 —— 它其实是这句话的限定语，
+ * 既不是脚注也不是装饰，缩一号就变成了视觉噪声。
+ *
+ * 区分靠「弱一档的颜色 + 后面留 5px」，不靠缩字号。
  */
 .heatmap__stats-scope {
   margin-right: 5px;
-  font-size: 11.5px;
-  color: var(--c-text-3);
+  color: var(--c-text-2);
 }
 .heatmap__stats b {
   color: var(--c-text);

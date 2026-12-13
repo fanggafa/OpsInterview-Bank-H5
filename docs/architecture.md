@@ -237,7 +237,7 @@ studyStore（records / favorites / progress）→ localStorage
 | `choiceMasteryRate` | **仅选择题**：`choiceKnowCount / choiceTotal`（自评「会」的题 ÷ **全库选择**） | 无选择题 → `null` |
 | `choiceRate` | **仅选择题**：`choiceRightTotal / (choiceRightTotal + choiceWrongTotal)`（**累计**对错次数） | 没答过 → `null` |
 | `todayReviewedCount` | `lastReviewed` 落在本地时区今天的题数 | 含选择题 |
-| `dailyStats` | `{ "YYYY-MM-DD": n }`，**n 是当天练过的题目数**（同题重复只算 1） | 保留 400 天 |
+| `dailyStats` | `{ "YYYY-MM-DD": n }`，**n 是当天练过的题目数**（同题重复只算 1） | 永久保留 |
 | 分类掌握度 | 该分类内**简答题**的 `know / (know + unknown)` | 该分类无简答 → `null` |
 
 - 百分比统一 `Math.round` 取整；`null` 一律渲染「—」，**不显示 0%**。
@@ -315,7 +315,7 @@ studyStore（records / favorites / progress）→ localStorage
 | `oi_favorites` | `[id, ...]`（按收藏先后 push，展示倒序） |
 | `oi_settings` | `{ theme: "light"\|"dark"\|"system", studyMode }` |
 | `oi_progress` | `{ mode, studyMode, category, index, updatedAt }`（**仅顺序模式写**） |
-| `oi_daily_stats` | `{ "YYYY-MM-DD": n }`，n = 当天练过的**题目数**（同题重复只算 1），保留 400 天 |
+| `oi_daily_stats` | `{ "YYYY-MM-DD": n }`，n = 当天练过的**题目数**（同题重复只算 1），**永久保留**（2026-12 起不再裁 400 天） |
 | `oi_daily_stats_backfilled` | `"1"`：历史回填已执行的标记，防止每次启动重复累加 |
 
 > **`right` / `wrong` 是累计对错次数**（2026-12 新增，选择题正确率的分母）。
