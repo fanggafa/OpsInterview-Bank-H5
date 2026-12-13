@@ -1145,12 +1145,15 @@ const progressInfo = computed(() =>
 )
 
 /**
- * 是否停在「专项模式 → 选分类」这一屏。
+ * 是否弹出「专项模式 → 选分类」弹窗。
  *
- * 纯内存状态，不写 URL：它只是选模式流程中的一个中间步骤，
+ * 纯内存状态，不写 URL：它只是点「专项模式」之后的一个中间步骤，
  * 刷新后回到「选择练习方式」是合理的（此时还没开始刷题，没有东西会丢）。
  */
 const pickingCategory = ref(false)
+
+/** 弹窗里选中的分类（点「确定」才真正进入，选错了还能改） */
+const pickDraft = ref('')
 
 /**
  * 专项模式的分类列表（带题量）。
@@ -1158,7 +1161,7 @@ const pickingCategory = ref(false)
  * 以 `CATEGORIES` 枚举顺序为准，只列题库里真的有题的分类 ——
  * 点进去空队列比列表里少一项更让人困惑。
  * 题量显示的是**该分类全部题**，不按题型拆：专项模式进去之后
- * 可以在顶部切选择/简答，进去前不需要先决定刷哪种。
+ * 还能在做题/背题之间切，选之前不需要先决定刷哪种。
  */
 const categoryOptions = computed(() => {
   const counts = {}
@@ -1167,6 +1170,24 @@ const categoryOptions = computed(() => {
   })
   return CATEGORIES.filter((c) => counts[c]).map((name) => ({ name, count: counts[name] }))
 })
+
+/** 打开弹窗时默认为空，不预选任何分类 —— 预选会让人以为已经选好了 */
+function openPick() {
+  pickDraft.value = ''
+  pickingCategory.value = true
+}
+
+/** 取消：直接关弹窗，仍停在「选择练习方式」页 */
+function cancelPick() {
+  pickingCategory.value = false
+  pickDraft.value = ''
+}
+
+/** 确认：带着选中的分类进入专项模式 */
+function confirmSpecial() {
+  if (!pickDraft.value) return
+  startSpecial(pickDraft.value)
+}
 
 /**
  * 进入专项模式：锁定分类并开始答题。
@@ -1178,6 +1199,7 @@ const categoryOptions = computed(() => {
 function startSpecial(name) {
   if (!name) return
   pickingCategory.value = false
+  pickDraft.value = ''
   started.value = true
   exited.value = false
   study.clearProgress()
@@ -1539,7 +1561,7 @@ const emptyDesc = computed(() => {
     <AppHeader v-else :title="headerTitle" :back="false" />
 
     <!-- 选择页：三个居中按钮，选定后才进入刷题 -->
-    <section v-if="!started && !finished && !pickingCategory" class="picker">
+    <section v-if="!started && !finished" class="picker">
       <h1 class="picker__title">选择练习方式</h1>
       <p class="picker__tip muted">
         做题 / 背题按题型刷全库，专项模式只刷你选中的那个分类
@@ -1572,8 +1594,8 @@ const emptyDesc = computed(() => {
         </span>
       </button>
 
-      <!-- 专项模式：先选分类，再进去只刷这个分类 -->
-      <button class="picker__btn picker__btn--special" @click="pickingCategory = true">
+      <!-- 专项模式：弹出选分类弹窗，点「确定」再进刷题 -->
+      <button class="picker__btn picker__btn--special" @click="openPick">
         <span class="picker__icon picker__icon--special" aria-hidden="true">
           <svg viewBox="0 0 24 24" width="24" height="24">
             <path
@@ -1596,29 +1618,50 @@ const emptyDesc = computed(() => {
     </section>
 
     <!--
-      专项模式的分类选择页。
-      独立一屏而不是弹窗：32 个分类在 390px 下弹窗要滚很久，
-      独立页还能保留「返回选择练习方式」的退路。
+      专项模式的分类选择弹窗。
+      做成弹窗而不是独立一屏：它只是「点专项模式」这个动作的下一步，
+      不该把用户带离选择页 —— 后悔时点遮罩或「取消」就还在原地。
+      分类多（32 个）所以中间区域给固定最大高度 + 内部滚动，
+      标题栏和底部按钮始终可见，不会滚到找不着「确认」。
     -->
-    <section v-else-if="pickingCategory && !started" class="picker picker--category">
-      <h1 class="picker__title">选择分类</h1>
-      <p class="picker__tip muted">选定后只刷这个分类的题，进去可切顺序/随机和做题/背题</p>
+    <div
+      v-if="pickingCategory && !started"
+      class="catmask"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="catmask-title"
+      @click.self="cancelPick"
+    >
+      <div class="catbox">
+        <div class="catbox__head">
+          <h2 id="catmask-title" class="catbox__title">选择分类</h2>
+          <p class="catbox__desc">只刷选中的这个分类，进去后可切顺序/随机和做题/背题</p>
+        </div>
 
-      <div class="cat-grid">
-        <button
-          v-for="c in categoryOptions"
-          :key="c.name"
-          class="cat-chip"
-          :style="{ '--chip-hue': categoryColor(c.name) }"
-          @click="startSpecial(c.name)"
-        >
-          <span class="cat-chip__name">{{ c.name }}</span>
-          <span class="cat-chip__count">{{ c.count }}</span>
-        </button>
+        <div class="cat-grid">
+          <button
+            v-for="c in categoryOptions"
+            :key="c.name"
+            class="cat-chip"
+            :class="{ 'cat-chip--on': pickDraft === c.name }"
+            :style="{ '--chip-hue': categoryColor(c.name) }"
+            :aria-pressed="pickDraft === c.name"
+            @click="pickDraft = c.name"
+          >
+            <span class="cat-chip__name">{{ c.name }}</span>
+            <span class="cat-chip__count">{{ c.count }}</span>
+          </button>
+        </div>
+
+        <div class="catbox__actions">
+          <button class="btn btn--ghost" @click="cancelPick">取消</button>
+          <!-- 没选分类时禁用：确认后要立刻进答题态，空选中没有可进的题池 -->
+          <button class="btn btn--primary" :disabled="!pickDraft" @click="confirmSpecial">
+            确定
+          </button>
+        </div>
       </div>
-
-      <button class="picker__cancel muted" @click="pickingCategory = false">返回</button>
-    </section>
+    </div>
 
     <!-- 刷题中：只在 started 之后渲染 -->
     <template v-if="started">
@@ -2159,21 +2202,64 @@ const emptyDesc = computed(() => {
 }
 
 /**
- * 专项模式的分类网格。
+ * 专项模式的分类选择弹窗。
  *
- * 32 个分类，用两列小卡而不是整行按钮：整行按钮一屏只放得下 6 个，
- * 要滑五屏才能看完；两列能在一屏内看到十几个，找分类快得多。
- * 每格右侧带题量，选之前就知道这个分类有多少题。
+ * 32 个分类放进弹窗，中间区域给固定最大高度 + 内部滚动：
+ * 分类全列出来（不折叠、不分页）找起来最快，但要保证标题和底部
+ * 「取消 / 确定」始终可见 —— 否则滑到底找不着确认按钮，
+ * 会以为自己点错了。
  */
-.picker--category {
-  justify-content: flex-start;
-  padding-top: 26px;
+.catmask {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgba(0, 0, 0, 0.5);
+  animation: exitFadeIn 0.16s ease-out;
+}
+.catbox {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 380px;
+  /* 留出上下边距，弹窗永远不顶到屏幕边缘 */
+  max-height: calc(100vh - 80px);
+  border-radius: 16px;
+  background: var(--c-card);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.28);
+  animation: exitPop 0.18s ease-out;
+  overflow: hidden;
+}
+.catbox__head {
+  flex-shrink: 0;
+  padding: 16px 18px 12px;
+  text-align: center;
+}
+.catbox__title {
+  margin: 0 0 5px;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--c-text);
+}
+.catbox__desc {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--c-text-3);
 }
 .cat-grid {
-  width: 100%;
+  /* 唯一可滚动的区域：分类再多也只滚这里 */
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 9px;
+  padding: 4px 18px 14px;
 }
 .cat-chip {
   display: flex;
@@ -2181,7 +2267,7 @@ const emptyDesc = computed(() => {
   justify-content: space-between;
   gap: 8px;
   min-width: 0;
-  padding: 13px 13px;
+  padding: 12px 13px;
   border-radius: 12px;
   /* 左边一道分类色相，与题库页的分类标记同源，扫一眼就能定位 */
   border: 1px solid var(--c-border);
@@ -2189,10 +2275,15 @@ const emptyDesc = computed(() => {
   background: var(--c-card);
   box-shadow: var(--shadow-card);
   text-align: left;
-  transition: transform 0.14s ease;
+  transition: transform 0.14s ease, border-color 0.14s ease, background 0.14s ease;
 }
 .cat-chip:active {
   transform: scale(0.97);
+}
+/* 选中态：整框描边 + 底色，与左侧那道分类色相叠加，一眼能看出选了哪个 */
+.cat-chip--on {
+  border-color: var(--c-primary);
+  background: var(--c-primary-weak);
 }
 .cat-chip__name {
   font-size: 13px;
@@ -2207,12 +2298,15 @@ const emptyDesc = computed(() => {
   font-size: 11px;
   color: var(--c-text-3);
 }
-.picker__cancel {
-  margin-top: 16px;
-  padding: 9px 22px;
-  border: none;
-  background: none;
-  font-size: 13px;
+.catbox__actions {
+  flex-shrink: 0;
+  display: flex;
+  gap: 10px;
+  padding: 12px 18px 16px;
+  border-top: 1px solid var(--c-border);
+}
+.catbox__actions .btn {
+  flex: 1;
 }
 
 /**

@@ -99,19 +99,52 @@ describe('刷题页 · 选择页（两个居中按钮）', () => {
     expect(wrapper.find('.qcard-p').exists()).toBe(false)
   })
 
-  it('专项模式列出的分类带题量，点一个就进答题态', async () => {
+  it('专项模式弹出分类弹窗，列出分类且带题量', async () => {
     const { wrapper } = await mountPractice()
     await wrapper.findAll('.picker__btn')[2].trigger('click')
     await flushPromises()
+    expect(wrapper.find('.catmask').exists()).toBe(true)
     const chips = wrapper.findAll('.cat-chip')
     expect(chips.length).toBeGreaterThan(0)
     // 每格都带数字题量，选之前就知道有多少题
     expect(chips[0].find('.cat-chip__count').text()).toMatch(/\d+/)
+    // 还没进答题态
+    expect(wrapper.find('.qcard-p').exists()).toBe(false)
+  })
 
-    await chips[0].trigger('click')
+  it('专项模式：选中分类 + 点确定才进入答题态', async () => {
+    const { wrapper } = await mountPractice()
+    await wrapper.findAll('.picker__btn')[2].trigger('click')
     await flushPromises()
-    expect(wrapper.find('.cat-grid').exists()).toBe(false)
+
+    const confirm = wrapper.findAll('.catbox__actions .btn')[1]
+    // 没选分类时「确定」是禁用的
+    expect(confirm.attributes('disabled')).toBeDefined()
+
+    await wrapper.findAll('.cat-chip')[0].trigger('click')
+    await flushPromises()
+    // 选中态亮起，且确定按钮解禁
+    expect(wrapper.findAll('.cat-chip--on')).toHaveLength(1)
+    expect(confirm.attributes('disabled')).toBeUndefined()
+
+    await confirm.trigger('click')
+    await flushPromises()
+    expect(wrapper.find('.catmask').exists()).toBe(false)
     expect(wrapper.find('.qcard-p').exists()).toBe(true)
+  })
+
+  it('专项模式：取消关弹窗，仍停选择页且没开始答题', async () => {
+    const { wrapper } = await mountPractice()
+    await wrapper.findAll('.picker__btn')[2].trigger('click')
+    await flushPromises()
+    await wrapper.findAll('.cat-chip')[0].trigger('click')
+    await flushPromises()
+
+    await wrapper.findAll('.catbox__actions .btn')[0].trigger('click')
+    await flushPromises()
+    expect(wrapper.find('.catmask').exists()).toBe(false)
+    expect(wrapper.findAll('.picker__btn')).toHaveLength(3)
+    expect(wrapper.find('.qcard-p').exists()).toBe(false)
   })
 
   it('两个按钮各自说明自己的题型（互斥，不是共用同一套题库）', async () => {
