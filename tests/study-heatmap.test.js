@@ -196,8 +196,17 @@ describe('StudyHeatmap · 配色与标记', () => {
    * 半年视图一屏只有 6 个月标签，字号小到 9px 时几乎读不出来，
    * 用户反馈过两次「字太小」。这里直接读源码锁住下限 ——
    * jsdom 不解析 scoped style，getComputedStyle 拿到的是 NaN。
+   *
+   * ## 2026-12：星期列单独降到 11px，下限跟着拆开
+   *
+   * 两条断言本是同一个 12px 下限，但两者约束的来源不同：
+   * 月份标签横跨在上方、是「内容」，掉到 11px 会把「12月」糊掉；
+   * 星期列挤在左侧 16px 一列里、只是「刻度」，12px 时「一」的墨迹几乎
+   * 顶满列宽、和旁边格子抢注意力。用户明确要求星期列小 1px，
+   * 所以把星期列的下限单独放到 11px —— 仍是「能读出来」的尺寸，
+   * 不是把下限整体放宽（那样月份标签退回 9px 也不会红）。
    */
-  it('月份与星期标签字号不小于 12px', async () => {
+  it('月份标签不小于 12px，星期标签不小于 11px', async () => {
     const { readFileSync } = await import('node:fs')
     const src = readFileSync('src/components/StudyHeatmap.vue', 'utf8')
     const size = (sel) => {
@@ -205,7 +214,9 @@ describe('StudyHeatmap · 配色与标记', () => {
       return m ? parseFloat(m[1]) : NaN
     }
     expect(size('.heatmap__month')).toBeGreaterThanOrEqual(12)
-    expect(size('.heatmap__weekday')).toBeGreaterThanOrEqual(12)
+    expect(size('.heatmap__weekday')).toBeGreaterThanOrEqual(11)
+    // 星期列仍须小于月份标签：它只是刻度，不该和内容同权重
+    expect(size('.heatmap__weekday')).toBeLessThan(size('.heatmap__month'))
   })
 
   it('count 不是数字时按 0 处理，不显示 NaN', () => {

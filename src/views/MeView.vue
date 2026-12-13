@@ -6,7 +6,7 @@ import StudyHeatmap from '@/components/StudyHeatmap.vue'
 import { useStudyStore } from '@/stores/studyStore'
 import { useBankStore } from '@/stores/bankStore'
 import { formatPercent, formatPercentPrecise } from '@/utils/format'
-import { APP_VERSION, REPO_LINKS } from '@/utils/version'
+import { REPO_LINKS } from '@/utils/version'
 
 /**
  * 「我的」页：只做「看我自己的数据 + 快速进入错题/收藏」。
@@ -93,30 +93,34 @@ const statusLine = computed(() => {
 
 <template>
   <div class="page">
-    <AppHeader title="我的" :back="false">
-      <template #right>
-        <router-link to="/settings" class="me__settings" aria-label="设置">
-          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
-            <path
-              d="M12 15.2a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4z"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="1.7"
-            />
-            <path
-              d="M19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-1.8-.3 1.6 1.6 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1A1.6 1.6 0 0 0 9 19.4a1.6 1.6 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.6 1.6 0 0 0 .3-1.8 1.6 1.6 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1A1.6 1.6 0 0 0 4.6 9a1.6 1.6 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.6 1.6 0 0 0 1.8.3H9a1.6 1.6 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.6 1.6 0 0 0 1 1.5 1.6 1.6 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.6 1.6 0 0 0-.3 1.8V9a1.6 1.6 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.6 1.6 0 0 0-1.5 1z"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="1.4"
-              stroke-linejoin="round"
-            />
-          </svg>
-        </router-link>
-      </template>
-    </AppHeader>
+    <AppHeader title="我的" :back="false" />
 
-    <!-- 个人卡：头像 + 总体进度 + 三格数字 -->
+    <!-- 个人卡：头像 + 状态行 + 仓库链接，右上角齿轮进设置 -->
     <section class="profile">
+      <!--
+        设置齿轮从页头搬到了卡内右上角（2026-12）。
+        放在页头时它孤零零飘在「我的」标题右侧，与这张深色个人卡毫无关系；
+        而它管的恰恰是这张卡所属的「我」—— 贴进卡里、压在角落，
+        「这是我的设置」才一眼说得通。绝对定位让它压住角落、不参与文字排版。
+      -->
+      <router-link to="/settings" class="profile__settings" aria-label="设置">
+        <svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true">
+          <path
+            d="M12 15.2a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4z"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.7"
+          />
+          <path
+            d="M19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-1.8-.3 1.6 1.6 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1A1.6 1.6 0 0 0 9 19.4a1.6 1.6 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.6 1.6 0 0 0 .3-1.8 1.6 1.6 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1A1.6 1.6 0 0 0 4.6 9a1.6 1.6 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.6 1.6 0 0 0 1.8.3H9a1.6 1.6 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.6 1.6 0 0 0 1 1.5 1.6 1.6 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.6 1.6 0 0 0-.3 1.8V9a1.6 1.6 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.6 1.6 0 0 0-1.5 1z"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.4"
+            stroke-linejoin="round"
+          />
+        </svg>
+      </router-link>
+
       <div class="profile__top">
         <div class="profile__avatar" aria-hidden="true">
           <svg viewBox="0 0 24 24" width="26" height="26">
@@ -174,7 +178,14 @@ const statusLine = computed(() => {
       每格都等高：三个带算式的格子若算式另起一行，会让整行被撑高、其余格留白。
       算式横向贴着数值（`.tile__row`）解决这个问题。
     -->
-    <h2 class="section-title">掌握情况</h2>
+    <!--
+      标题从「掌握情况」改成「练习概览」（2026-12）。
+      「掌握情况」名不副实：八格里只有两格是掌握率，
+      其余六格是题库总量、今日/累计练习、错题、收藏 —— 全是**计数**。
+      叫「掌握情况」会让人以为能从这里看出「哪些题我掌握了」。
+      「练习概览」如实覆盖「练了多少 + 掌握到什么程度」。
+    -->
+    <h2 class="section-title">练习概览</h2>
     <div class="grid">
       <div class="tile card">
         <span class="tile__label">简答掌握率</span>
@@ -254,7 +265,7 @@ const statusLine = computed(() => {
 
     <!--
       岗位方向专题入口（roadmap #11）。
-      放在「掌握情况」之后、「学习分析」之前 ——
+      放在「练习概览」之后、「学习分析」之前 ——
       四宫格是「我练了多少」，学习分析是「我哪块弱」（诊断），
       岗位方向是「针对某个岗位我该补哪块」（带目标的诊断），
       正好是「从现状 → 结论 → 目标」的递进。
@@ -278,30 +289,55 @@ const statusLine = computed(() => {
 
     <!--
       学习分析：分类覆盖率 + 薄弱排行。
-      紧跟在「掌握情况」四宫格之后 —— 四宫格是全局结论，这里是它的细分。
+      紧跟在「练习概览」八宫格之后 —— 八宫格是全局结论，这里是它的细分。
     -->
     <StudyAnalysis />
 
     <!--
-      版本标识：用户反馈「手机上的题库停在 2892 题，不知道自己是哪个版本」。
-      放在「我的」页最底部，一眼能看到当前版本，点进去是设置页（有检查更新与构建时间）。
-
-      **只显示 `v1.42.0`，不带 sha、不带构建日期**：
-      早先是 `v1.0.0 · ae245d1 · 2026-11-27 14:22`，
-      日期容易被误读成「当前时间」（它长得就像右上角的时钟）；
-      而 sha 在每次发版后都会变，对用户毫无意义，属于**噪声**。
-      要精确信息时进设置页 —— 那里点版本行可一键复制「版本 + sha + 构建时间」。
+      版本标识 2026-12 已从本页移除。
+      它原本挂在页面最底部，作用是回答「我手机上这份是不是旧版」——
+      但真正需要这个答案的时刻，是「我看到界面不对、想确认版本」，
+      而那种时刻用户翻不到页面最底部（热力图 + 学习分析已经好几屏）。
+      版本行仍然在设置页「关于」里，且可一键复制「版本 + sha + 构建时间」，
+      那才是查版本时该去的地方。首页标题的版本徽标也一直在。
     -->
-    <router-link to="/settings" class="version">
-      <span class="version__label">v{{ APP_VERSION }}</span>
-    </router-link>
 
   </div>
 </template>
 
 <style scoped>
+/* ---------- 个人卡右上角的设置齿轮 ---------- */
+/*
+ * 绝对定位压在卡片右上角，不参与头像 + 文字那行的排版 ——
+ * 若放进 `flex` 流里，齿轮会把「运维刷题备考」和状态行挤窄，
+ * 而这两行的长度是变长的（状态行会带分类名和百分比）。
+ *
+ * 22px 图标放进 34px 触摸区：视觉上比页头那颗 20px 略小一点，
+ * 因为它现在贴在深蓝渐变上、离视线更近；触摸区仍留够 34px，
+ * 卡片有 16px 内边距，齿轮的实际可点面积约 34×34。
+ */
+.profile__settings {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  color: rgba(255, 255, 255, 0.82);
+  transition: background 0.15s, color 0.15s;
+}
+.profile__settings:active {
+  background: rgba(255, 255, 255, 0.18);
+  color: #fff;
+}
+
 /* ---------- 个人卡 ---------- */
 .profile {
+  /* 齿轮绝对定位的参照物（`.profile__settings` 的 top/right） */
+  position: relative;
   margin-top: 10px;
   padding: 16px;
   border-radius: var(--radius);
@@ -374,30 +410,6 @@ const statusLine = computed(() => {
   text-overflow: ellipsis;
 }
 
-/* ---------- 版本条 ---------- */
-/*
- * 底部版本标识：刻意做得不显眼（小字、淡色、无背景），
- * 它的作用是「需要时可查」，不该抢视觉焦点。
- * 但仍然做成可点击（进设置页），因为用户往往是从这里去找「检查更新」。
- */
-.version {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 5px;
-  margin: 18px 0 4px;
-  padding: 6px;
-  font-size: 11px;
-  color: var(--c-text-3);
-  text-decoration: none;
-  font-variant-numeric: tabular-nums;
-}
-.version:active {
-  opacity: 0.65;
-}
-.version__label {
-  font-weight: 600;
-}
 /* ---------- 八宫格 ---------- */
 /*
  * **2 行 × 4 列**（2026-12）。
@@ -448,20 +460,6 @@ const statusLine = computed(() => {
   padding: 0;
 }
 
-/* 页头右上角的设置入口 */
-.me__settings {
-  width: 44px;
-  height: 44px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--c-text-2);
-  border-radius: 50%;
-}
-.me__settings:active {
-  background: var(--c-primary-weak);
-}
-
 /**
  * 设置入口行（单独一张卡）。
  *
@@ -478,10 +476,18 @@ const statusLine = computed(() => {
  * 实测（390px 屏、4 列）：格内可用 67px，而「简答掌握率」5 个字
  * 在 10.5px 时墨迹只有 52px —— 右边一直空着 15px，说明还能再大。
  * 12px 时该标签约 59px，仍在 73px 可用宽度内（内边距收到 7px）。
+ *
+ * ## 颜色从 `--c-text-3` 提到 `--c-text-2`（2026-12）
+ *
+ * 原先与算式同行一样用最淡那档，结果每个格子的**标题**看着像灰掉的占位符：
+ * 浅色主题下 `#97a0b0` 落在白卡上对比度约 2.6:1，远低于正文可读的 4.5:1，
+ * 用户反馈「卡片内标题颜色太淡」正是指这里。
+ * 提到 `--c-text-2`（浅色 `#5d6675` / 深色 `#a3abb8`）后约 6:1，
+ * 仍明显轻于数值的 `--c-text`，层级没被打乱。
  */
 .tile__label {
   font-size: 13px;
-  color: var(--c-text-3);
+  color: var(--c-text-2);
   white-space: nowrap;
 }
 .tile__value {

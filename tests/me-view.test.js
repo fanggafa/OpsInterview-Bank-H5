@@ -13,7 +13,7 @@ import { STORAGE_KEYS } from '@/utils/constants'
 /**
  * 「我的」页与「设置」页的职责划分：
  *
- * - 我的：个人卡、掌握情况、分类图表（折叠）、错题本/收藏入口、设置入口
+ * - 我的：个人卡（含右上角设置齿轮）、练习概览八宫格、热力图、学习分析
  * - 设置：外观主题、默认练习方式、清空数据、关于
  *
  * 关键回归仍是「清空必须用页内确认，不能依赖 window.confirm」——
@@ -270,11 +270,19 @@ describe('我的 · 页面结构', () => {
     expect(rows[0].find('.tile__calc').text()).toBe('1/1')
   })
 
-  it('页头右侧有设置入口，指向 /settings', async () => {
+  it('个人卡右上角有设置入口，指向 /settings', async () => {
     const { wrapper } = await mountMe()
-    const entry = wrapper.find('.me__settings')
+    /**
+     * 2026-12：齿轮从页头搬进个人卡右上角。
+     * 页头那颗齿轮孤零零飘在「我的」标题右侧，与深色个人卡毫无关系；
+     * 而它管的正是这张卡所属的「我」，贴进卡里才说得通。
+     */
+    const entry = wrapper.find('.profile__settings')
     expect(entry.exists()).toBe(true)
     expect(entry.attributes('href')).toContain('/settings')
+    // 必须在个人卡之内，不是页头里
+    expect(entry.element.closest('.profile')).toBeTruthy()
+    expect(entry.element.closest('.header')).toBeFalsy()
   })
 
   it('不再提供错题本 / 收藏入口（已搬到首页「我的题集」）', async () => {
@@ -340,27 +348,51 @@ describe('我的 · 不再有按分类细分的图表', () => {
   })
 })
 
-describe('我的 · 设置只有右上角一个入口', () => {
+describe('我的 · 设置只有一个入口，在个人卡右上角', () => {
   /**
    * 2026-11：这一页删掉了「我的题目」整块（错题本/收藏搬到首页）
    * 和「设置」整行（输出到页头齿轮）。
    *
-   * 早先这里断言的是「设置行也是一个 .group 容器、与上面的卡对齐」——
-   * 那组测试的前提（页面里有两组 .group）已经不存在了，
-   * 现在改成断言「只剩一个齿轮入口、页面没有多余的分组行」。
+   * 2026-12：齿轮又从页头挪进个人卡右上角 —— 页头那颗离卡片太远，
+   * 看不出它管的是谁。这里守住「全页只有一个设置入口，且在卡内」。
    */
-  it('设置入口只有页头右上角的齿轮按钮', async () => {
+  it('设置入口只有个人卡右上角的齿轮按钮', async () => {
     const { wrapper } = await mountMe()
     // 页面里不该再有整行式设置入口
     expect(wrapper.find('.group').exists()).toBe(false)
-    expect(wrapper.find('a[href*="/settings"]').exists()).toBe(true)
-    // 齿轮在页头里
-    expect(wrapper.find('.header').find('a[href*="/settings"]').exists()).toBe(true)
+    // 全页恰好一个指向 /settings 的链接
+    expect(wrapper.findAll('a[href*="/settings"]')).toHaveLength(1)
+    // 那颗齿轮在个人卡里，不在页头里
+    expect(wrapper.find('.profile').find('a[href*="/settings"]').exists()).toBe(true)
+    expect(wrapper.find('.header').find('a[href*="/settings"]').exists()).toBe(false)
   })
 
   it('不再保留 .row--entry（曾导致卡片宽出 28px、与上图对不齐）', () => {
     const src = readFileSync(resolve(process.cwd(), 'src/views/MeView.vue'), 'utf8')
     expect(src).not.toMatch(/\.row--entry\s*\{/)
+  })
+})
+
+describe('我的 · 八宫格标题与版本条', () => {
+  it('八宫格标题叫「练习概览」，不再叫「掌握情况」', async () => {
+    const { wrapper } = await mountMe()
+    /**
+     * 「掌握情况」名不副实：八格里只有两格是掌握率，
+     * 其余六格是题库总量、今日/累计练习、错题、收藏 —— 全是计数。
+     */
+    const titles = wrapper.findAll('.section-title').map((n) => n.text())
+    expect(titles).toContain('练习概览')
+    expect(titles).not.toContain('掌握情况')
+  })
+
+  it('页面底部不再有版本条', async () => {
+    const { wrapper } = await mountMe()
+    /**
+     * 2026-12：版本条从本页移除。
+     * 查版本的真实时刻是「界面看着不对、想确认版本」，
+     * 那时用户翻不到页面最底部；版本仍在设置页「关于」与首页徽标里。
+     */
+    expect(wrapper.find('.version').exists()).toBe(false)
   })
 })
 

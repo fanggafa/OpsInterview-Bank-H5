@@ -390,14 +390,14 @@ const weekdayRows = computed(() =>
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 20px;
-  height: 24px;
+  width: 22px;
+  height: 26px;
   padding: 0;
   border: 0;
   border-radius: 4px;
   background: transparent;
   color: var(--c-text-3);
-  font-size: 15px;
+  font-size: 17px;
   line-height: 1;
   font-family: inherit;
   cursor: pointer;
@@ -413,19 +413,20 @@ const weekdayRows = computed(() =>
 }
 
 /*
- * 年份胶囊：字号、内边距、行高都与右侧半年按钮**完全一致**。
+ * 年份胶囊：字号、内边距都向右侧半年按钮看齐。
  *
- * 只对字号会留下视觉落差 —— 半年按钮 padding 是 3px 9px，
- * 胶囊若是 2px 7px，同为 12px 也会看着小一圈。
+ * 2026-12：12px → 13px，与半年按钮同步放大。
+ * 原先两者都是 12px，用户反馈「左上角的年份和切换按钮都偏小」——
+ * 这一行是本卡唯一的操作区，它比下面的统计行还小就说不过去了。
  */
 .heatmap__scope {
   display: inline-flex;
   align-items: center;
-  padding: 3px 9px;
+  padding: 4px 10px;
   border-radius: 4px;
   background: var(--c-primary-weak);
   color: var(--c-primary);
-  font-size: 12px;
+  font-size: 13px;
   font-style: normal;
   font-weight: 600;
   font-family: inherit;
@@ -445,12 +446,12 @@ const weekdayRows = computed(() =>
   margin-left: auto;
 }
 .heatmap__switch-btn {
-  padding: 3px 9px;
+  padding: 4px 10px;
   border: 0;
   border-radius: 4px;
   background: transparent;
   color: var(--c-text-2);
-  font-size: 12px;
+  font-size: 13px;
   line-height: 1.5;
   font-family: inherit;
   cursor: pointer;
@@ -485,8 +486,19 @@ const weekdayRows = computed(() =>
 }
 
 /* 星期标签：右对齐贴着格子 */
+/*
+ * 字号 12px → 11px（2026-12）。
+ *
+ * 七个字（一…日）只占左侧 16px 那一列，12px 时「一」的墨迹几乎顶满列宽，
+ * 卡片左右各 13px 内边距之外还要再挤 —— 视觉上和旁边的格子抢注意力。
+ * 11px 让它们退成「刻度」而不是「内容」，同时仍能一眼读出是周二还是周日。
+ *
+ * 注意 `.heatmap__month`（月份标签）保持 12px 不动：
+ * 两者本来同为 12px，但月份是 6 个双字标签、横跨在上方，
+ * 降到 11px 会让「12月」在高 DPR 屏上糊掉。这次只调星期列。
+ */
 .heatmap__weekday {
-  font-size: 12px;
+  font-size: 11px;
   line-height: 1;
   color: var(--c-text-3);
   text-align: right;
