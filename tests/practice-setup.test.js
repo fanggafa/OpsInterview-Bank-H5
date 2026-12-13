@@ -80,12 +80,71 @@ describe('刷题页 · 选择页（两个居中按钮）', () => {
     expect(wrapper.find('.qcard-p').exists()).toBe(false)
   })
 
-  it('选择页恰好两个按钮：做题模式 / 背题模式', async () => {
+  it('选择页三个按钮：做题模式 / 背题模式 / 专项模式', async () => {
     const { wrapper } = await mountPractice()
     const btns = wrapper.findAll('.picker__btn')
-    expect(btns).toHaveLength(2)
+    expect(btns).toHaveLength(3)
     expect(btns[0].text()).toContain('做题模式')
     expect(btns[1].text()).toContain('背题模式')
+    expect(btns[2].text()).toContain('专项模式')
+  })
+
+  it('专项模式进去要先选分类，没选分类不出题', async () => {
+    const { wrapper } = await mountPractice()
+    const special = wrapper.findAll('.picker__btn')[2]
+    await special.trigger('click')
+    await flushPromises()
+    // 停在分类选择屏，还没开始答题
+    expect(wrapper.find('.cat-grid').exists()).toBe(true)
+    expect(wrapper.find('.qcard-p').exists()).toBe(false)
+  })
+
+  it('专项模式弹出分类弹窗，列出分类且带题量', async () => {
+    const { wrapper } = await mountPractice()
+    await wrapper.findAll('.picker__btn')[2].trigger('click')
+    await flushPromises()
+    expect(wrapper.find('.catmask').exists()).toBe(true)
+    const chips = wrapper.findAll('.cat-chip')
+    expect(chips.length).toBeGreaterThan(0)
+    // 每格都带数字题量，选之前就知道有多少题
+    expect(chips[0].find('.cat-chip__count').text()).toMatch(/\d+/)
+    // 还没进答题态
+    expect(wrapper.find('.qcard-p').exists()).toBe(false)
+  })
+
+  it('专项模式：选中分类 + 点确定才进入答题态', async () => {
+    const { wrapper } = await mountPractice()
+    await wrapper.findAll('.picker__btn')[2].trigger('click')
+    await flushPromises()
+
+    const confirm = wrapper.findAll('.catbox__actions .btn')[1]
+    // 没选分类时「确定」是禁用的
+    expect(confirm.attributes('disabled')).toBeDefined()
+
+    await wrapper.findAll('.cat-chip')[0].trigger('click')
+    await flushPromises()
+    // 选中态亮起，且确定按钮解禁
+    expect(wrapper.findAll('.cat-chip--on')).toHaveLength(1)
+    expect(confirm.attributes('disabled')).toBeUndefined()
+
+    await confirm.trigger('click')
+    await flushPromises()
+    expect(wrapper.find('.catmask').exists()).toBe(false)
+    expect(wrapper.find('.qcard-p').exists()).toBe(true)
+  })
+
+  it('专项模式：取消关弹窗，仍停选择页且没开始答题', async () => {
+    const { wrapper } = await mountPractice()
+    await wrapper.findAll('.picker__btn')[2].trigger('click')
+    await flushPromises()
+    await wrapper.findAll('.cat-chip')[0].trigger('click')
+    await flushPromises()
+
+    await wrapper.findAll('.catbox__actions .btn')[0].trigger('click')
+    await flushPromises()
+    expect(wrapper.find('.catmask').exists()).toBe(false)
+    expect(wrapper.findAll('.picker__btn')).toHaveLength(3)
+    expect(wrapper.find('.qcard-p').exists()).toBe(false)
   })
 
   it('两个按钮各自说明自己的题型（互斥，不是共用同一套题库）', async () => {

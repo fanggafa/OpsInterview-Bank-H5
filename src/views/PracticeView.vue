@@ -19,6 +19,8 @@ import {
   TIMED_REVIEW_MODES,
   DAILY_DRILL_LIMIT_SEC,
   WRONG_CLEAR_STREAK,
+  SPECIAL_MODE,
+  categoryColor,
   STORAGE_KEYS,
 } from '@/utils/constants'
 import {
@@ -69,11 +71,29 @@ const study = useStudyStore()
 /** 错误态文案（含重试退避冷却提示） */
 const retryHint = computed(() => buildRetryHint(bank))
 
+/**
+ * 是否「专项模式」：选定一个分类，只刷这个分类的题。
+ *
+ * 判定依据是 URL 上的 `special=1`，而不是「有没有 category」——
+ * 普通刷题也允许带 `?category=X`（从题库页带着筛选进来），
+ * 那种情况顶栏仍然该显示顺序/随机。两者靠这一个标记区分。
+ */
+const isSpecial = computed(() => route.query.special === '1')
+
+/**
+ * 队列顺序（顺序 / 随机）。
+ *
+ * 专项模式与普通刷题共用这一组开关，所以这里**不再对 special 做特判**。
+ * 唯一的区别是默认值：专项模式写 URL 时带 `mode=random`，
+ * 因为「把某个分类过一遍」时随机更不容易被开头的几道题卡住；
+ * 但用户点了「顺序」就按顺序走，专项模式照样有这个开关。
+ */
 const mode = computed(() => normalizeMode(route.query.mode))
 const studyMode = computed(() => normalizeStudyMode(route.query.studyMode || DEFAULT_STUDY_MODE))
 const category = computed(() =>
   CATEGORIES.includes(route.query.category) ? route.query.category : ''
 )
+
 
 /**
  * 复习赛（从首页直接进入的一次性题组）。
@@ -1084,6 +1104,13 @@ onBeforeUnmount(() => {
   if (total.value) persistProgress()
 })
 
+/**
+ * 顶栏分段控件的选项：顺序 / 随机（决定队列顺序）。
+ *
+ * 题型（选择/简答）**不在这里** —— 那是右侧那个做题/背题按钮的事：
+ * 做题模式只出选择题、背题模式只出简答题。两者是不同维度，
+ * 各有各的控件，不能互换位置。
+ */
 const modeOptions = computed(() =>
   PRACTICE_MODES.filter((m) => m !== 'wrong').map((m) => ({
     value: m,
@@ -1117,11 +1144,94 @@ const progressInfo = computed(() =>
   study.progress?.mode === 'random' ? null : describeProgress(study.progress),
 )
 
+/**
+ * 是否弹出「专项模式 → 选分类」弹窗。
+ *
+ * 纯内存状态，不写 URL：它只是点「专项模式」之后的一个中间步骤，
+ * 刷新后回到「选择练习方式」是合理的（此时还没开始刷题，没有东西会丢）。
+ */
+const pickingCategory = ref(false)
+
+/** 弹窗里选中的分类（点「确定」才真正进入，选错了还能改） */
+const pickDraft = ref('')
+
+/**
+ * 专项模式的分类列表（带题量）。
+ *
+ * 以 `CATEGORIES` 枚举顺序为准，只列题库里真的有题的分类 ——
+ * 点进去空队列比列表里少一项更让人困惑。
+ * 题量显示的是**该分类全部题**，不按题型拆：专项模式进去之后
+ * 还能在做题/背题之间切，选之前不需要先决定刷哪种。
+ */
+const categoryOptions = computed(() => {
+  const counts = {}
+  bank.questions.forEach((q) => {
+    counts[q.category] = (counts[q.category] || 0) + 1
+  })
+  return CATEGORIES.filter((c) => counts[c]).map((name) => ({ name, count: counts[name] }))
+})
+
+/** 打开弹窗时默认为空，不预选任何分类 —— 预选会让人以为已经选好了 */
+function openPick() {
+  pickDraft.value = ''
+  pickingCategory.value = true
+}
+
+/** 取消：直接关弹窗，仍停在「选择练习方式」页 */
+function cancelPick() {
+  pickingCategory.value = false
+  pickDraft.value = ''
+}
+
+/** 确认：带着选中的分类进入专项模式 */
+function confirmSpecial() {
+  if (!pickDraft.value) return
+  startSpecial(pickDraft.value)
+}
+
+/**
+ * 进入专项模式：锁定分类并开始答题。
+ *
+ * 写进 URL 的只有「哪个分类 + 这是专项模式」，顺序和题型也一并给默认值：
+ * - `mode=random`：进分类默认随机（进去后仍可切顺序）
+ * - `studyMode=practice`：默认选择题（进去后仍可切简答）
+ */
+function startSpecial(name) {
+  if (!name) return
+  pickingCategory.value = false
+  pickDraft.value = ''
+  started.value = true
+  exited.value = false
+  study.clearProgress()
+  router.replace({
+    path: '/practice',
+    query: {
+      ...route.query,
+      special: '1',
+      category: name,
+      mode: SPECIAL_MODE.defaultOrder,
+      studyMode: SPECIAL_MODE.defaultStudyMode,
+      started: '1',
+    },
+  })
+}
+
 /** 选定练习方式并开始 */
 function startStudy(next) {
   started.value = true
   // 重新开始答题：解除「已退出」封锁
   exited.value = false
+  /**
+   * 从专项模式的分类选择进来 → 清掉专项标记。
+   *
+   * 选择页上点「做题 / 背题」的语义是「刷全库」，若还留着 `special=1`，
+   * 顶栏会继续显示分类专项的题型分段、队列也仍被限制在旧分类里。
+   */
+  if (route.query.special === '1') {
+    const { special, category: _c, ...rest } = route.query
+    router.replace({ path: '/practice', query: { ...rest, started: '1' } })
+    return
+  }
   /**
    * 把「已开始答题」写进 URL。
    *
@@ -1284,10 +1394,16 @@ function doExit() {
   /**
    * 回到「选择练习方式」时要从 URL 里摘掉 started。
    * 否则用户刷新一下又被送回答题态，等于「退不出去」。
+   *
+   * 专项标记和它的分类也要一并摘掉：那两者只在「正在刷专项」时有意义，
+   * 退回选择页还留着的话，用户之后点「做题模式」会被 startStudy 当成
+   * 「还在专项里」而继续锁在旧分类上。
    */
-  if (route.query.started === '1') {
+  if (route.query.started === '1' || route.query.special === '1' || route.query.category) {
     const next = { ...route.query }
     delete next.started
+    delete next.special
+    delete next.category
     router.replace({ path: '/practice', query: next })
   }
 }
@@ -1390,7 +1506,7 @@ const emptyDesc = computed(() => {
         </button>
       </div>
 
-      <!-- 模式切换：点一下切到另一种练习方式。复习赛不显示（抽好的题不该被中途换掉） -->
+      <!-- 模式切换：点一下切到另一种练习方式（做题↔背题，即选择↔简答）。复习赛不显示 -->
       <button
         v-if="!isReview"
         class="practice__mode-btn practice__mode-btn--compact"
@@ -1444,11 +1560,11 @@ const emptyDesc = computed(() => {
 
     <AppHeader v-else :title="headerTitle" :back="false" />
 
-    <!-- 选择页：两个居中按钮，选定后才进入刷题 -->
+    <!-- 选择页：三个居中按钮，选定后才进入刷题 -->
     <section v-if="!started && !finished" class="picker">
       <h1 class="picker__title">选择练习方式</h1>
       <p class="picker__tip muted">
-        两种方式题型不同：做题模式只考选择题，背题模式只背简答题
+        做题 / 背题按题型刷全库，专项模式只刷你选中的那个分类
       </p>
 
       <button class="picker__btn picker__btn--practice" @click="startStudy('practice')">
@@ -1478,11 +1594,74 @@ const emptyDesc = computed(() => {
         </span>
       </button>
 
+      <!-- 专项模式：弹出选分类弹窗，点「确定」再进刷题 -->
+      <button class="picker__btn picker__btn--special" @click="openPick">
+        <span class="picker__icon picker__icon--special" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="24" height="24">
+            <path
+              d="M4 5.5h7v5H4v-5zm0 8h7v5H4v-5zM13 5.5h7v5h-7v-5zm0 8h7v5h-7v-5z"
+              fill="currentColor"
+              opacity=".9"
+            />
+          </svg>
+        </span>
+        <span class="picker__body">
+          <span class="picker__name">专项模式</span>
+          <span class="picker__desc">只刷一个分类 · 顺序随机自选 · 做题背题自选</span>
+        </span>
+      </button>
+
       <p v-if="progressInfo" class="picker__resume muted">
         上次停在 {{ progressInfo.studyModeLabel }} · {{ progressInfo.category }} ·
         {{ progressInfo.positionText }}
       </p>
     </section>
+
+    <!--
+      专项模式的分类选择弹窗。
+      做成弹窗而不是独立一屏：它只是「点专项模式」这个动作的下一步，
+      不该把用户带离选择页 —— 后悔时点遮罩或「取消」就还在原地。
+      分类多（32 个）所以中间区域给固定最大高度 + 内部滚动，
+      标题栏和底部按钮始终可见，不会滚到找不着「确认」。
+    -->
+    <div
+      v-if="pickingCategory && !started"
+      class="catmask"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="catmask-title"
+      @click.self="cancelPick"
+    >
+      <div class="catbox">
+        <div class="catbox__head">
+          <h2 id="catmask-title" class="catbox__title">选择分类</h2>
+          <p class="catbox__desc">只刷选中的这个分类，进去后可切顺序/随机和做题/背题</p>
+        </div>
+
+        <div class="cat-grid">
+          <button
+            v-for="c in categoryOptions"
+            :key="c.name"
+            class="cat-chip"
+            :class="{ 'cat-chip--on': pickDraft === c.name }"
+            :style="{ '--chip-hue': categoryColor(c.name) }"
+            :aria-pressed="pickDraft === c.name"
+            @click="pickDraft = c.name"
+          >
+            <span class="cat-chip__name">{{ c.name }}</span>
+            <span class="cat-chip__count">{{ c.count }}</span>
+          </button>
+        </div>
+
+        <div class="catbox__actions">
+          <button class="btn btn--ghost" @click="cancelPick">取消</button>
+          <!-- 没选分类时禁用：确认后要立刻进答题态，空选中没有可进的题池 -->
+          <button class="btn btn--primary" :disabled="!pickDraft" @click="confirmSpecial">
+            确定
+          </button>
+        </div>
+      </div>
+    </div>
 
     <!-- 刷题中：只在 started 之后渲染 -->
     <template v-if="started">
@@ -1990,6 +2169,12 @@ const emptyDesc = computed(() => {
 .picker__icon--memorize {
   background: var(--grad-teal);
 }
+.picker__btn--special {
+  border-color: var(--c-border);
+}
+.picker__icon--special {
+  background: var(--grad-amber);
+}
 .picker__body {
   display: flex;
   flex-direction: column;
@@ -2014,6 +2199,195 @@ const emptyDesc = computed(() => {
   font-size: 11px;
   line-height: 1.6;
   text-align: center;
+}
+
+/**
+ * 专项模式的分类选择弹窗。
+ *
+ * 32 个分类放进弹窗，中间区域给固定最大高度 + 内部滚动：
+ * 分类全列出来（不折叠、不分页）找起来最快，但要保证标题和底部
+ * 「取消 / 确定」始终可见 —— 否则滑到底找不着确认按钮，
+ * 会以为自己点错了。
+ */
+.catmask {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  /* 边距压到 14px：两列分类名的宽度全靠这里挤出来。
+     20px 时单列 153px，长名字必须截断；14px 时单列约 166px，
+     配合下方 12px 字号，32 个分类名全部完整显示。 */
+  padding: 14px;
+  background: rgba(0, 0, 0, 0.5);
+  animation: exitFadeIn 0.16s ease-out;
+}
+.catbox {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 420px;
+  /* 留出上下边距，弹窗永远不顶到屏幕边缘 */
+  max-height: calc(100vh - 80px);
+  border-radius: 16px;
+  background: var(--c-card);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.28);
+  animation: exitPop 0.18s ease-out;
+  overflow: hidden;
+}
+.catbox__head {
+  flex-shrink: 0;
+  padding: 16px 18px 12px;
+  text-align: center;
+}
+.catbox__title {
+  margin: 0 0 5px;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--c-text);
+}
+.catbox__desc {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--c-text-3);
+}
+.cat-grid {
+  /*
+   * 可滚动区域：默认露出**整数 8 行**（两列 = 16 个分类），其余靠滚动。
+   *
+   * 行高与 gap 提成变量，max-height 直接用它们算 —— 改 padding 或字号时
+   * 只改这里一处，不会出现「改了行高、8 行就不整了」的错位。
+   *
+   * flex 用 `0 1 auto` 而不是 `1`：既不让它把弹窗撑高（撑了底部按钮就被挤出屏幕），
+   * 又允许它在小屏上被压缩（catbox 有 max-height 兜底，压缩后自己的
+   * overflow-y 接管滚动）。
+   */
+  --chip-h: 38px;
+  --chip-gap: 9px;
+  --grid-pad-y: 4px;
+  flex: 0 1 auto;
+  min-height: 0;
+  /*
+   * 8 行 + 7 个行间距 + 上下 padding（底部多留 14 是为了最后一行不贴边）。
+   * padding 必须算进来：只算行的话可视区会少 14px，
+   * 第 8 行只露出半截，看着像「少了一行」。
+   */
+  max-height: calc(var(--chip-h) * 8 + var(--chip-gap) * 7 + var(--grid-pad-y) + 14px);
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--chip-gap);
+  /* 左右 12px（原 18px）：省下的 12px 全给分类名 */
+  padding: var(--grid-pad-y) 12px 14px;
+}
+.cat-chip {
+  /*
+   * 单行横排：分类名在左、题量靠右。
+   *
+   * 早先 13px 字号 + 18px 边距时横排会截断（单列只有 153px，
+   * 名字只剩 65px，`iptables/firewalld` 变成 `iptables/fire...`）。
+   * 现在靠三件事把名字的位置腾出来，横排就不再需要截断：
+   * 字号降到 12px、遮罩边距 20→14px、网格横内距 18→12px。
+   * 单行也比竖排省约 6px 高度，8 行累计省 48px。
+   *
+   * 若以后要调字号/边距，务必重跑「无截断」那条断言 ——
+   * 这里一旦变窄，最先被截掉的就是最长的那几个分类名。
+   */
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-width: 0;
+  /* 显式定高：上面的 8 行计算依赖它，不写死的话字体一变高度就飘 */
+  height: var(--chip-h);
+  padding: 0 9px;
+  border-radius: 12px;
+  /* 左边一道分类色相，与题库页的分类标记同源，扫一眼就能定位 */
+  border: 1px solid var(--c-border);
+  border-left: 3px solid var(--chip-hue, var(--c-primary));
+  background: var(--c-card);
+  box-shadow: var(--shadow-card);
+  text-align: left;
+  transition: transform 0.14s ease, border-color 0.14s ease, background 0.14s ease;
+}
+.cat-chip:active {
+  transform: scale(0.97);
+}
+/* 选中态：整框描边 + 底色，与左侧那道分类色相叠加，一眼能看出选了哪个 */
+.cat-chip--on {
+  border-color: var(--c-primary);
+  background: var(--c-primary-weak);
+}
+.cat-chip__name {
+  /*
+   * 字号随屏宽自适应：390px 及以上 12px，360px 这类小屏收到约 11px。
+   *
+   * 固定 12px 时，360px 屏上名字只剩 103px，而 `iptables/firewalld`
+   * （最长分类名，18 个字符）需要 118px —— 会被截成 `iptables/fire...`。
+   * 用 vw 让它跟着可用宽度缩，各种屏都不截断，也不用为小屏单独写媒体查询。
+   * 下限 11px、上限 12px 都夹住：再小在手机上就看不清了。
+   *
+   * 改这一处务必重跑「无截断」断言（360 / 390 / 414 三档）。
+   */
+  flex: 1;
+  min-width: 0;
+  font-size: clamp(11px, 3.05vw, 12px);
+  font-weight: 600;
+  line-height: 1.25;
+  color: var(--c-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cat-chip__count {
+  flex-shrink: 0;
+  font-size: 10.5px;
+  line-height: 1.2;
+  color: var(--c-text-3);
+}
+/*
+ * 320px 这类极窄屏（iPhone SE 一代）兜底改单列。
+ *
+ * 双列时名字只剩 83px，`iptables/firewalld`（118px）、`自动化与配置管理`、
+ * `AIOps 与智能运维` 三个都会被截。单列后名字有 250px 左右，全都放得下。
+ * 「8 行」的口径不变 —— 只是每行从两个变成一个。
+ */
+@media (max-width: 340px) {
+  .cat-grid {
+    grid-template-columns: 1fr;
+  }
+}
+.catbox__actions {
+  flex-shrink: 0;
+  display: flex;
+  gap: 10px;
+  padding: 12px 18px 16px;
+  border-top: 1px solid var(--c-border);
+}
+.catbox__actions .btn {
+  flex: 1;
+}
+/*
+ * 没选分类时「确定」置灰，不是一个淡蓝按钮。
+ *
+ * 只降透明度的话，禁用中的主按钮看上去仍然是「蓝按钮，只是淡了点」，
+ * 用户会当成可点的去戳，戳了没反应更困惑。这里把底色和文字一起换成
+ * 中性灰 —— 形状还在、色相没了，「现在是灰的 = 现在不能点」不用猜。
+ *
+ * 只写在弹窗作用域内，不动全局 `.btn`：
+ * 答题页提交、详情页提交各有自己的 `.actions__submit:disabled`
+ * （opacity: .45 的淡蓝），它们的行为不该被这次改动带跑。
+ */
+.catbox__actions .btn--primary:disabled {
+  background: var(--c-border);
+  color: var(--c-text-3);
+  cursor: not-allowed;
+  /* 盖掉 .btn:active 的 0.75，否则按下去还会「亮一下」 */
+  opacity: 1;
+  pointer-events: none;
 }
 
 /**

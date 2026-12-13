@@ -349,6 +349,24 @@ export const STATUS = {
 export const PRACTICE_MODES = ['sequential', 'random', 'wrong']
 
 /**
+ * 专项模式：选定一个分类，只刷这个分类的题。
+ *
+ * **行为上与普通刷题完全一致**，区别只有「题池被锁在一个分类里」：
+ * 顶栏那两组开关（顺序/随机、做题/背题）照旧都在，因为它们本来就各自
+ * 回答一个独立的问题 —— 出题顺序，和出选择题还是简答题。
+ *
+ * 这里只放两处专项模式专有的默认值：
+ * - `defaultOrder`：进分类时默认随机。用户 2026-12 定的理由是不希望
+ *   每次都被同一批开头的题卡住；进去之后仍可切回顺序。
+ * - `defaultStudyMode`：默认做题（选择题）。简答题要自评、节奏慢，
+ *   不适合当作进分类后的默认动作。
+ */
+export const SPECIAL_MODE = {
+  defaultOrder: 'random',
+  defaultStudyMode: 'practice',
+}
+
+/**
  * 复习赛（从首页直接进入的一次性题组）。
  *
  * - dailyDrill：每日一练，从全库随机抽 30 题**选择题**，限时 20 分钟，刷完给分数与建议
