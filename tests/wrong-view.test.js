@@ -172,8 +172,10 @@ describe('错题本 · 连对移出规则', () => {
     study.markKnow(1)
     study.markKnow(1)
     // 汇总视图：只剩 1 道错题
+    // 统计条 2026-12 改版成胶囊（数字 + 单位词分两段），不再有「共」字，
+    // 所以按 `.stats` 的整体文本断言，而不是匹配旧的「共 N 道错题」整串。
     const { wrapper } = await mountWrong()
-    expect(wrapper.text()).toContain('共 1 道错题')
+    expect(wrapper.find('.stats').text()).toContain('1 道错题')
     // 明细视图里也确实只剩 1 张卡
     const detail = await mountWrong({ category: 'Linux 基础' })
     expect(detail.wrapper.findAll('.qcard')).toHaveLength(1)

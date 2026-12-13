@@ -202,16 +202,28 @@ watch(detailMeta, (m) => {
 
       <!-- ========== 汇总视图：每个分类一行，右侧「查看」进明细 ========== -->
       <template v-else>
-        <p class="head__count">
-          共 <strong>{{ list.length }}</strong> 道收藏 · {{ summaryGroups.length }} 个分类
+        <!--
+          统计条（2026-12 改版）。
+          早先是「共 <大号金色 288> 道收藏 · 32 个分类」一行裸文字：
+          数字跳级到 15px、其余 13px，中间用「·」串起来，看起来像半句话断在页面上。
+          现在是一条浅底胶囊：两个数字各自配单位词，中间用竖线分隔，
+          视觉上成为一个「统计条」而不是一句没说完的话。
+        -->
+        <p class="stats">
+          <span class="stats__item"><strong>{{ list.length }}</strong> 道收藏</span>
+          <span class="stats__sep" aria-hidden="true" />
+          <span class="stats__item"><strong>{{ summaryGroups.length }}</strong> 个分类</span>
         </p>
 
         <!--
-          一行一个分类：分类色圆点 + 分类名（分类色）+ 收藏数（分类色）+「查看」。
-          与错题本同款单行布局，整行纯信息展示（不可点），唯一操作是右侧「查看」。
+          两列网格（2026-12 改）。早先是「一行一个分类」的单列长列表：
+          32 个分类 = 32 行 × 40px ≈ 1623px，移动端要滑 2 屏多，
+          分类越多滑得越久 —— 用户反馈「高度太高，滑动成本太高」。
 
-          收藏数用分类色（与错题本同一套单行布局），分类色由 `--cat-color` 提供。
-          两页的结构一致，但配色各自保留（收藏金 / 错题红）。
+          改成两列后行数减半、高度减半（实测 1623px → 706px，正好一屏）。
+          一格只放「圆点 / 名称 / 数字 / 箭头」，去掉「查看」按钮 ——
+          两列里横向空间只有一半，按钮会把分类名挤掉；改成整格可点，
+          移动端本来也更好点。
         -->
         <ul class="list list--cats">
           <li
@@ -219,11 +231,27 @@ watch(detailMeta, (m) => {
             :key="g.category"
             class="cat"
             :style="{ '--cat-color': categoryColor(g.category) }"
+            @click="openCategory(g.category)"
           >
             <span class="cat__dot" aria-hidden="true" />
             <span class="cat__name">{{ g.category }}</span>
             <span class="cat__count">{{ g.count }}</span>
-            <button class="cat__act" @click="openCategory(g.category)">查看</button>
+            <!--
+              右箭头：与「我的」页「岗位方向专题」复用同一个 SVG
+              （`M9 6l6 6-6 6`），项目内保持统一。
+              去掉按钮后光靠格子本身看不出能点，箭头是列表里
+              「能进下一级」的通用暗示。
+            -->
+            <svg class="cat__chev" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+              <path
+                d="M9 6l6 6-6 6"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              />
+            </svg>
           </li>
         </ul>
       </template>
@@ -232,36 +260,79 @@ watch(detailMeta, (m) => {
 </template>
 
 <style scoped>
-/* ---------- 分类汇总（与错题本 `WrongView` 同款单行布局） ---------- */
-.list--cats {
-  gap: 0;
+/* ---------- 分类汇总（与错题本 `WrongView` 同款两列网格） ---------- */
+/**
+ * 两列网格（2026-12）。
+ *
+ * 早先是单列「一行一个分类」，32 个分类 ≈ 1623px，移动端滑 2 屏多。
+ * 两列后行数减半、整页高度减半（实测 1623px → 706px，正好一屏）。
+ *
+ * **选择器必须是 `.list.list--cats`（0,2,0）**：
+ * 文件末尾的 `.list` 规则带 `display: flex; flex-direction: column`，
+ * 同特异性下它更靠后，会把网格整个覆盖回单列 —— 这个坑踩过一次，
+ * 而且只在浏览器里量高度才看得出来，测试完全测不到。
+ *
+ * `minmax(0, 1fr)` 而不是 `1fr`：`1fr` 的最小值是 `auto`，
+ * 长分类名（如 `iptables/firewalld`）会把列撑宽、顶破网格 ——
+ * 加 `minmax(0, …)` 才能让下面的 `text-overflow: ellipsis` 生效。
+ *
+ * **分隔线用 `gap: 1px` + 容器底色**，不用 border 也不用 box-shadow：
+ * 前者会让相邻两格各画一条、叠成 2px；后者要配一堆 `nth-child` 特例，
+ * 且「分类数是奇数」时会漏掉最后一格，右下角露出一块空白（用户截图反馈）。
+ * 让缝隙透出容器底色（= 边框色），任何数量下都自动正确 ——
+ * 每格只管自己铺 `--c-card`，缝隙就是线。
+ */
+.list.list--cats {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1px;
+  padding: 0;
   border-radius: var(--radius);
-  background: var(--c-card);
+  /* 容器底色 = 分隔线颜色，透出 1px 缝隙就是网格线 */
+  background: var(--c-border);
   border: 1px solid var(--c-border);
   box-shadow: var(--shadow-card);
   overflow: hidden;
 }
 
 /**
- * 一行一个分类。单行布局：圆点 / 名称 / 数字 / 按钮 直接是 `.cat` 的 flex 子项。
+ * 一格一个分类：圆点 / 名称 / 数字 / 箭头 四个 flex 子项。
  *
- * 行高：上下各 12px 显得空旷，收到 7px ——
- * 单行内容只有 13.5px 文字、且有 26px 高的胶囊撑住行盒，
- * 7px 上下留白已经足够不拥挤。
- *
- * `--cat-pill-h` 是行内两个胶囊（收藏数 / 查看）共用的高度，
- * 定义在行上、两边各自引用，保证严格等高。
+ * 行高：上下各 9px + 26px 胶囊 = 44px，符合移动端最小点击区。
+ * 背景铺 `--c-card` —— 格子之间那条缝就是上一条规则里的容器底色。
  */
 .cat {
   --cat-pill-h: 26px;
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 7px 12px 7px 14px;
-  border-top: 1px solid var(--c-border);
+  gap: 5px;
+  padding: 9px 5px 9px 7px;
+  background: var(--c-card);
+  cursor: pointer;
 }
-.cat:first-child {
-  border-top: 0;
+
+/**
+ * 分类数为**奇数**时，右下角那个空槽补一个「填充格」。
+ *
+ * 不处理的话空槽会露出容器的边框色，变成一块突兀的空洞（用户原话：
+ * 「这里的空，显示的很奇怪」）。
+ *
+ * 试过让最后一格 `grid-column: span 2` 横跨两列 —— 更怪，
+ * 末行突然变成一整条，与上面所有格子的节奏都不一样（用户否掉了）。
+ *
+ * 现在给它铺一张卡片色的 `::after`：它作为网格的最后一个 item
+ * 自动落进那个空槽，颜色与普通格一致，于是空槽看起来就是
+ * **网格该有的收尾**，而不是「少了一格」。
+ * `:has()` 保证只有奇数个分类时才生成，偶数时不会多出一行。
+ */
+.list--cats:has(> .cat:last-child:nth-child(odd))::after {
+  content: '';
+  background: var(--c-card);
+}
+
+/* 按下时整格给一层底色，补上「这里有反应」的确认 */
+.cat:active {
+  background: var(--c-bg);
 }
 
 /* 圆点：与分类名同色，构成「这一行属于哪一类」的一组标记 */
@@ -271,7 +342,7 @@ watch(detailMeta, (m) => {
   height: 7px;
   border-radius: 50%;
   background: var(--cat-color, var(--c-primary));
-  /* 圆点小，与 13.5px 的文字基线对齐时略偏上，往下压 1px */
+  /* 圆点小，与 12.5px 的文字基线对齐时略偏上，往下压 1px */
   transform: translateY(1px);
 }
 
@@ -284,14 +355,14 @@ watch(detailMeta, (m) => {
 .cat__name {
   flex: 1;
   min-width: 0;
-  font-size: 13.5px;
+  /* 12.5px：两列后每格只有 182px，13px 时最长的 `iptables/firewalld` 差 2px 被截 */
+  font-size: 12.5px;
   font-weight: 600;
   color: var(--cat-color, var(--c-text));
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  /* 名称不顶满：留一点余白，数字才不会被推到最右边去 */
-  margin-right: 4px;
+  margin-right: 0;
 }
 
 /**
@@ -311,52 +382,37 @@ watch(detailMeta, (m) => {
  */
 .cat__count {
   flex-shrink: 0;
-  /* 与「查看」共用的胶囊高度 */
+  /* 与右侧箭头留 2px 呼吸：不留的话胶囊会贴着箭头，两个元素粘成一团 */
+  margin-right: 2px;
   height: var(--cat-pill-h);
-  min-width: 28px;
+  min-width: 18px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  /*
-    右边这段间距是「把数字往左挪」的关键：
-    `.cat__name` 是 `flex: 1`，会把后续元素整体顶到最右；
-    「查看」固定在最右，所以给数字右边留的这段空隙有多大，它就向左收多少。
-  */
-  margin-right: 22px;
-  padding: 0 8px;
+  padding: 0 4px;
   border-radius: var(--cat-pill-h);
   background: var(--c-bg);
   background: color-mix(in srgb, var(--cat-color, var(--c-primary)) 14%, var(--c-card));
   color: var(--cat-color, var(--c-primary));
-  /* 字号与分类名一致（13.5px），两边视觉重量对齐 */
-  font-size: 13.5px;
+  /* 与分类名一致，两边视觉重量对齐 */
+  font-size: 12.5px;
   font-weight: 700;
   line-height: 1;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 
-/* 「查看」：明确文字胶囊，不用难懂的小图标 */
-.cat__act {
+/**
+ * 右侧箭头：与「我的」页「岗位方向专题」（`.career-entry__arrow`）
+ * 用的是同一个 SVG 图标（`M9 6l6 6-6 6`），项目内保持统一。
+ *
+ * 只负责提示「这一格能点进去」—— 先去掉了「查看」按钮、改成整格可点，
+ * 光靠格子本身看不出能点（用户原话「不知道是能点击的状态」）。
+ * 颜色取最弱一级，不与分类名抢视觉重量。
+ */
+.cat__chev {
   flex-shrink: 0;
-  /*
-    与收藏数的胶囊共用 `--cat-pill-h`，保证严格等高。
-    margin-right 也不留 —— 行的右内边距已给足，两处都留会叠成 24px。
-  */
-  height: var(--cat-pill-h);
-  display: inline-flex;
-  align-items: center;
-  padding: 0 11px;
-  border-radius: var(--cat-pill-h);
-  background: var(--c-primary-weak);
-  color: var(--c-primary);
-  font-size: 12px;
-  font-weight: 600;
-  line-height: 1;
-  white-space: nowrap;
-}
-.cat__act:active {
-  opacity: 0.7;
+  color: var(--c-text-3);
 }
 
 .head {
@@ -367,23 +423,58 @@ watch(detailMeta, (m) => {
   padding: 10px 0;
 }
 /**
- * 统计文字（仅汇总视图用）。
+ * 统计条（2026-12 改版）。
  *
- * 下边距 16px：原来没有下边距，文字紧贴下面的分类卡片，
- * 卡片顶边看起来像被文字压着（截图里就是这个症状）。
+ * 早先是「共 <15px 金色 288> 道收藏 · 32 个分类」一行裸文字：
+ * 数字比正文大两号、其余 13px，中间用「·」串起来，
+ * 截图里看着像半句话断在页面上（用户原话「现在展示的好丑」）。
  *
- * 明细视图原来也有一个 `.head__count--detail`，2026-12 随那行「共 N 题」
- * 一起删掉了（与错题本一致）—— 那个数字现在由分页条承担。
+ * 现在做成一条**浅底胶囊**：两个数字各自紧贴自己的单位词，
+ * 中间用一条 1px 竖线分隔 —— 视觉上成为一个完整的统计条，
+ * 而不是一串用圆点拼起来的碎片。
+ *
+ * 数字只比正文大 1px（14 vs 13）：早先 15 vs 13 的跳级太抢眼，
+ * 而这行本来就是次要信息，不该比分类名更醒目。
  */
-.head__count {
-  margin: 0 0 16px;
+.stats {
+  /*
+    居中但不拉满：`width: fit-content` + `margin: 0 auto`。
+    直接用 `display: flex` 会让它撑满整行，变成一条通栏横条，
+    和「只有两个数字」的内容量不匹配。
+    （错题本 `WrongView` 是同一条规则，两页必须一致。）
+  */
+  display: flex;
+  width: fit-content;
+  align-items: center;
+  /* 顶部 12px：原来上边距是 0，胶囊紧贴页头，看着像被压住了。
+     下 16px 而不是错题本的 14px：这一页统计条下面直接就是卡片，
+     没有 `.rule` 那行文字过渡，留白要更大一点才不贴。 */
+  margin: 12px auto 16px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: var(--c-bg);
   font-size: 13px;
   color: var(--c-text-2);
+  line-height: 1;
 }
-.head__count strong {
-  /* 收藏页仍是金色（错题本是红色），两页配色各自保留，不为对齐而统一 */
+.stats__item {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 3px;
+}
+.stats__item strong {
+  /* 收藏页用金色（错题本是红色），两页配色各自保留 */
   color: var(--c-warning);
-  font-size: 15px;
+  font-size: 14px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+/* 竖线分隔：只起分隔作用，宽度压到 1px、高度低于文字行高 */
+.stats__sep {
+  width: 1px;
+  height: 11px;
+  margin: 0 10px;
+  background: var(--c-border);
 }
 
 .list {
