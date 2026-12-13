@@ -1,5 +1,6 @@
 <script setup>
 import { useRouter } from 'vue-router'
+import { resolveBackAction } from '@/utils/backNavigation'
 
 const props = defineProps({
   title: { type: String, default: '' },
@@ -11,13 +12,19 @@ const props = defineProps({
 
 const router = useRouter()
 
+/**
+ * 返回：**能 back 就 back，不能才 replace**（判定逻辑见 utils/backNavigation）。
+ *
+ * 2026-12 用户反馈「赛博鬼打墙」：早先这里是 `router.push(backTo)`，
+ * 每点一次返回都在历史里再压一层，于是后退永远退不干净，
+ * 能在几个页面之间反复弹。改成 replace 后不再堆历史，但留下了副本 ——
+ * 「题库 → 详情 → 返回」后按浏览器后退又停在题库上。
+ * 现在按 `history.state.back` 判断：来路就是目标时真退一步，否则补位。
+ */
 function goBack() {
-  if (props.backTo) {
-    router.push(props.backTo)
-    return
-  }
-  if (window.history.length > 1) router.back()
-  else router.push('/')
+  const action = resolveBackAction(props.backTo, window.history.state)
+  if (action.type === 'back') router.back()
+  else router.replace(action.to)
 }
 </script>
 

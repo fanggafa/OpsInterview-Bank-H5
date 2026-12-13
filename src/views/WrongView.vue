@@ -96,7 +96,14 @@ const summaryGroups = computed(() =>
 )
 const page = computed({
   get: () => Number(route.query.page) || 1,
-  set: (v) => router.push({ path: '/wrong', query: { ...route.query, page: v } }),
+  /**
+   * `replace` 而不是 `push`：翻页是**在同一页里换内容**，不是进入新页面。
+   *
+   * 2026-12 用户反馈「赛博鬼打墙」：用 `push` 时每翻一页都压一条历史，
+   * 翻 5 页再按后退要连按 5 次才出得去，而且中间退到的都是「第 3 页」
+   * 这种用户根本不认为自己去过的地方。
+   */
+  set: (v) => router.replace({ path: '/wrong', query: { ...route.query, page: v } }),
 })
 
 function changePage(next) {
@@ -127,9 +134,17 @@ const detailMeta = computed(() => ({
 const detailList = computed(() => paginate(categoryList.value, detailMeta.value.page, PAGE_SIZE))
 const detailStartIndex = computed(() => (detailMeta.value.page - 1) * PAGE_SIZE)
 
+/**
+ * 进入某一分类的明细。
+ *
+ * `replace`：汇总 ↔ 明细是**同一页的两种视图**（共用 `/wrong` 这个路由，
+ * 靠 `?category=` 区分），不是「进入下一层」。用 `push` 的话每次
+ * 进分类再返回都会在历史里留一条，攒几轮浏览器后退就翻出一堆重复的 `/wrong`。
+ * 返回由页头的 `back-to="/wrong"` 走 replace 完成，语义闭合。
+ */
 function openCategory(category) {
   page.value = 1
-  router.push({ path: '/wrong', query: { category } })
+  router.replace({ path: '/wrong', query: { category } })
 }
 
 /** 题量变化（连对满 3 次移出）后，页码可能越界，由 meta 自动收敛 */
