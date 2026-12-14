@@ -2,6 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import BankView from '@/views/BankView.vue'
 import WrongView from '@/views/WrongView.vue'
 import FavoritesView from '@/views/FavoritesView.vue'
@@ -317,19 +319,37 @@ describe('错题本 · 分类汇总 → 明细', () => {
     expect(new Set(styles).size).toBe(CATS.length)
   })
 
-  it('分类名与错题数都用分类色（圆点、名称、数字三处同色）', async () => {
+  it('圆点与数字用分类色，分类名用正常文本色', async () => {
     markWrongMulti(MULTI_CHOICE.length)
     const { wrapper } = await mountView(WrongView, '/wrong')
     /**
-     * 三处同色在这里是**有意**的，与 BarChart 的「颜色只出现两次」不冲突：
-     * 那边有进度条承载长度，色块会互相打架；这里没有条了，
-     * 圆点/名称/数字是同一行内的一个整体标记，同色是呼应。
-     * CSS 层面靠 `--cat-color` 继承，所以这里断言的是变量存在且被三处引用。
+     * 2026-12 用户要求「分类名字体改成正常色，和分类选择弹窗的一样」。
+     *
+     * 改之前三处全是分类色（圆点 / 名称 / 数字）。问题在于 12 个色相里
+     * 有几个偏亮（黄、青），12.5px 正文长时间读会累，而且整格一个颜色
+     * 也分不清「哪个是标识、哪个是要读的字」。
+     *
+     * 现在分类色只留在标识位上：圆点 + 左侧竖条 + 数字胶囊。
+     * 名字回到 --c-text，与刷题页分类弹窗（.cat-chip__name）一致。
      */
     const first = wrapper.findAll('.cat')[0]
     expect(first.find('.cat__dot').exists()).toBe(true)
     expect(first.find('.cat__name').exists()).toBe(true)
     expect(first.find('.cat__count').exists()).toBe(true)
+
+    // CSS 层面：名字声明为 --c-text，不再引用 --cat-color
+    const css = readFileSync(
+      resolve(process.cwd(), 'src/views/WrongView.vue'),
+      'utf8',
+    )
+    const nameRule = css.match(/^\.cat__name\s*\{[^}]*\}/m)
+    expect(nameRule).toBeTruthy()
+    expect(nameRule[0]).toMatch(/color:\s*var\(--c-text\)/)
+    expect(nameRule[0]).not.toMatch(/color:\s*var\(--cat-color/)
+
+    // 数字胶囊仍然吃分类色 —— 那是标识位，不该跟着改
+    const countRule = css.match(/^\.cat__count\s*\{[^}]*\}/m)
+    expect(countRule[0]).toMatch(/color:\s*var\(--cat-color/)
   })
 
   it('彻底没有进度条了（条、填充、连对进度都已移除）', async () => {
@@ -465,6 +485,30 @@ describe('收藏页 · 分类汇总 → 明细', () => {
     markFavMulti(MULTI_SHORT.length)
     const { wrapper } = await mountView(FavoritesView, '/favorites')
     expect(wrapper.findAll('.cat__name').map((n) => n.text())).toEqual(CATS)
+  })
+
+  it('分类名用正常文本色，分类色只留给圆点/竖条/数字', async () => {
+    markFavMulti(MULTI_SHORT.length)
+    const { wrapper } = await mountView(FavoritesView, '/favorites')
+    // 结构没变：圆点、名字、数字三件套都还在
+    const first = wrapper.findAll('.cat')[0]
+    expect(first.find('.cat__dot').exists()).toBe(true)
+    expect(first.find('.cat__name').exists()).toBe(true)
+    expect(first.find('.cat__count').exists()).toBe(true)
+
+    // 名字改回 --c-text（与错题本、刷题弹窗一致）
+    const css = readFileSync(
+      resolve(process.cwd(), 'src/views/FavoritesView.vue'),
+      'utf8',
+    )
+    const nameRule = css.match(/^\.cat__name\s*\{[^}]*\}/m)
+    expect(nameRule).toBeTruthy()
+    expect(nameRule[0]).toMatch(/color:\s*var\(--c-text\)/)
+    expect(nameRule[0]).not.toMatch(/color:\s*var\(--cat-color/)
+
+    // 数字胶囊仍是分类色
+    const countRule = css.match(/^\.cat__count\s*\{[^}]*\}/m)
+    expect(countRule[0]).toMatch(/color:\s*var\(--cat-color/)
   })
 
   it('点整格进入该分类明细', async () => {

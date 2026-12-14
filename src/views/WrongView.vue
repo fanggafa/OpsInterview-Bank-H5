@@ -538,7 +538,14 @@ const headerBackTo = computed(() => (inCategory.value ? '/wrong' : '/'))
   /* 12.5px：两列后每格只有 182px，13px 时最长的 `iptables/firewalld` 差 2px 被截 */
   font-size: 12.5px;
   font-weight: 600;
-  color: var(--cat-color, var(--c-text));
+  /*
+   * 正常文本色，不是分类色 —— 与收藏页、刷题页分类弹窗保持一致。
+   *
+   * 分类色只留在圆点、左侧竖条、数字胶囊这三个标识位上。
+   * 名字是要读的字，染成 12 种色相里的某一种反而更难扫读，
+   * 亮色（黄、青）在 12.5px 下也偏刺眼。
+   */
+  color: var(--c-text);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
