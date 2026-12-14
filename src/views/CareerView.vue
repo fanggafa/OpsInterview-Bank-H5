@@ -80,9 +80,25 @@ function openPath(id) {
   router.push({ path: '/career', query: { id } })
 }
 
-/** 从详情返回列表（不是 router.back()，因为可能直接分享详情链接进来） */
+/**
+ * 从详情返回列表。
+ *
+ * ## 为什么用 replace 而不是 push
+ *
+ * 踩过（2026-12 排查「返回一下跳到别的页面」时发现）：这里早先是
+ * `router.push('/career')`，于是「进详情 → 返回列表」每次都**多压一层**。
+ * 实测：列表 len=3 → 详情A len=4 → 返回 len=5 → 详情B len=6 → 返回 len=7。
+ * 此时按浏览器后退，会先弹回**详情B、再弹回详情A** —— 用户点的是「返回」，
+ * 却在一个已经离开的详情页之间打转，正是 backNavigation.js 里
+ * 记着的那种「赛博鬼打墙」。
+ *
+ * 返回列表是**同级回退**，不是进入新页面，不该留副本。
+ * 也不能直接 `router.back()`：详情页可能被直接分享/冷启动，那时
+ * `history.state.back` 为 null，back() 什么都不做（按钮看起来坏了）。
+ * replace 两头都照顾到：原地换成列表，且不新增历史。
+ */
 function backToList() {
-  router.push('/career')
+  router.replace('/career')
 }
 
 /** 点某分类的「去练」→ 进该分类的刷题队列 */

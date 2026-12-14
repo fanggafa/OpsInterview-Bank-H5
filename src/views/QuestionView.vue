@@ -364,7 +364,23 @@ function go(q) {
     if (typeof category === 'string' && category) params.set('category', category)
   }
   const suffix = params.toString() ? `?${params.toString()}` : ''
-  router.push(`/question/${q.id}${suffix}`)
+  /**
+   * 用 replace 而不是 push。
+   *
+   * ## 为什么（2026-12 排查「返回鬼打墙」时改的）
+   *
+   * 早先是 `router.push`，滑一次切题就压一层历史。实测：
+   * 题库(len=2) → 详情A(3) → 左滑3题(6)，此时点「返回」回到题库，
+   * 但再按浏览器后退会**逐条弹回 1002 → 1001 → 1000**，
+   * 要连退 4 次才真正离开详情区 —— 用户明明已经回到题库了。
+   *
+   * 左右滑切题是「在同一个详情页里横向浏览」，不是逐层深入：
+   * `backTo` 自始至终都是同一个目标（题库/收藏/错题本），切到第几题
+   * 都不改变「从哪来、退回哪」。所以它不该在历史里留下可回退的层级。
+   *
+   * 也不能改成 `router.back()`：那是「退回列表」，语义完全不同。
+   */
+  router.replace(`/question/${q.id}${suffix}`)
 }
 
 const statusText = computed(() => {

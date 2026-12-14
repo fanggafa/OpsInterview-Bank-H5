@@ -231,8 +231,20 @@ const progressText = computed(() => `第 ${cursor.value + 1} / ${total.value} �
 const answeredCount = computed(() => Object.keys(roundAnswers.value).length)
 const typeLabel = computed(() => (current.value ? TYPE_LABEL[current.value.type || 'short'] : ''))
 
+/**
+ * 选项上的判定标记（对勾 / 叉 / 「漏选」角标）。
+ *
+ * **必须跟 `canRevealAnswer` 同一条件**，不能只看 `submitted`。
+ *
+ * 踩过：限时自测（每日一刷 / 每日复习 / 薄弱项）答题中，选项一选完就标出
+ * 「错误」「漏选」—— 等于边考边报答案。PRD 3.4「答题过程中不给看答案」
+ * 明确要求答题中不显示判定，但早先只把「答案与解析区」收进了
+ * `canRevealAnswer`，选项角标漏在外面 —— 用户看到的正是「这题我错了」。
+ */
 const optionStates = computed(() =>
-  submitted.value && current.value ? optionState(current.value, selected.value, passed.value) : {}
+  submitted.value && canRevealAnswer.value && current.value
+    ? optionState(current.value, selected.value, passed.value)
+    : {}
 )
 
 const roundSummary = computed(() => {
@@ -515,8 +527,26 @@ function retryLoad() {
     .catch(() => {})
 }
 
-watch([mode, studyMode, category, reviewKind], () => {
+watch([mode, studyMode, category, reviewKind], (next, prev) => {
   if (!bank.questions.length) return
+  /**
+   * 从复习赛切回普通刷题（`reviewKind` 由有值变空）→ 必须把 started 复位。
+   *
+   * 踩过：每日一刷答题中点底部「刷题」tab，query 里的 review 被摘掉、
+   * watcher 重跑 build() 建出普通队列，但 started 还是 true —— 于是用户
+   * 既看不到「选择练习方式」页，又被直接扔进全库第 1 题，
+   * 而那一局限时自测连同倒计时被静默丢弃（不弹「退出本轮自测？」）。
+   *
+   * 普通刷题的语义是「先选练习方式」，所以这里退回选择页。
+   * 用 prev/next 比较而不是直接判 !reviewKind：用户在普通刷题里切换
+   * mode/studyMode 时 reviewKind 始终为空，不能把那些情况也复位。
+   */
+  const leftReview = !!prev?.[3] && !next[3]
+  if (leftReview) {
+    started.value = false
+    exited.value = false
+    clearPracticeSession()
+  }
   // 换分类时要补该分类的答案，否则新队列里的题没有 answer/explanation
   bank
     .hydrateCategory(category.value || '')
@@ -1376,13 +1406,45 @@ onBeforeRouteLeave(() => {
   return false
 })
 
+/**
+ * 成绩单页的两个动作：再来一轮 / 退出。
+ *
+ * ## 为什么不用模板里的 `router.push(...)`
+ *
+ * 早先这里是内联 `@click="isReview || isDrill ? router.push('/') : router.push('/me')"`。
+ * 考试退出走 push 会重演 doExit 踩过的那个坑：把 `/practice?review=...`
+ * 留在历史栈里，用户之后按返回又弹回这场已经考完的试。
+ * 同理，普通刷题结算页的「看掌握情况」回 /me 也是**离开当前这一轮**，
+ * 同样不该留副本 —— 只是它不带限时状态，危害小得多。
+ */
+function exitFromResult() {
+  if (isReview.value || isDrill.value) {
+    exited.value = true
+    clearPracticeSession()
+    router.replace('/')
+    return
+  }
+  router.replace('/me')
+}
+
 /** 真正的退出动作 */
 function doExit() {
   // 复习赛没有「选择练习方式」这一步，返回应当是退出到首页
   if (isReview.value) {
     exited.value = true
     clearPracticeSession()
-    router.push('/')
+    /**
+     * 必须用 replace，不能 push。
+     *
+     * 踩过：每日一刷答题中退出 → push('/') 把 `/practice?review=dailyDrill`
+     * **留在了历史栈里**。之后从首页点「刷题」tab（tab 是 replace，不压新条目，
+     * 于是新记录继承了这条 back 指针）进任意模式，按一次返回就退回那局每日一刷
+     * ——用户看到的是「进哪个模式，返回一下都跳去每日一刷，再返才退出」。
+     *
+     * replace 把当前这条 `/practice?review=...` 原地换成 `/`，
+     * 历史里不再残留任何指向复习赛答题态的条目。
+     */
+    router.replace('/')
     return
   }
   started.value = false
@@ -1408,7 +1470,18 @@ function doExit() {
   }
 }
 
-const headerTitle = computed(() => (category.value ? category.value : '刷题'))
+const headerTitle = computed(() => {
+  /**
+   * 复习赛（考试）页头的标题。
+   *
+   * 答题中用的是上面那个带倒计时的 `ptop` 顶栏，会显示 `reviewTitle`；
+   * 但**成绩单页**走的是这边这个普通 `AppHeader`，早先没有这一支，
+   * 于是「测试结果」挂在一个写着「刷题」的页头下面 —— 用户做完一场考试，
+   * 抬头看到「刷题」，等于告诉他刚才那局就是刷题页。
+   */
+  if (isReview.value && meta.value) return meta.value.title({ category: category.value })
+  return category.value ? category.value : '刷题'
+})
 
 /**
  * 复习赛的顶栏标题。
@@ -1803,7 +1876,12 @@ const emptyDesc = computed(() => {
         <button class="btn btn--plain" @click="restart">
           {{ isDrill ? '再来一轮' : isReview ? '再来一批' : '再来一轮' }}
         </button>
-        <button class="btn btn--primary" @click="isReview || isDrill ? router.push('/') : router.push('/me')">
+        <!--
+          退出考试必须用 replace，不能用 push。
+          与 doExit() 同一个理由：push('/') 会把 `/practice?review=...`
+          留在历史栈，之后按返回会弹回这场已经结束的考试。
+        -->
+        <button class="btn btn--primary" @click="exitFromResult">
           {{ isReview || isDrill ? '退出' : '看掌握情况' }}
         </button>
       </div>

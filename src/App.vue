@@ -3,13 +3,31 @@ import { computed, nextTick, onMounted } from 'vue'
 import { useRoute } from 'vue-router'
 import TabBar from '@/components/TabBar.vue'
 import UpdateOverlay from '@/components/UpdateOverlay.vue'
+import { REVIEW_MODES } from '@/utils/constants'
 import { useAppUpdate } from '@/composables/useAppUpdate'
 
 const route = useRoute()
 
-/** 底部 TabBar 在 4 个一级页面显示（含首页，否则无法从其他 Tab 回到首页） */
+/**
+ * 当前是否处在「考试」（限时自测型复习赛）里。
+ *
+ * 为什么要在 App 这一层判：每日一刷 / 每日复习 / 薄弱项推荐虽然复用
+ * `/practice` 这个路由，但用户点进去的是一**场考试**，不是来刷题的。
+ * 三者都是 `REVIEW_MODES` 里的一员，且都属于限时自测，形态完全一致。
+ */
+const isExam = computed(
+  () => route.path === '/practice' && REVIEW_MODES.includes(route.query.review)
+)
+
+/**
+ * 底部 TabBar 在 4 个一级页面显示（含首页，否则无法从其他 Tab 回到首页）。
+ *
+ * 考试态要藏起来：撑着一个「首页 / 刷题 / 题库 / 我的」的底栏，
+ * 用户会以为这是刷题页的一个模式，还能随时切走 —— 而实际上中途切走
+ * 会作废整轮限时自测。考试页只能「点左上角退出（带二次确认）」或「交卷」。
+ */
 const TAB_ROUTES = ['/', '/bank', '/practice', '/me']
-const showTab = computed(() => TAB_ROUTES.includes(route.path))
+const showTab = computed(() => TAB_ROUTES.includes(route.path) && !isExam.value)
 
 /**
  * 沉浸式页面：自己占满可视高度，内部滚动。
