@@ -100,6 +100,31 @@ describe('TabBar', () => {
     expect(router.currentRoute.value.path).toBe('/')
   })
 
+  /**
+   * 考试态（每日一刷 / 每日复习 / 薄弱项推荐）必须隐藏 TabBar。
+   *
+   * 2026-12 用户反馈「点进去是考试，但好像是进入了刷题页」，并且指出
+   * 「在考试页面点击下面的刷题页面，是不会显示退出提示弹窗的」——
+   * 这比外观问题严重：点底部 tab 会在**同路径**内改 query，绕开
+   * onBeforeRouteLeave，整轮限时自测被静默作废。
+   */
+  it('考试态隐藏 TabBar，普通刷题仍保留', async () => {
+    const mountAt = async (path) => {
+      const router = makeRouter()
+      router.push(path)
+      await router.isReady()
+      const wrapper = mount(App, { global: { plugins: [pinia, router] } })
+      await flushPromises()
+      return wrapper
+    }
+
+    const exam = await mountAt('/practice?review=dailyDrill')
+    expect(exam.find('.tabbar').exists()).toBe(false)
+
+    const normal = await mountAt('/practice?started=1')
+    expect(normal.find('.tabbar').exists()).toBe(true)
+  })
+
   it('在首页时「首页」高亮', async () => {
     const router = makeRouter()
     router.push('/')
