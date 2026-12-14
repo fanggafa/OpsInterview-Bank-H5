@@ -31,8 +31,25 @@
 > | 收藏/错题本 汇总 ↔ 明细 | `replace` | 同一路由的两种视图（`?category=`） |
 > | 错题本翻页 | `replace` | 同页换内容 |
 > | 列表 → 题目详情 | `push` | 真·进入下一层，需要能退回来 |
+> | 详情页左右滑动切题 | `replace` | 同层横向浏览，`backTo` 不变 |
+> | 岗位方向 详情 → 列表 | `replace` | 回到的是自己那张列表，不是上一层 |
+> | 考试（复习赛）退出 / 考完 | `replace` | 那一轮已经结束，不该留在历史里 |
 > | 页头返回 | 见下 | 不能一律 push，也不能一律 replace |
 >
+> 2026-12 复查又抓到三处同类问题（都属「同级切换误用 push」）：
+>
+> | 位置 | 实测症状 |
+> |---|---|
+> | `CareerView.backToList()` | 反复进出详情，`history.length` 3→7，之后按返回在两个**已离开的详情页**之间打转 |
+> | `QuestionView.go(q)` | 滑 3 题 `len` 3→6；回题库后按后退逐条弹回 `1002 → 1001 → 1000` |
+> | `PracticeView` 成绩单「退出」 | `push('/')` 把 `/practice?review=…` 留在栈里，按返回又弹回考完的试 |
+>
+> 判定口诀：**问自己「按返回应该回到哪」**。如果目标是「这一层的另一份内容」
+> 或者「刚刚离开的那个同级页」，就是 `replace`；只有目标是「上一层」才 `push`。
+> 一个具体的坑：`replace` **不新增条目，而是继承前一条的 `back` 指针** ——
+> 所以 `push` 留下的副本会让后面那些 `replace` 出来的记录全部继承错误的 `back`，
+> 表现为「进哪个模式，返回一下都跳到那个旧页面」。
+
 > **页头返回**由 `resolveBackAction()`（`src/utils/backNavigation.js`）决定：
 > `history.state.back` 就是返回目标 → `router.back()`（真退一步）；
 > 否则 `router.replace(backTo)`。两种极端都会出问题：
@@ -738,6 +755,43 @@ if (reviewKind.value === 'wrong') return '每日复习'
 页面里判断「是不是自测」只认这一个集合（`isDrill`），**不要逐个 kind 罗列**。
 早先 `isDrill` 等价于 `review === 'dailyDrill'`，加 `wrong` 时漏改了几处判断，
 表现是「每日复习没有倒计时、答题中能看答案」—— 同一个功能两套行为。
+
+### 考试页要「长得像考试」：藏掉 TabBar
+
+三种复习赛复用 `/practice` 路由，但用户点进去的是**一场考试**，不是来刷题的。
+所以 `App.vue` 除了判 `isDrill`，还有一层壳级的 `isExam`：
+
+```js
+const isExam = computed(
+  () => route.path === '/practice' && REVIEW_MODES.includes(route.query.review)
+)
+const showTab = computed(() => TAB_ROUTES.includes(route.path) && !isExam.value)
+```
+
+> **这不只是观感**。点底部「刷题」tab 是从 `/practice?review=dailyDrill` 跳到
+> `/practice` —— **同路径内只改 query，Vue Router 不触发 `onBeforeRouteLeave`**。
+> 于是退出确认被整个绕过，一整轮限时自测被静默作废（点「首页」tab 同理）。
+> 藏掉 TabBar 等于把这条「不告而别」的路径封死，考试页只剩
+> 「左上角退出（带确认）」和「交卷」两个出口。
+>
+> 判据用 `REVIEW_MODES` 而不是 `TIMED_REVIEW_MODES`：目前两个集合内容相同，
+> 但语义上「是不是考试页」跟「限不限时」是两件事，将来若有不限时的复习赛，
+> 它同样不该显示 TabBar。
+
+配套的两处细节：
+
+| 位置 | 问题 | 现状 |
+|---|---|---|
+| `headerTitle` | 成绩单走普通 `AppHeader`（答题中才走 `ptop`），早先没有复习赛分支，于是「测试结果」头顶写着「刷题」 | 按 `meta.title({ category })` 显示模式名 |
+| 退出回首页 | `doExit()` / `exitFromResult()` 若用 `push`，会把考试态留在历史栈，之后按返回又弹回考完的试 | 统一 `router.replace('/')` |
+| `optionStates` | 选项判定角标只看 `submitted`，没接 `canRevealAnswer` —— 限时自测答题中立刻标「错误 / 漏选」 | 与解析区**共用同一个条件** |
+
+> **最后一条是「同一规则两处实现」的典型翻车**。「答题中不给看答案」在代码里
+> 天然分叉成两处：解析区用 `v-if="canRevealAnswer"` 早就守住了，选项角标却在
+> 另一个 `computed` 里自己判 `submitted`。单看每一处都合理，合起来就是
+> 「解析藏住了、选项没藏住」。所以守卫测试（`tests/exam-no-answer.test.js`）
+> 断言的是**两处条件相同**，而不是分别断言各自看起来对。
+
 
 > 已下线的 `due`（间隔复习）曾刻意不在此列：它不限时、不打分。
 > 理由本身成立（「按遗忘曲线到期的都做」和「限时抽一批考自己」是两件事），
