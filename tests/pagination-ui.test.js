@@ -559,26 +559,43 @@ describe('收藏页 · 分类汇总 → 明细', () => {
   it.each([
     ['FavoritesView', 'favorites'],
     ['WrongView', 'wrong'],
-  ])('%s 分类数为奇数时为右下角的空槽补一个填充格', async (view) => {
+  ])('%s 每格是独立卡片外框（不再用容器缝隙当网格线）', async (view) => {
     const { readFileSync } = await import('node:fs')
     const { resolve } = await import('node:path')
     const src = readFileSync(resolve(process.cwd(), 'src/views', `${view}.vue`), 'utf8')
 
-    // 2026-12：分类数是奇数时右下角会空一格，露出容器边框色变成突兀的空洞。
-    // 试过让末格 `span 2`，用户否掉了（末行突然变成一整条，节奏不对）。
-    // 现在靠 `:has()` 在奇数时生成一个卡片色 `::after` 填进空槽。
-    // jsdom 不算布局，只能断言 CSS 源码里这条规则存在 —— 但它必须成对出现：
-    // `:has(> .cat:last-child:nth-child(odd))` 守卫 + `::after` 填充。
-    expect(src).toMatch(/\.list--cats:has\(> \.cat:last-child:nth-child\(odd\)\)::after\s*\{[^}]*\}/)
-    // 填充格必须与普通格同色，否则空槽还是能看到一块异色
-    // 注意用贪婪的 `.*`：`:has(...)` 内部有 `nth-child(odd)` 的括号，
-    // `[^)]*` 会在第一个 `)` 处提前收尾，匹配不到整条规则。
-    const filler = src.match(/\.list--cats:has\(.*?\)::after\s*\{([^}]*)\}/)
-    expect(filler, `${view} 里找不到填充格规则`).toBeTruthy()
-    expect(filler[1]).toContain('background: var(--c-card)')
+    // 2026-12：用户要求「给我的收藏和错题本也做这个外框样」，
+    // 对齐刷题页分类选择器（`.cat-chip`）的独立卡片风格。
+    //
+    // 早先是「一张大表 + `gap: 1px` 缝隙透出容器底色当网格线」，
+    // 配套还要一个 `:has()` 守卫的 `::after` 填充格去补奇数时的空槽。
+    // 改成每格自带描边后，这些全部多余 —— 留着反而叠出双重边框。
+    //
+    // jsdom 不算布局，只能断言 CSS 源码里的声明。
 
-    // 横跨两列的旧方案要彻底移除，避免与填充格叠加成两个视觉修正。
-    // 只看**声明**（`grid-column: span 2;` 带分号），不看注释里的历史描述。
+    // 每格要有完整的卡片外框三件套 + 左侧分类色竖条
+    const cat = src.match(/^\.cat\s*\{[^}]*\}/m)
+    expect(cat, `${view} 里找不到 .cat 规则`).toBeTruthy()
+    expect(cat[0]).toMatch(/border-radius:/)
+    expect(cat[0]).toMatch(/border:\s*1px solid var\(--c-border\)/)
+    expect(cat[0]).toMatch(/border-left:\s*3px solid var\(--cat-color/)
+    expect(cat[0]).toMatch(/box-shadow:/)
+
+    // 容器退回纯网格：不再有底色/描边/阴影，也不再 overflow: hidden 切掉阴影
+    const block = src.match(/\.list\.list--cats\s*\{[^}]*\}/)
+    expect(block, `${view} 里找不到 .list.list--cats 规则`).toBeTruthy()
+    expect(block[0]).not.toMatch(/background:/)
+    expect(block[0]).not.toMatch(/box-shadow:/)
+    expect(block[0]).not.toMatch(/overflow:/)
+    // 缝隙必须大于 1px，否则卡片描边会贴在一起、阴影也没地方落
+    const gap = block[0].match(/gap:\s*(\d+)px/)
+    expect(gap, `${view} 的 gap 应写成像素值`).toBeTruthy()
+    expect(Number(gap[1])).toBeGreaterThan(1)
+
+    // 旧的填充格必须彻底移除（否则会多出一块无描边的色块）
+    expect(src).not.toMatch(/\.list--cats:has\([^)]*\)::after/)
+
+    // 横跨两列的旧方案也不许复活
     expect(src).not.toMatch(/grid-column:\s*span 2\s*;/)
   })
 
