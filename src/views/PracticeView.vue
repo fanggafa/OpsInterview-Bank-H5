@@ -231,8 +231,20 @@ const progressText = computed(() => `第 ${cursor.value + 1} / ${total.value} �
 const answeredCount = computed(() => Object.keys(roundAnswers.value).length)
 const typeLabel = computed(() => (current.value ? TYPE_LABEL[current.value.type || 'short'] : ''))
 
+/**
+ * 选项上的判定标记（对勾 / 叉 / 「漏选」角标）。
+ *
+ * **必须跟 `canRevealAnswer` 同一条件**，不能只看 `submitted`。
+ *
+ * 踩过：限时自测（每日一刷 / 每日复习 / 薄弱项）答题中，选项一选完就标出
+ * 「错误」「漏选」—— 等于边考边报答案。PRD 3.4「答题过程中不给看答案」
+ * 明确要求答题中不显示判定，但早先只把「答案与解析区」收进了
+ * `canRevealAnswer`，选项角标漏在外面 —— 用户看到的正是「这题我错了」。
+ */
 const optionStates = computed(() =>
-  submitted.value && current.value ? optionState(current.value, selected.value, passed.value) : {}
+  submitted.value && canRevealAnswer.value && current.value
+    ? optionState(current.value, selected.value, passed.value)
+    : {}
 )
 
 const roundSummary = computed(() => {
