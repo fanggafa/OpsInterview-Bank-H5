@@ -108,6 +108,13 @@ describe('刷题页 · 选择页（两个居中按钮）', () => {
     expect(chips.length).toBeGreaterThan(0)
     // 每格都带数字题量，选之前就知道有多少题
     expect(chips[0].find('.cat-chip__count').text()).toMatch(/\d+/)
+    // 分类名前有同色圆点（2026-12 与收藏页 / 错题本的分类卡片对齐）
+    expect(chips[0].find('.cat-chip__dot').exists()).toBe(true)
+    // 圆点纯装饰：不进无障碍树，否则读屏会多念一个空节点
+    expect(chips[0].find('.cat-chip__dot').attributes('aria-hidden')).toBe('true')
+    // 圆点在名字前面（DOM 顺序即视觉顺序，都是 flex 子项）
+    const order = chips[0].findAll('.cat-chip__dot, .cat-chip__name')
+    expect(order[0].classes()).toContain('cat-chip__dot')
     // 还没进答题态
     expect(wrapper.find('.qcard-p').exists()).toBe(false)
   })

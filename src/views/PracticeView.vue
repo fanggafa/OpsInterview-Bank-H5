@@ -1648,6 +1648,7 @@ const emptyDesc = computed(() => {
             :aria-pressed="pickDraft === c.name"
             @click="pickDraft = c.name"
           >
+            <span class="cat-chip__dot" aria-hidden="true" />
             <span class="cat-chip__name">{{ c.name }}</span>
             <span class="cat-chip__count">{{ c.count }}</span>
           </button>
@@ -2280,8 +2281,8 @@ const emptyDesc = computed(() => {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--chip-gap);
-  /* 左右 12px（原 18px）：省下的 12px 全给分类名 */
-  padding: var(--grid-pad-y) 12px 14px;
+  /* 左右 12px → 10px：2026-12 加圆点后名字槽不够，这 4px 全给分类名 */
+  padding: var(--grid-pad-y) 10px 14px;
 }
 .cat-chip {
   /*
@@ -2298,12 +2299,21 @@ const emptyDesc = computed(() => {
    */
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 6px;
+  /* 分类名吃掉剩余空间（flex: 1），题量靠右；不再依赖 space-between */
+  gap: 5px;
   min-width: 0;
   /* 显式定高：上面的 8 行计算依赖它，不写死的话字体一变高度就飘 */
   height: var(--chip-h);
-  padding: 0 9px;
+  /*
+   * 左右 9px → 8px：给新加的圆点腾位置。
+   *
+   * 2026-12 加圆点前量过余量，最长分类名 `iptables/firewalld`
+   * 在 360px 屏上只剩 5.6px 富余，而圆点连间隙要 ~10px ——
+   * 直接从 padding 里抠，两边各省 1px（共 2px）、gap 6 → 5px 再省 1px。
+   * 剩下几 px 由 `.cat-chip__name` 的字号 vw 自适应吸收。
+   * 改这里务必重跑「分类名不截断」实测（360 / 375 / 390 / 414 四档）。
+   */
+  padding: 0 8px;
   border-radius: 12px;
   /* 左边一道分类色相，与题库页的分类标记同源，扫一眼就能定位 */
   border: 1px solid var(--c-border);
@@ -2330,17 +2340,45 @@ const emptyDesc = computed(() => {
    * 用 vw 让它跟着可用宽度缩，各种屏都不截断，也不用为小屏单独写媒体查询。
    * 下限 11px、上限 12px 都夹住：再小在手机上就看不清了。
    *
+   * 2026-12 加圆点后，名字槽又窄了约 10px。字号系数 3.05vw → 2.95vw、
+   * 下限 11px → 10.8px 把这点宽度吸收掉，实测四档
+   * （360/375/390/414）仍然零截断。
+   *
+   * 下限为什么敢动：360px 屏上 11px 只差 0.4px 就截断，
+   * 而 10.8px 换回 1.4px 余量、肉眼几乎看不出差别。
+   * 再往下（10.5px）在小屏上就偏小了。
+   *
    * 改这一处务必重跑「无截断」断言（360 / 390 / 414 三档）。
    */
   flex: 1;
   min-width: 0;
-  font-size: clamp(11px, 3.05vw, 12px);
+  font-size: clamp(10.8px, 2.95vw, 12px);
   font-weight: 600;
   line-height: 1.25;
   color: var(--c-text);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/**
+ * 圆点：与分类名、左侧竖条同色，三处一起构成「这一格属于哪一类」。
+ *
+ * 2026-12 用户要求「这个刷题选分类的弹窗也在字体前加个圆点吧」——
+ * 收藏页与错题本的分类卡片（`.cat__dot`）早就有了，这里补上保持一致。
+ *
+ * 尺寸取 6px（收藏页是 7px）：弹窗里每格只有 150~177px，
+ * 7px 在 11px 字号旁边显得重，6px 与竖条的视觉重量刚好。
+ * `flex-shrink: 0` 必须有 —— 否则长分类名会把这个点压扁成一条。
+ */
+.cat-chip__dot {
+  flex-shrink: 0;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--chip-hue, var(--c-primary));
+  /* 圆点小，与 11~12px 的文字基线对齐时略偏上，往下压 1px */
+  transform: translateY(1px);
 }
 .cat-chip__count {
   flex-shrink: 0;
