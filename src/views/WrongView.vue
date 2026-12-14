@@ -450,62 +450,67 @@ const headerBackTo = computed(() => (inCategory.value ? '/wrong' : '/'))
  * 长分类名（如 `iptables/firewalld`）会把列撑宽、顶破网格 ——
  * 加 `minmax(0, …)` 才能让 `text-overflow: ellipsis` 生效。
  *
- * **分隔线用 `gap: 1px` + 容器底色**，不用 border 也不用 box-shadow：
- * 前者会让相邻两格各画一条、叠成 2px；后者要配一堆 `nth-child` 特例，
- * 且「分类数是奇数」时会漏掉最后一格，右下角露出一块空白（用户截图反馈）。
+ * **2026-12：外框改成「每格一张独立卡片」**，与刷题页分类选择器
+ * （`PracticeView` 的 `.cat-chip`）以及收藏页统一。用户看完那边直接要求
+ * 「给我的收藏和错题本也做这个外框样」。
+ *
+ * 早先是「一张大表 + 1px 缝隙透出容器底色当网格线」。那种做法在
+ * **连续表格**里是对的，但它和刷题页的卡片风格是两套语言：这里是
+ * 一整块被切成格子，那里是各自独立的一叠卡片。
+ *
+ * 换成独立卡片后要连带去掉三样东西，否则会叠出双重边框：
+ *   - 容器的 `background` / `border` / `box-shadow`（缝隙与描边的来源）
+ *   - `overflow: hidden`（不再需要夹住子格，且会切掉卡片阴影）
+ *   - 奇数时那个 `::after` 填充格（没有容器底色了，空槽本来就没东西可露）
+ *
+ * `gap` 由 1px 提到 8px：卡片之间要留出缝，阴影才不会被邻居压住。
  */
 .list.list--cats {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 1px;
+  gap: 8px;
   padding: 0;
-  border-radius: var(--radius);
-  /* 容器底色 = 分隔线颜色，透出 1px 缝隙就是网格线 */
-  background: var(--c-border);
-  border: 1px solid var(--c-border);
-  box-shadow: var(--shadow-card);
-  overflow: hidden;
 }
 
 /**
  * 一格一个分类：圆点 / 名称 / 数字 / 箭头 四个 flex 子项。
  *
  * 行高：上下各 9px + 26px 胶囊 = 44px，符合移动端最小点击区。
- * 背景铺 `--c-card` —— 格子之间那条缝就是上一条规则里的容器底色。
+ *
+ * **外框与刷题页 `.cat-chip` 同款**：圆角 + 1px 描边 + 卡片色底 + 轻阴影，
+ * 左边一道 3px 的分类色竖条（`--cat-color` 由模板内联给出）。
+ * 竖条用 `border-left` 而不是 `::before`，这样它自然吃圆角、
+ * 不用额外处理 `overflow: hidden`。
+ *
+ * 左边距 7px → 9px：多了描边和竖条之后，同样的数值看起来会偏挤。
  */
 .cat {
   --cat-pill-h: 26px;
   display: flex;
   align-items: center;
   gap: 5px;
-  padding: 9px 5px 9px 7px;
+  padding: 9px 5px 9px 9px;
+  border-radius: var(--radius);
+  border: 1px solid var(--c-border);
+  border-left: 3px solid var(--cat-color, var(--c-primary));
   background: var(--c-card);
+  box-shadow: var(--shadow-card);
   cursor: pointer;
 }
 
-/**
- * 分类数为**奇数**时，右下角那个空槽补一个「填充格」。
- *
- * 不处理的话空槽会露出容器的边框色，变成一块突兀的空洞（用户原话：
- * 「这里的空，显示的很奇怪」）。
- *
- * 试过让最后一格 `grid-column: span 2` 横跨两列 —— 更怪，
- * 末行突然变成一整条，与上面所有格子的节奏都不一样（用户否掉了）。
- *
- * 现在给它铺一张卡片色的 `::after`：它作为网格的最后一个 item
- * 自动落进那个空槽，颜色与普通格一致，于是空槽看起来就是
- * **网格该有的收尾**，而不是「少了一格」。
- * `:has()` 保证只有奇数个分类时才生成，偶数时不会多出一行。
- */
-.list--cats:has(> .cat:last-child:nth-child(odd))::after {
-  content: '';
-  background: var(--c-card);
-}
-
-/* 按下时整格给一层底色，补上「这里有反应」的确认 */
+/* 按下时整格给一层底色，补上「这里有反应」的确认（与卡片外框共存） */
 .cat:active {
   background: var(--c-bg);
 }
+
+/**
+ * 2026-12 已删除「奇数时给右下角空槽补填充格」的 `::after`。
+ *
+ * 那段是为「一张大表 + 缝隙当网格线」服务的：空槽会露出容器的边框色，
+ * 看着像一块突兀的空洞。现在每格自己带描边和圆角、容器不再有任何底色，
+ * 空槽就是页面背景，本来就没东西可露 —— 保留它反而会多出一块
+ * 无描边的色块，比空着更怪。
+ */
 
 /*
   单行：圆点 + 分类名 + 错题数 + 查看。
@@ -533,7 +538,14 @@ const headerBackTo = computed(() => (inCategory.value ? '/wrong' : '/'))
   /* 12.5px：两列后每格只有 182px，13px 时最长的 `iptables/firewalld` 差 2px 被截 */
   font-size: 12.5px;
   font-weight: 600;
-  color: var(--cat-color, var(--c-text));
+  /*
+   * 正常文本色，不是分类色 —— 与收藏页、刷题页分类弹窗保持一致。
+   *
+   * 分类色只留在圆点、左侧竖条、数字胶囊这三个标识位上。
+   * 名字是要读的字，染成 12 种色相里的某一种反而更难扫读，
+   * 亮色（黄、青）在 12.5px 下也偏刺眼。
+   */
+  color: var(--c-text);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

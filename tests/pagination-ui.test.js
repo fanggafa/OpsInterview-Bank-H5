@@ -2,6 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import BankView from '@/views/BankView.vue'
 import WrongView from '@/views/WrongView.vue'
 import FavoritesView from '@/views/FavoritesView.vue'
@@ -317,19 +319,37 @@ describe('错题本 · 分类汇总 → 明细', () => {
     expect(new Set(styles).size).toBe(CATS.length)
   })
 
-  it('分类名与错题数都用分类色（圆点、名称、数字三处同色）', async () => {
+  it('圆点与数字用分类色，分类名用正常文本色', async () => {
     markWrongMulti(MULTI_CHOICE.length)
     const { wrapper } = await mountView(WrongView, '/wrong')
     /**
-     * 三处同色在这里是**有意**的，与 BarChart 的「颜色只出现两次」不冲突：
-     * 那边有进度条承载长度，色块会互相打架；这里没有条了，
-     * 圆点/名称/数字是同一行内的一个整体标记，同色是呼应。
-     * CSS 层面靠 `--cat-color` 继承，所以这里断言的是变量存在且被三处引用。
+     * 2026-12 用户要求「分类名字体改成正常色，和分类选择弹窗的一样」。
+     *
+     * 改之前三处全是分类色（圆点 / 名称 / 数字）。问题在于 12 个色相里
+     * 有几个偏亮（黄、青），12.5px 正文长时间读会累，而且整格一个颜色
+     * 也分不清「哪个是标识、哪个是要读的字」。
+     *
+     * 现在分类色只留在标识位上：圆点 + 左侧竖条 + 数字胶囊。
+     * 名字回到 --c-text，与刷题页分类弹窗（.cat-chip__name）一致。
      */
     const first = wrapper.findAll('.cat')[0]
     expect(first.find('.cat__dot').exists()).toBe(true)
     expect(first.find('.cat__name').exists()).toBe(true)
     expect(first.find('.cat__count').exists()).toBe(true)
+
+    // CSS 层面：名字声明为 --c-text，不再引用 --cat-color
+    const css = readFileSync(
+      resolve(process.cwd(), 'src/views/WrongView.vue'),
+      'utf8',
+    )
+    const nameRule = css.match(/^\.cat__name\s*\{[^}]*\}/m)
+    expect(nameRule).toBeTruthy()
+    expect(nameRule[0]).toMatch(/color:\s*var\(--c-text\)/)
+    expect(nameRule[0]).not.toMatch(/color:\s*var\(--cat-color/)
+
+    // 数字胶囊仍然吃分类色 —— 那是标识位，不该跟着改
+    const countRule = css.match(/^\.cat__count\s*\{[^}]*\}/m)
+    expect(countRule[0]).toMatch(/color:\s*var\(--cat-color/)
   })
 
   it('彻底没有进度条了（条、填充、连对进度都已移除）', async () => {
@@ -467,6 +487,30 @@ describe('收藏页 · 分类汇总 → 明细', () => {
     expect(wrapper.findAll('.cat__name').map((n) => n.text())).toEqual(CATS)
   })
 
+  it('分类名用正常文本色，分类色只留给圆点/竖条/数字', async () => {
+    markFavMulti(MULTI_SHORT.length)
+    const { wrapper } = await mountView(FavoritesView, '/favorites')
+    // 结构没变：圆点、名字、数字三件套都还在
+    const first = wrapper.findAll('.cat')[0]
+    expect(first.find('.cat__dot').exists()).toBe(true)
+    expect(first.find('.cat__name').exists()).toBe(true)
+    expect(first.find('.cat__count').exists()).toBe(true)
+
+    // 名字改回 --c-text（与错题本、刷题弹窗一致）
+    const css = readFileSync(
+      resolve(process.cwd(), 'src/views/FavoritesView.vue'),
+      'utf8',
+    )
+    const nameRule = css.match(/^\.cat__name\s*\{[^}]*\}/m)
+    expect(nameRule).toBeTruthy()
+    expect(nameRule[0]).toMatch(/color:\s*var\(--c-text\)/)
+    expect(nameRule[0]).not.toMatch(/color:\s*var\(--cat-color/)
+
+    // 数字胶囊仍是分类色
+    const countRule = css.match(/^\.cat__count\s*\{[^}]*\}/m)
+    expect(countRule[0]).toMatch(/color:\s*var\(--cat-color/)
+  })
+
   it('点整格进入该分类明细', async () => {
     markFavMulti(MULTI_SHORT.length)
     const { wrapper, router } = await mountView(FavoritesView, '/favorites')
@@ -559,26 +603,43 @@ describe('收藏页 · 分类汇总 → 明细', () => {
   it.each([
     ['FavoritesView', 'favorites'],
     ['WrongView', 'wrong'],
-  ])('%s 分类数为奇数时为右下角的空槽补一个填充格', async (view) => {
+  ])('%s 每格是独立卡片外框（不再用容器缝隙当网格线）', async (view) => {
     const { readFileSync } = await import('node:fs')
     const { resolve } = await import('node:path')
     const src = readFileSync(resolve(process.cwd(), 'src/views', `${view}.vue`), 'utf8')
 
-    // 2026-12：分类数是奇数时右下角会空一格，露出容器边框色变成突兀的空洞。
-    // 试过让末格 `span 2`，用户否掉了（末行突然变成一整条，节奏不对）。
-    // 现在靠 `:has()` 在奇数时生成一个卡片色 `::after` 填进空槽。
-    // jsdom 不算布局，只能断言 CSS 源码里这条规则存在 —— 但它必须成对出现：
-    // `:has(> .cat:last-child:nth-child(odd))` 守卫 + `::after` 填充。
-    expect(src).toMatch(/\.list--cats:has\(> \.cat:last-child:nth-child\(odd\)\)::after\s*\{[^}]*\}/)
-    // 填充格必须与普通格同色，否则空槽还是能看到一块异色
-    // 注意用贪婪的 `.*`：`:has(...)` 内部有 `nth-child(odd)` 的括号，
-    // `[^)]*` 会在第一个 `)` 处提前收尾，匹配不到整条规则。
-    const filler = src.match(/\.list--cats:has\(.*?\)::after\s*\{([^}]*)\}/)
-    expect(filler, `${view} 里找不到填充格规则`).toBeTruthy()
-    expect(filler[1]).toContain('background: var(--c-card)')
+    // 2026-12：用户要求「给我的收藏和错题本也做这个外框样」，
+    // 对齐刷题页分类选择器（`.cat-chip`）的独立卡片风格。
+    //
+    // 早先是「一张大表 + `gap: 1px` 缝隙透出容器底色当网格线」，
+    // 配套还要一个 `:has()` 守卫的 `::after` 填充格去补奇数时的空槽。
+    // 改成每格自带描边后，这些全部多余 —— 留着反而叠出双重边框。
+    //
+    // jsdom 不算布局，只能断言 CSS 源码里的声明。
 
-    // 横跨两列的旧方案要彻底移除，避免与填充格叠加成两个视觉修正。
-    // 只看**声明**（`grid-column: span 2;` 带分号），不看注释里的历史描述。
+    // 每格要有完整的卡片外框三件套 + 左侧分类色竖条
+    const cat = src.match(/^\.cat\s*\{[^}]*\}/m)
+    expect(cat, `${view} 里找不到 .cat 规则`).toBeTruthy()
+    expect(cat[0]).toMatch(/border-radius:/)
+    expect(cat[0]).toMatch(/border:\s*1px solid var\(--c-border\)/)
+    expect(cat[0]).toMatch(/border-left:\s*3px solid var\(--cat-color/)
+    expect(cat[0]).toMatch(/box-shadow:/)
+
+    // 容器退回纯网格：不再有底色/描边/阴影，也不再 overflow: hidden 切掉阴影
+    const block = src.match(/\.list\.list--cats\s*\{[^}]*\}/)
+    expect(block, `${view} 里找不到 .list.list--cats 规则`).toBeTruthy()
+    expect(block[0]).not.toMatch(/background:/)
+    expect(block[0]).not.toMatch(/box-shadow:/)
+    expect(block[0]).not.toMatch(/overflow:/)
+    // 缝隙必须大于 1px，否则卡片描边会贴在一起、阴影也没地方落
+    const gap = block[0].match(/gap:\s*(\d+)px/)
+    expect(gap, `${view} 的 gap 应写成像素值`).toBeTruthy()
+    expect(Number(gap[1])).toBeGreaterThan(1)
+
+    // 旧的填充格必须彻底移除（否则会多出一块无描边的色块）
+    expect(src).not.toMatch(/\.list--cats:has\([^)]*\)::after/)
+
+    // 横跨两列的旧方案也不许复活
     expect(src).not.toMatch(/grid-column:\s*span 2\s*;/)
   })
 
