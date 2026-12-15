@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import Ring from '@/components/Ring.vue'
 import EntryCard from '@/components/EntryCard.vue'
@@ -103,9 +103,77 @@ const wrongCount = computed(() => study.wrongList.length)
 /** 收藏数量（「我的题集」区块显示） */
 const favCount = computed(() => study.favorites.length)
 
+/**
+ * 待确认的复习赛入口。
+ *
+ * `null` = 没有弹窗。三种复习赛共用这一个状态（而不是三个 ref），
+ * 因为它们互斥 —— 同一时刻不可能同时点两张开考卡。
+ *
+ * ## 为什么要弹窗（2026-12 用户反馈）
+ *
+ * 这三张卡点了就**立刻开考**：抽 30 题、起 20 分钟倒计时。
+ * 首页的卡片是整块可点区域，滚动时手一滑就进去了 ——
+ * 而进去之后要么答完（几分钟），要么点退出（还弹一次「作废」确认）。
+ * 误触的代价不是「多翻一页」，是「被拽进一场限时考试」。
+ *
+ * 所以点卡片改问一句：这场要考什么、多少题、限多久，
+ * 确认了再进。弹窗里把**代价**写在标题下面，不是只问「确定吗」。
+ */
+const pendingExam = ref(null)
+
+/** 弹窗标题 / 说明 / 题量 / 限时的文案表 —— 三种模式共用一份，避免三处 if */
+const EXAM_CONFIRM = {
+  dailyDrill: () => ({
+    title: '开始每日一刷？',
+    desc: '随机抽 30 道选择题，限时 20 分钟。中途退出本轮作废。',
+  }),
+  wrong: () => ({
+    title: '开始每日复习？',
+    desc: `错题本抽 ${Math.min(wrongCount.value, 30)} 道选择题，限时 20 分钟。中途退出本轮作废。`,
+  }),
+  weak: () => {
+    const it = topRecommendation.value
+    return {
+      title: `开始薄弱项自测？`,
+      desc: `从「${it ? it.category : ''}」抽 30 道选择题，限时 20 分钟。中途退出本轮作废。`,
+    }
+  },
+}
+
+/** 当前弹窗的文案（没有待确认项时为 null，模板据此不渲染） */
+const examConfirmText = computed(() =>
+  pendingExam.value ? EXAM_CONFIRM[pendingExam.value]?.() ?? null : null
+)
+
 /** 进入复习赛（一次性题组，与刷题页的连续队列不同） */
 function startReview(kind) {
+  // 先记下要进哪个模式，弹窗确认后才真的跳
+  pendingExam.value = kind
+}
+
+/** 确认开考：真正跳转 */
+function confirmExamStart() {
+  const kind = pendingExam.value
+  if (!kind) return
+  pendingExam.value = null
+
+  /**
+   * `weak` 要多带一个 `category`：刷题页据此用 `weakQuestionsOf` 取题。
+   * 复用已有的分类参数而不是新造一个，理由见 PracticeView 的取题分支注释。
+   */
+  if (kind === 'weak') {
+    const it = topRecommendation.value
+    if (!it) return
+    router.push({ path: '/practice', query: { review: 'weak', category: it.category } })
+    return
+  }
+
   router.push({ path: '/practice', query: { review: kind } })
+}
+
+/** 取消：留在首页 */
+function cancelExamStart() {
+  pendingExam.value = null
 }
 
 /**
@@ -141,11 +209,10 @@ function startWeakDrill() {
   /**
    * 带上 `category`：刷题页据此用 `weakQuestionsOf` 取题。
    * 复用已有的分类参数而不是新造一个，理由见 PracticeView 的取题分支注释。
+   *
+   * 与另外两种复习赛一样**先弹确认**（误触代价同样是整场限时考试）。
    */
-  router.push({
-    path: '/practice',
-    query: { review: 'weak', category: it.category },
-  })
+  pendingExam.value = 'weak'
 }
 
 /**
@@ -454,10 +521,116 @@ function openDaily() {
       共 {{ bank.total }} 题（简答 {{ study.shortTotal }} · 选择 {{ study.choiceTotal }}）
       · 记录保存在本机
     </p>
+
+    <!--
+      ========== 开考前确认 ==========
+
+      首页这三张卡点了就立刻抽 30 题、起 20 分钟倒计时。卡片是整块可点区域，
+      滚动时手一滑就进去了 —— 误触的代价不是「多翻一页」，是被拽进一场限时考试。
+
+      页内对话框而不是 window.confirm：微信内置浏览器 / 部分安卓 WebView 下
+      confirm 会静默返回 false，表现为「点了完全没反应」（与刷题页退出确认同因）。
+    -->
+    <div
+      v-if="examConfirmText"
+      class="exam-mask"
+      role="alertdialog"
+      aria-modal="true"
+      @click.self="cancelExamStart"
+    >
+      <div class="exam-box">
+        <div class="exam-box__icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="22" height="22">
+            <circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.8" />
+            <path d="M12 7.4V13l3.4 2" fill="none" stroke="currentColor" stroke-width="1.9"
+              stroke-linecap="round" stroke-linejoin="round" />
+          </svg>
+        </div>
+
+        <p class="exam-box__title">{{ examConfirmText.title }}</p>
+        <p class="exam-box__desc">{{ examConfirmText.desc }}</p>
+
+        <div class="exam-box__actions">
+          <!-- 主操作是「开始」：用户点卡片本意就是想考，确认只是给一次反悔机会 -->
+          <button class="btn btn--primary" @click="confirmExamStart">开始考试</button>
+          <button class="btn btn--plain" @click="cancelExamStart">先不开始</button>
+        </div>
+      </div>
+    </div>
   </div>
 </template>
 
 <style scoped>
+/* ---------- 开考前确认 ---------- */
+.exam-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: rgba(0, 0, 0, 0.5);
+  animation: examFadeIn 0.16s ease-out;
+}
+@keyframes examFadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+.exam-box {
+  width: 100%;
+  max-width: 300px;
+  padding: 0 20px 18px;
+  border-radius: 16px;
+  background: var(--c-card);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.28);
+  text-align: center;
+  animation: examPop 0.18s ease-out;
+}
+@keyframes examPop {
+  from {
+    opacity: 0;
+    transform: scale(0.96) translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+/* 顶部时钟图标露在盒子边缘外，形成视觉锚点（与刷题页退出确认同一手法） */
+.exam-box__icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 46px;
+  height: 46px;
+  margin: -23px auto 10px;
+  border-radius: 50%;
+  background: var(--c-primary-weak);
+  color: var(--c-primary);
+}
+.exam-box__title {
+  margin: 0 0 6px;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--c-text);
+}
+.exam-box__desc {
+  margin: 0 0 16px;
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--c-text-2);
+}
+.exam-box__actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
 /* ---------- 渐变主卡 ---------- */
 .hero {
   position: relative;

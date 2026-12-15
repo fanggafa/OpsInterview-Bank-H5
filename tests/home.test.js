@@ -70,6 +70,56 @@ async function mountHome() {
 }
 
 /**
+ * 造一个「某分类明显薄弱」的题库 + 刷题记录，用于解锁薄弱项推荐卡。
+ *
+ * 垫量用 `__filler__` 分类的题：全部标成「刷过且答对、没进错题本」，
+ * 覆盖率 100%、错误率 0，三个 reason 分支都不命中，
+ * 所以它只负责垫样本，不会自己挤上推荐位。
+ *
+ * 提到模块级是因为它被两个 describe 用到（薄弱项卡片本身的测试、
+ * 以及开考确认里「说明要带分类名」的测试）。
+ */
+function seedWeakCategory(count = 20, category = '监控告警') {
+  const extra = Array.from({ length: count }, (_, i) => ({
+    id: 1000 + i,
+    type: 'single',
+    category,
+    difficulty: '中等',
+    question: `weak-${i}`,
+    options: [
+      { key: 'A', text: 'a' },
+      { key: 'B', text: 'b' },
+    ],
+    answer: ['A'],
+    explanation: '解析内容足够长，便于通过校验。',
+    tags: ['t'],
+    frequency: '高频',
+  }))
+  bank.questions = [...FIXTURE, ...extra]
+
+  // 垫整体样本：40 道「已刷全对」的填充题
+  const filler = Array.from({ length: 40 }, (_, i) => ({
+    id: 900000 + i,
+    type: 'single',
+    category: '__filler__',
+    difficulty: '简单',
+    question: `filler-${i}`,
+    options: [
+      { key: 'A', text: 'a' },
+      { key: 'B', text: 'b' },
+    ],
+    answer: ['A'],
+    explanation: '解析内容足够长，便于通过校验。',
+    tags: ['t'],
+    frequency: '高频',
+  }))
+  bank.questions = [...bank.questions, ...filler]
+  filler.forEach((q) => study.markKnow(q.id))
+
+  return extra
+}
+
+/**
  * 按卡片标题找入口卡。
  *
  * 为什么不用索引：首页的卡片顺序会随产品调整而变（2026-11 就把「错题本」
@@ -394,9 +444,15 @@ describe('首页 · 复习入口', () => {
     expect(card.text()).toContain('给评测建议')
   })
 
-  it('点每日一刷跳到 review=dailyDrill', async () => {
+  it('点每日一刷先弹确认，确认后才跳到 review=dailyDrill', async () => {
     const { wrapper, router } = await mountHome()
     await wrapper.findAll('.review').find((c) => c.text().includes('每日一刷 30 题')).trigger('click')
+    await flushPromises()
+    // 未确认前不许跳 —— 这是「误触被拽进限时考试」的防线
+    expect(router.currentRoute.value.path).toBe('/')
+    expect(wrapper.find('.exam-mask').exists()).toBe(true)
+
+    await wrapper.find('.exam-box__actions .btn--primary').trigger('click')
     await flushPromises()
     expect(router.currentRoute.value.path).toBe('/practice')
     expect(router.currentRoute.value.query.review).toBe('dailyDrill')
@@ -418,6 +474,9 @@ describe('首页 · 复习入口', () => {
     expect(wrongBtn.text()).toContain('1 选择题')
 
     await wrongBtn.trigger('click')
+    await flushPromises()
+    // 经确认弹窗后才真的开考（2026-12 加的开考确认）
+    await wrapper.find('.exam-box__actions .btn--primary').trigger('click')
     await flushPromises()
     expect(router.currentRoute.value.query.review).toBe('wrong')
   })
@@ -526,43 +585,7 @@ describe('首页 · 薄弱项推荐卡（roadmap #13）', () => {
    * 所以它只负责垫样本，不会自己挤上推荐位。
    */
   function withWeakCategory(count = 20, category = '监控告警') {
-    const extra = Array.from({ length: count }, (_, i) => ({
-      id: 1000 + i,
-      type: 'single',
-      category,
-      difficulty: '中等',
-      question: `weak-${i}`,
-      options: [
-        { key: 'A', text: 'a' },
-        { key: 'B', text: 'b' },
-      ],
-      answer: ['A'],
-      explanation: '解析内容足够长，便于通过校验。',
-      tags: ['t'],
-      frequency: '高频',
-    }))
-    bank.questions = [...FIXTURE, ...extra]
-
-    // 垫整体样本：40 道「已刷全对」的填充题
-    const filler = Array.from({ length: 40 }, (_, i) => ({
-      id: 900000 + i,
-      type: 'single',
-      category: '__filler__',
-      difficulty: '简单',
-      question: `filler-${i}`,
-      options: [
-        { key: 'A', text: 'a' },
-        { key: 'B', text: 'b' },
-      ],
-      answer: ['A'],
-      explanation: '解析内容足够长，便于通过校验。',
-      tags: ['t'],
-      frequency: '高频',
-    }))
-    bank.questions = [...bank.questions, ...filler]
-    filler.forEach((q) => study.markKnow(q.id))
-
-    return extra
+    return seedWeakCategory(count, category)
   }
 
   it('整体刷得太少时置灰、不推荐（全新用户不该被说「薄弱」）', async () => {
@@ -685,13 +708,17 @@ describe('首页 · 薄弱项推荐卡（roadmap #13）', () => {
     expect(cat.attributes('style')).toContain('--hue-')
   })
 
-  it('点卡片跳到 review=weak 并带上分类', async () => {
+  it('点卡片先弹确认，确认后跳到 review=weak 并带上分类', async () => {
     withWeakCategory()
     const { wrapper, router } = await mountHome()
     const card = wrapper
       .findAll('.review')
       .find((c) => c.find('.review__title').text().includes('薄弱项推荐'))
     await card.trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value.path).toBe('/')
+
+    await wrapper.find('.exam-box__actions .btn--primary').trigger('click')
     await flushPromises()
     expect(router.currentRoute.value.path).toBe('/practice')
     expect(router.currentRoute.value.query.review).toBe('weak')
@@ -762,5 +789,103 @@ describe('首页 · 间隔复习已下线', () => {
     expect(Object.keys(study.recordOf(4) || {})).not.toContain('dueAt')
     expect(Object.keys(study.recordOf(4) || {})).not.toContain('level')
     expect(raw.dueAt).toBeUndefined()
+  })
+})
+
+/**
+ * 开考前确认（2026-12 用户反馈）。
+ *
+ * 用户的原话：「点击后应该有个要确认的弹窗，不然误触也进去考试了」。
+ *
+ * 首页这三张卡点了就抽 30 题、起 20 分钟倒计时，而卡片是整块可点区域 ——
+ * 滚动时手一滑就进去了。误触代价不是「多翻一页」，是被拽进一场限时考试。
+ */
+describe('首页 · 开考前确认', () => {
+  /** 取刷一刷题区的某张卡（按标题匹配） */
+  const cardBy = (wrapper, title) =>
+    wrapper.findAll('.review').find((c) => c.find('.review__title').text().includes(title))
+
+  it('点每日一刷不会直接跳转，而是弹出确认框', async () => {
+    const { wrapper, router } = await mountHome()
+    await cardBy(wrapper, '每日一刷 30 题').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.find('.exam-mask').exists()).toBe(true)
+    expect(router.currentRoute.value.path).toBe('/')
+  })
+
+  it('确认框写明这一场要考什么、多少题、限多久', async () => {
+    const { wrapper } = await mountHome()
+    await cardBy(wrapper, '每日一刷 30 题').trigger('click')
+    await flushPromises()
+
+    const mask = wrapper.find('.exam-mask')
+    expect(mask.find('.exam-box__title').text()).toBe('开始每日一刷？')
+    const desc = mask.find('.exam-box__desc').text()
+    expect(desc).toContain('30 道选择题')
+    expect(desc).toContain('20 分钟')
+    // 要说清代价，不能只问「确定吗」
+    expect(desc).toContain('作废')
+  })
+
+  it('点「先不开始」留在首页，什么都不发生', async () => {
+    const { wrapper, router } = await mountHome()
+    await cardBy(wrapper, '每日一刷 30 题').trigger('click')
+    await flushPromises()
+
+    const cancel = wrapper.findAll('.exam-box__actions button').find((b) => b.text().includes('先不开始'))
+    await cancel.trigger('click')
+    await flushPromises()
+
+    expect(wrapper.find('.exam-mask').exists()).toBe(false)
+    expect(router.currentRoute.value.path).toBe('/')
+  })
+
+  it('点遮罩空白处也能关掉', async () => {
+    const { wrapper } = await mountHome()
+    await cardBy(wrapper, '每日一刷 30 题').trigger('click')
+    await flushPromises()
+
+    await wrapper.find('.exam-mask').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('.exam-mask').exists()).toBe(false)
+  })
+
+  it('每日复习的说明带上错题本实际题量', async () => {
+    study.markUnknown(4)
+    const { wrapper } = await mountHome()
+    await cardBy(wrapper, '每日复习 30 题').trigger('click')
+    await flushPromises()
+
+    const desc = wrapper.find('.exam-box__desc').text()
+    expect(desc).toContain('错题本')
+    expect(desc).toContain('1 道选择题')
+  })
+
+  it('薄弱项的说明带上分类名', async () => {
+    seedWeakCategory()
+    const { wrapper } = await mountHome()
+    await cardBy(wrapper, '薄弱项推荐').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.find('.exam-box__title').text()).toBe('开始薄弱项自测？')
+    expect(wrapper.find('.exam-box__desc').text()).toContain('监控告警')
+  })
+
+  it('三张卡共用一套确认逻辑，不各写一份', async () => {
+    /**
+     * 早先三种模式各有一条直接 `router.push` 的路径，
+     * 加确认时最容易变成「三处 if 各弹一次」—— 改一处漏两处。
+     * 这里断言三个入口都走到同一个弹窗。
+     */
+    for (const title of ['每日一刷 30 题', '每日复习 30 题', '薄弱项推荐']) {
+      study.markUnknown(4)
+      seedWeakCategory()
+      const { wrapper, router } = await mountHome()
+      await cardBy(wrapper, title).trigger('click')
+      await flushPromises()
+      expect(wrapper.find('.exam-mask').exists()).toBe(true)
+      expect(router.currentRoute.value.path).toBe('/')
+    }
   })
 })
