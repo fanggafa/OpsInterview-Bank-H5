@@ -778,6 +778,41 @@ const showTab = computed(() => TAB_ROUTES.includes(route.path) && !isExam.value)
 > 但语义上「是不是考试页」跟「限不限时」是两件事，将来若有不限时的复习赛，
 > 它同样不该显示 TabBar。
 
+### 入口侧也要一道确认：别让人被误触拽进考试
+
+出口有确认（`onBeforeRouteLeave` → `confirmExit`），入口原先没有：首页三张复习卡
+点了就 `router.push('/practice?review=…')`，直接开考、起 20 分钟倒计时。
+
+卡片是整块可点区域，首页又需要滚动 —— 手一滑就进去了。所以 `HomeView` 加一层
+`pendingExam`：点卡片只记录要进哪个模式，弹窗确认后才真的跳。
+
+```js
+const pendingExam = ref(null)   // null = 没有弹窗；三种模式共用这一个状态
+
+function startReview(kind) {
+  pendingExam.value = kind     // 只记录，不跳转
+}
+function confirmExamStart() {
+  const kind = pendingExam.value
+  if (!kind) return
+  pendingExam.value = null
+  router.push({ path: '/practice', query: { review: kind } })   // weak 另带 category
+}
+```
+
+> **确认框必须写清代价**（题量 / 限时 / 中途退出作废），不能只问「确定吗」。
+> 用户点这张卡是想考试的，他需要确认的是「这一场是不是我想进的那场」，
+> 而不是被问一次「你确定你点了吗」。
+>
+> **三种模式共用一套状态 + 一份文案表**（`EXAM_CONFIRM`），不要各写一个 `ref`
+> 和一段 `if`。它们的弹窗结构完全相同、只有文案不同；拆成三份的结果必然是
+> 改一处漏两处 —— 和上面 `optionStates` 的翻车是同一类错误。
+> 守卫测试因此**遍历三张卡**断言都走到同一个弹窗，而不是分别断言三处各有一个。
+
+用的仍是**页内对话框**，不是 `window.confirm` —— 与退出确认同因：
+微信内置浏览器 / 部分安卓 WebView 下 `confirm` 会静默返回 `false`，
+表现为「点了完全没反应」。
+
 配套的两处细节：
 
 | 位置 | 问题 | 现状 |
