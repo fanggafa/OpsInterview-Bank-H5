@@ -290,22 +290,40 @@ describe('详情页 · 简答题保持原行为', () => {
 })
 
 describe('刷题页 · 选择题', () => {
-  it('选择题按选项渲染，单选给出点击提示而非提交按钮', async () => {
+  it('单选与多选都先选后提交，未选时提交按钮置灰', async () => {
     const { wrapper } = await mountPractice({ category: 'Linux 基础', mode: 'sequential' })
     expect(wrapper.findAll('.option').length).toBeGreaterThan(0)
-    // 单选点选项即判定，操作区显示提示文案
-    expect(wrapper.find('.actions__submit').exists()).toBe(false)
-    expect(wrapper.find('.actions__hint').text()).toContain('点击选项即作答')
+    // 单选不再「点一下即判定」：操作区是一支置灰的提交按钮，不是提示文案
+    const submit = wrapper.find('.actions__submit')
+    expect(submit.exists()).toBe(true)
+    expect(submit.attributes('disabled')).toBeDefined()
+    expect(submit.text()).toContain('提交答案')
+    expect(wrapper.find('.actions__hint').exists()).toBe(false)
     expect(wrapper.findAll('.actions__btn')).toHaveLength(0)
   })
 
-  it('单选点选项即判定并记录', async () => {
+  it('单选选中后可以改选，提交才判定并记录', async () => {
     vi.useFakeTimers()
     try {
       const { wrapper } = await mountPractice({ category: 'Linux 基础', mode: 'sequential' })
+
+      // 先点 A（错误项）：此时不该判定
+      await wrapper.findAll('.option')[0].trigger('click')
+      await wrapper.vm.$nextTick()
+      expect(wrapper.find('.result').exists()).toBe(false)
+      expect(wrapper.findAll('.option')[0].classes()).toContain('option--selected')
+
+      // 改选 B（正确项）：单选是覆盖而不是追加
       await wrapper.findAll('.option')[1].trigger('click')
       await wrapper.vm.$nextTick()
+      expect(wrapper.findAll('.option')[0].classes()).not.toContain('option--selected')
+      expect(wrapper.findAll('.option')[1].classes()).toContain('option--selected')
 
+      // 不改主意就不判定
+      expect(wrapper.find('.result').exists()).toBe(false)
+
+      await wrapper.find('.actions__submit').trigger('click')
+      await wrapper.vm.$nextTick()
       expect(wrapper.find('.result--ok').exists()).toBe(true)
       expect(study.recordOf(1).status).toBe(STATUS.KNOW)
       vi.useRealTimers()
@@ -327,6 +345,7 @@ describe('刷题页 · 选择题', () => {
     try {
       const { wrapper } = await mountPractice({ category: 'Linux 基础', mode: 'sequential' })
       await wrapper.findAll('.option')[1].trigger('click')
+      await wrapper.find('.actions__submit').trigger('click')
       await vi.advanceTimersByTimeAsync(3000)
       await wrapper.vm.$nextTick()
 
@@ -346,6 +365,7 @@ describe('刷题页 · 选择题', () => {
     try {
       const { wrapper } = await mountPractice({ category: 'Linux 基础', mode: 'sequential' })
       await wrapper.findAll('.option')[1].trigger('click')
+      await wrapper.find('.actions__submit').trigger('click')
       await wrapper.vm.$nextTick()
 
       const nextBtn = wrapper.find('.actions__submit')
@@ -365,7 +385,7 @@ describe('刷题页 · 选择题', () => {
     }
   })
 
-  it('多选未选中时操作区显示提交按钮，选中后按钮可用', async () => {
+  it('多选与单选共用提交按钮：未选中时置灰，选中后按钮可用', async () => {
     // 构造只含多选题的队列
     bank.questions = [MULTIPLE]
     const { wrapper } = await mountPractice({ mode: 'sequential' })
@@ -390,13 +410,19 @@ describe('刷题页 · 选择题', () => {
     expect(wrapper.find('.actions__submit').exists()).toBe(false)
   })
 
-  it('键盘 A-D 可选择选项', async () => {
+  it('键盘 A-D 选择、Enter 提交（单选同样适用）', async () => {
     vi.useFakeTimers()
     try {
       const { wrapper } = await mountPractice({ category: 'Linux 基础', mode: 'sequential' })
       window.dispatchEvent(new KeyboardEvent('keydown', { key: 'b' }))
       await wrapper.vm.$nextTick()
 
+      // 按键只选中，不判定
+      expect(wrapper.find('.result').exists()).toBe(false)
+      expect(study.recordOf(1)).toBeFalsy()
+
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }))
+      await wrapper.vm.$nextTick()
       expect(study.recordOf(1).status).toBe(STATUS.KNOW)
       vi.useRealTimers()
     } finally {

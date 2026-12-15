@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter, onBeforeRouteLeave } from 'vue-router'
 import { useBankStore } from '@/stores/bankStore'
 import { buildRetryHint } from '@/utils/retryHint'
@@ -18,6 +18,7 @@ import {
   REVIEW_CHOICE_ONLY,
   TIMED_REVIEW_MODES,
   DAILY_DRILL_LIMIT_SEC,
+  DAILY_DRILL_LIMIT_TEXT,
   WRONG_CLEAR_STREAK,
   SPECIAL_MODE,
   categoryColor,
@@ -46,7 +47,16 @@ import {
   resultToStatus,
 } from '@/utils/question'
 import { useStageSwipe } from '@/composables/useStageSwipe'
+import { attachDragScroll } from '@/utils/gestures'
 import { reviewMeta } from '@/utils/reviewMode'
+import {
+  computeStripLayout,
+  maxFirstIndex,
+  scrollLeftForCursor,
+  scrollLeftFromThumb,
+  snapScrollLeft,
+  thumbGeometry,
+} from '@/utils/qstripLayout'
 import { truncate } from '@/utils/format'
 import { APP_SHA } from '@/utils/version'
 import {
@@ -235,7 +245,21 @@ const wrongStreak = computed(() => {
  */
 const justGraduated = ref(false)
 const progressText = computed(() => `第 ${cursor.value + 1} / ${total.value} 题`)
-const answeredCount = computed(() => Object.keys(roundAnswers.value).length)
+/**
+ * 还差几题没答 —— 交卷确认弹窗要报这个数字。
+ *
+ * 只数「有实际作答」的题：简答题可能只被打开看了答案没自评，
+ * 那种不算答过，跟题号条上的未作答保持一致。
+ */
+const unansweredCount = computed(() => {
+  const done = queue.value.filter((q) => {
+    const snap = roundAnswers.value[q.id]
+    return !!snap && (!!snap.status || (snap.selected && snap.selected.length > 0))
+  }).length
+  return Math.max(0, total.value - done)
+})
+/** 已答数：顶栏进度、退出确认、交卷确认共用这一个口径 */
+const answeredCount = computed(() => Math.max(0, total.value - unansweredCount.value))
 const typeLabel = computed(() => (current.value ? TYPE_LABEL[current.value.type || 'short'] : ''))
 
 /**
@@ -565,6 +589,14 @@ watch([mode, studyMode, category, reviewKind], (next, prev) => {
 
 const timers = new Set()
 
+/**
+ * 正在等待落地的切题定时器；`null` 表示没有在途的切题。
+ * 声明在此处（而不是 `goTo` 旁边）是因为 `clearTimers()` 要先用到它。
+ */
+let slideTimer = null
+/** 在途切题的落点（题干 index）；`-1` 表示没有 */
+let slidePending = -1
+
 function schedule(fn, ms) {
   const t = setTimeout(() => {
     timers.delete(t)
@@ -574,9 +606,21 @@ function schedule(fn, ms) {
   return t
 }
 
+/**
+ * 清空所有在途定时器。
+ *
+ * **必须连带把切题动画收尾**：切题的落地动作就挂在一个定时器上，
+ * 清掉定时器却不管 `animating` / `slideDir`，页面就永久停在
+ * 「滑动中」——题卡 `opacity: 0`，点什么都切不动，只能刷新。
+ * 这是用户报的「下一题点太快卡黑屏」的成因，所以复位写在这里，
+ * 而不是指望每个调用方都记得手动补一次。
+ */
 function clearTimers() {
   timers.forEach((t) => clearTimeout(t))
   timers.clear()
+  slideTimer = null
+  slidePending = -1
+  resetSlide()
 }
 
 // ---------- 导航 ----------
@@ -611,38 +655,87 @@ function persistProgress() {
   })
 }
 
+/**
+ * 切题动画的「落地」与「复位」。
+ *
+ * 抽出 `commitSlide` / `resetSlide` 是因为它们各有**三条**调用路径，
+ * 任何一条漏掉，页面就会永久停在 `animating = true` / `stage--left` 上 ——
+ * 题卡 `opacity: 0` 却再也切不动，正是用户报的「卡黑屏」。
+ */
+function resetSlide() {
+  animating = false
+  slideDir.value = ''
+}
+
+/** 把某一题的作答态装载到当前屏（切题动画落地那一刻做的事） */
+function commitSlide(index) {
+  cursor.value = index
+  /**
+   * 切题后的答案展开状态，三种场景：
+   * - **回顾态**（从结果页点进来逐题看）：一律展开。
+   *   用户在这一屏就是**专门看解析**的，滑到哪一题都该直接看到答案；
+   *   早先这里按 studyMode 走，于是「第一题展开了、滑到第二题又收起」。
+   * - 背题模式：每道都直接展开。
+   * - 其余（做题中）：收起，先自己答。
+   */
+  expanded.value = reviewing.value || studyMode.value === 'memorize'
+  // 「刚刚移出错题本」只属于上一道题，切题即失效
+  justGraduated.value = false
+  /**
+   * 恢复这题已有的作答，而不是一律清空。
+   *
+   * 早先这里无条件 resetChoice()，导致「答完 A 进 B、右滑回 A」时
+   * A 变成未作答的空题，要重做一遍 —— 用户实际报过的 bug。
+   */
+  restoreChoice(queue.value[index])
+  persistProgress()
+  // 切题也要更新会话快照，否则刷新会回到旧位置
+  savePracticeSession()
+}
+
+/**
+ * 跳到第 index 题。
+ *
+ * 动画是「先把当前屏淡出（`slideDir` 挂上 `stage--left/right`），
+ * 180ms 后换题并复位」。这个 180ms 的落地动作就挂在定时器上，
+ * 所以它必须和 `clearTimers()` 协同 —— 见那边的说明。
+ */
 function goTo(index) {
-  if (animating || !total.value) return
+  if (!total.value) return
   if (index < 0 || index >= total.value) return
+  /**
+   * 切题途中又点「下一题」：**先把在途那一次落地，再接新的**。
+   *
+   * 这是「下一题点太快卡黑屏」的真凶。早先这里是
+   * `if (animating) return`，而 `continueNext()` 会先 `clearTimers()`
+   * 把上一次的落地定时器清掉 —— 于是第二次点击既没能推进（被挡回），
+   * 又让那一次落地永远不会发生：`animating` 永远是 `true`、
+   * `slideDir` 永远是 `'left'`，题卡停在 `opacity: 0`，
+   * 此后的每一次点击都撞在 `animating` 上，只能刷新。
+   *
+   * 现在先补落地（连点表现为一路往前翻，不会吞掉中间的题），
+   * 再复位动画状态、重新起一次。
+   */
+  if (slideTimer !== null) {
+    clearTimeout(slideTimer)
+    timers.delete(slideTimer)
+    slideTimer = null
+    if (slidePending >= 0) commitSlide(slidePending)
+  }
+  slidePending = -1
+  resetSlide()
+
+  if (index === cursor.value) return
 
   animating = true
   slideDir.value = index > cursor.value ? 'left' : 'right'
+  slidePending = index
 
-  schedule(() => {
-    cursor.value = index
-    /**
-     * 切题后的答案展开状态，三种场景：
-     * - **回顾态**（从结果页点进来逐题看）：一律展开。
-     *   用户在这一屏就是**专门看解析**的，滑到哪一题都该直接看到答案；
-     *   早先这里按 studyMode 走，于是「第一题展开了、滑到第二题又收起」。
-     * - 背题模式：每道都直接展开。
-     * - 其余（做题中）：收起，先自己答。
-     */
-    expanded.value = reviewing.value || studyMode.value === 'memorize'
-    // 「刚刚移出错题本」只属于上一道题，切题即失效
-    justGraduated.value = false
-    /**
-     * 恢复这题已有的作答，而不是一律清空。
-     *
-     * 早先这里无条件 resetChoice()，导致「答完 A 进 B、右滑回 A」时
-     * A 变成未作答的空题，要重做一遍 —— 用户实际报过的 bug。
-     */
-    restoreChoice(queue.value[index])
-    slideDir.value = ''
-    persistProgress()
-    // 切题也要更新会话快照，否则刷新会回到旧位置
-    savePracticeSession()
-    animating = false
+  slideTimer = schedule(() => {
+    slideTimer = null
+    slidePending = -1
+    commitSlide(index)
+    resetSlide()
   }, 180)
 }
 
@@ -663,7 +756,13 @@ function restoreChoice(q) {
     return
   }
   selected.value = snap.selected ? snap.selected.slice() : []
-  submitted.value = true
+  /**
+   * `submitted` 在这里的语义是「已定格」：判定过、选项该锁住。
+   *
+   * 考试卷的中途选择只有 `selected`、没有 `status`（对错要到交卷才算），
+   * 所以不能无脑置 true —— 那会让回到旧题时选项变灰、改不了答案。
+   */
+  submitted.value = !!snap.status
   passed.value = snap.status === STATUS.KNOW
 }
 
@@ -677,9 +776,21 @@ function restoreChoice(q) {
  */
 const { text: boundaryHint, flashFirst, flashLast } = useSwipeBoundaryToast()
 
+/**
+ * 前后翻页的起点：有在途切题时从它的落点算，否则从当前屏算。
+ *
+ * 连按方向键 / 快速滑动时，第一下之后 `cursor` 还没变（要等 180ms 落地），
+ * 每一步都按 `cursor ± 1` 算会算出同一个目标 —— 表现为「狂按只走一题」。
+ */
+function stepFrom(delta) {
+  const base = slidePending >= 0 ? slidePending : cursor.value
+  return { base, target: base + delta }
+}
+
 function next() {
-  if (cursor.value < total.value - 1) {
-    goTo(cursor.value + 1)
+  const { base, target } = stepFrom(1)
+  if (base < total.value - 1) {
+    goTo(target)
     return
   }
   // 已经是最后一题：给提示而不是静默不动
@@ -687,8 +798,9 @@ function next() {
 }
 
 function prev() {
-  if (cursor.value > 0) {
-    goTo(cursor.value - 1)
+  const { base, target } = stepFrom(-1)
+  if (base > 0) {
+    goTo(target)
     return
   }
   // 已经是第一题：给提示而不是静默不动
@@ -851,7 +963,75 @@ function clearPracticeSession() {
   removeSessionJSON(STORAGE_KEYS.PRACTICE_SESSION)
 }
 
+/**
+ * 考试卷结算：把本轮每个「只选了没判」的草稿判成对/错并记账。
+ *
+ * 逐题口径：
+ * - 有选择 → `judgeChoice` 判对错，`study.markKnow/markUnknown` 记一次；
+ * - 没选择（跳过 / 超时没答）→ 卷面上记为 unknown（成绩单要算错），
+ *   但**不碰 study** —— 没答不等于答错，不该被塞进错题本。
+ *   早先未答只在 `roundSummary` 里按分母补足，没有污染错题本，
+ *   这条口径必须保持不变：超时交卷一轮就变成往错题本灌 25 道题。
+ *
+ * **幂等**：已带 `status` 的题不再重复结算（超时交卷后再点一次交卷、
+ * 或者简答题自己 `mark()` 过的题，都不会被记第二遍）。
+ */
+function gradePaper() {
+  const next = { ...roundAnswers.value }
+  // 当前这题如果正好在本次结算里毕业，题卡上的「已移出错题本」提示要接住
+  const currentId = current.value ? current.value.id : null
+  queue.value.forEach((q) => {
+    const snap = next[q.id]
+    if (snap && snap.status) return
+
+    if (snap && snap.selected && snap.selected.length) {
+      const s = resultToStatus(judgeChoice(q, snap.selected))
+      const res = s === STATUS.KNOW ? study.markKnow(q.id) : study.markUnknown(q.id)
+      if (q.id === currentId) justGraduated.value = !!res?.graduated
+      next[q.id] = { status: s, selected: snap.selected.slice() }
+      return
+    }
+
+    // 没答：卷面算错（成绩单分母不变），但不进错题本
+    next[q.id] = { status: STATUS.UNKNOWN, selected: [] }
+  })
+  roundAnswers.value = next
+}
+
+/**
+ * 交卷前的确认。
+ *
+ * 不是为了多一次点击，是为了防误触：手机上「交卷」和「下一题」并排，
+ * 一手滑就整卷结束、成绩单立刻盖住题目，退不回去。
+ * 弹窗里带上「已答 N / 共 M」，让用户自己判断该不该交。
+ */
+const confirmSubmitPaper = ref(false)
+
+function askSubmitPaper() {
+  confirmSubmitPaper.value = true
+}
+
+function submitPaperYes() {
+  confirmSubmitPaper.value = false
+  clearTimers()
+  finish()
+}
+
+function submitPaperNo() {
+  confirmSubmitPaper.value = false
+}
+
 function finish() {
+  /**
+   * 考试卷：**交卷这一刻才结算对错**。
+   *
+   * 平时点选项只记「选了哪几个」（`recordChoiceDraft`），不写 status ——
+   * 否则每改一次答案就重复累加 `times/right/wrong`，错题本也会被中途改写。
+   * 这里一次性把整卷判完：超时自动交卷和用户主动交卷走的是同一条路，
+   * 不会出现「超时交卷的题全算没答」。
+   */
+  if (isDrill.value && !reviewing.value) gradePaper()
+
   finished.value = true
   cursor.value = Math.max(0, total.value - 1)
   // 交卷即停表：倒计时和「用时」都不该再走
@@ -871,6 +1051,22 @@ function finish() {
 }
 
 // ---------- 简答题自评 ----------
+
+/**
+ * 当前题的自评状态（`know` / `unknown` / 空串）。
+ *
+ * 模板里「不会 / 会」两个按钮靠它打 `--on` 高亮，表示这题已经表过态了。
+ *
+ * 早先模板写了 `status === 'know'` 但脚本里**根本没有这个变量** ——
+ * Vue 只在控制台报警（「Property status was accessed during render but is
+ * not defined on instance」），界面上表现为：点了「会」，按钮不会亮，
+ * 也看不出刚才点的是哪个。补齐定义即可，逻辑本来就该是这样。
+ */
+const status = computed(() => {
+  const q = current.value
+  if (!q) return ''
+  return roundAnswers.value[q.id]?.status || ''
+})
 
 function mark(s) {
   const q = current.value
@@ -892,20 +1088,100 @@ function mark(s) {
 
 // ---------- 选择题作答 ----------
 
+/**
+ * 点选项就是作答（2026-12 改，用户明确要求）。
+ *
+ * ## 考试卷（每日一刷 / 每日复习）与普通刷题是两条路
+ *
+ * 考试卷的语义是**卷子**：选中即落笔，可以随时跳到别的题，交卷前想改几遍都行。
+ * 所以这里：
+ * - 不判定、不锁死（`submitted` 始终 false，`ChoiceOptions` 因此不禁用选项）；
+ * - 只把「选了哪几个」写进本轮快照，题号条据此变色；
+ * - 不碰 `study.markKnow/markUnknown` —— 对错要到交卷时统一结算，
+ *   否则每改一次选择就重复记一次 `times/right/wrong`，错题本还会提前被改写。
+ *
+ * 普通刷题（非考试）仍然是「先选 → 提交答案 → 锁定并看解析」：
+ * 它不是卷子，是一题一题的练习，用户在那里的预期是「答完立刻知道对不对」。
+ *
+ * ## 为什么早先不是这样
+ *
+ * 早先那版把两种模式统一成「先选 → 点提交答案」，考试里于是就出现了
+ * 「没提交就不能去下一题」「题号条要提交了才变色」的怪现象 ——
+ * 真实考试不要求你先按一个确认键才允许翻页。用户否掉了那版。
+ */
 function onSelect(key) {
-  if (submitted.value || !current.value) return
+  const q = current.value
+  if (!q) return
+  // 交卷后（成绩单 / 逐题回顾）题目只读
+  if (reviewing.value || finished.value) return
+
+  if (isDrill.value) {
+    selected.value = multiple.value
+      ? toggleOption(selected.value, key)
+      : answerSingle(q, key).selected
+    recordChoiceDraft(q)
+    return
+  }
+
+  if (submitted.value) return
   if (multiple.value) {
     selected.value = toggleOption(selected.value, key)
-  } else {
-    const res = answerSingle(current.value, key)
-    selected.value = res.selected
-    commitResult(res.passed)
+    return
   }
+  // 单选：直接覆盖，`answerSingle` 负责归一化成单元素数组
+  selected.value = answerSingle(q, key).selected
 }
 
-function submitMultiple() {
+/**
+ * 把考试卷当前的选择写进本轮快照（不判定）。
+ *
+ * 两道题之间共用 `selected`，所以每次点选都要落一次 —— 中途切题、
+ * 下拉刷新、退出重进都靠它恢复。多选全部取消时删掉这条记录，
+ * 让题号条回到「未作答」：用户取消选择就等于这题还没答。
+ */
+function recordChoiceDraft(q) {
+  const next = { ...roundAnswers.value }
+  if (!selected.value.length) {
+    delete next[q.id]
+  } else {
+    next[q.id] = {
+      // 考试中不记录对错（交卷时统一结算）；简答题自评过的保留原状态
+      status: next[q.id]?.status || '',
+      selected: selected.value.slice(),
+    }
+  }
+  roundAnswers.value = next
+  // 每答一题就落快照：刷新后能接着答，而不是从头再来
+  savePracticeSession()
+}
+
+/** 「提交答案」：普通刷题的单选/多选共用（考试卷没有这一步） */
+function submitAnswer() {
   if (!selected.value.length || !current.value) return
   commitResult(judgeChoice(current.value, selected.value))
+}
+
+/**
+ * 题卡的客观状态：给底部操作区与题号条共用。
+ *
+ * - `done`：本题已作答（本轮有记录），题号条据此上色
+ * - `answered`：已提交，底部要显示「下一题 →」而不是「提交答案」
+ * 两者在同一轮里通常一致，但回顾态（`reviewing`）下 `answered` 恒为真而
+ * `done` 只反映当时是否真的答过 —— 分开命名是为了不把两件事混成一个变量。
+ */
+const answeredIds = computed(() => new Set(Object.keys(roundAnswers.value)))
+
+/**
+ * 题号条用的「这题答过没有」。
+ *
+ * 单独抽成函数是为了**统一 id 的类型**：`roundAnswers` 是对象，
+ * 键一律是字符串（`11` 存进去也变 `'11'`）；而 `q.id` 在数据里是数字。
+ * 直接 `set.has(q.id)` 永远查不到 —— 表现为「答完了格子不变色」。
+ *
+ * 不走 `computed` 缓存：一轮 25 题、每次切题重算一遍也就 25 次 `has`。
+ */
+function isAnswered(q) {
+  return answeredIds.value.has(String(q.id))
 }
 
 function commitResult(isPassed) {
@@ -951,11 +1227,70 @@ function commitResult(isPassed) {
    */
 }
 
+/**
+ * 「下一题」的起点：有在途切题时**从它的落点算**，而不是从当前屏算。
+ *
+ * 连点「下一题」时，第一下之后 `cursor` 还没变（要等 180ms 落地），
+ * 若每次都按 `cursor + 1` 算，第二下算出来的目标和第一下相同，
+ * 表现为「狂点半天只前进一题」。用户抱怨的「点太快」正是这种。
+ */
+function nextIndexFrom() {
+  return (slidePending >= 0 ? slidePending : cursor.value) + 1
+}
+
 /** 选择题「下一题」手动跳过等待 */
 function continueNext() {
-  clearTimers()
-  if (cursor.value >= total.value - 1) finish()
-  else goTo(cursor.value + 1)
+  /**
+   * **不在这里 `clearTimers()`**。
+   *
+   * 早先它在最前面清表，把正在等落地的切题定时器一起清掉了，
+   * 于是连点时页面卡在「滑动中」（`opacity: 0`）且再也切不动 ——
+   * 用户报的「下一题点太快，整个页面直接卡黑屏了」。
+   * 现在收尾交给 `goTo()` 自己处理（它会先把在途那一次落地），
+   * 这里只在真正要结束本轮时才清。
+   */
+  /**
+   * 考试卷的「下一题」**只是翻页**，到末题就停住。
+   *
+   * 早先末题这支按钮兼任「完成本轮」，点一下就出成绩单 ——
+   * 考试里没有「答到最后一题自动交卷」这种事，交卷是用户的决定。
+   * 现在它永远是「下一题 →」，末题置灰；交卷是旁边那支独立按钮。
+   */
+  if (isDrill.value && !reviewing.value) {
+    if (cursor.value >= total.value - 1) {
+      flashLast()
+      return
+    }
+    goTo(nextIndexFrom())
+    return
+  }
+
+  if (cursor.value >= total.value - 1) {
+    clearTimers()
+    finish()
+  } else {
+    goTo(nextIndexFrom())
+  }
+}
+
+/**
+ * 考试卷第底部的「上一题」。
+ *
+ * 与 `continueNext()` 对称，但**只服务考试卷**：普通刷题的底部按钮
+ * 在未判定前是「提交答案」，没有回退这一步 —— 那里的「上一题」走
+ * 左滑 / ← 键 / 题号条，语义上是「回去看已判定过的题」，不该和
+ * 提交按钮抢同一个位置。
+ *
+ * 起点同样优先取在途落点（`stepFrom` 的 `base`），否则连点「上一题」
+ * 会和连点「下一题」一样卡在同一个目标上。
+ */
+function continuePrev() {
+  const { base, target } = stepFrom(-1)
+  if (base <= 0) {
+    flashFirst()
+    return
+  }
+  goTo(target)
 }
 
 // ---------- 其它 ----------
@@ -1094,15 +1429,26 @@ function onKeydown(e) {
     return
   }
 
-  // 选择题：A-D 选择、Enter 提交多选
+  // 选择题：A-D 选择、Enter 提交（考试卷里 Enter 只是翻页）
   const key = e.key.toUpperCase()
   const optionKeys = (current.value.options || []).map((o) => o.key)
   if (optionKeys.includes(key)) {
     e.preventDefault()
     onSelect(key)
-  } else if (e.key === 'Enter' && multiple.value && !submitted.value) {
+  } else if (e.key === 'Enter' && isDrill.value) {
+    // 考试卷没有「提交答案」这一步，Enter 改为「翻到下一题」
     e.preventDefault()
-    submitMultiple()
+    continueNext()
+  } else if (e.key === 'Enter' && !submitted.value) {
+    /**
+     * Enter 提交对**单选也生效**（2026-12）。
+     *
+     * 单选改成「先选后提交」之后，键盘流也需要一个确认键 ——
+     * 否则选中 A 之后只能去点底部的按钮，纯键盘用户被卡住。
+     * 多选原有行为不变。
+     */
+    e.preventDefault()
+    submitAnswer()
   } else if (e.key === 'ArrowRight' && submitted.value) {
     e.preventDefault()
     continueNext()
@@ -1112,6 +1458,405 @@ function onKeydown(e) {
 // ---------- 滑动手势 ----------
 
 const stageRef = ref(null)
+
+/**
+ * 题号条的容器。
+ *
+ * 用途只有一个：切题后把当前格子滚进可视区。
+ * 25 题的条子不可能全部塞进手机宽度，用户跳到第 20 题之后，
+ * 若条子不跟着走，下一次看到的就是一堆「已经划过去」的旧题号。
+ */
+const stripRef = ref(null)
+/** 外层行（条子 + 交卷）的引用：量的是它的宽度，不是条子的 */
+const stripBarRef = ref(null)
+/** 滑动栏的轨道：可见的横向滚动条，滑块位置由它反推 */
+const scrollbarRef = ref(null)
+
+/**
+ * 条子的实测排版（格宽 / 间距 / 一屏几整格）。
+ *
+ * 为什么要算：用户报了「11 显示不全」，然后自己给出了答案
+ * 「就显示 10 题吧…交卷横向可以做大一点，做到 11 左边框线的位置」。
+ * 半格的根因是滚动区宽度 = 剩下的所有宽度，而格子是固定 30px + 6px 间距，
+ * 除不尽就必然切在第 11 格中间。CSS 的 flex / grid 摊的是缝隙，
+ * 没有「整格」这个概念，所以只能量到实际宽度后用 JS 解出整格数。
+ * 计算本身在 `utils/qstripLayout.js`，那里有完整推导，也能单测。
+ */
+const stripLayout = ref(null)
+
+/**
+ * 量一次宽度并重算排版。
+ *
+ * 量 `.qstrip-bar`（整行）而不是 `.qstrip`（滚动区）：
+ * 条子自己的宽度就是这里算出来的结果，拿它当输入会自我循环。
+ */
+function measureStrip() {
+  const bar = stripBarRef.value
+  const el = stripRef.value
+  if (!bar || !el) return
+  // jsdom 没有布局，clientWidth 恒为 0；返回 null 让调用方退回纯 CSS 表现
+  const width = bar.clientWidth
+  if (!width) return
+  // 题号到三位数后格子会被内容撑宽，实测一格才能保证最右一格不被切
+  const firstCell = typeof el.querySelector === 'function' ? el.querySelector('.qstrip__cell') : null
+  const cellW = firstCell && typeof firstCell.getBoundingClientRect === 'function'
+    ? firstCell.getBoundingClientRect().width
+    : 0
+  const next = computeStripLayout(width, total.value, {
+    submit: isDrill.value && !reviewing.value,
+    cell: cellW,
+  })
+  const prev = stripLayout.value
+  if (
+    prev &&
+    next &&
+    prev.cell === next.cell &&
+    prev.gap === next.gap &&
+    prev.visible === next.visible &&
+    prev.width === next.width &&
+    prev.submit === next.submit
+  ) {
+    return // 没变就别写，否则每次滚动都触发一次重排
+  }
+  stripLayout.value = next
+  nextTick(() => {
+    syncStripScroll()
+    updateStripFade()
+    measureScrollbar()
+  })
+}
+
+/** 视口变化：先重算排版，再校正滚动位置与渐隐 */
+function onViewportResize() {
+  measureStrip()
+  updateStripFade()
+  // 轨道宽度跟视口一起变，滑块长度要重算
+  nextTick(measureScrollbar)
+}
+
+/**
+ * 把条子的滚动位置对齐到整格。
+ *
+ * 两个时机调：
+ * 1. **切题后** —— 当前题滚出视野才挪屏，且挪整屏（不把当前题怼到左边缘，
+ *    那样看不出上下文）；
+ * 2. **手指拖完松手后**（`@scrollend`，以及无 `scrollend` 的浏览器的防抖兜底）——
+ *    随便拖到哪儿都吸附到最近的格线，停手时永远不出现半格。
+ *
+ * 这就是用户要的「滑动条」手感：从第 25 题往回拖，一路可以拖到第 1 题，
+ * 停在哪一格就以那一格为屏首。
+ */
+function snapStrip() {
+  const el = stripRef.value
+  const layout = stripLayout.value
+  if (!el || !layout || typeof el.scrollLeft !== 'number') return
+  const target = snapScrollLeft(el.scrollLeft, layout, total.value)
+  if (Math.abs(target - el.scrollLeft) > 0.5) el.scrollLeft = target
+  // scrollLeft 被浏览器取整/吸附过，滑块位置要跟着落到同一个值
+  syncScrollbar()
+}
+
+/** 切题后让当前题落在视野内（只在真的滚出去时挪，且挪整屏） */
+function syncStripScroll() {
+  const el = stripRef.value
+  const layout = stripLayout.value
+  if (!el || !layout || typeof el.scrollLeft !== 'number') return
+  const target = scrollLeftForCursor(cursor.value, el.scrollLeft, layout, total.value)
+  if (Math.abs(target - el.scrollLeft) > 0.5) el.scrollLeft = target
+  syncScrollbar()
+}
+
+/** 滚动结束的防抖兜底：不支持 `scrollend` 的浏览器靠它吸附 */
+let snapTimer = null
+
+/**
+ * 滑动栏的实测轨道宽度与当前滑块几何。
+ *
+ * 用户原话：「滑动太生硬了，搞成滑动栏吧」。
+ * 前两轮只做到「按住格子能拖」，没有任何可见提示：看不出右边还有题、
+ * 不知道自己滑到哪、更不能一把拉到底。这条可见滑块一次解决三件事。
+ */
+const scrollbarTrack = ref(0)
+const scrollbarLeft = ref(0)
+/** 悬浮/拖动时高亮滑块 */
+const scrollbarActive = ref(false)
+
+/**
+ * 当前滑块几何（一屏装完时为 null）。
+ *
+ * 轨道宽度优先用实测值；还没量到时退回条子的排版宽度
+ * （两者本来就同宽），这样滑块**首帧就有几何**，
+ * 不会出现「栏出来了但滑块是空的」那一下闪烁。
+ */
+const thumb = computed(() =>
+  thumbGeometry(
+    scrollbarTrack.value || stripLayout.value?.width || 0,
+    stripLayout.value,
+    total.value,
+    scrollbarLeft.value
+  )
+)
+
+/**
+ * 要不要渲染滑动栏 —— 唯一判据是「条子确实溢出了」。
+ *
+ * 这里**不能**依赖 `thumb`：滑块几何要轨道宽度，轨道宽度又要量
+ * 一个只有渲染出来才存在的元素 —— 先判 `thumb` 就成了死循环，
+ * 元素永远不出现（当初那版就是这么哑掉的）。
+ * 溢出与否是纯布局问题（`maxFirstIndex > 0`），不量 DOM 也知道。
+ */
+const showScrollbar = computed(() => !!stripLayout.value && maxFirstIndex(stripLayout.value, total.value) > 0)
+
+/** 量一次轨道宽度（它和条子同宽，但独立量，避免跟 `--qstrip-width` 耦合） */
+function measureScrollbar() {
+  const el = scrollbarRef.value
+  if (!el || typeof el.clientWidth !== 'number' || !el.clientWidth) {
+    scrollbarTrack.value = 0
+    return
+  }
+  scrollbarTrack.value = el.clientWidth
+}
+
+/**
+ * 滑动栏一出现就量轨道宽度。
+ *
+ * 不能只靠 `measureStrip()` 里那次 `measureScrollbar()`：
+ * 那一次跑的时候 `showScrollbar` 可能刚变 true、元素还没上屏，
+ * `scrollbarRef` 是 `null`，轨道宽度就永远是 0，滑块永远不显示。
+ */
+watch(showScrollbar, (on) => {
+  if (on) nextTick(measureScrollbar)
+})
+
+/**
+ * 拖动滑块：把滑块左边缘换算回条子的 `scrollLeft`。
+ *
+ * 用 `pointercapture` 而不是全局监听：手/鼠标滑出轨道也不断线，
+ * 且松手自动收尾，不会漏掉 `pointerup` 让滑块粘在指针上。
+ */
+let thumbDrag = null
+
+function onThumbDown(e) {
+  if (e.pointerType === 'mouse' && e.button !== 0) return
+  const el = scrollbarRef.value
+  const g = thumb.value
+  if (!el || !g) return
+  e.preventDefault()
+  scrollbarActive.value = true
+  thumbDrag = {
+    pointerId: e.pointerId,
+    grabX: e.clientX - (el.getBoundingClientRect().left + g.thumbLeft),
+    track: el.getBoundingClientRect().left,
+    width: g.thumbWidth,
+  }
+  if (typeof e.target.setPointerCapture === 'function') {
+    e.target.setPointerCapture(e.pointerId)
+  }
+}
+
+function onThumbMove(e) {
+  if (!thumbDrag || e.pointerId !== thumbDrag.pointerId) return
+  const travel = scrollbarTrack.value - thumbDrag.width
+  if (travel <= 0) return
+  const wantLeft = e.clientX - thumbDrag.track - thumbDrag.grabX
+  const left = Math.min(Math.max(wantLeft, 0), travel)
+  const target = scrollLeftFromThumb(
+    scrollbarTrack.value,
+    stripLayout.value,
+    total.value,
+    left,
+    thumbDrag.width
+  )
+  const el = stripRef.value
+  if (el && typeof el.scrollLeft === 'number') el.scrollLeft = target
+}
+
+function onThumbUp(e) {
+  if (!thumbDrag || e.pointerId !== thumbDrag.pointerId) return
+  thumbDrag = null
+  scrollbarActive.value = false
+  if (typeof e.target.releasePointerCapture === 'function') {
+    try {
+      e.target.releasePointerCapture(e.pointerId)
+    } catch {
+      /* 已经释放过，忽略 */
+    }
+  }
+  snapStrip()
+}
+
+/**
+ * 点轨道空白处：把滑块中心移到点击处（一步跳过去，而不是翻一屏）。
+ *
+ * 手机上轨道只有十几像素高，点空白是最省力的用法 ——
+ * 用户要「滑动栏」，指的就是这种滚动条式交互。
+ */
+function onTrackDown(e) {
+  const el = scrollbarRef.value
+  const g = thumb.value
+  if (!el || !g) return
+  const rect = el.getBoundingClientRect()
+  const x = e.clientX - rect.left
+  // 点在滑块自己身上交给 onThumbDown，不然会先跳一下再跟着拖
+  if (x >= g.thumbLeft && x <= g.thumbLeft + g.thumbWidth) return
+  const left = Math.min(Math.max(x - g.thumbWidth / 2, 0), rect.width - g.thumbWidth)
+  const target = scrollLeftFromThumb(el.clientWidth, stripLayout.value, total.value, left, g.thumbWidth)
+  const strip = stripRef.value
+  if (strip && typeof strip.scrollLeft === 'number') strip.scrollLeft = target
+  snapStrip()
+}
+
+function onStripScroll() {
+  updateStripFade()
+  syncScrollbar()
+  if (snapTimer) clearTimeout(snapTimer)
+  snapTimer = setTimeout(snapStrip, 140)
+}
+
+/** 把条子的 `scrollLeft` 反映到滑块位置上 */
+function syncScrollbar() {
+  const el = stripRef.value
+  if (!el || typeof el.scrollLeft !== 'number') return
+  if (!scrollbarTrack.value) measureScrollbar()
+  scrollbarLeft.value = el.scrollLeft
+}
+
+function onStripScrollEnd() {
+  if (snapTimer) clearTimeout(snapTimer)
+  snapStrip()
+  syncScrollbar()
+}
+
+/**
+ * 条子的尺寸监听。
+ *
+ * `window.resize` 只覆盖视口变化；方向切换、字体加载、交卷按钮出现/消失
+ * 都会让整行宽度变而视口不变，光靠 resize 会漏，那就又切半格了。
+ */
+let stripObserver = null
+function watchStripSize() {
+  if (stripObserver || typeof ResizeObserver === 'undefined') return
+  const bar = stripBarRef.value
+  if (!bar) return
+  stripObserver = new ResizeObserver(() => measureStrip())
+  stripObserver.observe(bar)
+}
+
+/**
+ * 条子的**拖动滚动**绑定。
+ *
+ * `overflow-x: auto` 在桌面浏览器里用鼠标拖是不滚的（原生拖拽滚动只给触摸
+ * 和触控板），而这里又把滚动条藏了 —— 于是鼠标用户完全没有横滑手段，
+ * 拖上去 `scrollLeft` 一动不动。用户原话：「滑动呢？滑不了啊」。
+ *
+ * 三星手机那种触摸场景本来就能原生横滚，`attachDragScroll` 内部会跳过触摸，
+ * 不跟浏览器抢。
+ *
+ * 松手后要吸附：拖动过程中不能让位（那会跟手），只能等 `pointerup`。
+ */
+let detachStripDrag = null
+function watchStripDrag() {
+  if (detachStripDrag) return
+  const el = stripRef.value
+  if (!el) return
+  detachStripDrag = attachDragScroll(el, { onEnd: snapStrip })
+}
+
+/**
+ * 条子元素出现/消失时重绑拖动。
+ *
+ * 不能在 `onMounted` 里只绑一次：题卡是 `v-else-if="current"`，
+ * 首帧题库还没读完，`.qstrip` 根本不存在，`stripRef` 是 `null`，
+ * 那一次绑定就静默丢失了 —— 之后元素再出现也没人补绑。
+ * 表现正是「条子看得见，但鼠标拖不动」。
+ */
+watch(stripRef, () => {
+  if (detachStripDrag) {
+    detachStripDrag()
+    detachStripDrag = null
+  }
+  nextTick(watchStripDrag)
+})
+
+/*
+ * 题目数量 / 交卷按钮一出现就重算。
+ *
+ * 首帧挂载时 `queue` 常常还是空的（题库异步读），`computeStripLayout`
+ * 对 `total = 0` 返回 `null`，条子就退回纯 CSS。之后再没人叫它 ——
+ * `.qstrip-bar` 的宽度一点没变，ResizeObserver 不会回调。
+ * 所以必须由「题数」和「这一行有没有交卷」来触发。
+ */
+watch(
+  () => [total.value, isDrill.value && !reviewing.value],
+  () => nextTick(measureStrip)
+)
+
+/**
+ * 把当前题号滚到条子中间附近。
+ *
+ * 用 `scrollIntoView({ inline: 'center' })` 而不是手算 scrollLeft：
+ * 格子的实际宽度由字号和内边距决定（两位数题号更宽），
+ * 手算就得在这里复制一份排版常数，改样式必漏。
+ *
+ * `block: 'nearest'` 是必须的 —— 默认 `block: 'start'` 会把整个页面
+ * 竖向滚一下，题号条自己就把题目顶出了屏幕。
+ *
+ * jsdom 没有布局也没有 `scrollIntoView`，测试挂载时这里必须安然跳过；
+ * 真机上 `scrollIntoView` 一定存在，所以只判存在性，不做降级垫片。
+ */
+function scrollStripToCursor() {
+  // 有实测排版时走整格对齐（不会切半格）；没有（jsdom）再退回 scrollIntoView
+  if (stripLayout.value) {
+    syncStripScroll()
+    return
+  }
+  const el = stripRef.value
+  if (!el || typeof el.querySelector !== 'function') return
+  const cell = el.querySelector('.qstrip__cell--on')
+  if (!cell || typeof cell.scrollIntoView !== 'function') return
+  cell.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'auto' })
+}
+
+watch(cursor, () => {
+  // 等 v-for 把 `--on` 类打上去再滚，否则查到的是上一题
+  nextTick(() => {
+    scrollStripToCursor()
+    updateStripFade()
+  })
+})
+
+/**
+ * 条子两端要不要加「还有更多」的渐隐提示。
+ *
+ * 早先它还兼职遮半格：用户报了「题号条会有只显示半个的情况」，
+ * 那时切边没法避免（滚动区宽度除不尽），只好把切到的那半格淡出，
+ * 让它读起来是「往那边还有」而不是「画错了」。
+ *
+ * **现在半格本身已经不出现了** —— `measureStrip()` 把条子宽度取成整数格，
+ * 右边缘永远落在格线上。遮罩因此降级为纯粹的进度提示：
+ * 哪一侧还有没滚到的格子就淡一下。仍然保留，因为它比任何文字都直接。
+ *
+ * 左右各判一次：初始状态右边有、滑到末尾时左边有。
+ */
+const stripFade = ref({ before: false, after: false })
+
+function updateStripFade() {
+  const el = stripRef.value
+  if (!el || typeof el.scrollLeft !== 'number') return
+  const max = el.scrollWidth - el.clientWidth
+  if (max <= 1) {
+    // 一屏装得下：两侧都不切边，不该有任何遮罩
+    if (stripFade.value.before || stripFade.value.after) {
+      stripFade.value = { before: false, after: false }
+    }
+    return
+  }
+  const before = el.scrollLeft > 1
+  const after = el.scrollLeft < max - 1
+  if (before !== stripFade.value.before || after !== stripFade.value.after) {
+    stripFade.value = { before, after }
+  }
+}
 
 /**
  * 左右滑动切题。
@@ -1131,10 +1876,28 @@ useStageSwipe(stageRef, {
 
 onMounted(() => {
   window.addEventListener('keydown', onKeydown)
+  // 首屏要测量：条子宽度是算出来的，量不到就不知道一屏放几格
+  nextTick(() => {
+    measureStrip()
+    watchStripSize()
+    watchStripDrag()
+    updateStripFade()
+  })
+  window.addEventListener('resize', onViewportResize)
 })
 
 onBeforeUnmount(() => {
   window.removeEventListener('keydown', onKeydown)
+  window.removeEventListener('resize', onViewportResize)
+  // ResizeObserver 是原生对象，组件卸载后仍会回调到已销毁的 ref
+  if (stripObserver) {
+    stripObserver.disconnect()
+    stripObserver = null
+  }
+  if (detachStripDrag) {
+    detachStripDrag()
+    detachStripDrag = null
+  }
   clearTimers()
   // 倒计时是 interval，必须显式清理，否则组件卸载后仍在跑
   stopCountdown()
@@ -1753,6 +2516,39 @@ const emptyDesc = computed(() => {
     </Transition>
 
     <!--
+      交卷确认（仅限时自测）。
+
+      「交卷」在每一题都能点，代价是容易误触 —— 点错就直接跳到成绩单，
+      题目全被盖住。所以先问一句，并把「已答 N / 共 M」摆出来：
+      用户扫一眼就知道还有没有漏题。
+    -->
+    <ConfirmDialog
+      :open="confirmSubmitPaper"
+      title="确认交卷？"
+      :desc="
+        unansweredCount
+          ? `还有 ${unansweredCount} 题未作答，未答按答错计分。交卷后本轮结束，不能再改。`
+          : '全部题目已作答。交卷后本轮结束，不能再改。'
+      "
+      icon="alert"
+      confirm-text="确认交卷"
+      cancel-text="继续答题"
+      @confirm="submitPaperYes"
+      @cancel="submitPaperNo"
+    >
+      <div class="exit-stats">
+        <div class="exit-stat">
+          <span class="exit-stat__num">{{ answeredCount }}<span class="exit-stat__slash">/</span>{{ total }}</span>
+          <span class="exit-stat__label">已答</span>
+        </div>
+        <div class="exit-stat">
+          <span class="exit-stat__num">{{ remainText }}</span>
+          <span class="exit-stat__label">剩余</span>
+        </div>
+      </div>
+    </ConfirmDialog>
+
+    <!--
       退出确认（仅限时自测答题中）。
       页内对话框而不是 window.confirm：微信内置浏览器 / 部分安卓 WebView 下
       confirm 会静默返回 false，表现为「点了完全没反应」。
@@ -1892,6 +2688,125 @@ const emptyDesc = computed(() => {
 
     <!-- 沉浸式题卡 -->
     <template v-else-if="current">
+      <!--
+        题号条：横向滚动的一排题号，点一下直接跳到那一题。
+
+        为什么需要它：原来只有「左滑 / 右滑」一种切题方式，25 题的卷子里
+        想回头看第 3 题就要滑 20 多次 —— 而且滑的过程中根本不知道
+        哪些题答过、哪些还没答。这一条把「跳到任意题」和「作答进度」
+        合成一个控件：**已答的格子填色，没答的留白，当前题高亮描边**。
+
+        **「交卷」钉在条子最右边**（只有考试卷有）。用户原话：
+        「题号条会有只显示半个的情况，交卷按钮我觉得可以题号条最右边，
+        这样两个问题都解决了」。两件事因此各归各位：
+        ① 交卷是「这一卷」级别的动作，和题号条（卷子进度）同源，放在一起更近；
+        ② 交卷从底部拿走后，底部不再有「小灰下一题 + 大块交卷」那种
+           与点击习惯相反的一行（用户原话「底部这个感觉不符合点击使用习惯」）。
+        交卷在滚动容器**外面**：它是被钉住的，不能跟着格子一起滑走。
+
+        `js-scroll-x` 只打真正的滚动容器 `.qstrip`（`utils/gestures.js`）：
+        ① CSS 上放开 `touch-action`，否则 `.stage *` 的 `pan-y` 会禁掉横滑；
+        ② 手势判定据此让出横向滑动，手指在条上左右拖**滚条子而不是切题**。
+        注意本元素在 `.stage` 之外（顶栏与题卡之间），上面的规则其实不作用于它，
+        但标记仍要打：语义一致，且万一以后挪进舞台也不会突然失灵。
+      -->
+      <!--
+        `--qstrip-gap` / `--qstrip-width` 由 `measureStrip()` 实测后写入：
+        条子宽度取整数格，右边缘永远落在格线上，
+        因此不会再有「只显示半个」的格子。没有实测值时退回 CSS 里的默认值。
+      -->
+      <div
+        ref="stripBarRef"
+        class="qstrip-wrap"
+        :style="{
+          '--qstrip-gap': stripLayout ? `${stripLayout.gap}px` : null,
+          '--qstrip-width': stripLayout ? `${stripLayout.width}px` : null,
+        }"
+      >
+        <!-- 上排：条子 + 交卷（横排，交卷钉在右边） -->
+        <div class="qstrip-bar">
+          <nav
+            ref="stripRef"
+            class="qstrip js-scroll-x"
+            :class="{
+              'qstrip--fade-l': stripFade.before,
+              'qstrip--fade-r': stripFade.after,
+            }"
+            aria-label="题目列表"
+            @scroll.passive="onStripScroll"
+            @scrollend="onStripScrollEnd"
+          >
+            <button
+              v-for="(q, i) in queue"
+              :key="q.id"
+              class="qstrip__cell"
+              :class="{
+                'qstrip__cell--on': i === cursor,
+                'qstrip__cell--done': isAnswered(q),
+              }"
+              :aria-current="i === cursor ? 'true' : undefined"
+              :aria-label="`第 ${i + 1} 题${isAnswered(q) ? '，已作答' : '，未作答'}`"
+              @click="goTo(i)"
+            >
+              {{ i + 1 }}
+            </button>
+          </nav>
+          <!--
+            `actions__submit` 这个类必须留着：交卷是各模式共用的一支主按钮选择器
+            （普通刷题是「提交答案 / 下一题」，回顾态是「返回结果」），
+            测试也按它点交卷。回顾态下不渲染，否则会和底部「返回结果」重复。
+          -->
+          <button
+            v-if="isDrill && !reviewing"
+            class="btn btn--primary qstrip__submit actions__submit"
+            @click="askSubmitPaper"
+          >
+            交卷
+          </button>
+        </div>
+
+        <!--
+          滑动栏：一条**看得见**的横向滚动条。
+          用户原话：「滑动太生硬了，搞成滑动栏吧」。
+
+          前两轮只做到「按住格子能拖」（触摸原生 + 鼠标靠 attachDragScroll），
+          但那个交互没有任何可见的东西：看不出右边还有题、不知道自己滑到哪、
+          更不能一把拉到末尾。25 题要滑十几格时，一格一格拖过去很累 ——
+          「生硬」说的就是这个。
+
+          一条真的滑块同时解决三件事：轨道还在＝右边还有题（看得见）、
+          滑块位置＝当前屏（知道在哪）、拖滑块或点轨道＝直达任意处（能跳）。
+
+          `v-if="showScrollbar"`：一屏就装完时没有可滚的余地，
+          这时候露一条满格轨道纯属噪音。
+
+          无障碍：`role="scrollbar"` + `aria-valuenow/min/max`，
+          键盘用户按 ←/→ 本来就能切题（见 onKeydown），这里只做读屏可感知。
+        -->
+        <div
+          v-if="showScrollbar"
+          ref="scrollbarRef"
+          class="qstrip-scrollbar"
+          :class="{ 'qstrip-scrollbar--active': scrollbarActive }"
+          role="scrollbar"
+          aria-label="题号条滑动栏"
+          aria-orientation="horizontal"
+          :aria-valuemin="0"
+          :aria-valuemax="thumb ? thumb.maxScroll : 0"
+          :aria-valuenow="Math.round(Math.min(scrollbarLeft, thumb ? thumb.maxScroll : 0))"
+          @pointerdown="onTrackDown"
+        >
+          <div
+            class="qstrip-scrollbar__thumb"
+            :style="thumb ? { left: `${thumb.thumbLeft}px`, width: `${thumb.thumbWidth}px` } : null"
+            @pointerdown.stop="onThumbDown"
+            @pointermove="onThumbMove"
+            @pointerup="onThumbUp"
+            @pointercancel="onThumbUp"
+          ></div>
+        </div>
+      </div>
+
       <div ref="stageRef" class="stage" :class="slideDir ? `stage--${slideDir}` : ''">
         <article class="card qcard-p">
           <!-- 题头：滚动区外的固定信息 -->
@@ -2097,27 +3012,64 @@ const emptyDesc = computed(() => {
             会
           </button>
         </template>
-        <template v-else>
+        <template v-else-if="isDrill">
+          <!--
+            考试卷（每日一刷 / 每日复习）：**选中即作答**，底部不再是判定入口。
+
+            交卷已经搬到题号条最右边（见上方 `.qstrip-bar`），所以底部只剩翻页。
+            这同时修掉了用户指出的「不符合点击使用习惯」：早先这里是
+            「小灰下一题（96px）+ 大块交卷」并排 —— 常用的前进动作用手指最难够，
+            一屏只点一次的交卷反而占了大半个拇指区。现在正相反：
+            下一题铺满、够高、拇指自然落点（`≥48px`），交卷退到条子尾部。
+
+            翻页不强求先作答（跳过的题由题号条标出来）。
+
+            **两支按钮**：翻页是双向的。早先这里只有「下一题 →」，
+            用户翻到中间想回看上一题只能去条子上点题号 —— 而在条子上
+            找相邻题号比点一下按钮费力得多。位置也一样：到了中间题目，
+            「上一题」和「下一题」都是常用动作，两端各占一半才对称。
+            首题 / 末题分别置灰并改文案，不留「点了没反应」的灰按钮。
+          -->
           <button
-            v-if="multiple && !submitted"
+            class="btn actions__paper-prev"
+            :disabled="cursor <= 0"
+            @click="continuePrev"
+          >
+            {{ cursor <= 0 ? '已是第一题' : '← 上一题' }}
+          </button>
+          <button
+            class="btn actions__paper-next"
+            :disabled="cursor >= total - 1"
+            @click="continueNext"
+          >
+            {{ cursor >= total - 1 ? '已是最后一题' : '下一题 →' }}
+          </button>
+        </template>
+        <template v-else>
+          <!--
+            普通刷题：单选与多选共用「先选 → 提交」这一支按钮。
+            - 没选任何项：置灰
+            - 选了：`提交答案（已选 N）`
+            - 已判定：同一位置换成「下一题 →」/「完成本轮」
+          -->
+          <button
+            v-if="!submitted"
             class="btn btn--primary actions__submit"
             :disabled="!selected.length"
-            @click="submitMultiple"
+            @click="submitAnswer"
           >
             提交答案{{ selected.length ? `（已选 ${selected.length}）` : '' }}
           </button>
-          <button v-else-if="submitted" class="btn btn--primary actions__submit" @click="continueNext">
+          <button v-else class="btn btn--primary actions__submit" @click="continueNext">
             {{ cursor >= total - 1 ? '完成本轮' : '下一题 →' }}
           </button>
-          <p v-else class="actions__hint">
-            点击选项即作答，判定后可慢慢看解析
-          </p>
         </template>
       </div>
 
       <p class="tips muted">
         <template v-if="short">左滑下一题 · 右滑上一题 · 空格看答案 · 1 不会 / 2 会</template>
-        <template v-else>左滑下一题 · 右滑上一题 · A–D 选择<template v-if="multiple"> · Enter 提交</template></template>
+        <template v-else-if="isDrill">左滑下一题 · 右滑上一题 · 点题号跳题 · 选完可随时改 · 交卷出成绩</template>
+        <template v-else>左滑下一题 · 右滑上一题 · 点题号跳题 · A–D 选择 · Enter 提交</template>
       </p>
     </template>
     </template>
@@ -3081,15 +4033,355 @@ const emptyDesc = computed(() => {
   opacity: 0.45;
   cursor: not-allowed;
 }
-/* 提示文案样式（单选等待点击时占位，不可点） */
-.actions__hint {
+/*
+ * 考试卷底部：**「← 上一题」+「下一题 →」两支各占一半**。
+ *
+ * 用户原话「底部这个感觉不符合点击使用习惯」指的是：
+ * 早先这里是一支 96px 的小灰「下一题」加一块大「交卷」，
+ * 高频的前进动作挤在左边角落、颜色还最弱，而一屏只点一次的
+ * 交卷反而占了右半边的大拇指区。位置和频率完全反了。
+ *
+ * 交卷搬去题号条尾部之后，这里只剩翻页 —— 先是一支铺满整行，
+ * 但用户随后指出「到中间题目，应该是上下题切换的，现在只有下一题」：
+ * 翻页本能是双向的，回看上一题的频率不低于前进，单支按钮把
+ * 「回去检查一下」这件常事逼到条子上找相邻题号。
+ *
+ * 现在两支各占一半（`flex: 1`），左退右进，与手势方向一致：
+ * - `min-height: 48px`：比全局 `.btn` 的 44px 再高一档，
+ *   这是考试页唯一的底部操作区，值得给足触控面积
+ * - 用 `.btn--plain` 那套观感（卡片底 + 描边）而不是主色实心：
+ *   翻页是过程动作，终局动作（交卷）才该是实心主色，
+ *   两者都用主色会分不清哪个是「结束」
+ * - 首题 / 末题分别置灰并改文案，不再是一支点了没反应的灰按钮
+ */
+.actions__paper-prev,
+.actions__paper-next {
   flex: 1;
-  margin: 0;
-  text-align: center;
-  font-size: 12.5px;
-  color: var(--c-text-3);
-  align-self: center;
+  min-height: 48px;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--c-text);
+  background: var(--c-card);
+  border: 1px solid var(--c-border);
 }
+.actions__paper-prev:active,
+.actions__paper-next:active {
+  background: var(--c-primary-weak);
+}
+.actions__paper-prev:disabled,
+.actions__paper-next:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+  color: var(--c-text-3);
+}
+.actions__paper-prev:disabled:active,
+.actions__paper-next:disabled:active {
+  background: var(--c-card);
+}
+/*
+ * 题号条这一行：左边是横滑的格子区，右边钉着「交卷」。
+ *
+ * 早先 `.qstrip` 自己既当容器又当滚动区，直接铺满整行，
+ * 于是格子被右边缘切掉半格（用户原话「题号条会有只显示半个的情况」），
+ * 而「交卷」只能待在底部操作栏里。
+ *
+ * 拆成这一层之后两件事一起解决：
+ * - 右侧让出交卷的位置，滚动区有了明确右边界
+ * - 交卷和卷面进度放在同一行，语义上本该如此
+ *
+ * `min-width: 0` 是关键：flex 子项默认 `min-width: auto`，
+ * 不写这一条滚动区会被内容撑开而不产生 `overflow`，条子就永远不滚。
+ *
+ * `gap: 6px` 必须与 `utils/qstripLayout.js` 的 `BAR_GAP` 相等。
+ * 它与 `.qstrip` 的 `padding-right`（也是 6px）相加正好两个格缝，
+ * 于是交卷左边界落在「第 n+1 格线 + 6px」——
+ * 用户原话「交卷按钮左边向右边回缩 6 个 px」。
+ */
+.qstrip-bar {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 2px;
+  min-width: 0;
+}
+
+/*
+ * 题号条这一整块（上排格子 + 下排滑动栏）。
+ *
+ * 为什么分成两层：滑动栏要**和条子同宽**，而条子本身在横排行里
+ * 只占「整行减去交卷」的宽度 —— 把滑动栏塞进同一个 flex 行，
+ * 它就会被当成第三个 flex 项拉满整行（实测 456 vs 362），
+ * 滑块的比例和位置全算错。拆成纵向两层后宽度天然对齐。
+ */
+.qstrip-wrap {
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  margin: 0;
+}
+
+/*
+ * 滑动栏：题号条下方那条**看得见**的横向滚动条。
+ *
+ * 为什么需要它（用户原话「滑动太生硬了，搞成滑动栏吧」）：
+ * 前两轮让「按住格子能拖」能滚了，但那是**隐形**交互 ——
+ * 看不出右边还有题、不知道自己滑到哪、更不能一把拉到末尾。
+ * 25 题要滑十几格时，一格一格拖过去很累，用户说的「生硬」就是它。
+ *
+ * 宽度与条子对齐（`--qstrip-width`）：它描述的是"条子这个窗口"，
+ * 而不是整行 —— 轨道越过交卷会让人以为交卷也在这条可滚的东西里。
+ *
+ * **高度只有 6px**（用户反馈「滚动栏太粗了，占了好多高度，优化一下」）：
+ * 早先轨道占 14px，等于在题号条和题卡之间硬生生加了一行，
+ * 把首屏的题干往下推 —— 一条辅助指示器不该有这么大的版面话语权。
+ * 现在轨道与滑块同为 6px，垂直足迹从 16px 降到 8px（含外边距）。
+ *
+ * 触摸命中区**不靠占高度**：`::before` 向上下各溢出 7px，
+ * 伪元素跟着父元素收指针事件，于是视觉 6px、可点 20px 两不误。
+ * 这是这次能同时做到「细」和「好点」的关键 —— 以前是靠撑高轨道换命中率。
+ */
+.qstrip-scrollbar {
+  position: relative;
+  width: var(--qstrip-width, 100%);
+  max-width: 100%;
+  height: 6px;
+  margin: 2px 0 0;
+  border-radius: 999px;
+  background: var(--c-primary-weak);
+  opacity: 0.5;
+  transition: opacity 0.15s ease;
+  touch-action: none;
+}
+.qstrip-scrollbar--active {
+  opacity: 1;
+}
+/*
+ * 命中区：向上下各溢出 7px（总高 20px），视觉上仍然只有 6px。
+ * 整条轨道都能点，不必精确找滑块。
+ */
+.qstrip-scrollbar::before {
+  content: '';
+  position: absolute;
+  inset: -7px 0;
+  border-radius: inherit;
+}
+
+/*
+ * 滑块。
+ *
+ * `left` / `width` 由 `thumbGeometry()` 算出：
+ * 长度按「一屏占全量的比例」，位置用**可用行程**（轨道 − 滑块）缩放 ——
+ * 于是滚到最右时滑块右边缘正好贴住轨道右端，不会差半个滑块。
+ *
+ * 高度与轨道同为 6px 并直接贴合（`top: 0`），
+ * 不再用 `top: 50%` + 负外边距去居中一个和轨道等高的东西 ——
+ * 那会在 6px 轨道里留出 3px 的错位，滑块看起来"浮"在轨道上。
+ * 拖动时不能选中文本，也不需要原生拖拽（`touch-action: none` 已挡）。
+ */
+.qstrip-scrollbar__thumb {
+  position: absolute;
+  top: 0;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--c-primary);
+  cursor: grab;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.qstrip-scrollbar__thumb:active {
+  cursor: grabbing;
+}
+
+/*
+ * 横滑的格子区。
+ *
+ * 布局要点：
+ * - 宽度由 `--qstrip-width` 实测写入，**恰好等于整数格之和** ——
+ *   这是「不再出现半个格子」的全部要害：右边缘永远落在格线上。
+ *   没有实测值时（首帧 / jsdom）退回 `auto`，靠 flex 收缩到可用宽度，
+ *   所以未测量时也不会撑破整行。
+ * - `flex-grow: 0`：宽度不许被拉伸。拉伸就会多出零头，零头又要切格子。
+ * - `flex-shrink: 1`：只在**没有**实测宽度时才起作用（内容宽于容器就收缩）。
+ *   有实测宽度时「条子 + 行间距 + 交卷最小宽」正好等于整行，不存在收缩空间。
+ * - `--qstrip-gap` 与 `--qstrip-cell` 由实测写入：普通刷题（右侧没有交卷）
+ *   时零头摊进间距，用户说过「间距还可以大点」。
+ * - `overflow-x: auto` 且 `overflow-y: hidden`：只横滑，不纵向晃动。
+ * - `scrollbar-width: none` + `::-webkit-scrollbar { display: none }`：
+ *   手机上滚动条本身就是个碍眼的东西，而这里横滑是「多出来的题」，
+ *   不需要滚动条提示。
+ * - `scroll-snap-type` 不启用：吸附由 `snapStrip()` 在滚动停下后做
+ *   （`scrollend` / 140ms 防抖），CSS 吸附会在拖动过程中抢滚动位置，
+ *   手指会感觉被拽。
+ * - `-webkit-overflow-scrolling: touch`：iOS 惯性滚动。
+ * - `touch-action: pan-x`：条子上只认横滑，竖滑交给页面。
+ * - `cursor: grab` / `user-select: none`：桌面端靠鼠标拖动（`attachDragScroll`）
+ *   横滑，指针得先说明「这里能拖」，拖动时也不能拉出一片蓝色选区。
+ *   `grab` 只挂在条子上，不挂整页 —— 条子里没有可读内容，拖动就是滚动。
+ *
+ * 内边距：左 2px 只为首格不贴边；右 6px **专门留给渐隐**。
+ *
+ * 右侧这 6px 不是随手留的。它是 0 的时候，条子右边界正好压在最后一格的
+ * 边框上，两端渐隐没有属于自己的留白，只能盖在格子上 ——
+ * 30px 的格子被压暗右侧 6px，在整格布局下看起来又像「被切掉一半」，
+ * 正是用户抱怨的那个观感。留出来之后渐隐全落在空白里，格子一点不变色。
+ *
+ * 交卷的落点仍然对：`.qstrip-bar` 的 `gap` 取 6px，
+ * 与这里的 `padding-right` 相加是两个格缝，
+ * 交卷左边界 = 第 n+1 格线 + 6px（用户要的「回缩 6px」）。
+ */
+.qstrip {
+  flex: 0 1 auto;
+  width: var(--qstrip-width, auto);
+  min-width: 0;
+  display: flex;
+  gap: var(--qstrip-gap, 6px);
+  padding: 6px 6px 6px 2px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-x;
+  cursor: grab;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.qstrip:active {
+  cursor: grabbing;
+}
+.qstrip::-webkit-scrollbar {
+  display: none;
+}
+
+/*
+ * 两端「还有更多」的渐隐。
+ *
+ * 早先它还兼职遮半格 —— 那时切边没法避免，只好把切到的半格淡出，
+ * 让截断读起来是「往那边还有」。现在半格本身不会出现了
+ * （条子宽度取整格），这个职责任务完成了，遮罩只剩「那边还有题」的提示。
+ *
+ * **因此它必须极轻，且绝不能压暗一个完整格子。**
+ * 条子的 `padding-right` 是 0（要的就是右边界压在最后一格的框线上），
+ * 所以遮罩**必然**盖住最后一格的右侧 —— 宽度和浓度都必须收着来：
+ * 只盖一个格缝（6px）、末端只压到 0.8 不透明度。
+ * 早先那条 `18px → transparent` 会盖掉 30px 格子的右侧近半，
+ * 看起来又像「被切掉一半」—— 正是用户最初抱怨的观感。
+ *
+ * 左右分开两条类名，由 `updateStripFade()` 按实际滚动位置挂：
+ * 只有真的还有没滚到的格子才蒙，滚到那一端就撤掉 ——
+ * 否则最边上那格会被无端罩上一层灰。
+ */
+.qstrip--fade-r {
+  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 6px), rgba(0, 0, 0, 0.8));
+  mask-image: linear-gradient(to right, #000 calc(100% - 6px), rgba(0, 0, 0, 0.8));
+}
+.qstrip--fade-l {
+  -webkit-mask-image: linear-gradient(to left, #000 calc(100% - 6px), rgba(0, 0, 0, 0.8));
+  mask-image: linear-gradient(to left, #000 calc(100% - 6px), rgba(0, 0, 0, 0.8));
+}
+/* 两端都要蒙时（中间滚到一半）：一条渐变同时收拾两边 */
+.qstrip--fade-l.qstrip--fade-r {
+  -webkit-mask-image: linear-gradient(
+    to right,
+    rgba(0, 0, 0, 0.8),
+    #000 6px,
+    #000 calc(100% - 6px),
+    rgba(0, 0, 0, 0.8)
+  );
+  mask-image: linear-gradient(
+    to right,
+    rgba(0, 0, 0, 0.8),
+    #000 6px,
+    #000 calc(100% - 6px),
+    rgba(0, 0, 0, 0.8)
+  );
+}
+
+/*
+ * 「交卷」——钉在条子右端，不参与横滑。
+ *
+ * 宽度 **吃满条子剩下的全部空间**（`flex: 1`）：
+ * 条子取整格之后必然有零头，零头给交卷，它的左边界就正好落在
+ * 「第 n+1 格本该开始」的框线上 —— 也就是用户画红线的那个位置。
+ * 零头不给条子（给了又要切半格），也不留空（留空就是一条缝）。
+ *
+ * 高度对齐格子（30px + 上下 6px 内边距 ≈ 42px 的条子），
+ * 所以压掉全局 `.btn` 的 44px 下限，改 36px：
+ * 条子这一行不该被一支按钮撑高，那样会让题卡位置上下跳。
+ *
+ * 用实心主色（`btn--primary`）：它是整页唯一的终局动作，
+ * 底部那支「下一题」是过程动作 —— 一个实心一个描边，主次才分得开。
+ */
+.qstrip__submit {
+  flex: 1 1 auto;
+  min-width: 62px;
+  min-height: 36px;
+  padding: 0 14px;
+  border-radius: 10px;
+  font-size: 13.5px;
+  font-weight: 600;
+}
+.qstrip__submit:active {
+  opacity: 0.8;
+}
+
+/**
+ * 单个题号。
+ *
+ * 尺寸：宽 30px、高 30px —— 与 `.ptop__seg-item` 的 26px 接近但不小于它。
+ * 30px 是「一行 25 格横滑」与「手指点得准」的折中：
+ * 再窄（24px）会连点两格，再宽则一屏只能看到十几格、翻找变慢。
+ *
+ * **不用固定 `width`**：题号会随题量增长（三位数），
+ * 按 `docs/conventions.md` 的约定用 `min-width` + `nowrap`，
+ * 两位数、三位数自动撑开而不是溢出。
+ */
+.qstrip__cell {
+  flex-shrink: 0;
+  min-width: 30px;
+  height: 30px;
+  padding: 0 6px;
+  border-radius: 9px;
+  border: 1px solid var(--c-border);
+  background: var(--c-card);
+  color: var(--c-text-3);
+  font-size: 12.5px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+/*
+ * 已作答：填色 + 主色字。
+ *
+ * **只表示「答过了」，不表示对错** —— 考试中途露出对错等于泄题，
+ * 所以已答格与未答格的区别只有「填色 / 留白」，没有绿红。
+ * 对错要等交卷后在成绩单里看。
+ *
+ * 填充用 `--c-primary-soft`（0.22 / 深色 0.28）而不是 `--c-primary-weak`：
+ * 后者是给大块按钮铺底调的，落在 30px 的小格子上几乎看不见 ——
+ * 用户反馈「已作答的题，颜色显示太淡了，加深一点点」。
+ * 同时把字色从主色提到更实的 `--c-primary` 并加粗一档，
+ * 填色和字色一起加深，才不会「底深了字还是飘的」。
+ */
+.qstrip__cell--done {
+  background: var(--c-primary-soft);
+  border-color: transparent;
+  color: var(--c-primary);
+  font-weight: 600;
+}
+
+/* 当前题：实心主色，与「已答」的淡蓝形成层级（实心 > 淡色 > 留白） */
+.qstrip__cell--on {
+  background: var(--c-primary);
+  border-color: var(--c-primary);
+  color: #fff;
+  font-weight: 600;
+}
+
+/* 当前题同时已作答时，实心样式优先（上面两条的顺序已保证，这里只留注释说明意图） */
 
 .tips {
   flex-shrink: 0;

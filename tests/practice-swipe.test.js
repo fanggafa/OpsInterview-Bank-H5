@@ -235,8 +235,10 @@ describe('滑动切题 · 异步加载后仍可用（核心回归）', () => {
       await finishLoading()
       vi.useFakeTimers()
 
-      // 做题模式是选择题：点第一个选项即判定
+      // 做题模式是选择题：先点选项，再提交（单选也走两步）
       await wrapper.findAll('.option')[0].trigger('click')
+      await wrapper.vm.$nextTick()
+      await wrapper.find('.actions__submit').trigger('click')
       await wrapper.vm.$nextTick()
       // 判定后不自动翻页，点「完成本轮」
       await wrapper.find('.actions__submit').trigger('click')

@@ -110,8 +110,25 @@ async function mountPractice(query = {}) {
   return { wrapper, router }
 }
 
-async function mountHome() {
-  const router = makeRouter()
+/**
+ * 交卷：点「交卷」→ 弹窗里「确认交卷」。
+ *
+ * 考试卷（每日一刷 / 每日复习 / 薄弱项）选中即作答，对错到交卷才结算，
+ * 所以「累加连对」「进错题本」这类断言必须先交卷。
+ */
+async function submitPaper(wrapper) {
+  await wrapper.find('.actions__submit').trigger('click')
+  await flushPromises()
+  await wrapper.vm.$nextTick()
+  const confirm = wrapper.find('.confirm-box__actions .btn')
+  if (confirm.exists()) {
+    await confirm.trigger('click')
+    await flushPromises()
+    await wrapper.vm.$nextTick()
+  }
+}
+
+async function mountHome() {  const router = makeRouter()
   await router.push('/')
   await router.isReady()
   const wrapper = mount(HomeView, {
@@ -224,10 +241,11 @@ describe('复习赛 · 错题复习', () => {
   it('复习赛答对会累加连对计数（用于移出错题本）', async () => {
     study.markUnknown(1)
     const { wrapper } = await mountPractice({ review: 'wrong' })
-    // 做题模式的复习赛是单选题：点正确选项即判定
+    // 复习赛是单选题：**选中即作答**，分数在交卷时统一结算
     const option = wrapper.findAll('.option').find((o) => o.text().includes('a'))
     await option.trigger('click')
     await flushPromises()
+    await submitPaper(wrapper)
     expect(study.streakOf(1)).toBe(1)
     expect(study.isWrong(1)).toBe(true)
   })
@@ -252,7 +270,9 @@ describe('复习赛 · 错题复习', () => {
     FIXTURE.filter((q) => q.type !== 'short').forEach((q) => study.markUnknown(q.id))
     const { wrapper } = await mountPractice({ review: 'wrong', studyMode: 'memorize' })
     expect(wrapper.findAll('.option').length).toBeGreaterThan(0)
-    expect(wrapper.findAll('.actions__btn')).toHaveLength(0)
+    // 考试卷底部是「下一题 + 交卷」，没有「不会 / 会」自评
+    expect(wrapper.findAll('.actions__btn--know')).toHaveLength(0)
+    expect(wrapper.findAll('.actions__btn--unknown')).toHaveLength(0)
   })
 
   it('每日一刷即使传了 memorize 也强制出选择题', async () => {
@@ -272,18 +292,25 @@ describe('复习赛 · 完成态', () => {
       const { wrapper } = await mountPractice({ review: 'dailyDrill' })
       expect(wrapper.find('.ptop__count').text()).toContain('/ 2 题')
 
-      // 选择题：点正确选项 → 判定 → 点「完成本轮 / 下一题」
+      // 选择题：点选项即作答 → 点「下一题 →」翻页（交卷另行一步）
       const answerOne = async () => {
         const option = wrapper.findAll('.option')[0]
         await option.trigger('click')
         await wrapper.vm.$nextTick()
-        await wrapper.find('.actions__submit').trigger('click')
-        await vi.advanceTimersByTimeAsync(400)
+        await flushPromises()
         await wrapper.vm.$nextTick()
+        // 翻页：末题该按钮是禁用态，跳过
+        const next = wrapper.find('.actions__paper-next')
+        if (next.exists() && next.attributes('disabled') === undefined) {
+          await next.trigger('click')
+          await vi.advanceTimersByTimeAsync(400)
+          await wrapper.vm.$nextTick()
+        }
       }
 
       await answerOne()
       await answerOne()
+      await submitPaper(wrapper)
       await wrapper.vm.$nextTick()
 
       // 每日一刷的结果页是「成绩单」样式（对齐设计稿的三栏）

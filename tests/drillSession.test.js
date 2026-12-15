@@ -103,8 +103,10 @@ describe('每日一刷 · 刷新不丢题组', () => {
     const first = await mountDrill()
     const q1 = first.wrapper.find('.qcard-p__q').text()
 
-    // 答第一题
+    // 答第一题（先选，再提交）
     await first.wrapper.findAll('.option')[0].trigger('click')
+    await flushPromises()
+    await first.wrapper.find('.actions__submit').trigger('click')
     await flushPromises()
     await first.wrapper.vm.$nextTick()
 
@@ -121,8 +123,8 @@ describe('每日一刷 · 刷新不丢题组', () => {
     expect(snapAfter.ids).toEqual(snapBefore.ids)
     // 回到原来的位置与题目
     expect(second.wrapper.find('.qcard-p__q').text()).toBe(q1)
-    // 已答的题仍然保持已作答（有「下一题」按钮而不是未作答提示）
-    expect(second.wrapper.find('.actions__hint').exists()).toBe(false)
+    // 已答的题仍然保持已作答（按钮是「下一题」而不是待提交的「提交答案」）
+    expect(second.wrapper.find('.actions__submit').text()).not.toContain('提交答案')
   })
 
   it('刷新恢复剩余时间，而不是重置成整轮时长', async () => {
@@ -266,12 +268,12 @@ describe('每日一刷 · 再来一轮要重新抽题', () => {
     vi.useFakeTimers()
     const { wrapper } = await mountDrill()
 
-    // 先答一题
+    // 先答一题（考试卷：点选项即作答，没有「提交答案」这一步）
     await wrapper.findAll('.option')[0].trigger('click')
     await flushPromises()
     await wrapper.vm.$nextTick()
 
-    // 交卷
+    // 交卷（超时自动交卷也走同一条结算路径）
     await vi.advanceTimersByTimeAsync(DAILY_DRILL_LIMIT_SEC * 1000 + 2000)
     await wrapper.vm.$nextTick()
     await flushPromises()
@@ -282,8 +284,9 @@ describe('每日一刷 · 再来一轮要重新抽题', () => {
     await flushPromises()
     await wrapper.vm.$nextTick()
 
-    // 新一轮第一题应是未作答态（有提示文案，而不是「下一题」按钮）
-    expect(wrapper.find('.actions__hint').exists()).toBe(true)
+    // 新一轮第一题应是未作答态：没有任何选中，题号条全空
+    expect(wrapper.findAll('.option--selected')).toHaveLength(0)
+    expect(wrapper.findAll('.qstrip__cell--done')).toHaveLength(0)
     const snap = readSnap()
     expect(snap.roundAnswers).toEqual({})
   })

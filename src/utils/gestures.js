@@ -82,6 +82,143 @@ export function classifyGesture({ dx, dy, duration }) {
 }
 
 /**
+ * 容器是否真的能横向滚动。
+ *
+ * 没溢出就别接管手势 —— 一屏装得下 25 个题号时，
+ * 按住条子拖动应该什么都不发生，而不是把页面锁住。
+ *
+ * @param {HTMLElement} el
+ */
+function canScrollX(el) {
+  return el.scrollWidth > el.clientWidth + 1
+}
+
+/**
+ * 让「横向溢出容器」支持**鼠标/触控笔拖动滚动**。
+ *
+ * 为什么必须有这个：`overflow-x: auto` 的容器在桌面浏览器里
+ * **用鼠标拖是不滚的** —— 原生拖拽滚动只存在于触摸与触控板，
+ * 鼠标只能靠滚动条（而这里为了不留一条灰边把滚动条隐藏了）
+ * 或 `shift + 滚轮`。于是「能左右滑动」在鼠标用户那里等于不存在：
+ * 手指按上去、拖出来，`scrollLeft` 纹丝不动。
+ *
+ * 触摸不接管：`touch-action: pan-x` 下浏览器原生横滚比脚本更顺，
+ * 脚本再改一次 `scrollLeft` 会变成双倍位移。
+ *
+ * 两个副作用要压掉：
+ * 1. 拖动结束后浏览器仍会补一个 `click`，格子是按钮，会误跳题 ——
+ *    拖动超过阈值时吞掉紧随其后的那一次 `click`（捕获阶段）。
+ * 2. 拖数字会选中文本 —— 拖动过程中清掉选区。
+ *
+ * @param {HTMLElement} el 横向溢出容器
+ * @param {{onEnd?:Function}} handlers 拖动/滚轮结束（松手）时回调，调用方据此吸附
+ * @returns {Function} 解绑
+ */
+export function attachDragScroll(el, handlers = {}) {
+  if (!el || typeof window === 'undefined') return () => {}
+
+  /** 位移小于这个值算「点击」而不是「拖动」 */
+  const DRAG_START = 3
+
+  let tracking = false
+  let moved = false
+  let startX = 0
+  let startLeft = 0
+  /** 拖动刚结束，吞掉紧随其后的那次 click */
+  let swallowClick = false
+  let swallowTimer = null
+
+  const onDown = (e) => {
+    // 触摸交给浏览器原生横滚（见上方说明）
+    if (e.pointerType === 'touch') return
+    if (e.pointerType === 'mouse' && e.button !== 0) return
+    if (e.isPrimary === false) return
+    if (!canScrollX(el)) return
+
+    tracking = true
+    moved = false
+    startX = e.clientX
+    startLeft = el.scrollLeft
+    window.addEventListener('pointermove', onMove, { passive: false })
+    window.addEventListener('pointerup', onUp)
+    window.addEventListener('pointercancel', onUp)
+  }
+
+  const onMove = (e) => {
+    if (!tracking) return
+    const dx = e.clientX - startX
+    if (!moved && Math.abs(dx) < DRAG_START) return
+    moved = true
+    if (e.cancelable) e.preventDefault()
+    // 手指/鼠标左移（dx<0）→ 内容向右滚
+    el.scrollLeft = startLeft - dx
+    if (typeof window.getSelection === 'function') {
+      const sel = window.getSelection()
+      if (sel && !sel.isCollapsed) sel.removeAllRanges()
+    }
+  }
+
+  const onUp = () => {
+    if (!tracking) return
+    tracking = false
+    detachWindow()
+    if (!moved) return
+    // 拖动结束时浏览器会补一个 click，别让它落成「跳到那一题」
+    swallowClick = true
+    if (swallowTimer) clearTimeout(swallowTimer)
+    swallowTimer = setTimeout(() => {
+      swallowClick = false
+      swallowTimer = null
+    }, 400)
+    if (typeof handlers.onEnd === 'function') handlers.onEnd()
+  }
+
+  /**
+   * 滚动条隐藏之后，桌面用户剩下的唯一手段是滚轮 ——
+   * 而普通滚轮的 `deltaY` 不会让横滚容器动。这里把它翻译成横向位移。
+   *
+   * 只处理「纵向为主」的滚轮：触控板的横向滑动本来就能原生滚，
+   * 再拦一次会变成双倍速度；`shift + 滚轮` 也留给浏览器。
+   */
+  const onWheel = (e) => {
+    if (!canScrollX(el)) return
+    if (e.shiftKey) return
+    if (Math.abs(e.deltaX) >= Math.abs(e.deltaY)) return
+    if (!e.deltaY) return
+    if (e.cancelable) e.preventDefault()
+    el.scrollLeft += e.deltaY
+  }
+
+  const onClickCapture = (e) => {
+    if (!swallowClick) return
+    swallowClick = false
+    e.stopPropagation()
+    e.preventDefault()
+  }
+
+  function detachWindow() {
+    window.removeEventListener('pointermove', onMove)
+    window.removeEventListener('pointerup', onUp)
+    window.removeEventListener('pointercancel', onUp)
+  }
+
+  el.addEventListener('pointerdown', onDown)
+  el.addEventListener('wheel', onWheel, { passive: false })
+  el.addEventListener('click', onClickCapture, true)
+
+  return () => {
+    el.removeEventListener('pointerdown', onDown)
+    el.removeEventListener('wheel', onWheel)
+    el.removeEventListener('click', onClickCapture, true)
+    detachWindow()
+    if (swallowTimer) clearTimeout(swallowTimer)
+    swallowTimer = null
+    tracking = false
+    moved = false
+  }
+}
+
+/**
  * 绑定滑动手势到元素（同时支持触摸与鼠标拖拽）。
  * 返回解绑函数。
  *

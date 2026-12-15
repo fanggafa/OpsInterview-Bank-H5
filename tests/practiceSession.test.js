@@ -173,6 +173,11 @@ describe('普通刷题 · 刷新题目不变（核心）', () => {
       if (!opt) break
       await opt.trigger('click')
       await flushPromises()
+      // 第一次点＝提交答案判定，第二次点＝下一题（单选与多选同一支按钮）
+      const submit = wrapper.findAll('.actions__submit')[0]
+      if (!submit) break
+      await submit.trigger('click')
+      await flushPromises()
       const next = wrapper.findAll('.actions__submit')[0]
       if (!next) break
       await next.trigger('click')

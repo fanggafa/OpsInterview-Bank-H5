@@ -95,17 +95,27 @@ async function mountDrill() {
 
 const questionOf = (wrapper) => wrapper.find('.qcard-p__q').text()
 
-/** 点当前题的正确选项（fixture 里答案都是 A，即第 1 个选项） */
+/**
+ * 答当前题：**点一下选项就是作答**（2026-12 改）。
+ *
+ * 考试卷里没有「提交答案」这一步 —— 选中即落笔，可以随时跳题、
+ * 交卷前想改几遍都行。fixture 里答案都是 A（即第 1 个选项）。
+ */
 async function answerCorrect(wrapper) {
   await wrapper.findAll('.option')[0].trigger('click')
   await flushPromises()
   await wrapper.vm.$nextTick()
 }
 
-/** 点「下一题 →」并推进切题动画（180ms） */
+/**
+ * 点「下一题 →」并推进切题动画（180ms）。
+ *
+ * 考试卷的翻页按钮是 `.actions__paper-next`；末题它是禁用态，
+ * 交卷另有 `.actions__submit`（文案「交卷」）。
+ */
 async function goNext(wrapper) {
-  const btn = wrapper.findAll('.actions__submit')[0]
-  if (!btn) return false
+  const btn = wrapper.find('.actions__paper-next')
+  if (!btn.exists() || btn.attributes('disabled') !== undefined) return false
   await btn.trigger('click')
   await flushPromises()
   // goTo 用 setTimeout(180) 完成切题；测试里没有假定时器，直接等真实时间
@@ -115,14 +125,55 @@ async function goNext(wrapper) {
   return true
 }
 
+/**
+ * 点「← 上一题」并推进切题动画（180ms）。
+ *
+ * 用户原话：「到中间题目，应该是上下题切换的，现在只有下一题，
+ * 永远都是下一题」—— 翻页是双向的，首题要禁用。
+ */
+async function goPrev(wrapper) {
+  const btn = wrapper.find('.actions__paper-prev')
+  if (!btn.exists() || btn.attributes('disabled') !== undefined) return false
+  await btn.trigger('click')
+  await flushPromises()
+  await new Promise((r) => setTimeout(r, 220))
+  await wrapper.vm.$nextTick()
+  await flushPromises()
+  return true
+}
+
+/**
+ * 交卷：点底部「交卷」→ 弹窗里点「确认交卷」。
+ *
+ * 确认这一步是防误触的（交卷按钮和「下一题」并排），
+ * 所以测试也必须走完，不能直接调 vm。
+ */
+async function submitPaper(wrapper) {
+  const btn = wrapper.find('.actions__submit')
+  if (btn.exists()) {
+    await btn.trigger('click')
+    await flushPromises()
+    await wrapper.vm.$nextTick()
+  }
+  const confirm = wrapper.find('.confirm-box__actions .btn')
+  if (confirm.exists()) {
+    await confirm.trigger('click')
+    await flushPromises()
+    await wrapper.vm.$nextTick()
+  }
+  await flushPromises()
+  await wrapper.vm.$nextTick()
+}
+
 describe('每日一刷 · 回看不重做（核心回归）', () => {
   it('答完当前题进下一题，再回上一题时仍是「已作答」状态', async () => {
     const { wrapper } = await mountDrill()
 
     const first = questionOf(wrapper)
     await answerCorrect(wrapper)
-    // 答题中不给看答案，所以「有下一题按钮」本身就说明已作答
-    expect(wrapper.findAll('.actions__submit').length).toBeGreaterThan(0)
+    // 选中即作答：底部出现「下一题 →」和「交卷」两支按钮
+    expect(wrapper.findAll('.actions__submit').length).toBe(1)
+    expect(wrapper.find('.actions__submit').text()).toContain('交卷')
 
     const wentNext = await goNext(wrapper)
     expect(wentNext).toBe(true)
@@ -138,11 +189,11 @@ describe('每日一刷 · 回看不重做（核心回归）', () => {
 
     // 回到了第一题，且是「已作答」状态
     expect(questionOf(wrapper)).toBe(first)
-    expect(wrapper.find('.actions__hint').exists()).toBe(false)
-    expect(wrapper.findAll('.actions__submit').length).toBeGreaterThan(0)
+    // 而且不会冒出「提交答案」——考试卷根本没有这一步
+    expect(wrapper.find('.actions__submit').text()).not.toContain('提交答案')
   })
 
-  it('回看已答题目时，所选选项仍在选中态', async () => {
+  it('回看已答题目时，所选选项仍在选中态且可以改选', async () => {
     const { wrapper } = await mountDrill()
 
     const first = questionOf(wrapper)
@@ -158,9 +209,202 @@ describe('每日一刷 · 回看不重做（核心回归）', () => {
     expect(questionOf(wrapper)).toBe(first)
     // 选择被恢复（不是空白）
     expect(wrapper.findAll('.option--selected').length).toBeGreaterThan(0)
-    // 且选项是禁用态（已判定的题不能再改）
+    /**
+     * 交卷前选项**不禁用** —— 用户可以回头改答案。
+     * 早先是 `disabled`：那版把「已作答」当成了「已判定」，改不了。
+     */
     const opts = wrapper.findAll('.option')
-    expect(opts[0].attributes('disabled')).toBeDefined()
+    expect(opts[0].attributes('disabled')).toBeUndefined()
+  })
+})
+
+describe('每日一刷 · 选中即作答', () => {
+  /**
+   * 用户原话：「为什么非要提交答案才能下一题或切题，点击选中选项就是选择了作答了，
+   * 就算到别的题去，完成本轮前进行复查，也可以重新选择」。
+   *
+   * 所以这里守三件事：点了就算答、切题不丢、交卷前能改。
+   */
+  it('点一下选项就算作答，底部没有「提交答案」这一步', async () => {
+    const { wrapper } = await mountDrill()
+    expect(wrapper.find('.actions__submit').text()).toContain('交卷')
+
+    await answerCorrect(wrapper)
+
+    // 仍然没有「提交答案」；判定结果也不出现（考试中不泄对错）
+    expect(wrapper.text()).not.toContain('提交答案')
+    expect(wrapper.find('.result').exists()).toBe(false)
+    // 也没有「下一题 →」之外的第二支判定按钮
+    expect(wrapper.find('.actions__paper-next').exists()).toBe(true)
+  })
+
+  /**
+   * 用户原话：「到中间题目，应该是上下题切换的，现在只有下一题，
+   * 永远都是下一题」。
+   *
+   * 翻页是双向的：到了中间题目，「上一题」和「下一题」都是常用动作，
+   * 只在条子上点相邻题号才能回看，比点一下按钮费力得多。
+   */
+  describe('底部翻页是双向的', () => {
+    it('中间题目上「上一题」「下一题」两支都在，都能点', async () => {
+      const { wrapper } = await mountDrill()
+      await goNext(wrapper)
+
+      const prev = wrapper.find('.actions__paper-prev')
+      const next = wrapper.find('.actions__paper-next')
+      expect(prev.exists()).toBe(true)
+      expect(next.exists()).toBe(true)
+      // 中间题目：两支都不是禁用态
+      expect(prev.attributes('disabled')).toBeUndefined()
+      expect(next.attributes('disabled')).toBeUndefined()
+    })
+
+    it('点「← 上一题」回到上一题，题号跟着退一格', async () => {
+      const { wrapper } = await mountDrill()
+      const first = questionOf(wrapper)
+
+      await goNext(wrapper)
+      const second = questionOf(wrapper)
+      expect(second).not.toBe(first)
+
+      expect(await goPrev(wrapper)).toBe(true)
+      expect(questionOf(wrapper)).toBe(first)
+    })
+
+    it('首题「上一题」禁用并改文案，末题「下一题」禁用', async () => {
+      const { wrapper } = await mountDrill()
+
+      // 首题
+      const prev = wrapper.find('.actions__paper-prev')
+      expect(prev.attributes('disabled')).toBeDefined()
+      expect(prev.text()).toContain('已是第一题')
+
+      // 一路翻到末题
+      let guard = 0
+      while (await goNext(wrapper)) {
+        if (++guard > 40) break
+      }
+      const next = wrapper.find('.actions__paper-next')
+      expect(next.attributes('disabled')).toBeDefined()
+      expect(next.text()).toContain('已是最后一题')
+      // 末题上「上一题」仍然可用
+      expect(wrapper.find('.actions__paper-prev').attributes('disabled')).toBeUndefined()
+    })
+
+    it('上一题回退不丢已作答的选择', async () => {
+      const { wrapper } = await mountDrill()
+      await answerCorrect(wrapper)
+      await goNext(wrapper)
+      await goPrev(wrapper)
+
+      // 回到第一题，之前选的那项还在
+      expect(wrapper.findAll('.option--selected')).toHaveLength(1)
+    })
+  })
+
+  it('答完切到别的题，回来选择还在且可以改', async () => {
+    const { wrapper } = await mountDrill()
+    const first = questionOf(wrapper)
+
+    // 第一题选 A
+    await answerCorrect(wrapper)
+    await goNext(wrapper)
+    expect(questionOf(wrapper)).not.toBe(first)
+
+    // 回到第一题
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft' }))
+    await new Promise((r) => setTimeout(r, 220))
+    await flushPromises()
+    await wrapper.vm.$nextTick()
+    expect(questionOf(wrapper)).toBe(first)
+
+    // 选择还在
+    expect(wrapper.findAll('.option--selected')).toHaveLength(1)
+    // 单选改选 B：旧的高亮消失、新的接上（覆盖而不是追加）
+    await wrapper.findAll('.option')[1].trigger('click')
+    await flushPromises()
+    await wrapper.vm.$nextTick()
+    const opts = wrapper.findAll('.option')
+    expect(opts[0].classes()).not.toContain('option--selected')
+    expect(opts[1].classes()).toContain('option--selected')
+  })
+
+  it('跳过没答的题在题号条上不标记，回头补答后才标记', async () => {
+    const { wrapper } = await mountDrill()
+
+    // 第 1 题不答，直接翻到第 2 题
+    await goNext(wrapper)
+    expect(wrapper.findAll('.qstrip__cell--done')).toHaveLength(0)
+
+    // 第 2 题点一下就算答了
+    await answerCorrect(wrapper)
+    const done = wrapper.findAll('.qstrip__cell--done')
+    expect(done).toHaveLength(1)
+    expect(done[0].text()).toBe('2')
+
+    // 回到第 1 题补答
+    await wrapper.findAll('.qstrip__cell')[0].trigger('click')
+    await new Promise((r) => setTimeout(r, 260))
+    await flushPromises()
+    await wrapper.vm.$nextTick()
+    await answerCorrect(wrapper)
+    expect(wrapper.findAll('.qstrip__cell--done')).toHaveLength(2)
+  })
+
+  it('「交卷」在任何一题都能点，且先弹确认再出成绩单', async () => {
+    const { wrapper } = await mountDrill()
+
+    // 第一题，一题都没答，交卷按钮照样可点
+    const paper = wrapper.find('.actions__submit')
+    expect(paper.text()).toContain('交卷')
+    expect(paper.attributes('disabled')).toBeUndefined()
+
+    await paper.trigger('click')
+    await flushPromises()
+    await wrapper.vm.$nextTick()
+
+    // 弹确认，且报出未答题数；此时还没到成绩单
+    expect(wrapper.find('.confirm-box__title').text()).toContain('确认交卷')
+    expect(wrapper.find('.confirm-box__desc').text()).toContain('未作答')
+    expect(wrapper.find('.done').exists()).toBe(false)
+
+    // 取消 → 留在原题（按文案取按钮：非危险弹窗里主位是「确认」，[0] 不是取消）
+    await wrapper
+      .findAll('.confirm-box__actions .btn')
+      .filter((b) => b.text().includes('继续答题'))[0]
+      .trigger('click')
+    await flushPromises()
+    await wrapper.vm.$nextTick()
+    expect(wrapper.find('.confirm-box').exists()).toBe(false)
+    expect(wrapper.find('.done').exists()).toBe(false)
+    expect(wrapper.find('.qcard-p').exists()).toBe(true)
+
+    // 再点交卷 → 确认 → 成绩单
+    await wrapper.find('.actions__submit').trigger('click')
+    await flushPromises()
+    await wrapper.vm.$nextTick()
+    await wrapper
+      .findAll('.confirm-box__actions .btn')
+      .filter((b) => b.text().includes('确认交卷'))[0]
+      .trigger('click')
+    await flushPromises()
+    await wrapper.vm.$nextTick()
+    expect(wrapper.find('.done').exists()).toBe(true)
+  })
+
+  it('中途交卷：未答的题按错计分，但不进错题本', async () => {
+    const { wrapper } = await mountDrill()
+    const study = useStudyStore()
+
+    // 只答第 1 题（正确项 A），其余 4 题不答直接交卷
+    await answerCorrect(wrapper)
+    await submitPaper(wrapper)
+
+    // 未答按错计入分母：5 题只对 1 题
+    const cells = wrapper.findAll('.score__cell')
+    expect(cells[0].text()).toContain('1/5')
+    // 没答的题不该被塞进错题本（没答不等于答错）
+    expect(study.wrongList).toHaveLength(0)
   })
 })
 
@@ -184,17 +428,14 @@ describe('每日一刷 · 答题中不给看答案', () => {
 })
 
 describe('每日一刷 · 交卷后的成绩单', () => {
-  /** 从头答完整轮（保持不自触发下一题，直到最后一题） */
+  /** 从头答完整轮，然后交卷 */
   async function finishAll(wrapper) {
     const total = 5
     for (let i = 0; i < total; i++) {
       await answerCorrect(wrapper)
-      const isLast = wrapper.findAll('.actions__submit')[0]?.text().includes('完成本轮')
       await goNext(wrapper)
-      if (isLast) break
     }
-    await flushPromises()
-    await wrapper.vm.$nextTick()
+    await submitPaper(wrapper)
   }
 
   it('成绩单把卷面分做成主数字，答对题数与用时降为辅助', async () => {
