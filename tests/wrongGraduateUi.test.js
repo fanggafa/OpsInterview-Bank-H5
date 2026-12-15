@@ -71,11 +71,13 @@ async function mountPractice() {
   return { wrapper, router }
 }
 
-/** 点正确选项（A）答对本题 */
+/** 点正确选项（A）再提交，答对本题（单选现在也走两步） */
 async function answerCorrect(wrapper) {
   const opts = wrapper.findAll('.option')
   const a = opts.find((o) => o.text().includes('A')) || opts[0]
   await a.trigger('click')
+  await flushPromises()
+  await wrapper.find('.actions__submit').trigger('click')
   await flushPromises()
   await wrapper.vm.$nextTick()
 }
@@ -137,9 +139,11 @@ describe('错题毕业提示 · 真实渲染', () => {
     }
 
     const { wrapper } = await mountPractice()
-    // 点错误选项 B
+    // 点错误选项 B 再提交
     const b = wrapper.findAll('.option').find((o) => o.text().includes('B'))
     await b.trigger('click')
+    await flushPromises()
+    await wrapper.find('.actions__submit').trigger('click')
     await flushPromises()
     await wrapper.vm.$nextTick()
 

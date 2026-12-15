@@ -183,7 +183,7 @@ ops-interview-h5/
 | `daily.js` | 每日一记（日期种子 → 稳定选题） |
 | `installGuide.js` | 安装引导。**两个入口**：`installGuideAll()` 给设置页列出全部平台（`{ current, installed, groups }`）；`installGuide()` / `installSteps()` 供单平台查询。含 iPadOS 伪装 macOS 的处理 |
 | `pinch.js` | 看图缩放（双指 + 滚轮） |
-| `gestures.js` | 滑动手势判定（轴锁定 + 阈值 + 速度）。**含横滚区分流**：起点落在 `.js-scroll-x` 容器内且内容超宽时，由脚本同步 `scrollLeft`、不切题（`SCROLL_X_CLASS` 标记被 CSS 与手势层共用） |
+| `gestures.js` | 滑动手势判定（轴锁定 + 阈值 + 速度）。**含横滚区分流**：起点落在 `.js-scroll-x` 容器内且内容超宽时，由脚本同步 `scrollLeft`、不切题（`SCROLL_X_CLASS` 标记被 CSS 与手势层共用）。刷题页的题号条（`.qstrip`）也带这个类 —— 条子上横拖是滚条子，不是切题。**另导出 `attachDragScroll()`**：给横滚容器补「鼠标拖动滚动」（原生只给触摸与触控板，鼠标拖不动），并吞掉拖动后那次 `click`，详见下文「横滚容器要自己实现鼠标拖动」 |
 
 > **`CATEGORIES` 是分类顺序的唯一真相源**（业务优先级，非字母序）。
 > 凡是要列「所有分类」的地方，都必须按它排序 —— 题库页筛选、我的页掌握度图表、
@@ -764,6 +764,100 @@ if (reviewKind.value === 'wrong') return '每日复习'
 页面里判断「是不是自测」只认这一个集合（`isDrill`），**不要逐个 kind 罗列**。
 早先 `isDrill` 等价于 `review === 'dailyDrill'`，加 `wrong` 时漏改了几处判断，
 表现是「每日复习没有倒计时、答题中能看答案」—— 同一个功能两套行为。
+
+### 考试卷的作答口径：选中即作答，交卷才结算
+
+`isDrill` 同时也切换了**作答模型**，不只是「有没有倒计时」：
+
+| | 普通刷题 | 考试卷（`isDrill`） |
+|---|---|---|
+| 点选项 | 只记选择，等「提交答案」 | **就是作答**，题号条立刻变色 |
+| 底部按钮 | 提交答案 / 下一题 / 完成本轮 | 下一题 →（纯翻页）+ **交卷** |
+| 能改答案 | 判定前可以，判定后锁死 | **交卷前一直可以** |
+| 看对错 | 判定即出对错与解析 | 交卷后（`canRevealAnswer`） |
+| 记账时机 | 判定时 `markKnow/markUnknown` | **交卷时 `gradePaper()` 统一结算** |
+
+三条约束容易踩：
+
+1. **`onSelect` 在 `isDrill` 下不能写 `study`**。它只调 `recordChoiceDraft()`
+   往 `roundAnswers` 落一条 `{ status: '', selected: [...] }`。
+   若顺手记一次，用户每改一版答案就多算一次 `times/right/wrong`，错题本还会提前被改写。
+2. **「下一题」不等于交卷**。`continueNext()` 在 `isDrill` 下只翻页，
+   末题 `flashLast()` 提示到底，不 `finish()`。交卷是独立按钮 `askSubmitPaper()`。
+3. **`restoreChoice` 的 `submitted` 要按 `status` 判**，不能无脑 `true`：
+   考试卷中途的草稿只有 `selected` 没有 `status`，置 `true` 会让回到旧题时选项变灰。
+   这一条被 `drill.test.js` 的「回看可改选」守住。
+
+### 题号条的排版：整格布局由纯函数算出
+
+题号条（`.qstrip`）是横向滚动区，格子固定 30px、间距固定 6px。问题是
+「滚动区宽」与「格子宽」除不尽，右边缘必然切在某一格中间 —— 用户连着两轮
+都在指同一件事：「11 显示不全」「题号条会有只显示半个的情况」。
+
+**这不能用 CSS 解决**。`flex` / `grid` 只会把缝隙摊开，摊开的缝再被下一格吃掉，
+它们没有「整格」这个概念。只有先量到容器实际宽度，才知道这一屏能放几个整格。
+
+所以排版交给 `utils/qstripLayout.js` 的纯函数 `computeStripLayout(barWidth, total, {submit, cell})`：
+
+1. 由 `.qstrip-bar` 的 `clientWidth` 反解一屏最多放几个**整格** `visible`；
+2. 条子宽度只取整数格之和 → 写进 CSS 变量 `--qstrip-width`，
+   于是 `overflow` 的边界永远落在格线上，**无论滚到哪一屏都不出现半格**；
+3. 零头不回填给条子（回填就又切格子了）：
+   - **有交卷**（考试卷）：零头全给交卷，它的左边界因此落在「第 n+1 格线 + 一个格缝」，
+     也就是用户画红线的位置；
+   - **没有交卷**（普通刷题 / 背题 / 回顾态）：零头摊进 `--qstrip-gap`，均匀铺满整行。
+4. `cell` 取第一格实测宽度：题号到三位数时格子会被内容撑宽，
+   按 30px 算出来的条宽会把最后一格切掉。
+
+配合的两件事：
+
+- **吸附**：`snapStrip()` 在 `scrollend`（或滚动停止 140ms 后）把 `scrollLeft`
+  吸到最近的整格边界，上限锁在 `maxFirst * step`，最右一屏同样是整格。
+  故意不用 CSS `scroll-snap-type` —— 它在拖动过程中抢滚动位置，手指会感觉被拽。
+- **渐隐有专属留白**：`.qstrip` 右侧留 `PAD_R = 6px` 给 `--fade-l/-r`。
+  这段留白是 0 的时候，渐隐只能盖在最后一格上，整格被压暗，
+  在整格布局下又读成「被切掉一半」。
+
+> 量不到宽度（jsdom、首帧未布局）时 `computeStripLayout` 返回 `null`，
+> 条子退回 `width: auto` 由 flex 收缩。因此 `measureStrip()` 会在
+> 挂载、题数变化、`resize`、以及 `ResizeObserver` 回调里各调一次 ——
+> 少任何一个，条子就会停在「没测量」的状态里，半格照旧。
+
+### 横滚容器要自己实现鼠标拖动
+
+用户反馈「滑动呢？滑不了啊」，但手势判定本身没错 —— 是**鼠标根本拖不动**。
+
+`overflow-x: auto` 的容器只在**触摸与触控板**上支持「按住拖动滚动」。
+鼠标没有这回事：它只能拖滚动条、或者 `shift + 滚轮`。
+题号条为了不留一条灰边把滚动条藏了（`scrollbar-width: none` +
+`::-webkit-scrollbar { display: none }`），于是在桌面浏览器里
+条子的 `scrollLeft` 怎么拖都是 0。
+
+修法是 `attachDragScroll(el, { onEnd })`，自己去改 `scrollLeft`：
+
+- **跳过 `pointerType === 'touch'`**：触摸有原生横滚且更顺（带惯性），
+  脚本再改一次 `scrollLeft` 会叠加成双倍位移，手机上一划飞出去两屏。
+- **没溢出就不接管**（`scrollWidth <= clientWidth + 1`）：一屏装得下时
+  按住条子拖动应该什么都不发生，而不是把页面锁住。
+- **吞掉拖动后的那次 `click`**：格子是 `<button>`，拖动结束浏览器会补一个
+  `click`，不拦就变成「滑一下顺便跳到某一题」。用捕获阶段拦，400ms 后自动失效，
+  所以「滑完再点」照常能跳题。
+- **滚轮兜底**：只把「纵向为主」的 `deltaY` 翻译成横向位移，
+  触控板的 `deltaX` 留给浏览器（否则又是双倍速度）。
+
+绑定时机有一个坑：题卡是 `v-else-if="current"`，首帧题库还没读完时
+`.qstrip` 根本不存在。**只在 `onMounted` 里绑一次会静默丢失** ——
+那一次 `stripRef.value` 是 `null`，之后元素出现了也没人补绑，
+表现正是「条子看得见，但鼠标拖不动」。所以用 `watch(stripRef, …)`
+在元素出现/消失时重绑，卸载时解绑（否则换一批题会叠出多个监听）。
+
+`gradePaper()` 自身的口径：
+
+- 有选择的题 → `judgeChoice` + `markKnow/markUnknown`，写回 `status`；
+- **没选择的题只在卷面记 `unknown`（进分母），不碰 `study`**。
+  没答 ≠ 答错，一轮超时就能往错题本灌 30 题；早先未答只补分母，这个口径必须保持；
+- 已带 `status` 的题直接跳过，因此超时自动交卷后再点一次交卷也只会结算一次
+  （超时与主动交卷共用 `finish()`）。
 
 ### 考试页要「长得像考试」：藏掉 TabBar
 

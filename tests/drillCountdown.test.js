@@ -164,8 +164,10 @@ describe('每日一刷 · 超时自动交卷', () => {
     vi.useFakeTimers()
     const { wrapper } = await mountPractice({ review: 'dailyDrill' })
 
-    // 只答对 1 题
+    // 只答对 1 题（先选，再提交 —— 现在单选也走两步）
     await wrapper.findAll('.option')[0].trigger('click')
+    await flushPromises()
+    await wrapper.find('.actions__submit').trigger('click')
     await flushPromises()
     await wrapper.vm.$nextTick()
 
@@ -213,7 +215,10 @@ describe('每日复习 · 与每日一刷同流程', () => {
 
     const { wrapper } = await mountPractice({ review: 'wrong' })
 
+    // 只答 1 题：先选，再提交（单选与多选统一走两步）
     await wrapper.findAll('.option')[0].trigger('click')
+    await flushPromises()
+    await wrapper.find('.actions__submit').trigger('click')
     await flushPromises()
     await wrapper.vm.$nextTick()
 

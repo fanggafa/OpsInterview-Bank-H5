@@ -58,8 +58,8 @@ import { APP_VERSION } from '@/utils/version'
    * 描边 1 → 0.8，整体缩下来约 15%，但 `letter-spacing` 保留，
    * 不然小字号会糊成一团。
    *
-   * 别为了「好看」继续往下压到 9px 以下：v1.10.0 这种长版本号在小字号 +
-   * 窄屏上会难以辨认，而版本号恰恰是要被**读出来**的信息。
+   * 别为了「好看」继续往下压到 9px 以下：三位数版本号（次版本号到两位数时）
+   * 在小字号 + 窄屏上会难以辨认，而版本号恰恰是要被**读出来**的信息。
    */
   padding: 1px 4.5px;
   border: 0.8px solid rgba(255, 255, 255, 0.55);
@@ -71,7 +71,7 @@ import { APP_VERSION } from '@/utils/version'
   letter-spacing: 0.25px;
   /*
    * 版本号里全是数字和点，等宽数字避免不同版本号宽度跳动
-   * （v1.9.9 → v1.10.0 时徽标不会突然变宽把标题挤动）
+   * （位数从 1 涨到 2 时徽标不会突然变宽把标题挤动）
    */
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
