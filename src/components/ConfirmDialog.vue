@@ -234,16 +234,19 @@ onBeforeUnmount(() => {
   height: 46px;
   margin: -23px auto 10px;
   border-radius: 50%;
+  border: 1px solid transparent;
 }
 /* 警示：红 —— 这一步会丢东西 */
 .confirm-box__icon--alert {
-  background: var(--c-danger-weak);
+  background: var(--c-danger-soft);
   color: var(--c-danger);
+  border-color: color-mix(in srgb, var(--c-danger) 32%, transparent);
 }
 /* 时钟：蓝 —— 这是「要开始一件事」，不是警告 */
 .confirm-box__icon--clock {
-  background: var(--c-primary-weak);
+  background: var(--c-primary-soft);
   color: var(--c-primary);
+  border-color: color-mix(in srgb, var(--c-primary) 32%, transparent);
 }
 
 /* ---------- 文案 ---------- */
