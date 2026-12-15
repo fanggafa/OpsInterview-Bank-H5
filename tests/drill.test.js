@@ -12,7 +12,7 @@ import { useStudyStore } from '@/stores/studyStore'
  * 三个用户实际提过的点：
  * 1. 答完 A 进 B、再回 A 时，A **不能**变回空白重做（状态要保留）；
  * 2. 答题过程中**不给看答案/解析**（自测边做边看就没有分数意义）；
- * 3. 交卷后给成绩单（正确率 / 答对题数 / 用时）+ 逐题回顾，能点回查看解析。
+ * 3. 交卷后给成绩单（卷面分 / 答对题数 / 用时）+ 逐题回顾，能点回查看解析。
  *
  * ⚠️ 每日一刷是**随机抽题**，队列顺序不固定 —— 断言不能假设「第一题是 c1」，
  * 只能用「当前题目」这个变量来对比前后。
@@ -197,25 +197,39 @@ describe('每日一刷 · 交卷后的成绩单', () => {
     await wrapper.vm.$nextTick()
   }
 
-  it('显示三栏：正确率 / 答对题数 / 用时', async () => {
+  it('成绩单把卷面分做成主数字，答对题数与用时降为辅助', async () => {
+    /**
+     * 早先三栏等宽并排，主数字与「用时」同字号，扫一眼不知道该看哪个 ——
+     * 而这两件事分量差得远。现在卷面分单独放大，剩下两栏在下方。
+     *
+     * 主数字是**分数**不是百分比：25 题 × 4 分，两者恒等，
+     * 同时显示等于把同一个数写两遍，所以只留分数。
+     */
     const { wrapper } = await mountDrill()
     await finishAll(wrapper)
 
+    const hero = wrapper.find('.hero-score')
+    expect(hero.exists()).toBe(true)
+    expect(hero.text()).toContain('卷面分')
+    // 单位是「分」，不是「%」
+    expect(hero.find('.hero-score__unit').text()).toBe('分')
+    expect(hero.text()).not.toContain('%')
+
     const cells = wrapper.findAll('.score__cell')
-    expect(cells).toHaveLength(3)
+    expect(cells).toHaveLength(2)
     const all = cells.map((c) => c.text()).join(' ')
-    expect(all).toContain('正确率')
     expect(all).toContain('答对题数')
     expect(all).toContain('用时')
     expect(wrapper.text()).toMatch(/\d{2}:\d{2}/)
   })
 
-  it('全对时正确率 100%、答对 5/5', async () => {
+  it('全对时卷面 100 分、答对 5/5', async () => {
     const { wrapper } = await mountDrill()
     await finishAll(wrapper)
+    // 卷面分在主数字里，答对题数在其中一栏
+    expect(wrapper.find('.hero-score__num').text()).toContain('100')
     const cells = wrapper.findAll('.score__cell')
-    expect(cells[0].text()).toContain('100')
-    expect(cells[1].text()).toContain('5/5')
+    expect(cells[0].text()).toContain('5/5')
   })
 
   it('给出「退出」与「再来一轮」两个出口', async () => {
@@ -253,7 +267,9 @@ describe('每日一刷 · 交卷后的成绩单', () => {
     await flushPromises()
     await wrapper.vm.$nextTick()
 
-    expect(wrapper.findAll('.score__cell')).toHaveLength(3)
+    // 回到结果页：主数字 + 两栏辅助仍在
+    expect(wrapper.find('.hero-score').exists()).toBe(true)
+    expect(wrapper.findAll('.score__cell')).toHaveLength(2)
   })
 
   /**

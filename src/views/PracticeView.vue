@@ -62,6 +62,13 @@ import QuestionMeta from '@/components/QuestionMeta.vue'
 import ChoiceOptions from '@/components/ChoiceOptions.vue'
 import AnswerText from '@/components/AnswerText.vue'
 import Ring from '@/components/Ring.vue'
+/**
+ * 退出确认用的页内弹窗。
+ *
+ * 与首页的开考确认是同一个组件 —— 遮罩、盒子、动画、按钮排布原本两份逐字重复。
+ * 这里只通过 `danger` 把主位让给「继续答题」，破坏性动作降为描边红。
+ */
+import ConfirmDialog from '@/components/ConfirmDialog.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -98,8 +105,8 @@ const category = computed(() =>
 /**
  * 复习赛（从首页直接进入的一次性题组）。
  *
- * - dailyDrill：每日一刷，全库随机 30 题（仅选择题），限时 20 分钟
- * - wrong：每日复习，错题本随机 30 题（仅选择题），限时 20 分钟
+ * - dailyDrill：每日一刷，全库随机 25 题（仅选择题），限时 30 分钟
+ * - wrong：每日复习，错题本随机 25 题（仅选择题），限时 30 分钟
  *
  * 与普通刷题的区别：直接出题（跳过「选择练习方式」）、每次进入重新抽、
  * 不写断点进度——它是「今天练这一批」，练完就该结束，
@@ -255,7 +262,7 @@ const roundSummary = computed(() => {
   /**
    * 每日一刷**超时交卷**时，未答的题要算进分母并记为错。
    *
-   * 否则「30 题只答了 10 题、全对」会被算成 100% —— 分页上看着完美，
+   * 否则「25 题只答了 10 题、全对」会被算成 100% —— 分页上看着完美，
    * 实际是没做完。这类分数必须失真才诚实。
    *
    * 正常答完时 total 就等于队列长度，两种算法一致，不影响原有行为。
@@ -282,7 +289,7 @@ const drill = computed(() => {
 /**
  * 本轮是否因超时自动交卷。
  *
- * 超时交卷时「正确率」的分母仍是 30（未答的算错），
+ * 超时交卷时卷面分的分母仍是 25（未答的算错），
  * 但用户需要知道「这不是我做完的结果」——成绩单要标出来，
  * 否则会误以为自己答完了只是答错。
  */
@@ -1746,47 +1753,35 @@ const emptyDesc = computed(() => {
     </Transition>
 
     <!--
-      退出确认（仅每日一刷答题中）。
+      退出确认（仅限时自测答题中）。
       页内对话框而不是 window.confirm：微信内置浏览器 / 部分安卓 WebView 下
       confirm 会静默返回 false，表现为「点了完全没反应」。
+
+      弹窗本体在 ConfirmDialog 组件里 —— 首页的开考确认用的是同一个组件。
     -->
-    <div v-if="confirmExit" class="exit-mask" role="alertdialog" aria-modal="true">
-      <div class="exit-box">
-        <div class="exit-box__icon" aria-hidden="true">
-          <svg viewBox="0 0 24 24" width="22" height="22">
-            <circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.8" />
-            <path
-              d="M12 7.6v5.2M12 16.2v.6"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2"
-              stroke-linecap="round"
-            />
-          </svg>
+    <ConfirmDialog
+      :open="confirmExit"
+      title="退出本轮自测？"
+      desc="退出后本轮成绩作废，需要重新开始。"
+      icon="alert"
+      danger
+      confirm-text="确定退出"
+      cancel-text="继续答题"
+      @confirm="confirmExitYes"
+      @cancel="confirmExitNo"
+    >
+      <!-- 进度与剩余时间做成两个小指标，比塞进一句话里好读 -->
+      <div class="exit-stats">
+        <div class="exit-stat">
+          <span class="exit-stat__num">{{ answeredCount }}<span class="exit-stat__slash">/</span>{{ total }}</span>
+          <span class="exit-stat__label">已答</span>
         </div>
-
-        <p class="exit-box__title">退出本轮自测？</p>
-        <p class="exit-box__desc">退出后本轮成绩作废，需要重新开始。</p>
-
-        <!-- 进度与剩余时间做成两个小指标，比塞进一句话里好读 -->
-        <div class="exit-box__stats">
-          <div class="exit-box__stat">
-            <span class="exit-box__stat-num">{{ answeredCount }}<span class="exit-box__stat-slash">/</span>{{ total }}</span>
-            <span class="exit-box__stat-label">已答</span>
-          </div>
-          <div class="exit-box__stat">
-            <span class="exit-box__stat-num">{{ remainText }}</span>
-            <span class="exit-box__stat-label">剩余</span>
-          </div>
-        </div>
-
-        <div class="exit-box__actions">
-          <!-- 主操作是「继续答题」：退出是破坏性的次要动作，不给它主色 -->
-          <button class="btn btn--primary" @click="confirmExitNo">继续答题</button>
-          <button class="btn btn--danger-outline" @click="confirmExitYes">确定退出</button>
+        <div class="exit-stat">
+          <span class="exit-stat__num">{{ remainText }}</span>
+          <span class="exit-stat__label">剩余</span>
         </div>
       </div>
-    </div>
+    </ConfirmDialog>
 
 
     <!-- loading -->
@@ -1814,7 +1809,7 @@ const emptyDesc = computed(() => {
     <!-- 完成小结 -->
     <section v-else-if="finished" class="done card">
       <!--
-        每日一刷：贴合「测试结果」的三栏样式（正确率 / 答对题数 / 用时）。
+        每日一刷：贴合「测试结果」的样式（卷面分 / 答对题数 / 用时）。
         其他模式保留原来的环形图（它们不是考试，不需要这种成绩单感）。
       -->
       <template v-if="isDrill">
@@ -1823,14 +1818,22 @@ const emptyDesc = computed(() => {
         <!-- 超时交卷要标出来：否则用户会以为「我做完了只是错得多」 -->
         <p v-if="timedOut" class="done__timeout">⏰ 时间到，已自动交卷（未答的题按错计）</p>
 
+        <!--
+          主数字是**卷面分**，不是百分比。
+          25 题 × 4 分 = 100 分，两者数值恒等 —— 同时显示等于把同一个数写两遍，
+          所以只留分数：它更像一场考试的结论，百分比在这个位置反而抽象。
+          分母固定 100，不随题量变，所以「68 分」在任何一轮里含义都相同。
+        -->
+        <div class="hero-score">
+          <p class="hero-score__num">
+            {{ roundSummary.knowRate }}<span class="hero-score__unit">分</span>
+          </p>
+          <p class="hero-score__label">卷面分（满分 100）</p>
+        </div>
+
         <div class="score">
           <div class="score__cell">
-            <strong class="score__num">{{ roundSummary.knowRate }}<span class="score__pct">%</span></strong>
-            <span class="score__label">正确率</span>
-          </div>
-          <div class="score__div" aria-hidden="true" />
-          <div class="score__cell">
-            <strong class="score__num">{{ roundSummary.know }}/{{ roundSummary.total }}</strong>
+            <strong class="score__num">{{ roundSummary.know }}<span class="score__of">/{{ roundSummary.total }}</span></strong>
             <span class="score__label">答对题数</span>
           </div>
           <div class="score__div" aria-hidden="true" />
@@ -2591,7 +2594,7 @@ const emptyDesc = computed(() => {
 /**
  * 复习赛的顶栏标题。
  *
- * 复习赛没有顺序/模式切换，中间换成「每日复习 · 第 3/30 题」这种标题 + 进度。
+ * 复习赛没有顺序/模式切换，中间换成「每日复习 · 第 3/25 题」这种标题 + 进度。
  * 标题用 13px 600，比进度文字重一档，让它成为这一行的视觉主体。
  */
 .ptop__review-title {
@@ -2690,78 +2693,18 @@ const emptyDesc = computed(() => {
   gap: 4px;
 }
 
-/* ---------- 退出确认框 ---------- */
-.exit-mask {
-  position: fixed;
-  inset: 0;
-  z-index: 60;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 24px;
-  background: rgba(0, 0, 0, 0.5);
-  /* 淡入，避免突然糊一屏黑 */
-  animation: exitFadeIn 0.16s ease-out;
-}
-@keyframes exitFadeIn {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
-  }
-}
-.exit-box {
-  width: 100%;
-  max-width: 300px;
-  padding: 0 20px 18px;
-  border-radius: 16px;
-  background: var(--c-card);
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.28);
-  text-align: center;
-  animation: exitPop 0.18s ease-out;
-}
-@keyframes exitPop {
-  from {
-    opacity: 0;
-    transform: scale(0.96) translateY(6px);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
-/* 顶部警示图标：露在盒子边缘外，形成视觉锚点 */
-.exit-box__icon {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 46px;
-  height: 46px;
-  margin: -23px auto 10px;
-  border-radius: 50%;
-  background: var(--c-danger-weak);
-  color: var(--c-danger);
-}
-.exit-box__title {
-  margin: 0 0 6px;
-  font-size: 16px;
-  font-weight: 700;
-  color: var(--c-text);
-}
-.exit-box__desc {
-  margin: 0 0 14px;
-  font-size: 12.5px;
-  line-height: 1.6;
-  color: var(--c-text-2);
-}
-/* 两个小指标：比把数字塞进句子里好读 */
-.exit-box__stats {
+/* ---------- 退出确认框里的两个小指标 ---------- */
+/*
+ * 盒子本体（遮罩 / 图标 / 标题 / 按钮）在 ConfirmDialog 组件里，
+ * 这里只剩「已答 3/30 · 剩余 19:32」这两个数字格 —— 它们是退出确认独有的。
+ * 早先整套弹窗在这里各写一份，与首页的开考确认逐字重复。
+ */
+.exit-stats {
   display: flex;
   gap: 10px;
   margin-bottom: 16px;
 }
-.exit-box__stat {
+.exit-stat {
   flex: 1;
   padding: 9px 6px;
   border-radius: 10px;
@@ -2770,30 +2713,21 @@ const emptyDesc = computed(() => {
   flex-direction: column;
   gap: 3px;
 }
-.exit-box__stat-num {
+.exit-stat__num {
   font-size: 15px;
   font-weight: 700;
   color: var(--c-text);
   font-variant-numeric: tabular-nums;
 }
-.exit-box__stat-slash {
+.exit-stat__slash {
   margin: 0 2px;
   font-weight: 400;
   color: var(--c-text-3);
 }
-.exit-box__stat-label {
+.exit-stat__label {
   font-size: 11px;
   color: var(--c-text-3);
 }
-.exit-box__actions {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-.exit-box__actions .btn {
-  width: 100%;
-}
-
 /* 续刷浮层提示：2 秒后消失，不占常驻高度 */
 .resume-toast {
   position: absolute;
@@ -3198,42 +3132,81 @@ const emptyDesc = computed(() => {
   color: var(--c-danger);
 }
 
-/* ---------- 每日一刷：成绩三栏（正确率 / 答对题数 / 用时） ---------- */
+/* ---------- 每日一刷：成绩单 ---------- */
+/**
+ * 卷面分做主视觉。
+ *
+ * 三栏等宽并排时，主数字与「用时」同字号，读者扫一眼不知道该看哪个 ——
+ * 而这两件事的分量差得远：一个是「考得怎么样」，一个是「花了多久」。
+ * 拆成「大号主数字 + 下方两栏辅助」后视线有唯一落点。
+ *
+ * 主数字显示的是**分数**而不是百分比：25 题 × 4 分，两者数值恒等，
+ * 同时显示就是把同一个数写两遍。留分数是因为它更像一场考试的结论。
+ */
+.hero-score {
+  margin-top: 14px;
+  text-align: center;
+}
+.hero-score__num {
+  margin: 0;
+  font-size: 52px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -1px;
+  color: var(--c-text);
+  /* 等宽数字：否则 1 和 8 宽度不同，数字跳动时版面会抖 */
+  font-variant-numeric: tabular-nums;
+}
+.hero-score__unit {
+  margin-left: 2px;
+  font-size: 22px;
+  font-weight: 600;
+  color: var(--c-text-3);
+}
+.hero-score__label {
+  margin: 6px 0 0;
+  font-size: 12px;
+  color: var(--c-text-3);
+  letter-spacing: 0.5px;
+}
+
 .score {
   display: flex;
   align-items: stretch;
   justify-content: space-around;
   width: 100%;
   margin-top: 18px;
-  padding: 6px 0 14px;
+  padding: 14px 0 0;
+  border-top: 1px solid var(--c-border);
 }
 .score__cell {
   flex: 1 1 0;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
 }
 .score__num {
-  font-size: 30px;
-  font-weight: 700;
-  line-height: 1.1;
+  font-size: 19px;
+  font-weight: 600;
+  line-height: 1.2;
   color: var(--c-text);
   font-variant-numeric: tabular-nums;
 }
-.score__pct {
-  font-size: 18px;
-  font-weight: 700;
-  margin-left: 1px;
+/* 「/30」这部分是上下文，不该跟答对数抢分量 */
+.score__of {
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--c-text-3);
 }
 .score__label {
-  font-size: 12px;
+  font-size: 11.5px;
   color: var(--c-text-3);
 }
 .score__div {
   width: 1px;
   align-self: center;
-  height: 40px;
+  height: 28px;
   background: var(--c-border);
 }
 
@@ -3307,19 +3280,26 @@ const emptyDesc = computed(() => {
 }
 
 /* ---------- 每日一刷：分数与建议 ---------- */
+/* ---------- 等级与建议 ---------- */
+/**
+ * 等级区块：与上方的成绩单拉开一档。
+ *
+ * 早先是整块主色淡底，与上方三栏挤在一起，看着像成绩单的第四栏。
+ * 现在去掉底色，改用左侧竖线 + 等级胶囊 —— 身份是「教练点评」而不是「又一个数字」。
+ */
 .drill {
   width: 100%;
-  margin-top: 14px;
+  margin-top: 16px;
   padding: 12px 14px;
   border-radius: 10px;
+  border-left: 3px solid var(--c-primary);
   background: var(--c-primary-weak);
-  text-align: center;
+  text-align: left;
 }
 .drill__score {
   margin: 0;
   display: flex;
-  align-items: baseline;
-  justify-content: center;
+  align-items: center;
   gap: 4px;
 }
 .drill__num {
@@ -3333,19 +3313,19 @@ const emptyDesc = computed(() => {
   color: var(--c-text-2);
 }
 .drill__level {
-  margin-left: 6px;
-  padding: 1px 8px;
+  padding: 2px 9px;
   border-radius: 999px;
   background: var(--c-primary);
   /* 与主色同底的文字必须用高对比度前景，深色主题下也成立 */
   color: #fff;
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 600;
+  letter-spacing: 0.3px;
 }
 .drill__advice {
   margin: 8px 0 0;
   font-size: 12.5px;
-  line-height: 1.6;
+  line-height: 1.65;
   color: var(--c-text-2);
 }
 .done__actions {

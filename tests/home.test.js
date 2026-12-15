@@ -7,7 +7,7 @@ import BankView from '@/views/BankView.vue'
 import { useBankStore } from '@/stores/bankStore'
 import { useStudyStore } from '@/stores/studyStore'
 import { pickDailyQuestion } from '@/utils/daily'
-import { STATUS, REVIEW_SIZES } from '@/utils/constants'
+import { STATUS, REVIEW_SIZES, DAILY_DRILL_LIMIT_TEXT as LIMIT_TEXT } from '@/utils/constants'
 
 const FIXTURE = [
   { id: 1, type: 'short', category: 'Linux 基础', difficulty: '简单', question: 'q1', answer: 'a1', tags: ['t'], frequency: '高频' },
@@ -364,7 +364,7 @@ describe('首页 · 复习入口', () => {
     /**
      * 2026-11 区块重排：`.reviews` 现在只有两组 ——
      * ① 背一背题（每日一记 + 我的收藏，2 张）
-     * ② 刷一刷题（每日一刷 30 题 + 每日复习 30 题 + 薄弱项推荐 + 错题本，4 张）
+     * ② 刷一刷题（每日一刷 ${REVIEW_SIZES.dailyDrill} 题 + 每日复习 ${REVIEW_SIZES.wrong} 题 + 薄弱项推荐 + 错题本，4 张）
      *
      * 早先「每日一刷」和「复习组」各用一个 `.reviews`，两个容器相邻却没有外边距，
      * 结果它们之间是 0px、组内其它卡是 8px —— 看着就是「间距不对」。
@@ -390,7 +390,7 @@ describe('首页 · 复习入口', () => {
     /**
      * 2026-11：首页按**使用方式**分成两个大区块：
      * - 背一背题：每日一记 + 我的收藏（收藏只收简答题）
-     * - 刷一刷题：每日一刷 30 题 + 每日复习 30 题 / 错题本 / 分类熟练度
+     * - 刷一刷题：每日一刷 ${REVIEW_SIZES.dailyDrill} 题 + 每日复习 ${REVIEW_SIZES.wrong} 题 / 错题本 / 分类熟练度
      *
      * 2026-11 二次调整：**取消了所有子标题**（`.section-sub`）——
      * 「每日一记」「我的收藏」「每日一刷」「复习巩固」这些名字，
@@ -405,14 +405,14 @@ describe('首页 · 复习入口', () => {
     expect(wrapper.findAll('.section-sub')).toHaveLength(0)
   })
 
-  it('刷一刷题区按「每日一刷 30 题 → 每日复习 30 题 → 薄弱项推荐 → 错题本」排列', async () => {
+  it(`刷一刷题区按「每日一刷 ${REVIEW_SIZES.dailyDrill} 题 → 每日复习 ${REVIEW_SIZES.wrong} 题 → 薄弱项推荐 → 错题本」排列`, async () => {
     const { wrapper } = await mountHome()
     // 取最后一个 .reviews（刷一刷题区，4 张卡）
     const groups = wrapper.findAll('.reviews')
     const last = groups[groups.length - 1]
     const items = last.findAll('.review')
     /**
-     * 2026-11 调整：**每日复习 30 题（原「错题复习」）排到第二**，错题本退到第三 ——
+     * 2026-11 调整：**每日复习 ${REVIEW_SIZES.wrong} 题（原「错题复习」）排到第二**，错题本退到第三 ——
      * 每日复习是「现在就练一批」的动作，错题本是「看看有哪些题要补」的清单，
      * 先练再翻清单更顺手。
      *
@@ -425,34 +425,37 @@ describe('首页 · 复习入口', () => {
      * 2026-12：「间隔复习」删除，它的位置随之消失（不是把薄弱项往前挪）。
      */
     expect(items).toHaveLength(4)
-    expect(items[0].text()).toContain('每日一刷 30 题')
-    expect(items[1].text()).toContain('每日复习 30 题')
+    expect(items[0].text()).toContain(`每日一刷 ${REVIEW_SIZES.dailyDrill} 题`)
+    expect(items[1].text()).toContain(`每日复习 ${REVIEW_SIZES.wrong} 题`)
     expect(items[2].text()).toContain('薄弱项推荐')
     expect(items[3].text()).toContain('错题本')
   })
 
   it('每日一刷显示题量、限时与产出', async () => {
     const { wrapper } = await mountHome()
-    const card = wrapper.findAll('.review').find((c) => c.text().includes('每日一刷 30 题'))
-    expect(card.text()).toContain('每日一刷 30 题')
+    const card = wrapper.findAll('.review').find((c) => c.text().includes(`每日一刷 ${REVIEW_SIZES.dailyDrill} 题`))
+    expect(card.text()).toContain(`每日一刷 ${REVIEW_SIZES.dailyDrill} 题`)
     /**
-     * 2026-11 副标题定稿：「随机抽取 30 选择题 · 限时 20 分钟 · 给评测建议」——
+     * 副标题定稿：「随机抽取 30 选择题 · 限时 30 分钟 · 给评测建议」——
      * 分别对应「抽多少 / 限多久 / 交卷后得到什么」。
+     *
+     * 时间用常量拼，不写死「30 分钟」：时限改过一次（20 → 30），
+     * 写死的话每次调时限都要在这里跟着改一遍。
      */
-    expect(card.text()).toContain('随机抽取 30 选择题')
-    expect(card.text()).toContain('限时 20 分钟')
+    expect(card.text()).toContain(`随机抽取 ${REVIEW_SIZES.dailyDrill} 选择题`)
+    expect(card.text()).toContain(`限时 ${LIMIT_TEXT}`)
     expect(card.text()).toContain('给评测建议')
   })
 
   it('点每日一刷先弹确认，确认后才跳到 review=dailyDrill', async () => {
     const { wrapper, router } = await mountHome()
-    await wrapper.findAll('.review').find((c) => c.text().includes('每日一刷 30 题')).trigger('click')
+    await wrapper.findAll('.review').find((c) => c.text().includes(`每日一刷 ${REVIEW_SIZES.dailyDrill} 题`)).trigger('click')
     await flushPromises()
     // 未确认前不许跳 —— 这是「误触被拽进限时考试」的防线
     expect(router.currentRoute.value.path).toBe('/')
-    expect(wrapper.find('.exam-mask').exists()).toBe(true)
+    expect(wrapper.find('.confirm-mask').exists()).toBe(true)
 
-    await wrapper.find('.exam-box__actions .btn--primary').trigger('click')
+    await wrapper.find('.confirm-box__actions .btn--primary').trigger('click')
     await flushPromises()
     expect(router.currentRoute.value.path).toBe('/practice')
     expect(router.currentRoute.value.query.review).toBe('dailyDrill')
@@ -460,7 +463,7 @@ describe('首页 · 复习入口', () => {
 
   it('错题本为空时错题复习置灰不可点，并说明原因', async () => {
     const { wrapper } = await mountHome()
-    const wrongBtn = reviewBy(wrapper, '每日复习 30 题')
+    const wrongBtn = reviewBy(wrapper, `每日复习 ${REVIEW_SIZES.wrong} 题`)
     expect(wrongBtn.attributes('disabled')).toBeDefined()
     expect(wrongBtn.text()).toContain('错题本为空')
   })
@@ -469,20 +472,20 @@ describe('首页 · 复习入口', () => {
     // 错题本只收选择题：用 id=4（single）造一道错题
     study.markUnknown(4)
     const { wrapper, router } = await mountHome()
-    const wrongBtn = reviewBy(wrapper, '每日复习 30 题')
+    const wrongBtn = reviewBy(wrapper, `每日复习 ${REVIEW_SIZES.wrong} 题`)
     expect(wrongBtn.attributes('disabled')).toBeUndefined()
     expect(wrongBtn.text()).toContain('1 选择题')
 
     await wrongBtn.trigger('click')
     await flushPromises()
     // 经确认弹窗后才真的开考（2026-12 加的开考确认）
-    await wrapper.find('.exam-box__actions .btn--primary').trigger('click')
+    await wrapper.find('.confirm-box__actions .btn--primary').trigger('click')
     await flushPromises()
     expect(router.currentRoute.value.query.review).toBe('wrong')
   })
 
-  it('错题超过 30 道时文案显示抽 30 选择题', async () => {
-    // 错题本只收选择题，所以这里补的都是 single 题；需超过 30 道才能测「截断」
+  it(`错题超过 ${REVIEW_SIZES.wrong} 道时文案显示抽 ${REVIEW_SIZES.wrong} 选择题`, async () => {
+    // 错题本只收选择题，所以这里补的都是 single 题；需超过 25 道才能测「截断」
     bank.questions = [
       ...FIXTURE,
       ...Array.from({ length: 35 }, (_, i) => ({
@@ -501,7 +504,7 @@ describe('首页 · 复习入口', () => {
     ]
     bank.questions.filter((q) => q.type === 'single').forEach((q) => study.markUnknown(q.id))
     const { wrapper } = await mountHome()
-    expect(reviewBy(wrapper, '每日复习 30 题').text()).toContain('30 选择题')
+    expect(reviewBy(wrapper, `每日复习 ${REVIEW_SIZES.wrong} 题`).text()).toContain(`${REVIEW_SIZES.wrong} 选择题`)
   })
 
   it('每日复习入口说明题量、限时与移出规则', async () => {
@@ -509,14 +512,14 @@ describe('首页 · 复习入口', () => {
     study.markUnknown(4)
     const { wrapper } = await mountHome()
     /**
-     * 2026-11：每日复习升级为「限时自测」，副标题定稿为
-     * 「错题本抽 N 选择题 · 限时 20 分钟 · 连对 3 次移出」——
+     * 每日复习升级为「限时自测」，副标题定稿为
+     * 「错题本抽 N 选择题 · 限时 30 分钟 · 连对 3 次移出」——
      * 三件事都要说：多少题、限多久、错题怎么移出。
      * 「连对 3 次移出」虽然也是错题本自身的规则，但从这个入口进来的人最关心它。
      */
-    const text = reviewBy(wrapper, '每日复习 30 题').text()
+    const text = reviewBy(wrapper, `每日复习 ${REVIEW_SIZES.wrong} 题`).text()
     expect(text).toContain('错题本抽')
-    expect(text).toContain('限时 20 分钟')
+    expect(text).toContain(`限时 ${LIMIT_TEXT}`)
     expect(text).toContain('连对 3 次移出')
   })
 })
@@ -535,7 +538,7 @@ describe('首页 · 错题本文案', () => {
      */
     study.markUnknown(4)
     const { wrapper } = await mountHome()
-    // 用**标题**精确定位：「每日复习 30 题」那张卡的副标题里也含「错题本」三个字
+    // 用**标题**精确定位：「每日复习 ${REVIEW_SIZES.wrong} 题」那张卡的副标题里也含「错题本」三个字
     const card = wrapper
       .findAll('.review')
       .find((c) => c.find('.review__title').text() === '错题本')
@@ -669,30 +672,38 @@ describe('首页 · 薄弱项推荐卡（roadmap #13）', () => {
       .find((c) => c.find('.review__title').text().includes('薄弱项推荐'))
     const text = card.text()
     /**
+     * 只取副标题节点：`card.text()` 会连**标题**一起拼进来，
+     * 而标题本来就带分类名（`薄弱项推荐 监控告警`），拿整卡文本断言
+     * 「不含分类名」永远不成立。
+     */
+    const desc = card.find('.review__desc').text()
+    /**
      * 语体对齐：兄弟卡都是 `功能规格 · 功能规格 · 功能规格`，
-     * 例如 `错题本抽 30 选择题 · 限时 20 分钟 · 连对 3 次移出`。
+     * 例如 `错题本抽 30 选择题 · 限时 30 分钟 · 连对 3 次移出`。
      * 推荐卡前两版写的是 `共 85 题 · 一道没刷`、`练过 30 题 · 错了 15 题`——
      * 主语是「你」，内容是「你没做到什么」，夹在中间明显不是一类东西。
      *
-     * 2026-12 第四版（改成限时抽题考试后）：
-     * `从 监控告警 抽 30 题 · 限时 20 分钟 · 连对 3 次移出`
-     * —— 分类名写进副标题是用户明确要求的（「从『薄弱 xx 分类』抽 30 选择题」）。
+     * 第四版（改成限时抽题考试后）：
+     * `从薄弱项抽 30 题 · 限时 30 分钟 · 连对 3 次移出`
+     * —— 题源写功能名，不写分类名（2026-12 用户要求「改成 从薄弱项抽 30 题」）。
      */
-    expect(text).toContain('限时 20 分钟')
-    expect(text).toContain('连对 3 次移出')
+    expect(desc).toContain(`限时 ${LIMIT_TEXT}`)
+    expect(desc).toContain('连对 3 次移出')
     /**
-     * 分类名写进副标题 —— 用户明确要求「从『薄弱 xx 分类』抽 30 选择题」。
-     * 夹具里「监控告警」只有 20 道选择题，不足 30，所以这里只能断言
-     * 「写了分类名」这一层；30 这个数在推荐卡的纯函数测试里验。
+     * 副标题不写分类名：分类已在**卡片标题**里带该分类的色相显示，
+     * 副标题再写一遍是同一件事说两遍，长分类名还会把整行挤到换行。
+     * 夹具里「监控告警」只有 20 道选择题，不足 30，所以这里只断言
+     * 「题源写法对」这一层；30 这个数在推荐卡的纯函数测试里验。
      */
-    expect(text).toMatch(/从 监控告警 抽(全部)? \d+ 题/)
+    expect(desc).toContain('从薄弱项抽')
+    expect(desc).not.toContain('监控告警')
     // 改成考试后不再有「不限时」
-    expect(text).not.toContain('不限时')
+    expect(desc).not.toContain('不限时')
     // 不再复述用户进度
-    expect(text).not.toMatch(/一道没刷|只刷过|没怎么碰过|还剩|错了 \d/)
-    expect(text).not.toContain('错误率')
+    expect(desc).not.toMatch(/一道没刷|只刷过|没怎么碰过|还剩|错了 \d/)
+    expect(desc).not.toContain('错误率')
     // 三段式，与同区块其它卡对齐
-    expect(text.split('·').length).toBe(3)
+    expect(desc.split('·').length).toBe(3)
   })
 
   it('分类名用该分类自己的色相上色', async () => {
@@ -718,7 +729,7 @@ describe('首页 · 薄弱项推荐卡（roadmap #13）', () => {
     await flushPromises()
     expect(router.currentRoute.value.path).toBe('/')
 
-    await wrapper.find('.exam-box__actions .btn--primary').trigger('click')
+    await wrapper.find('.confirm-box__actions .btn--primary').trigger('click')
     await flushPromises()
     expect(router.currentRoute.value.path).toBe('/practice')
     expect(router.currentRoute.value.query.review).toBe('weak')
@@ -807,57 +818,57 @@ describe('首页 · 开考前确认', () => {
 
   it('点每日一刷不会直接跳转，而是弹出确认框', async () => {
     const { wrapper, router } = await mountHome()
-    await cardBy(wrapper, '每日一刷 30 题').trigger('click')
+    await cardBy(wrapper, `每日一刷 ${REVIEW_SIZES.dailyDrill} 题`).trigger('click')
     await flushPromises()
 
-    expect(wrapper.find('.exam-mask').exists()).toBe(true)
+    expect(wrapper.find('.confirm-mask').exists()).toBe(true)
     expect(router.currentRoute.value.path).toBe('/')
   })
 
   it('确认框写明这一场要考什么、多少题、限多久', async () => {
     const { wrapper } = await mountHome()
-    await cardBy(wrapper, '每日一刷 30 题').trigger('click')
+    await cardBy(wrapper, `每日一刷 ${REVIEW_SIZES.dailyDrill} 题`).trigger('click')
     await flushPromises()
 
-    const mask = wrapper.find('.exam-mask')
-    expect(mask.find('.exam-box__title').text()).toBe('开始每日一刷？')
-    const desc = mask.find('.exam-box__desc').text()
-    expect(desc).toContain('30 道选择题')
-    expect(desc).toContain('20 分钟')
+    const mask = wrapper.find('.confirm-mask')
+    expect(mask.find('.confirm-box__title').text()).toBe('开始每日一刷？')
+    const desc = mask.find('.confirm-box__desc').text()
+    expect(desc).toContain(`${REVIEW_SIZES.dailyDrill} 道选择题`)
+    expect(desc).toContain(LIMIT_TEXT)
     // 要说清代价，不能只问「确定吗」
     expect(desc).toContain('作废')
   })
 
   it('点「先不开始」留在首页，什么都不发生', async () => {
     const { wrapper, router } = await mountHome()
-    await cardBy(wrapper, '每日一刷 30 题').trigger('click')
+    await cardBy(wrapper, `每日一刷 ${REVIEW_SIZES.dailyDrill} 题`).trigger('click')
     await flushPromises()
 
-    const cancel = wrapper.findAll('.exam-box__actions button').find((b) => b.text().includes('先不开始'))
+    const cancel = wrapper.findAll('.confirm-box__actions button').find((b) => b.text().includes('先不开始'))
     await cancel.trigger('click')
     await flushPromises()
 
-    expect(wrapper.find('.exam-mask').exists()).toBe(false)
+    expect(wrapper.find('.confirm-mask').exists()).toBe(false)
     expect(router.currentRoute.value.path).toBe('/')
   })
 
   it('点遮罩空白处也能关掉', async () => {
     const { wrapper } = await mountHome()
-    await cardBy(wrapper, '每日一刷 30 题').trigger('click')
+    await cardBy(wrapper, `每日一刷 ${REVIEW_SIZES.dailyDrill} 题`).trigger('click')
     await flushPromises()
 
-    await wrapper.find('.exam-mask').trigger('click')
+    await wrapper.find('.confirm-mask').trigger('click')
     await flushPromises()
-    expect(wrapper.find('.exam-mask').exists()).toBe(false)
+    expect(wrapper.find('.confirm-mask').exists()).toBe(false)
   })
 
   it('每日复习的说明带上错题本实际题量', async () => {
     study.markUnknown(4)
     const { wrapper } = await mountHome()
-    await cardBy(wrapper, '每日复习 30 题').trigger('click')
+    await cardBy(wrapper, `每日复习 ${REVIEW_SIZES.wrong} 题`).trigger('click')
     await flushPromises()
 
-    const desc = wrapper.find('.exam-box__desc').text()
+    const desc = wrapper.find('.confirm-box__desc').text()
     expect(desc).toContain('错题本')
     expect(desc).toContain('1 道选择题')
   })
@@ -868,8 +879,8 @@ describe('首页 · 开考前确认', () => {
     await cardBy(wrapper, '薄弱项推荐').trigger('click')
     await flushPromises()
 
-    expect(wrapper.find('.exam-box__title').text()).toBe('开始薄弱项自测？')
-    expect(wrapper.find('.exam-box__desc').text()).toContain('监控告警')
+    expect(wrapper.find('.confirm-box__title').text()).toBe('开始薄弱项自测？')
+    expect(wrapper.find('.confirm-box__desc').text()).toContain('监控告警')
   })
 
   it('三张卡共用一套确认逻辑，不各写一份', async () => {
@@ -878,13 +889,13 @@ describe('首页 · 开考前确认', () => {
      * 加确认时最容易变成「三处 if 各弹一次」—— 改一处漏两处。
      * 这里断言三个入口都走到同一个弹窗。
      */
-    for (const title of ['每日一刷 30 题', '每日复习 30 题', '薄弱项推荐']) {
+    for (const title of [`每日一刷 ${REVIEW_SIZES.dailyDrill} 题`, `每日复习 ${REVIEW_SIZES.wrong} 题`, '薄弱项推荐']) {
       study.markUnknown(4)
       seedWeakCategory()
       const { wrapper, router } = await mountHome()
       await cardBy(wrapper, title).trigger('click')
       await flushPromises()
-      expect(wrapper.find('.exam-mask').exists()).toBe(true)
+      expect(wrapper.find('.confirm-mask').exists()).toBe(true)
       expect(router.currentRoute.value.path).toBe('/')
     }
   })

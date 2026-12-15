@@ -8,6 +8,7 @@ import {
   describeWeakItem,
   weakRecommendGate,
 } from '@/utils/recommend'
+import { DAILY_DRILL_LIMIT_TEXT } from '@/utils/constants'
 
 /**
  * 造题：默认造选择题，`type` 可覆盖。
@@ -39,7 +40,7 @@ function makeRecords(questions, { reviewed = 0, wrong = 0 } = {}) {
 /**
  * 补足「整体刷题量」。
  *
- * `MIN_OVERALL_REVIEWED`（30）是全局门槛：刷得太少时一律不推荐，
+ * `MIN_OVERALL_REVIEWED` 是全局门槛：刷得太少时一律不推荐（等于一次每日一刷的题量），
  * 因为「一题没刷」不叫薄弱。但绝大多数用例只想测**某个分类的判定**，
  * 不该被全局门槛卡住。
  *
@@ -181,15 +182,15 @@ describe('recommendWeakItems · 整体样本门槛（MIN_OVERALL_REVIEWED）', (
     expect(recommendWeakItems(qs, {})).toEqual([])
   })
 
-  it('刷了 29 题（差一题到门槛）仍不推荐', () => {
+  it('差一题到门槛时仍不推荐', () => {
     const qs = makeQuestions('MySQL', 60)
-    const rec = makeRecords(qs, { reviewed: 29, wrong: 15 })
+    const rec = makeRecords(qs, { reviewed: RECOMMEND_CONFIG.MIN_OVERALL_REVIEWED - 1, wrong: 15 })
     expect(recommendWeakItems(qs, rec)).toEqual([])
   })
 
-  it('刷满 30 题后开始推荐', () => {
+  it('刷满门槛题数后开始推荐', () => {
     const qs = makeQuestions('MySQL', 60)
-    const rec = makeRecords(qs, { reviewed: 30, wrong: 15 })
+    const rec = makeRecords(qs, { reviewed: RECOMMEND_CONFIG.MIN_OVERALL_REVIEWED, wrong: 15 })
     const items = recommendWeakItems(qs, rec)
     expect(items.length).toBeGreaterThan(0)
     expect(items[0].category).toBe('MySQL')
@@ -411,7 +412,7 @@ describe('describeWeakItem', () => {
   /**
    * 语体：与同区块兄弟卡一致，说「这个功能做什么」，
    * 不说「你缺什么」。兄弟卡是
-   * `错题本抽 30 选择题 · 限时 20 分钟 · 连对 3 次移出`。
+   * `错题本抽 30 选择题 · 限时 30 分钟 · 连对 3 次移出`。
    *
    * 2026-12 改版：薄弱项从「不限时的推荐清单」变成「限时抽题考试」，
    * 所以副标题里的题源**写具体分类名**（用户原话是「从『薄弱 xx 分类』抽 30 选择题」），
@@ -419,20 +420,31 @@ describe('describeWeakItem', () => {
    */
   const item = (over = {}) => ({ category: 'Nginx', reason: REASON.UNTOUCHED, total: 87, reviewed: 0, wrong: 0, ...over })
 
-  it('题量够抽时：写出分类名与抽几道', () => {
+  it('题量够抽时：写出抽几道', () => {
     const text = describeWeakItem(item(), 30)
-    expect(text).toContain('从 Nginx 抽 30 题')
+    expect(text).toContain('从薄弱项抽 30 题')
+  })
+
+  it('副标题不写具体分类名 —— 分类已在卡片标题里带色显示', () => {
+    /**
+     * 2026-12 用户要求：「这里部分文案改成 从薄弱项抽 30 题」。
+     * 早先写的是 `从 Nginx 抽 30 题`，与标题里的分类名重复，
+     * 长分类名还会把整行挤到换行。分类本身仍由标题显示，信息没丢。
+     */
+    const text = describeWeakItem(item({ category: '安全与跳板机' }), 30)
+    expect(text).not.toContain('安全与跳板机')
+    expect(text).toContain('从薄弱项抽')
   })
 
   it('分类总题量比一次抽的还少：退化成「抽全部 N 题」，不说从 8 题里抽 30 道', () => {
     const text = describeWeakItem(item({ total: 8 }), 30)
-    expect(text).toContain('从 Nginx 抽全部 8 题')
+    expect(text).toContain('从薄弱项抽全部 8 题')
     expect(text).not.toContain('抽 30 题')
   })
 
-  it('写明限时 20 分钟（它现在是限时自测，与每日一刷同类）', () => {
+  it('写明限时 30 分钟（它现在是限时自测，与每日一刷同类）', () => {
     const text = describeWeakItem(item(), 30)
-    expect(text).toContain('限时 20 分钟')
+    expect(text).toContain(`限时 ${DAILY_DRILL_LIMIT_TEXT}`)
     expect(text).not.toContain('不限时')
   })
 
@@ -472,32 +484,40 @@ describe('describeWeakItem', () => {
   it('非法输入返回空串，不抛错', () => {
     expect(describeWeakItem(null)).toBe('')
     expect(describeWeakItem({})).not.toContain('undefined')
-    // 缺分类名时不能写出「从 undefined 抽 30 题」
-    expect(describeWeakItem(item({ category: '' }), 30)).toBe('')
+    // 缺题量时不能写出「从薄弱项抽 NaN 题」
+    expect(describeWeakItem(item({ total: NaN }), 30)).toBe('')
+    expect(describeWeakItem(item({ total: 0 }), 30)).toBe('')
   })
 })
 
 describe('weakRecommendGate · 门槛进度', () => {
   const qs = makeQuestions('监控告警', 50)
 
-  it('一条记录都没有：还差满额 30 题', () => {
+  /**
+   * 门槛题数不写死：它等于一次每日一刷的题量（`RECOMMEND_CONFIG.MIN_OVERALL_REVIEWED`
+   * 直接引用 `REVIEW_SIZES.dailyDrill`）。写死数字的话，题量一改这组用例
+   * 就会要求改测试，而它想守的其实是「差一题就不解锁」这个行为。
+   */
+  const REQ = RECOMMEND_CONFIG.MIN_OVERALL_REVIEWED
+
+  it('一条记录都没有：还差满额', () => {
     const gate = weakRecommendGate(qs, {})
     expect(gate.reviewed).toBe(0)
-    expect(gate.required).toBe(30)
-    expect(gate.remaining).toBe(30)
+    expect(gate.required).toBe(REQ)
+    expect(gate.remaining).toBe(REQ)
     expect(gate.unlocked).toBe(false)
   })
 
-  it('刷了 10 题：还差 20 题', () => {
+  it('刷了一小部分：还差剩余题数', () => {
     const gate = weakRecommendGate(qs, makeRecords(qs, { reviewed: 10 }))
     expect(gate.reviewed).toBe(10)
-    expect(gate.remaining).toBe(20)
+    expect(gate.remaining).toBe(REQ - 10)
     expect(gate.unlocked).toBe(false)
   })
 
-  it('刚好 30 题：解锁，不再是负数', () => {
-    const gate = weakRecommendGate(qs, makeRecords(qs, { reviewed: 30 }))
-    expect(gate.reviewed).toBe(30)
+  it('刚好达到门槛：解锁，不再是负数', () => {
+    const gate = weakRecommendGate(qs, makeRecords(qs, { reviewed: REQ }))
+    expect(gate.reviewed).toBe(REQ)
     expect(gate.remaining).toBe(0)
     expect(gate.unlocked).toBe(true)
   })
@@ -522,21 +542,21 @@ describe('weakRecommendGate · 门槛进度', () => {
     for (const q of mixed) rec[q.id] = { times: 1, inWrong: false, status: 'know' }
     const gate = weakRecommendGate(mixed, rec)
     expect(gate.reviewed).toBe(10)
-    expect(gate.remaining).toBe(20)
+    expect(gate.remaining).toBe(REQ - 10)
   })
 
   it('进了错题本但没记 times 的题，也算已刷（与推荐同一判定）', () => {
     const rec = {}
-    for (const q of qs.slice(0, 30)) rec[q.id] = { times: 0, inWrong: true, status: 'unknown' }
+    for (const q of qs.slice(0, REQ)) rec[q.id] = { times: 0, inWrong: true, status: 'unknown' }
     const gate = weakRecommendGate(qs, rec)
-    expect(gate.reviewed).toBe(30)
+    expect(gate.reviewed).toBe(REQ)
     expect(gate.unlocked).toBe(true)
   })
 
   it('门槛与 recommendWeakItems 同步：gate 解锁时推荐可以有内容', () => {
     const cases = [
-      { reviewed: 29, expectUnlocked: false },
-      { reviewed: 33, expectUnlocked: true },
+      { reviewed: REQ - 1, expectUnlocked: false },
+      { reviewed: REQ + 3, expectUnlocked: true },
     ]
     for (const c of cases) {
       const gate = weakRecommendGate(qs, makeRecords(qs, { reviewed: c.reviewed, wrong: 10 }))
