@@ -7,7 +7,7 @@ import HomeView from '@/views/HomeView.vue'
 import WrongView from '@/views/WrongView.vue'
 import { useBankStore } from '@/stores/bankStore'
 import { useStudyStore } from '@/stores/studyStore'
-import { REVIEW_SIZES, STATUS } from '@/utils/constants'
+import { REVIEW_SIZES, STATUS, DAILY_DRILL_LIMIT_SEC } from '@/utils/constants'
 
 /**
  * 复习赛（每日复习 / 错题复习）。
@@ -290,12 +290,12 @@ describe('复习赛 · 完成态', () => {
       expect(wrapper.find('.done__title').text()).toContain('测试结果')
       expect(wrapper.text()).toContain('再来一轮')
 
-      // 三栏：正确率 / 答对题数 / 用时
+      // 卷面分是主数字，答对题数与用时降为下方两栏
+      expect(wrapper.find('.hero-score').text()).toContain('卷面分')
       const cells = wrapper.findAll('.score__cell')
-      expect(cells).toHaveLength(3)
-      expect(cells[0].text()).toContain('正确率')
-      expect(cells[1].text()).toContain('答对题数')
-      expect(cells[2].text()).toContain('用时')
+      expect(cells).toHaveLength(2)
+      expect(cells[0].text()).toContain('答对题数')
+      expect(cells[1].text()).toContain('用时')
 
       // 成绩单下方给等级与建议
       expect(wrapper.find('.drill').exists()).toBe(true)
@@ -379,11 +379,14 @@ describe('复习赛 · 薄弱项自测（weak）', () => {
     expect(idsA).not.toEqual(idsB)
   })
 
-  it('限时 20 分钟：与每日一刷同款倒计时', async () => {
+  it('限时 30 分钟：与每日一刷同款倒计时', async () => {
     const { wrapper } = await mountPractice({ review: 'weak', category: 'Linux 基础' })
     expect(wrapper.vm.isDrill).toBe(true)
     expect(wrapper.find('.ptop__countdown').exists()).toBe(true)
-    expect(wrapper.text()).toContain('20:00')
+    // 从常量派生，避免调时限时再改这里
+    expect(wrapper.text()).toContain(
+      `${String(DAILY_DRILL_LIMIT_SEC / 60).padStart(2, '0')}:00`
+    )
   })
 
   it('交卷后打分：结果页出现成绩单', async () => {

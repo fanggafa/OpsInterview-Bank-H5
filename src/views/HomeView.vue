@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import Ring from '@/components/Ring.vue'
 import EntryCard from '@/components/EntryCard.vue'
@@ -12,13 +12,20 @@ import EntryCard from '@/components/EntryCard.vue'
 import UpdateBanner from '@/components/UpdateBanner.vue'
 import AppLogo from '@/components/AppLogo.vue'
 import VersionBadge from '@/components/VersionBadge.vue'
+/**
+ * 开考前确认用的页内弹窗。
+ *
+ * 与刷题页的退出确认是同一个组件 —— 两处的遮罩、盒子、动画、按钮排布
+ * 原本逐字重复，收拢后只差文案和「主操作是哪个」。
+ */
+import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import { useBankStore } from '@/stores/bankStore'
 import { useStudyStore } from '@/stores/studyStore'
 import { useSettingsStore } from '@/stores/settingsStore'
 import { formatPercent, formatPercentPrecise, isToday, truncate } from '@/utils/format'
 import { pickDailyQuestion } from '@/utils/daily'
 import { describeWeakItem } from '@/utils/recommend'
-import { STATUS, TYPE_LABEL, categoryColor } from '@/utils/constants'
+import { STATUS, TYPE_LABEL, DAILY_DRILL_LIMIT_TEXT, REVIEW_SIZES, categoryColor } from '@/utils/constants'
 import { getType } from '@/utils/question'
 
 const bank = useBankStore()
@@ -103,9 +110,77 @@ const wrongCount = computed(() => study.wrongList.length)
 /** 收藏数量（「我的题集」区块显示） */
 const favCount = computed(() => study.favorites.length)
 
+/**
+ * 待确认的复习赛入口。
+ *
+ * `null` = 没有弹窗。三种复习赛共用这一个状态（而不是三个 ref），
+ * 因为它们互斥 —— 同一时刻不可能同时点两张开考卡。
+ *
+ * ## 为什么要弹窗（2026-12 用户反馈）
+ *
+ * 这三张卡点了就**立刻开考**：抽 25 题、起 30 分钟倒计时。
+ * 首页的卡片是整块可点区域，滚动时手一滑就进去了 ——
+ * 而进去之后要么答完（几分钟），要么点退出（还弹一次「作废」确认）。
+ * 误触的代价不是「多翻一页」，是「被拽进一场限时考试」。
+ *
+ * 所以点卡片改问一句：这场要考什么、多少题、限多久，
+ * 确认了再进。弹窗里把**代价**写在标题下面，不是只问「确定吗」。
+ */
+const pendingExam = ref(null)
+
+/** 弹窗标题 / 说明 / 题量 / 限时的文案表 —— 三种模式共用一份，避免三处 if */
+const EXAM_CONFIRM = {
+  dailyDrill: () => ({
+    title: '开始每日一刷？',
+    desc: `随机抽 ${REVIEW_SIZES.dailyDrill} 道选择题，限时 ${DAILY_DRILL_LIMIT_TEXT}。中途退出本轮作废。`,
+  }),
+  wrong: () => ({
+    title: '开始每日复习？',
+    desc: `错题本抽 ${Math.min(wrongCount.value, REVIEW_SIZES.wrong)} 道选择题，限时 ${DAILY_DRILL_LIMIT_TEXT}。中途退出本轮作废。`,
+  }),
+  weak: () => {
+    const it = topRecommendation.value
+    return {
+      title: `开始薄弱项自测？`,
+      desc: `从「${it ? it.category : ''}」抽 ${REVIEW_SIZES.weak} 道选择题，限时 ${DAILY_DRILL_LIMIT_TEXT}。中途退出本轮作废。`,
+    }
+  },
+}
+
+/** 当前弹窗的文案（没有待确认项时为 null，模板据此不渲染） */
+const examConfirmText = computed(() =>
+  pendingExam.value ? EXAM_CONFIRM[pendingExam.value]?.() ?? null : null
+)
+
 /** 进入复习赛（一次性题组，与刷题页的连续队列不同） */
 function startReview(kind) {
+  // 先记下要进哪个模式，弹窗确认后才真的跳
+  pendingExam.value = kind
+}
+
+/** 确认开考：真正跳转 */
+function confirmExamStart() {
+  const kind = pendingExam.value
+  if (!kind) return
+  pendingExam.value = null
+
+  /**
+   * `weak` 要多带一个 `category`：刷题页据此用 `weakQuestionsOf` 取题。
+   * 复用已有的分类参数而不是新造一个，理由见 PracticeView 的取题分支注释。
+   */
+  if (kind === 'weak') {
+    const it = topRecommendation.value
+    if (!it) return
+    router.push({ path: '/practice', query: { review: 'weak', category: it.category } })
+    return
+  }
+
   router.push({ path: '/practice', query: { review: kind } })
+}
+
+/** 取消：留在首页 */
+function cancelExamStart() {
+  pendingExam.value = null
 }
 
 /**
@@ -122,9 +197,9 @@ const topRecommendation = computed(() => study.topRecommendation || null)
  *
  * 两种状态：
  * - 已解锁：与兄弟卡同一套「这功能做什么」的写法
- *   （`从 Nginx 抽 30 题 · 限时 20 分钟 · 连对 3 次移出`），
- *   题量与分类名都在里面，不再另挂一个「挑 30 题」。
- *   2026-12 改成限时自测后，措辞从「不限时」换成了「限时 20 分钟」——
+ *   （`从薄弱项抽 25 题 · 限时 30 分钟 · 连对 3 次移出`），
+ *   题量都在里面，不再另挂一个「挑 25 题」。
+ *   2026-12 改成限时自测后，措辞从「不限时」换成了「限时 30 分钟」——
  *   它现在和每日一刷是同一类考试。
  * - 未解锁：说明还差几题 —— 卡片常驻但置灰，用户要知道怎么解锁，
  *   否则一张灰卡和一张坏卡在他眼里没区别。
@@ -141,11 +216,10 @@ function startWeakDrill() {
   /**
    * 带上 `category`：刷题页据此用 `weakQuestionsOf` 取题。
    * 复用已有的分类参数而不是新造一个，理由见 PracticeView 的取题分支注释。
+   *
+   * 与另外两种复习赛一样**先弹确认**（误触代价同样是整场限时考试）。
    */
-  router.push({
-    path: '/practice',
-    query: { review: 'weak', category: it.category },
-  })
+  pendingExam.value = 'weak'
 }
 
 /**
@@ -333,7 +407,7 @@ function openDaily() {
 
     <!--
       ========== 刷题区 ==========
-      每日一刷（30 题自测）+ 复习巩固（错题本 / 错题复习 / 薄弱分类）。
+      每日一刷（25 题自测）+ 复习巩固（错题本 / 错题复习 / 薄弱分类）。
       这几项**都只涉及选择题**：错题本只收选择题，薄弱分类也只统计选择题。
     -->
     <h2 class="section-title">刷一刷题</h2>
@@ -353,8 +427,8 @@ function openDaily() {
             />
           </svg>
         </template>
-        <template #title>每日一刷 30 题</template>
-        <template #desc>随机抽取 30 选择题 · 限时 20 分钟 · 给评测建议</template>
+        <template #title>每日一刷 {{ REVIEW_SIZES.dailyDrill }} 题</template>
+        <template #desc>随机抽取 {{ REVIEW_SIZES.dailyDrill }} 选择题 · 限时 {{ DAILY_DRILL_LIMIT_TEXT }} · 给评测建议</template>
       </EntryCard>
 
       <!--
@@ -381,9 +455,9 @@ function openDaily() {
             />
           </svg>
         </template>
-        <template #title>每日复习 30 题</template>
+        <template #title>每日复习 {{ REVIEW_SIZES.wrong }} 题</template>
         <template #desc>
-          {{ wrongCount ? `错题本抽 ${Math.min(wrongCount, 30)} 选择题 · 限时 20 分钟 · 连对 3 次移出` : '错题本为空' }}
+          {{ wrongCount ? `错题本抽 ${Math.min(wrongCount, REVIEW_SIZES.wrong)} 选择题 · 限时 ${DAILY_DRILL_LIMIT_TEXT} · 连对 3 次移出` : '错题本为空' }}
         </template>
       </EntryCard>
 
@@ -454,6 +528,29 @@ function openDaily() {
       共 {{ bank.total }} 题（简答 {{ study.shortTotal }} · 选择 {{ study.choiceTotal }}）
       · 记录保存在本机
     </p>
+
+    <!--
+      ========== 开考前确认 ==========
+
+      首页这三张卡点了就立刻抽 25 题、起 30 分钟倒计时。卡片是整块可点区域，
+      滚动时手一滑就进去了 —— 误触的代价不是「多翻一页」，是被拽进一场限时考试。
+
+      页内对话框而不是 window.confirm：微信内置浏览器 / 部分安卓 WebView 下
+      confirm 会静默返回 false，表现为「点了完全没反应」（与刷题页退出确认同因）。
+
+      弹窗本体在 ConfirmDialog 组件里 —— 刷题页的退出确认用的是同一个组件，
+      两边只差文案。早先各写一份，改一处必漏一处。
+    -->
+    <ConfirmDialog
+      :open="!!examConfirmText"
+      :title="examConfirmText ? examConfirmText.title : ''"
+      :desc="examConfirmText ? examConfirmText.desc : ''"
+      icon="clock"
+      confirm-text="开始考试"
+      cancel-text="先不开始"
+      @confirm="confirmExamStart"
+      @cancel="cancelExamStart"
+    />
   </div>
 </template>
 

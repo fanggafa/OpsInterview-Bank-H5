@@ -33,11 +33,11 @@ import { ratio } from '@/utils/format'
 /**
  * 题量从常量来，不在这里再写一个数。
  *
- * 与 `REVIEW_SIZES.weak` 同源：副标题说「抽 30 题」，实际就得真抽 30 题 ——
+ * 与 `REVIEW_SIZES.weak` 同源：副标题说「抽 25 题」，实际就得真抽 25 题 ——
  * 早先两处各写一份（15 / 15），只是碰巧相等；改题量时漏掉一边就会出现
- * 「卡上说 15，进卷子 30」。`constants.js` 不 import 本模块，无循环依赖。
+ * 「卡上说 15，进卷子 25」。`constants.js` 不 import 本模块，无循环依赖。
  */
-import { REVIEW_SIZES } from '@/utils/constants'
+import { DAILY_DRILL_LIMIT_TEXT, REVIEW_SIZES } from '@/utils/constants'
 
 /**
  * 推荐的三个「理由类型」。
@@ -71,7 +71,7 @@ export const REASON_LABEL = {
  *   但**不代表你弱**：可能你本来就擅长，只是没时间刷
  *
  * 只按分数排序会踩到一个真实的坑：0 覆盖的大分类靠
- * `(100-0) × volume` 轻松拿到 100 分，把「刷 30 题错 15 题」（50 分）
+ * `(100-0) × volume` 轻松拿到 100 分，把「刷 25 题错 12 题」（52 分）
  * 挤到后面 —— 首页于是天天推荐那个最大的空分类。
  * 实测首个推荐是「安全与跳板机 · 93 题里只碰过 0 题」，就是这么来的。
  *
@@ -134,7 +134,7 @@ export const RECOMMEND_CONFIG = {
    *
    * 直接引用 `REVIEW_SIZES.weak`，不再自己写一个数 —— 曾经这里写 15、
    * `REVIEW_SIZES.weak` 也写 15，只是碰巧相等；改一处漏一处就会
-   * 「卡上说 15，进卷子 30」。现在只有一个来源。
+   * 「卡上说 15，进卷子 25」。现在只有一个来源。
    */
   QUESTIONS_PER_ITEM: REVIEW_SIZES.weak,
 
@@ -149,9 +149,11 @@ export const RECOMMEND_CONFIG = {
    * 这两个条件同时成立；一个都没练过的人，任何「你该补这块」的断言都是编的。
    * 所以先让用户自己刷一阵，有了确定会做的和确定不会的，推荐才有依据。
    *
-   * 取 30 与 `REVIEW_SIZES.dailyDrill` 一致：做完一次每日一刷就算「有基础了」。
+   * 取题量与 `REVIEW_SIZES.dailyDrill` 一致：做完一次每日一刷就算「有基础了」。
+   * 必须跟着题量走 —— 题量从 30 降到 25 后若还写死 30，
+   * 「刷完一整轮每日一刷」刚好差 5 题，门槛就永远达不到。
    */
-  MIN_OVERALL_REVIEWED: 30,
+  MIN_OVERALL_REVIEWED: REVIEW_SIZES.dailyDrill,
 }
 
 /**
@@ -433,9 +435,9 @@ export function pickWeakQuestions(questions, category, records, options = {}) {
  *
  * 同区块的卡片逐段都是**功能自身的规格**，没有一句是在评价用户：
  *
- * - `随机抽取 30 选择题 · 限时 20 分钟 · 给评测建议`
- * - `错题本抽 30 选择题 · 限时 20 分钟 · 连对 3 次移出`
- * - `从 监控告警 抽 30 题 · 限时 20 分钟 · 连对 3 次移出`
+ * - `随机抽取 25 选择题 · 限时 30 分钟 · 给评测建议`
+ * - `错题本抽 25 选择题 · 限时 30 分钟 · 连对 3 次移出`
+ * - `从薄弱项抽 25 题 · 限时 30 分钟 · 连对 3 次移出`
  *
  * 推荐卡前两版都写反了：`共 85 题 · 一道没刷`、`练过 30 题 · 错了 15 题`——
  * 主语是「你」，内容是「你没做到什么」。单看还行，放在上面几张卡中间
@@ -443,10 +445,11 @@ export function pickWeakQuestions(questions, category, records, options = {}) {
  *
  * ## 三段（2026-12 改版后）
  *
- * 1. `从 监控告警 抽 30 题` —— **题源 = 分类名**（对应「错题本抽 30 选择题」）。
- *    用户原话是「从『薄弱 xx 分类』抽 30 选择题」，即副标题要把具体分类写出来，
- *    哪怕标题里已经带了一个带色的分类名 —— 副标题单独读也要能说清这轮考什么。
- * 2. `限时 20 分钟` —— 它已是限时自测，与每日一刷 / 每日复习同一类。
+ * 1. `从薄弱项抽 25 题` —— 题源写功能名，不写具体分类名。
+ *    早先这里写的是 `从 监控告警 抽 30 题`（用户当初要求「把分类写出来」），
+ *    2026-12 用户又要求改回笼统的说法 —— 分类名在**卡片标题**里已经带色显示了，
+ *    副标题再写一遍是同一件事说两遍，而且长分类名会把整行挤到换行。
+ * 2. `限时 30 分钟` —— 它已是限时自测，与每日一刷 / 每日复习同一类。
  *    早先这里写的是 `不限时`（当时它是练习、不打分），改版后不再成立。
  * 3. `连对 3 次移出` —— 只对**本来就在错题本里**的题有意义，但那正是
  *    「薄弱项」的主要来源（错题优先挑出来的），所以如实写出来。
@@ -457,18 +460,18 @@ export function pickWeakQuestions(questions, category, records, options = {}) {
  */
 export function describeWeakItem(item, size = REVIEW_SIZES.weak) {
   if (!item) return ''
-  const { category, total } = item
-  // 缺题量或分类名时直接给空串：宁可这张卡没有副标题，也不能显示「从 undefined 抽 NaN 题」
-  if (!category || !Number.isFinite(total) || total <= 0) return ''
+  const { total } = item
+  // 缺题量时直接给空串：宁可这张卡没有副标题，也不能显示「从薄弱项抽 NaN 题」
+  if (!Number.isFinite(total) || total <= 0) return ''
   const want = Number.isFinite(size) && size > 0 ? size : REVIEW_SIZES.weak
 
   /*
-    题量比一次抽的还少时退化成「共 N 题」，避免出现「从 8 题里抽 30 道」。
-    这种情况现在只剩「分类选择题不足 30 道」，题库实测不会发生
-    （最少的平台工程也有 30 道），但题库是内容不是代码，随时可能变。
+    题量比一次抽的还少时退化成「共 N 题」，避免出现「从 8 题里抽 25 道」。
+    这种情况现在只剩「分类选择题不足 25 道」，题库实测不会发生
+    （最少的平台工程也有 30 道，25 道任何分类都凑得齐），但题库是内容不是代码，随时可能变。
   */
   const take = Math.min(want, total)
-  const source = take >= total ? `从 ${category} 抽全部 ${total} 题` : `从 ${category} 抽 ${take} 题`
+  const source = take >= total ? `从薄弱项抽全部 ${total} 题` : `从薄弱项抽 ${take} 题`
 
-  return `${source} · 限时 20 分钟 · 连对 3 次移出`
+  return `${source} · 限时 ${DAILY_DRILL_LIMIT_TEXT} · 连对 3 次移出`
 }

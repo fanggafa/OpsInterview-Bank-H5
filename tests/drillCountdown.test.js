@@ -8,6 +8,14 @@ import { useStudyStore } from '@/stores/studyStore'
 import { DAILY_DRILL_LIMIT_SEC } from '@/utils/constants'
 
 /**
+ * 整轮时长的 mm:ss 文案（当前是 `30:00`）。
+ *
+ * 从常量派生而不是写死：时限改过一次（20 → 30 分钟），
+ * 当时 6 处 `20:00`、`19:59` 断言全红，改时长的人得挨个找。
+ */
+const FULL = `${String(DAILY_DRILL_LIMIT_SEC / 60).padStart(2, '0')}:00`
+
+/**
  * 每日一刷的限时倒计时。
  *
  * 三条规则：
@@ -83,11 +91,11 @@ afterEach(() => {
 })
 
 describe('每日一刷 · 倒计时显示', () => {
-  it('进入后顶部出现倒计时，初始为 20:00', async () => {
+  it(`进入后顶部出现倒计时，初始为 ${FULL}`, async () => {
     const { wrapper } = await mountPractice({ review: 'dailyDrill' })
     const el = wrapper.find('.ptop__countdown')
     expect(el.exists()).toBe(true)
-    expect(el.text()).toContain('20:00')
+    expect(el.text()).toContain(FULL)
   })
 
   it('普通刷题不显示倒计时', async () => {
@@ -107,21 +115,22 @@ describe('每日一刷 · 倒计时显示', () => {
      */
     const { wrapper } = await mountPractice({ review: 'wrong' })
     expect(wrapper.find('.ptop__countdown').exists()).toBe(true)
-    expect(wrapper.find('.ptop__countdown').text()).toContain('20:00')
+    expect(wrapper.find('.ptop__countdown').text()).toContain(FULL)
   })
 
   it('倒计时每秒递减', async () => {
     vi.useFakeTimers()
     const { wrapper } = await mountPractice({ review: 'dailyDrill' })
-    expect(wrapper.find('.ptop__countdown').text()).toContain('20:00')
+    expect(wrapper.find('.ptop__countdown').text()).toContain(FULL)
 
     await vi.advanceTimersByTimeAsync(1000)
     await wrapper.vm.$nextTick()
-    expect(wrapper.find('.ptop__countdown').text()).toContain('19:59')
+    // 少 1 秒：整轮时长的 mm:ss 减 1
+    expect(wrapper.find('.ptop__countdown').text()).toContain(`${String(DAILY_DRILL_LIMIT_SEC / 60 - 1).padStart(2, '0')}:59`)
 
     await vi.advanceTimersByTimeAsync(2000)
     await wrapper.vm.$nextTick()
-    expect(wrapper.find('.ptop__countdown').text()).toContain('19:57')
+    expect(wrapper.find('.ptop__countdown').text()).toContain(`${String(DAILY_DRILL_LIMIT_SEC / 60 - 1).padStart(2, '0')}:57`)
   })
 
   it('剩余 ≤1 分钟时加告警样式', async () => {
@@ -165,11 +174,12 @@ describe('每日一刷 · 超时自动交卷', () => {
     await wrapper.vm.$nextTick()
     await flushPromises()
 
+    // 正确率是主数字，答对题数在其中一栏
     const cells = wrapper.findAll('.score__cell')
-    expect(cells).toHaveLength(3)
+    expect(cells).toHaveLength(2)
     // 只答 1 题且答对：正确率应是 33%（1/3），而不是 100%
-    expect(cells[0].text()).toContain('33')
-    expect(cells[1].text()).toContain('1/3')
+    expect(wrapper.find('.hero-score__num').text()).toContain('33')
+    expect(cells[0].text()).toContain('1/3')
   })
 })
 
@@ -180,11 +190,11 @@ describe('每日复习 · 与每日一刷同流程', () => {
    * 与每日一刷共用倒计时 / 交卷 / 结果页 / 离开确认。
    * 区别只在题来源（错题本 vs 全库）与题量（两者都是 30 题）。
    */
-  it('每日复习也限时 20 分钟', async () => {
+  it('每日复习也限时 30 分钟', async () => {
     const { wrapper } = await mountPractice({ review: 'wrong' })
     const el = wrapper.find('.ptop__countdown')
     expect(el.exists()).toBe(true)
-    expect(el.text()).toContain('20:00')
+    expect(el.text()).toContain(FULL)
   })
 
   it('每日复习超时自动交卷并出结果页', async () => {
@@ -211,7 +221,9 @@ describe('每日复习 · 与每日一刷同流程', () => {
     await wrapper.vm.$nextTick()
     await flushPromises()
 
-    expect(wrapper.findAll('.score__cell')).toHaveLength(3)
+    // 成绩单出来：主数字 + 两栏辅助
+    expect(wrapper.find('.hero-score').exists()).toBe(true)
+    expect(wrapper.findAll('.score__cell')).toHaveLength(2)
     vi.useRealTimers()
   })
 })

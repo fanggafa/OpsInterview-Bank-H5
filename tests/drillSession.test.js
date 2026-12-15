@@ -129,19 +129,26 @@ describe('每日一刷 · 刷新不丢题组', () => {
     vi.useFakeTimers()
     const first = await mountDrill()
 
-    // 跑掉 5 秒（一轮现在是 20 分钟）
+    // 跑掉 5 秒（整轮时长见 DAILY_DRILL_LIMIT_SEC）
     await vi.advanceTimersByTimeAsync(5000)
     await first.wrapper.vm.$nextTick()
-    expect(first.wrapper.find('.ptop__countdown').text()).toContain('19:5')
+    /**
+     * 剩余 = 整轮 - 5 秒。从常量算出 mm:ss，不写死 19:5x：
+     * 时限改过一次（20 → 30 分钟），写死的话这条会跟着一起红。
+     */
+    const remain = DAILY_DRILL_LIMIT_SEC - 5
+    const remainText = `${String(Math.floor(remain / 60)).padStart(2, '0')}:${String(remain % 60).padStart(2, '0')}`
+    expect(first.wrapper.find('.ptop__countdown').text()).toContain(remainText)
 
     unmountKeepStorage()
     const second = await mountDrill()
     await second.wrapper.vm.$nextTick()
 
     const cd = second.wrapper.find('.ptop__countdown').text()
-    // 不能回到 20:00（那等于刷新白送时间）
-    expect(cd).not.toContain('20:00')
-    expect(cd).toMatch(/19:\d\d/)
+    // 不能回到整轮时长（那等于刷新白送时间）
+    const fullText = `${String(DAILY_DRILL_LIMIT_SEC / 60).padStart(2, '0')}:00`
+    expect(cd).not.toContain(fullText)
+    expect(cd).toContain(remainText)
   })
 
   it('交卷后刷新不会回到答题态（快照已清）', async () => {
@@ -163,7 +170,7 @@ describe('每日一刷 · 退出要确认', () => {
     await wrapper.find('.ptop__back').trigger('click')
     await flushPromises()
 
-    expect(wrapper.find('.exit-mask').exists()).toBe(true)
+    expect(wrapper.find('.confirm-mask').exists()).toBe(true)
     expect(router.currentRoute.value.path).toBe('/practice')
   })
 
@@ -172,11 +179,11 @@ describe('每日一刷 · 退出要确认', () => {
     await wrapper.find('.ptop__back').trigger('click')
     await flushPromises()
 
-    const btns = wrapper.findAll('.exit-box__actions .btn')
+    const btns = wrapper.findAll('.confirm-box__actions .btn')
     await btns[0].trigger('click') // 继续答题
     await flushPromises()
 
-    expect(wrapper.find('.exit-mask').exists()).toBe(false)
+    expect(wrapper.find('.confirm-mask').exists()).toBe(false)
     expect(router.currentRoute.value.path).toBe('/practice')
     expect(wrapper.find('.qcard-p__q').exists()).toBe(true)
   })
@@ -186,7 +193,7 @@ describe('每日一刷 · 退出要确认', () => {
     await wrapper.find('.ptop__back').trigger('click')
     await flushPromises()
 
-    const btns = wrapper.findAll('.exit-box__actions .btn')
+    const btns = wrapper.findAll('.confirm-box__actions .btn')
     await btns[1].trigger('click') // 确定退出
     await flushPromises()
 
@@ -203,7 +210,7 @@ describe('每日一刷 · 退出要确认', () => {
 
     expect(wrapper.find('.done').exists()).toBe(true)
     // 成绩单状态：退出的入口是「退出」按钮，不走顶栏返回
-    expect(wrapper.find('.exit-mask').exists()).toBe(false)
+    expect(wrapper.find('.confirm-mask').exists()).toBe(false)
     expect(router.currentRoute.value.path).toBe('/practice')
   })
 })
@@ -234,7 +241,9 @@ describe('每日一刷 · 再来一轮要重新抽题', () => {
     // 回到答题态、计时重置、成绩单消失
     expect(wrapper.find('.done').exists()).toBe(false)
     expect(wrapper.find('.qcard-p__q').exists()).toBe(true)
-    expect(wrapper.find('.ptop__countdown').text()).toContain('20:00')
+    expect(wrapper.find('.ptop__countdown').text()).toContain(
+      `${String(DAILY_DRILL_LIMIT_SEC / 60).padStart(2, '0')}:00`
+    )
 
     const afterIds = readSnap()?.ids
     expect(afterIds).toBeTruthy()
