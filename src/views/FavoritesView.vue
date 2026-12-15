@@ -2,6 +2,7 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import AppHeader from '@/components/AppHeader.vue'
+import NavChevron from '@/components/NavChevron.vue'
 import QuestionCard from '@/components/QuestionCard.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import Pagination from '@/components/Pagination.vue'
@@ -245,21 +246,12 @@ watch(detailMeta, (m) => {
             <span class="cat__name">{{ g.category }}</span>
             <span class="cat__count">{{ g.count }}</span>
             <!--
-              右箭头：与「我的」页「岗位方向专题」复用同一个 SVG
-              （`M9 6l6 6-6 6`），项目内保持统一。
-              去掉按钮后光靠格子本身看不出能点，箭头是列表里
-              「能进下一级」的通用暗示。
+              右箭头：项目内唯一写法，见 `components/NavChevron.vue`
+              （24px 淡色圆底 + 主色 chevron）。
+              早先这里是 16px 裸 chevron，用户原话「箭头都很丑」——
+              一根灰细线既说不清是不是按钮，也和首页入口卡的箭头对不上。
             -->
-            <svg class="cat__chev" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
-              <path
-                d="M9 6l6 6-6 6"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-              />
-            </svg>
+            <NavChevron />
           </li>
         </ul>
       </template>
@@ -423,18 +415,15 @@ watch(detailMeta, (m) => {
   white-space: nowrap;
 }
 
-/**
- * 右侧箭头：与「我的」页「岗位方向专题」（`.career-entry__arrow`）
- * 用的是同一个 SVG 图标（`M9 6l6 6-6 6`），项目内保持统一。
+/*
+ * 右侧箭头由 `components/NavChevron.vue` 提供（24px 淡色圆底 + 主色 chevron）。
  *
- * 只负责提示「这一格能点进去」—— 先去掉了「查看」按钮、改成整格可点，
- * 光靠格子本身看不出能点（用户原话「不知道是能点击的状态」）。
- * 颜色取最弱一级，不与分类名抢视觉重量。
+ * 早先这里有一条 `.cat__chev`（16px 裸 chevron、`--c-text-3` 灰）——
+ * 用户原话「我的收藏和错题本这个箭头都很丑」。裸线那版的问题不是线条
+ * 本身，而是它和首页入口卡的箭头**同一功能两种画法**，且这版明显更弱：
+ * 灰线在深色卡片上几乎看不见，也不像可点。
+ * 收到组件里之后，样式随组件走，这里不再留死样式。
  */
-.cat__chev {
-  flex-shrink: 0;
-  color: var(--c-text-3);
-}
 
 .head {
   display: flex;

@@ -1,6 +1,7 @@
 <script setup>
 import { computed } from 'vue'
 import AppHeader from '@/components/AppHeader.vue'
+import NavChevron from '@/components/NavChevron.vue'
 import StudyAnalysis from '@/components/StudyAnalysis.vue'
 import StudyHeatmap from '@/components/StudyHeatmap.vue'
 import { useStudyStore } from '@/stores/studyStore'
@@ -463,16 +464,8 @@ const statusLine = computed(() => {
         <span class="career-entry__title">岗位方向专题</span>
         <span class="career-entry__desc">按 5 个目标岗位看该练哪些分类、还差多少</span>
       </div>
-      <svg class="career-entry__arrow" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
-        <path
-          d="M9 6l6 6-6 6"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="2"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-        />
-      </svg>
+      <!-- 箭头：项目内唯一写法，见 `components/NavChevron.vue` -->
+      <NavChevron class="career-entry__arrow" />
     </router-link>
 
     <!--
@@ -996,10 +989,16 @@ const statusLine = computed(() => {
   line-height: 1.4;
   color: var(--c-text-2);
 }
+/*
+ * 箭头视觉由 `components/NavChevron.vue` 提供（24px 淡色圆底 + 主色 chevron），
+ * 这里只保留**本卡内的定位**（推到最右、不被压缩）。
+ *
+ * 早先这里直接写 `color: var(--c-text-3)` 把箭头压成灰色 —— 灰箭头表达的是
+ * 「不可用」，而这个入口恰恰是要用户点进去的，语义反了。
+ */
 .career-entry__arrow {
   flex: none;
   margin-left: auto;
-  color: var(--c-text-3);
 }
 
 /* ---------- 分组列表 ---------- */

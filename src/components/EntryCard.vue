@@ -1,5 +1,6 @@
 <script setup>
 import { computed } from 'vue'
+import NavChevron from '@/components/NavChevron.vue'
 
 /**
  * 首页入口卡片。
@@ -10,6 +11,9 @@ import { computed } from 'vue'
  * 抽出来之前，这套骨架在 `HomeView.vue` 里逐字重复了 7 遍 ——
  * 单是行尾那个箭头 SVG（`M9 6l6 6-6 6`）就写了 7 次，
  * `review__icon` 出现 15 次。改一处间距要动 7 个地方，漏一个就不一致。
+ *
+ * 行尾箭头后来又单独抽成了 `components/NavChevron.vue`：
+ * 收藏 / 错题本 / 岗位方向那几页也在用同一颗箭头，样式再放这里就够不着了。
  *
  * ## 为什么图标用插槽而不是 prop
  *
@@ -63,18 +67,12 @@ const rootClass = computed(() => ['review', props.variant].filter(Boolean).join(
       </span>
     </span>
 
-    <span class="review__arrow" aria-hidden="true">
-      <svg viewBox="0 0 24 24" width="15" height="15">
-        <path
-          d="M9 6l6 6-6 6"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="2"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-        />
-      </svg>
-    </span>
+    <!--
+      行尾箭头：项目内唯一写法，见 `components/NavChevron.vue`。
+      这套「24px 淡色圆底 + 主色 chevron」本来就是首页入口卡先定的，
+      现在收成组件，收藏 / 错题本那两个分类汇总页复用同一份。
+    -->
+    <NavChevron class="review__arrow" />
   </component>
 </template>
 
@@ -234,17 +232,15 @@ const rootClass = computed(() => ['review', props.variant].filter(Boolean).join(
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
-/* 复习入口行尾的箭头：与「每日一记」那个同一套样式（chevron + 淡色圆底） */
+/*
+ * 复习入口行尾的箭头：视觉由 `components/NavChevron.vue` 提供
+ * （24px 淡色圆底 + 主色 chevron），这里只保留**本卡内的定位**。
+ *
+ * `.review__arrow` 这个类名仍挂在组件根节点上（组件会把 class 透传下去），
+ * 因为「每日一记」那张卡需要单独 `align-self: center`（见上）。
+ */
 .review__arrow {
   flex-shrink: 0;
-  width: 24px;
-  height: 24px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: 50%;
-  background: var(--c-primary-weak);
-  color: var(--c-primary);
 }
 
 /* 分类名：用该分类自己的色相，由父级以内联 style 传进来 */

@@ -139,4 +139,45 @@ describe('ConfirmDialog', () => {
     const html = wrapper.html()
     expect(html.indexOf('my-stats')).toBeLessThan(html.indexOf('confirm-box__actions'))
   })
+
+  /**
+   * 用户原话：「弹窗这个部分太浅了，明暗两个主题都很淡」。
+   *
+   * 指弹窗顶上那个压边的圆标。成因和题号条「已作答」那回一样：
+   * `-weak` 是为**大面积**铺底设计的（整块按钮），铺在 46px 的圆上、
+   * 周围又是玻璃卡片时几乎看不出填过色。
+   *
+   * 修法是改用为小面积设计、深一档的 `-soft`，并补一圈同色描边
+   * 把圆的边界交代清楚 —— 否则加深了也只是「一坨颜色」，没有形状。
+   */
+  it('顶上圆标用 -soft 而非 -weak，并有描边勾出边界', async () => {
+    const { readFileSync } = await import('node:fs')
+    const { resolve } = await import('node:path')
+    const src = readFileSync(resolve(__dirname, '../src/components/ConfirmDialog.vue'), 'utf8')
+
+    const block = (sel) => {
+      const i = src.indexOf(sel)
+      expect(i, `缺少 ${sel}`).toBeGreaterThan(-1)
+      return src.slice(i, src.indexOf('}', i))
+    }
+
+    for (const kind of ['alert', 'clock']) {
+      const css = block(`.confirm-box__icon--${kind}`)
+      expect(css, `${kind} 应改用 -soft`).toContain(`--c-${kind === 'alert' ? 'danger' : 'primary'}-soft`)
+      expect(css, `${kind} 不该再用 -weak`).not.toContain('-weak')
+      expect(css, `${kind} 应有描边`).toContain('border-color')
+    }
+  })
+
+  it('两支 -soft 变量在两套主题里都有定义（各一次）', async () => {
+    const { readFileSync } = await import('node:fs')
+    const { resolve } = await import('node:path')
+    const css = readFileSync(resolve(__dirname, '../src/assets/styles.css'), 'utf8')
+
+    // 浅色块与深色块各自声明一次，共 2 次 —— 漏一套主题就是「一个主题很淡」
+    for (const name of ['--c-primary-soft', '--c-danger-soft']) {
+      const hits = css.match(new RegExp(`${name}:`, 'g')) || []
+      expect(hits.length, `${name} 应恰好声明 2 次（浅 / 深）`).toBe(2)
+    }
+  })
 })
