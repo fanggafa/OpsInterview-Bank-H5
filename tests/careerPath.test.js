@@ -185,3 +185,117 @@ describe('岗位方向 · careerStats', () => {
     expect(careerStats(PATH, undefined, () => false).total.total).toBe(0)
   })
 })
+
+/**
+ * 分类正确率（2026-12）。
+ *
+ * 起因：岗位详情页每行只显示「38 / 150 · 还剩 112」，
+ * 两个数字都是**刷没刷过**。刷完 150 题全错也是 100% 覆盖率，
+ * 这个页面答不出「我准备得怎么样」。
+ */
+describe('岗位方向 · 分类正确率', () => {
+  const PATH = { id: 't', categories: { A: TIER.CORE, B: TIER.CORE } }
+  const QUESTIONS = [
+    { id: 1, category: 'A', type: 'single' },
+    { id: 2, category: 'A', type: 'single' },
+    { id: 3, category: 'A', type: 'single' },
+    { id: 4, category: 'B', type: 'single' },
+    { id: 5, category: 'B', type: 'single' },
+    { id: 6, category: 'B', type: 'single' },
+  ]
+  const gapOf = (s, cat) => s.gaps.find((g) => g.category === cat)
+
+  it('不传 recordOf 时正确率是 null（老调用方不受影响）', () => {
+    const s = careerStats(PATH, QUESTIONS, () => true)
+    expect(gapOf(s, 'A').accuracy).toBe(null)
+  })
+
+  it('按累计对错次数算，不是按题数算', () => {
+    // 1 题错 3 次、对 1 次 → 25%，而不是「这题对过 → 100%」
+    const recs = {
+      1: { right: 1, wrong: 3 },
+      2: { right: 2, wrong: 0 },
+      3: { right: 2, wrong: 0 },
+    }
+    const s = careerStats(PATH, QUESTIONS, () => true, (id) => recs[id])
+    // A 合计 right 5 / wrong 3 → 62.5% → 63%
+    expect(gapOf(s, 'A').accuracy).toBe(63)
+  })
+
+  it('样本不足 3 题时正确率是 null，避免「刷 1 题全对 = 100%」', () => {
+    const recs = { 1: { right: 1, wrong: 0 }, 2: { right: 1, wrong: 0 } }
+    const s = careerStats(PATH, QUESTIONS, () => true, (id) => recs[id])
+    expect(gapOf(s, 'A').accuracy).toBe(null)
+    expect(gapOf(s, 'A').answered).toBe(2)
+  })
+
+  it('门槛按题数算，反复刷同一题不能凑样本', () => {
+    // 只有 1 道题，但刷了 30 次 —— answered 仍是 1
+    const recs = { 1: { right: 20, wrong: 10 } }
+    const s = careerStats(PATH, QUESTIONS, () => true, (id) => recs[id])
+    expect(gapOf(s, 'A').answered).toBe(1)
+    expect(gapOf(s, 'A').accuracy).toBe(null)
+  })
+
+  it('简答题不计入正确率（自评「会/不会」没有客观对错）', () => {
+    const qs = [
+      { id: 1, category: 'A', type: 'single' },
+      { id: 2, category: 'A', type: 'single' },
+      { id: 3, category: 'A', type: 'single' },
+      { id: 4, category: 'A', type: 'short' },
+    ]
+    const recs = {
+      1: { right: 1, wrong: 0 },
+      2: { right: 1, wrong: 0 },
+      3: { right: 1, wrong: 0 },
+      4: { right: 0, wrong: 9 },
+    }
+    const s = careerStats({ id: 'x', categories: { A: TIER.CORE } }, qs, () => true, (id) => recs[id])
+    // 简答那 9 次「不会」不能把正确率拉下来
+    expect(gapOf(s, 'A').accuracy).toBe(100)
+    expect(gapOf(s, 'A').answered).toBe(3)
+  })
+
+  it('低正确率的分类排到前面（同档位内）', () => {
+    // A: 3 题各对 1 次 → 100%；B: 3 题各错 1 次 → 0%
+    const recs = {
+      1: { right: 1, wrong: 0 },
+      2: { right: 1, wrong: 0 },
+      3: { right: 1, wrong: 0 },
+      4: { right: 0, wrong: 1 },
+      5: { right: 0, wrong: 1 },
+      6: { right: 0, wrong: 1 },
+    }
+    const s = careerStats(PATH, QUESTIONS, () => true, (id) => recs[id])
+    expect(s.gaps.map((g) => g.category)).toEqual(['B', 'A'])
+  })
+
+  it('正确率相同 / 都未知时，回到「剩余多优先」再按分类名', () => {
+    const s = careerStats(PATH, QUESTIONS, () => false, () => null)
+    // 全都未知且剩余都是 3 → 走分类名兜底，保证顺序稳定
+    expect(s.gaps.map((g) => g.category)).toEqual(['A', 'B'])
+  })
+
+  it('没测过的分类排在「已知低正确率」之后', () => {
+    // A 测过且很差（0%），B 完全没刷过 → A 仍在前，因为「已知很弱」比「没测过」更该补
+    const recs = {
+      1: { right: 0, wrong: 1 },
+      2: { right: 0, wrong: 1 },
+      3: { right: 0, wrong: 1 },
+    }
+    const s = careerStats(PATH, QUESTIONS, (id) => !!recs[id], (id) => recs[id])
+    expect(s.gaps.map((g) => g.category)).toEqual(['A', 'B'])
+  })
+
+  it('正确率是 0–100 的整数（与 formatPercent 同口径）', () => {
+    const recs = {
+      1: { right: 1, wrong: 2 },
+      2: { right: 1, wrong: 2 },
+      3: { right: 1, wrong: 2 },
+    }
+    const s = careerStats(PATH, QUESTIONS, () => true, (id) => recs[id])
+    const acc = gapOf(s, 'A').accuracy
+    expect(acc).toBe(33) // 3 / 9 = 33.3% → 33
+    expect(Number.isInteger(acc)).toBe(true)
+  })
+})

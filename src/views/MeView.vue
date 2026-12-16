@@ -458,11 +458,17 @@ const statusLine = computed(() => {
       四宫格是「我练了多少」，学习分析是「我哪块弱」（诊断），
       岗位方向是「针对某个岗位我该补哪块」（带目标的诊断），
       正好是「从现状 → 结论 → 目标」的递进。
+
+      2026-12 用户指出：原来的卡片自带一个大号标题「岗位方向专题」，
+      而下面「学习分析」用的是 `.section-title` **区块标题**——
+      两种「标题」长得不一样，页面层级看起来是乱的。
+      改成区块标题（`.section-title`）+ 卡片只留说明，
+      与本页其它区块一致：标题在外、内容在卡里。
     -->
+    <h2 class="section-title">岗位方向</h2>
     <router-link to="/career" class="career-entry">
       <div class="career-entry__text">
-        <span class="career-entry__title">岗位方向专题</span>
-        <span class="career-entry__desc">按 5 个目标岗位看该练哪些分类、还差多少</span>
+        <span class="career-entry__desc">按 6 个目标岗位看该练哪些分类、还差多少</span>
       </div>
       <!-- 箭头：项目内唯一写法，见 `components/NavChevron.vue` -->
       <NavChevron class="career-entry__arrow" />
@@ -958,9 +964,13 @@ const statusLine = computed(() => {
   display: flex;
   align-items: center;
   gap: 12px;
-  /* 与上方四宫格、下方「学习分析」拉开距离 —— 原先没有 margin，
-     卡片直接贴在上面的格子底下，看起来像第四格的附属物 */
-  margin: 12px 0 4px;
+  /*
+   * 顶部 margin 已交给上面的 `.section-title`（它有 `margin: 16px 0 8px`），
+   * 这里只留底部一点空隙与「学习分析」分隔。
+   * 原先 `margin: 12px 0 4px` 是给「卡片自带标题」那个版本配的 ——
+   * 现在标题在外面，再留 12px 顶部会变成一条突兀的空白。
+   */
+  margin: 0 0 4px;
   padding: 14px;
   background: var(--glass-bg);
   border: 1px solid var(--glass-border);
@@ -979,11 +989,11 @@ const statusLine = computed(() => {
   gap: 3px;
   min-width: 0;
 }
-.career-entry__title {
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--c-text);
-}
+/*
+ * `.career-entry__title` 2026-12 删除：卡片内的大号标题已移到卡片外的
+ * `.section-title`，这个类不再有元素使用。留着是死代码 ——
+ * 下次有人改这个卡片的字号时，会以为改了「标题」其实什么也没改。
+ */
 .career-entry__desc {
   font-size: 12px;
   line-height: 1.4;

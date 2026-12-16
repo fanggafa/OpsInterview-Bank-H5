@@ -86,13 +86,20 @@ describe('导航历史不被污染', () => {
    * 2026-12 全站排查历史栈时发现：岗位方向「详情 → 全部方向」用 push，
    * 每进出一次就多压一层。实测 len 3→4(+返回 5)→6(+返回 7)，
    * 之后按浏览器后退会在两个**已经离开的详情页**之间打转。
+   *
+   * 2026-12 下旬那个「全部方向」按钮整个删了（用户指出与页头返回重复），
+   * 返回动作改由 `AppHeader` 的 `resolveBackAction` 统一处理 ——
+   * 它天然满足这里的两条要求：来路是目标时真退一步（不堆历史），
+   * 否则 replace 补位。所以守卫从「本页必须写 replace」改为
+   * 「本页不能再自己写一套返回逻辑」。
    */
-  it('岗位方向从详情返回列表用 replace', () => {
+  it('岗位方向详情返回交给 AppHeader，不自己写 push', () => {
     const src = read('src/views/CareerView.vue')
-    const fn = src.match(/function backToList\(\)[\s\S]*?\n\}/)
-    expect(fn, 'backToList 找不到').toBeTruthy()
-    expect(fn[0]).toMatch(/router\.replace\('\/career'\)/)
-    expect(fn[0]).not.toMatch(/router\.push\('\/career'\)/)
+    // 旧实现已移除：既不该留 backToList，也不该有别的 push('/career')
+    expect(src).not.toMatch(/function backToList/)
+    expect(src).not.toMatch(/router\.push\('\/career'\)/)
+    // 页头目标按状态切换，详情回列表、列表回「我的」
+    expect(src).toMatch(/activePath\.value \? '\/career' : '\/me'/)
     // 进详情仍然是 push（那是真的进入下一层），不能一起改掉
     const open = src.match(/function openPath\([\s\S]*?\n\}/)
     expect(open, 'openPath 找不到').toBeTruthy()

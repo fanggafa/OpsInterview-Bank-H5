@@ -184,11 +184,29 @@ describe('岗位方向 · 详情页', () => {
     expect(router.currentRoute.value.query.category).toBe('Kubernetes')
   })
 
-  it('「全部方向」能回列表', async () => {
+  /**
+   * 2026-12 用户截图指出：详情页顶部有返回箭头，内容区又有一个
+   * 「← 全部方向」，同一个动作在一屏里出现两次。
+   *
+   * 根因不是按钮多余，而是页头那个 `back-to` **回错了层级** ——
+   * 原先固定 `/me`，而用户身在详情页，返回的下一站应该是列表。
+   * 现在页头按状态切换目标，内容区按钮随之删除。
+   */
+  it('详情页不再有重复的「全部方向」按钮', async () => {
+    const { wrapper } = await mountCareer({ id: 'k8s' })
+    expect(wrapper.find('.back-link').exists()).toBe(false)
+    expect(wrapper.text()).not.toContain('全部方向')
+  })
+
+  it('详情页页头返回指向列表，列表页页头返回指向「我的」', async () => {
     const { wrapper, router } = await mountCareer({ id: 'k8s' })
-    await wrapper.find('.back-link').trigger('click')
+    const header = wrapper.findComponent({ name: 'AppHeader' })
+    expect(header.props('backTo')).toBe('/career')
+
+    // 回列表态后，页头目标要变回 /me，否则用户从列表按返回会留在原地
+    await router.replace({ path: '/career' })
     await flushPromises()
-    expect(router.currentRoute.value.query.id).toBeUndefined()
+    expect(wrapper.findComponent({ name: 'AppHeader' }).props('backTo')).toBe('/me')
   })
 
   it('非法 id 退回列表态，不崩', async () => {
@@ -204,7 +222,7 @@ describe('岗位方向 · 详情页', () => {
 })
 
 describe('我的页 · 岗位方向入口', () => {
-  it('有「岗位方向专题」入口，链到 /career', async () => {
+  it('有「岗位方向」区块标题，卡片链到 /career', async () => {
     const router = makeRouter()
     await router.push('/me')
     await router.isReady()
@@ -217,7 +235,20 @@ describe('我的页 · 岗位方向入口', () => {
 
     const entry = wrapper.find('.career-entry')
     expect(entry.exists()).toBe(true)
-    expect(entry.text()).toContain('岗位方向专题')
     expect(entry.attributes('href')).toBe('/career')
+
+    /**
+     * 2026-12 用户指出入口卡片里的「岗位方向专题」大号标题与本页
+     * 「学习分析」那种区块标题长得不一样，页面层级看着是乱的。
+     * 标题已移到卡外的 `.section-title`，卡片内只留一行说明。
+     *
+     * 所以断言分两处：标题在区块层，说明在卡片里。
+     * 不要再把标题文字断言在 `.career-entry` 上 —— 那会把
+     * 「标题该放哪」这个已经定下来的结论焊死回测试里。
+     */
+    const titles = wrapper.findAll('.section-title').map((n) => n.text())
+    expect(titles).toContain('岗位方向')
+    expect(entry.text()).toContain('6 个目标岗位')
+    expect(entry.find('.career-entry__title').exists()).toBe(false)
   })
 })

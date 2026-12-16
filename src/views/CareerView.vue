@@ -31,17 +31,27 @@ const activePath = computed(() => careerPathById(activeId.value))
 /** 该题是否刷过（复习赛 / 普通刷题 / 每日一题都写同一份记录） */
 const isReviewed = (id) => (study.recordOf(id)?.times || 0) > 0
 
+/**
+ * 取某题的作答记录，供 `careerStats` 算分类正确率。
+ *
+ * 用 `recordOf` 而不是直接摸 `study.records`：那里存的是**归一化前**的
+ * 原始对象，而 `recordOf` 走的是同一套 `normalizeRecord`，
+ * 老数据缺 `right` / `wrong` 时才能按 `times` + `status` 反推补上。
+ * 直接用原始记录会让老用户的所有分类正确率显示成「没测过」。
+ */
+const recordOf = (id) => study.recordOf(id)
+
 /** 列表页数据：每个方向的总体进度 */
 const overview = computed(() =>
   CAREER_PATHS.map((path) => ({
     path,
-    stats: careerStats(path, bank.questions, isReviewed),
+    stats: careerStats(path, bank.questions, isReviewed, recordOf),
   }))
 )
 
 /** 详情页数据 */
 const detail = computed(() =>
-  activePath.value ? careerStats(activePath.value, bank.questions, isReviewed) : null
+  activePath.value ? careerStats(activePath.value, bank.questions, isReviewed, recordOf) : null
 )
 
 /**
@@ -81,35 +91,51 @@ function openPath(id) {
 }
 
 /**
- * 从详情返回列表。
+ * 页头的返回目标：**列表态回「我的」，详情态回列表**。
  *
- * ## 为什么用 replace 而不是 push
+ * ## 为什么按状态切换（2026-12 用户反馈）
  *
- * 踩过（2026-12 排查「返回一下跳到别的页面」时发现）：这里早先是
- * `router.push('/career')`，于是「进详情 → 返回列表」每次都**多压一层**。
- * 实测：列表 len=3 → 详情A len=4 → 返回 len=5 → 详情B len=6 → 返回 len=7。
- * 此时按浏览器后退，会先弹回**详情B、再弹回详情A** —— 用户点的是「返回」，
- * 却在一个已经离开的详情页之间打转，正是 backNavigation.js 里
- * 记着的那种「赛博鬼打墙」。
+ * 原先页头固定 `back-to="/me"`，于是详情页顶部同时存在两个「返回」：
+ * 页头那个箭头（回「我的」）和内容区那个「← 全部方向」（回列表）。
+ * 截图里两个箭头上下挨着，用户的原话是「上面都有返回箭头了，这个是多余的」。
  *
- * 返回列表是**同级回退**，不是进入新页面，不该留副本。
- * 也不能直接 `router.back()`：详情页可能被直接分享/冷启动，那时
- * `history.state.back` 为 null，back() 什么都不做（按钮看起来坏了）。
- * replace 两头都照顾到：原地换成列表，且不新增历史。
+ * 问题不是哪个按钮多余，而是页头那个**回错了层级** ——
+ * 用户身在「岗位方向 / SRE 运维」这个详情页，返回的下一站是列表，
+ * 不是跨越两级直接回「我的」。让页头接管后退语义后，
+ * 内容区那个按钮就没有存在意义了。
+ *
+ * 交给 `AppHeader` 的 `resolveBackAction` 处理，而不是自己写 `replace`：
+ * 它会先看 `history.state.back` —— 来路确实就是列表时才真退一步
+ * （不留副本），否则 replace 补位（分享/冷启动进来也能动）。
+ * 那套判定连同「赛博鬼打墙」的来龙去脉都在 `utils/backNavigation.js` 里，
+ * 本页重复实现一遍只会漂移。
  */
-function backToList() {
-  router.replace('/career')
-}
+const headerBackTo = computed(() => (activePath.value ? '/career' : '/me'))
 
 /** 点某分类的「去练」→ 进该分类的刷题队列 */
 function practiceCategory(category) {
   router.push({ path: '/practice', query: { category, studyMode: 'practice' } })
 }
+
+/**
+ * 低正确率要标红，让人一眼看到「这块我一直在错」。
+ *
+ * 阈值 60：选择题四选一，纯蒙也有 25%，60% 已经不叫「掌握」了。
+ * 只在样本足够（`accuracy !== null`）时才判断，否则会把
+ * 「刚刷 3 题错了 2 题」也标成危险。
+ *
+ * **只染正确率那一段，不染整行**：早先整行 `.cat__num` 一起变红，
+ * 截图里「6 / 150 · 还剩 144」也成了红色，读起来像「这 150 题出问题了」。
+ * 覆盖率本身没有好坏，它只是进度。
+ */
+function isWeakAccuracy(g) {
+  return g.accuracy !== null && g.accuracy < 60
+}
 </script>
 
 <template>
   <div class="page">
-    <AppHeader :title="activePath ? activePath.name : '岗位方向'" :back="true" back-to="/me" />
+    <AppHeader :title="activePath ? activePath.name : '岗位方向'" :back="true" :back-to="headerBackTo" />
 
     <!-- ========== 列表 ========== -->
     <template v-if="!activePath">
@@ -138,7 +164,11 @@ function practiceCategory(category) {
 
     <!-- ========== 详情 ========== -->
     <template v-else>
-      <button class="back-link" @click="backToList">← 全部方向</button>
+      <!--
+        「← 全部方向」按钮 2026-12 删除：页头返回箭头已按状态指向列表
+        （见 `headerBackTo`），内容区再来一个就是同一个动作在一屏里出现两次。
+        用户截图指出「上面都有返回箭头了，这个是多余的」。
+      -->
 
       <section class="hero">
         <h2 class="hero__name">{{ activePath.name }}</h2>
@@ -152,7 +182,7 @@ function practiceCategory(category) {
             <span class="stat__num">{{ detail.core.total }}</span>
             <span class="stat__label">必考题</span>
           </div>
-          <div class="stat stat--warn">
+          <div class="stat" :class="{ 'stat--warn': detail.core.done > 0 && detail.core.left > 0 }">
             <span class="stat__num">{{ detail.core.left }}</span>
             <span class="stat__label">必考未刷</span>
           </div>
@@ -186,6 +216,11 @@ function practiceCategory(category) {
                 <span class="cat__num">
                   <template v-if="g.left">{{ g.done }} / {{ g.total }} · 还剩 {{ g.left }}</template>
                   <template v-else>已刷完 {{ g.total }} 题</template>
+                  <span
+                    v-if="g.accuracy !== null"
+                    class="cat__acc"
+                    :class="{ 'cat__acc--weak': isWeakAccuracy(g) }"
+                  > · 正确率 {{ formatPercent(g.accuracy) }}</span>
                 </span>
               </button>
               <div class="cat__bar" role="img" :aria-label="`已刷 ${g.done} / ${g.total} 题`">
@@ -207,6 +242,11 @@ function practiceCategory(category) {
                 <span class="cat__num">
                   <template v-if="g.left">{{ g.done }} / {{ g.total }} · 还剩 {{ g.left }}</template>
                   <template v-else>已刷完 {{ g.total }} 题</template>
+                  <span
+                    v-if="g.accuracy !== null"
+                    class="cat__acc"
+                    :class="{ 'cat__acc--weak': isWeakAccuracy(g) }"
+                  > · 正确率 {{ formatPercent(g.accuracy) }}</span>
                 </span>
               </button>
               <div class="cat__bar" role="img" :aria-label="`已刷 ${g.done} / ${g.total} 题`">
@@ -307,15 +347,10 @@ function practiceCategory(category) {
 }
 
 /* ---------- 详情 ---------- */
-.back-link {
-  margin-bottom: 10px;
-  padding: 0;
-  font-size: 13px;
-  color: var(--c-text-2);
-  background: none;
-  border: none;
-  cursor: pointer;
-}
+/*
+ * `.back-link` 2026-12 删除：那个「← 全部方向」按钮已移除
+ * （返回动作交给页头箭头，见 `headerBackTo`），类名不再有元素使用。
+ */
 
 .hero {
   padding: 16px;
@@ -387,6 +422,16 @@ function practiceCategory(category) {
 .stat--warn .stat__num {
   color: var(--c-danger);
 }
+
+/**
+ * 但「一题都没开始」不算警示（2026-12 改）。
+ *
+ * 刚进页面的新人，必考未刷 = 全部必考题，567 这个数字原本是刺眼的红色，
+ * 而它描述的其实是**正常起点**，不是「你落后了」。红色留给
+ * 「已经开始、但还没刷完」——那才是真的需要继续行动的状态。
+ *
+ * 「刷完了」（left = 0）也不标红，此时这个格子显示 0，数字本身说明一切。
+ */
 
 .group {
   margin-top: 18px;
@@ -461,7 +506,34 @@ function practiceCategory(category) {
 .cat__num {
   font-size: 12px;
   color: var(--c-text-2);
-  white-space: nowrap;
+  /* 内容变长了（多了「正确率 62%」那段），窄屏上宁可换行也不要撑破卡片 */
+  text-align: right;
+}
+
+/**
+ * 正确率那一段。
+ *
+ * 单独包一层 `<span>` 而不是整行染色 —— 覆盖率（「6 / 150 · 还剩 144」）
+ * 只是进度、没有好坏，染成红色会让人以为题量出了问题。
+ * 颜色只加在真正表示「做得对不对」的那三个字上。
+ */
+.cat__acc {
+  /*
+   * 分隔符 `·` 写在上面的模板文本里（前面带一个空格），
+   * 这里不再加 margin —— 两者都加会变成「还剩 144 ·  正确率」两个空格。
+   */
+}
+
+/**
+ * 正确率偏低（< 60%）时标红。
+ *
+ * 用 `--c-danger` 而不是加图标 / 加背景：这一行已经有两个数字，
+ * 再加视觉元素会把 `.cat` 那 10px 内边距填满，反而看不清数字。
+ * 只改颜色，视线扫下来时低正确率的行自己会浮出来。
+ */
+.cat__acc--weak {
+  color: var(--c-danger);
+  font-weight: 600;
 }
 
 .foot {
