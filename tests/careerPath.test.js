@@ -21,6 +21,29 @@ describe('岗位方向 · 数据完整性', () => {
     })
   })
 
+  /**
+   * 反向守卫：`CATEGORIES` 里的**每一个**分类都必须至少出现在一个岗位里。
+   *
+   * 上一条只检查「岗位引用的分类是否存在」，方向是单向的 ——
+   * 新增分类时忘了往岗位表里加，那个分类的题在岗位页上就整个消失，
+   * 但没有任何报错，页面上只是数字小了一点。
+   *
+   * 这个坑真实发生过：「MongoDB」107 题与「数据库综合」80 题，
+   * 前后两次新增分类都没进岗位表，累计 187 题在岗位方向页查不到、
+   * 也进不了覆盖率统计。而 `careerPath.js` 自建立起一次都没改过。
+   */
+  it('CATEGORIES 里每个分类都至少被一个岗位引用（防新增分类时漏登记）', () => {
+    const covered = new Set()
+    CAREER_PATHS.forEach((path) => {
+      Object.keys(path.categories).forEach((cat) => covered.add(cat))
+    })
+    const missing = CATEGORIES.filter((cat) => !covered.has(cat))
+    expect(
+      missing,
+      `这些分类没有进入任何岗位方向，岗位页查不到它们的题：${missing.join('、')}`,
+    ).toEqual([])
+  })
+
   it('档位只允许 core / plus', () => {
     const allowed = Object.values(TIER)
     CAREER_PATHS.forEach((path) => {

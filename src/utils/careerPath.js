@@ -81,6 +81,8 @@ export const CAREER_PATHS = [
       'iptables/firewalld': TIER.PLUS,
       Redis: TIER.PLUS,
       MySQL: TIER.PLUS,
+      MongoDB: TIER.PLUS,
+      数据库综合: TIER.PLUS,
       '消息队列': TIER.PLUS,
       '日志与 ELK': TIER.PLUS,
       'Shell 脚本': TIER.PLUS,
@@ -168,6 +170,8 @@ export const CAREER_PATHS = [
       '消息队列': TIER.PLUS,
       MySQL: TIER.PLUS,
       Redis: TIER.PLUS,
+      MongoDB: TIER.PLUS,
+      数据库综合: TIER.PLUS,
     },
   },
   {
@@ -195,6 +199,42 @@ export const CAREER_PATHS = [
       自动化与配置管理: TIER.PLUS,
       Kubernetes: TIER.PLUS,
       存储与备份: TIER.PLUS,
+    },
+  },
+  {
+    id: 'dba',
+    name: 'DBA 运维',
+    tagline: '数据库的稳定、性能与数据安全',
+    /**
+     * 为什么单列一个岗位（2026-12-16 补）。
+     *
+     * 此前这一方向在 roadmap §2.1 里只标了「⚪ 部分覆盖（三库共 368 题）」，
+     * 没有单独开路径。但数据库题现在是 **462 道**（MySQL 150 / Redis 125 /
+     * MongoDB 107 / 数据库综合 80），已超过「AI 与编程语言」（295）和
+     * 「安全与访问控制」（239）—— 那两个方向都已有路径，数据库却没有，
+     * 用户按岗位找题时会整块看不到自己最该练的东西。
+     *
+     * 更关键的是能力结构不同：应用运维把 MySQL/Redis 当**依赖**看
+     * （连不上怎么办、慢了怎么查），DBA 把数据库本身当**主体**看
+     * （索引怎么设计、复制怎么配、备份怎么验证可恢复）。
+     * 同一批题，站的角度不一样，所以值得单独一条路径。
+     */
+    focus: ['数据不丢的底线', '慢查询与容量', '备份可恢复性'],
+    categories: {
+      MySQL: TIER.CORE,
+      Redis: TIER.CORE,
+      MongoDB: TIER.CORE,
+      数据库综合: TIER.CORE,
+      '存储与备份': TIER.CORE,
+      'Linux 基础': TIER.PLUS,
+      网络基础: TIER.PLUS,
+      综合场景题: TIER.PLUS,
+      '云与高可用': TIER.PLUS,
+      监控告警: TIER.PLUS,
+      'SRE 与故障管理': TIER.PLUS,
+      'Shell 脚本': TIER.PLUS,
+      Python: TIER.PLUS,
+      '消息队列': TIER.PLUS,
     },
   },
 ]
