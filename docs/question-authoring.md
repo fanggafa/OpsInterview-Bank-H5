@@ -745,14 +745,17 @@ npm run split:data
 ## 新增分类的完整步骤
 
 1. `src/utils/constants.js`：`CATEGORIES` 加值、`CATEGORY_ADVICE` 加建议、`CATEGORY_HUE` 加颜色
-2. `src/assets/styles.css`：若用了新颜色，**浅色与深色两套 `--hue-*` 都要加**（漏了会退回默认蓝）
-3. `scripts/merge-batch.mjs`：`ID_RANGES` 加区间（500 宽，**起点 = 当前最大上界 + 1**）
-4. `scripts/split-data.mjs`：`CAT_SLUG` 加 slug
-5. `scripts/check-batches.mjs`：`CATEGORIES` 白名单加值（**漏了自查会误报「category 非法」**）
-6. `tests/categoryOrder.test.js`：`EXPECTED` 数组加值（顺序也要正确）
-7. 本文档的分类表 + 编号段表 + README 的功能一览
-8. 往该分类加至少 6 题（否则校验报「低于每类下限」）
-9. `npm run validate:data && npm run split:data && npm test`
+2. `src/utils/categoryGroups.js`：**把新分类挂到 9 个知识域之一**（不挂会落进「未归类」兜底组，
+   `tests/categoryGroups.test.js` 会红）。新增 Oracle / SQL Server / 图库这类**数据库族，一律进「数据库与存储」**，
+   **网格格子数（9）不变**
+3. `src/assets/styles.css`：若用了新颜色，**浅色与深色两套 `--hue-*` 都要加**（漏了会退回默认蓝）
+4. `scripts/merge-batch.mjs`：`ID_RANGES` 加区间（500 宽，**起点 = 当前最大上界 + 1**）
+5. `scripts/split-data.mjs`：`CAT_SLUG` 加 slug
+6. `scripts/check-batches.mjs`：`CATEGORIES` 白名单加值（**漏了自查会误报「category 非法」**）
+7. `tests/categoryOrder.test.js`：`EXPECTED` 数组加值（顺序也要正确）
+8. 本文档的分类表 + 编号段表 + README 的功能一览
+9. 往该分类加至少 6 题（否则校验报「低于每类下限」）
+10. `npm run validate:data && npm run split:data && npm test`
 
 #### 2026-12 实战补充：新建分类时的三个新坑
 

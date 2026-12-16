@@ -17,6 +17,7 @@ import {
 } from '@/utils/constants'
 import { applyFilters, parseQueryState, toQueryState } from '@/utils/filter'
 import { splitKeywords } from '@/utils/format'
+import { groupCategories, groupOf } from '@/utils/categoryGroups'
 import { pageMeta, paginate } from '@/utils/paginate'
 import { buildRetryHint } from '@/utils/retryHint'
 import { scrollToTop } from '@/utils/scroll'
@@ -47,12 +48,17 @@ const state = computed(() =>
 const keywordInput = ref(state.value.keyword)
 let debounceTimer = null
 
+/** 输入框元素，供放大镜点击时聚焦 */
+const searchInputEl = ref(null)
+
 onMounted(() => {
   bank.loadIndex().catch(() => {})
   // 滚动位置恢复（配合路由 scrollBehavior 的 savedPosition 不够，列表是动态渲染的）
   restoreScroll()
-  // 展开分类后，点空白处收起（手机端尤其重要：不用去够那个小箭头）
-  document.addEventListener('click', onDocClick, true)
+  /**
+   * 点面板外收起。捕获阶段监听，面板内按钮自己 stopPropagation 也不影响判断。
+   */
+  document.addEventListener('pointerdown', onDocPointerDown, true)
 })
 
 /** 外部 URL 变化（如浏览器后退）时，同步回输入框 */
@@ -83,16 +89,29 @@ function clearKeyword() {
   pushState({ keyword: '' })
 }
 
+/**
+ * 点放大镜：展开筛选面板，同时把光标送进输入框。
+ *
+ * 用户在搜索区落下手指时想要的是「开始搜」，而这一行同时是筛选入口 ——
+ * 先展开分类、再把焦点给输入框，两件事一次完成：想打字直接打，
+ * 想点分类就点分类，不用先猜这里能不能展开。
+ */
+function focusSearch() {
+  openPanel()
+  // 等 v-show 把面板放出来再聚焦，否则个别浏览器会吞掉 focus
+  requestAnimationFrame(() => searchInputEl.value?.focus())
+}
+
+/**
+ * 选具体分类。
+ *
+ * 点已选中的分类 = 取消分类筛选（与其它筛选项一致）。
+ *
+ * **不再收起分类区** —— 左右分栏布局下，右栏整块都在首屏内，
+ * 不占额外高度，收起反而是多余动作。
+ */
 function selectCategory(cat) {
   pushState({ category: state.value.category === cat ? '' : cat })
-  /**
-   * 选中后收起分类区。
-   *
-   * 展开的目的就是「挑一个分类」，挑完自然该回到紧凑状态 ——
-   * 否则选完还占着 15 行，得再点一次箭头，多一步无意义操作。
-   * 手机上尤其明显：选完想立刻看题目，却还被分类挡住。
-   */
-  catsExpanded.value = false
 }
 
 /**
@@ -132,95 +151,172 @@ function selectDifficulty(diff) {
  * 用「限制数量」而不是「CSS 限高」：胶囊宽度随屏幕变化（375px 与 480px
  * 一行能放的个数不同），限高在不同机型下折叠效果不一致；限制数量则确定。
  */
-const catsExpanded = ref(false)
+/* ==================== 分类：左侧知识域 → 右侧二级分类 ==================== */
 
-/** 折叠时显示的分类数（不含「全部」） */
-const COLLAPSED_CAT_COUNT = 1
 /**
- * 为什么是 3：2 列网格下，「全部」+ 3 个分类 = 4 格 = **恰好 2 行满格**。
+ * 当前在左栏选中的**知识域**（9 组之一）。
  *
- * 用户要求折叠态只占 2 行。2 列 × 2 行 = 4 格，减去「全部」正好剩 3 格。
- * 展开箭头浮在右下角（绝对定位），不占格子。
+ * 空字符串 = 还没选组，此时左栏没有高亮项。
+ *
+ * ## 为什么是独立状态而不是从 `state.category` 反推
+ *
+ * 用户可能先点开「数据库与存储」看二级分类，但**还没选具体分类** ——
+ * 这时 `state.category` 是空的，左栏却应该有高亮，否则看不出自己在哪一组。
+ *
+ * 反过来，`state.category` 有值时（刷新页面、点收藏跳进来）要能自动定位到组，
+ * 见下面的 `watch` —— 否则左栏无高亮，用户不知道当前分类属于哪个域。
  */
-const visibleCategories = computed(() => {
-  if (catsExpanded.value) return availableCategories.value
-  const shown = availableCategories.value.slice(0, COLLAPSED_CAT_COUNT)
-  // 选中的分类若被折叠掉，补到最前面，避免「选中了却看不见」
-  const selected = state.value.category
-  if (selected && !shown.includes(selected)) {
-    return [selected, ...shown.slice(0, COLLAPSED_CAT_COUNT - 1)]
-  }
-  return shown
+const activeGroup = ref('')
+
+/**
+ * 当前展开组的二级分类；没选组时为空。
+ */
+const groupCategoriesList = computed(() => {
+  if (!activeGroup.value) return []
+  const group = categoryGroups.value.find((g) => g.name === activeGroup.value)
+  return group ? group.categories : []
 })
 
 /**
- * 展开 / 收起分类。
- *
- * **展开时把选中的分类滚进可见区** ——
- * 展开态现在有 `max-height` 限高（约 6 行），其余分类靠内部滚动。
- * 如果用户当前选的是第 20 个分类（比如「Kubernetes」），
- * 展开后它可能不在可见范围内，用户会以为「没选中」。
+ * 把 33 个分类收敛成 9 个知识域（按题量排序、只保留有题的）。
+ * 见 `utils/categoryGroups.js` —— 纯展示层，不动任何数据。
  */
-async function toggleCats() {
-  catsExpanded.value = !catsExpanded.value
-  if (!catsExpanded.value) return
-  await nextTick()
-  const nav = document.getElementById('bank-cats')
-  const active = nav?.querySelector('.chip--active')
-  if (active && typeof active.scrollIntoView === 'function') {
-    /**
-     * `block: 'nearest'` 保证只滚动网格内部，不带动整个页面。
-     * 用 'nearest' 而不是 'center'：已经在可见区时不做无谓滚动。
-     */
-    active.scrollIntoView({ block: 'nearest', behavior: 'auto' })
-  }
-}
+const categoryGroups = computed(() =>
+  groupCategories(availableCategories.value, (cat) => categoryCounts.value[cat] || 0)
+)
 
-/** 是否真的需要「展开」按钮（分类很少时不必出现） */
-
-
+/** 当前选中组的对象（没选时 undefined） */
+const activeGroupObj = computed(() =>
+  categoryGroups.value.find((g) => g.name === activeGroup.value)
+)
 
 /**
- * 点空白处收起**展开中的筛选组**（分类 / 维度）。
+ * 一组里所有分类的题量之和。
+ *
+ * 注意「求和」而不是「去重计数」：一个分类只属于一个组，
+ * 所以组内求和不会重复计算，结果就是「这组总共多少题」。
+ *
+ * @param {{categories: string[]}} group
+ */
+function groupTotal(group) {
+  if (!group) return 0
+  return group.categories.reduce((sum, c) => sum + (categoryCounts.value[c] || 0), 0)
+}
+
+/**
+ * 组级过滤：只选了知识域、没选具体分类时，列表按**整组**过滤。
  *
  * ## 为什么需要
  *
- * 展开后分类区占好几行，手指正停在屏幕中间 —— 此时要收起，
- * 得先把手指移到右侧那个 24px 的小箭头上，很别扭。
- * 点任意空白处收起符合「点外面就关掉」的通用直觉（弹窗、下拉都这样）。
+ * 左栏点「数据库与存储」后，右栏会列出 6 个分类，但用户可能就想先看这组所有题。
+ * 这时候「本组全部」项对应 `state.category === ''`。
  *
- * ## 两个组共用这一处逻辑（2026-12）
+ * ## 实现方式
  *
- * 早先只处理 `catsExpanded`，导致**维度展开后点空白处不收起**，
- * 与分类的行为不一致。
+ * 不动 `applyFilters`（那是纯函数、被多处复用、有独立测试）——
+ * 在它之前把「组内的分类集合」传给一个额外条件：
+ * 只保留 `category` 落在该集合内的题。
  *
- * ## 三个边界
- *
- * ① **点该组内部不收起** —— 那里有 chip 和箭头，各自有自己的 click 逻辑。
- *    箭头靠它自己的 `@click` toggle；若这里也处理会变成「点一次切换两次」。
- * ② **只在展开状态监听** —— 折叠态没有可收起的东西，不必拦事件。
- * ③ **用 capture 阶段** —— 保证在其它 click 处理前判断，
- *    避免某个 handler 先 `stopPropagation` 导致这里收不到。
+ * 具体做法见 `list` 计算属性里对 `groupFilter` 的应用。
  */
-function onDocClick(e) {
-  const inside = (sel) => {
-    const el = document.querySelector(sel)
-    return !!(el && e.target instanceof Node && el.contains(e.target))
-  }
+const groupFilter = computed(() => {
+  // 选了具体分类时，按分类过滤就够了，不需要组级条件
+  if (state.value.category) return null
+  if (!activeGroupObj.value) return null
+  return new Set(activeGroupObj.value.categories)
+})
 
-  // 分类
-  if (catsExpanded.value && !inside('.bank-filters__group .bank-cats')) {
-    catsExpanded.value = false
-  }
-  // 维度：只认它自己那个容器（:nth-of-type 不可靠，用 nav id 反查）
-  if (dimsExpanded.value) {
-    const dimsWrap = document.getElementById('bank-dims')?.closest('.bank-cats')
-    const hitDims = !!(dimsWrap && e.target instanceof Node && dimsWrap.contains(e.target))
-    if (!hitDims) dimsExpanded.value = false
-  }
+/**
+ * 当前分类所属的组名（没有选中分类时为空）。
+ * 用于左栏高亮 + 刷新后自动展开对应组。
+ */
+const groupOfSelected = computed(() =>
+  state.value.category ? groupOf(state.value.category) : ''
+)
+
+/**
+ * 刷新 / 从收藏跳进来时，把左栏定位到分类所在的组。
+ *
+ * `immediate: true` 让首屏就直接高亮，不会先空一帧。
+ */
+watch(
+  groupOfSelected,
+  (name) => {
+    if (name) activeGroup.value = name
+  },
+  { immediate: true }
+)
+
+/**
+ * 左栏点组：切换右栏内容。
+ *
+ * 再点一次同一个组 = 收起右栏（回到「先选左边」），
+ * 与「点已选中的筛选项取消筛选」的既有交互保持一致。
+ */
+function selectGroup(name) {
+  const next = activeGroup.value === name ? '' : name
+  activeGroup.value = next
+  /**
+   * 点组时清掉具体分类：否则「组=数据库与存储」+「分类=MySQL」
+   * 两个高亮同时亮着，用户会以为能取交集，而实际过滤按分类走。
+   * 想缩小到某个分类，就在组下面那一行再点一次。
+   */
+  if (next && state.value.category) pushState({ category: '' })
+}
+
+/**
+ * ## 为什么「选完分类自动收起」被去掉了
+ *
+ * 这条规则来自上一版：那时分类与四组精调**平铺在同一层**，
+ * 选分类就意味着「挑完了」，收起能让列表立刻上移。
+ *
+ * 改成两级之后，它的语义完全变了 —— 选分类是进第二级之后的
+ * **第一个动作**，后面紧跟着就是维度/题型/难度/频率。
+ * 一选分类就把面板收起来，等于把接着要用的四组挡在门外：
+ * 用户必须再点一次箭头展开，而且展开后还停在原地，
+ * 白跑一趟往返。
+ *
+ * 现在只有用户自己点箭头（或点这一行空白）才收起。
+ */
+
+/**
+ * 清空分类选择（回到「全部分类」）。
+ *
+ * 组和具体分类一起清 —— 它们是同一个维度上的两级，
+ * 只清一级会留下「组还亮着但列表已经是全部题」的不一致。
+ */
+function clearCategory() {
+  activeGroup.value = ''
+  if (state.value.category) pushState({ category: '' })
+}
+
+/**
+ * 分类行最左边的「←」：**等同于重置**，退回第一级并清空全部条件。
+ *
+ * ## 为什么不是「只退回分类组」
+ *
+ * 它原本只清组和分类。可是有两条路会让用户带着别的条件站在这一行上：
+ *
+ * 1. 深链 / 收藏进来就带着 `?type=single&difficulty=简单`，**没有选过组**；
+ * 2. 在第二级里点了维度或难度，然后才按「←」。
+ *
+ * 这两种情况下只清组根本退不回去 —— `showFacets` 仍为真，分类行原地
+ * 不动、网格也不回来，按下去像是坏的（实测确认：点到没反应）。
+ * 而按这个箭头的真实意图就是「我不筛了，回到最初的样子」。
+ *
+ * 直接复用 `resetAll` 而不是再写一份清空逻辑：两个入口（这个箭头和
+ * 频率行右端的「重置」）代表同一个动作，各写一遍必然日后漂移。
+ *
+ * 副作用是连搜索关键词一起清掉 —— 与「重置」完全一致，这是刻意的：
+ * 两个入口给出同一个结果，用户不用猜哪个更狠。
+ */
+function backToGroups() {
+  resetAll()
 }
 
 function resetAll() {
+  // activeGroup 是组件本地状态、不在 URL 里，清 query 清不掉它
+  activeGroup.value = ''
   keywordInput.value = ''
   if (debounceTimer) clearTimeout(debounceTimer)
   router.replace({ path: '/bank', query: {} })
@@ -229,7 +325,6 @@ function resetAll() {
 onBeforeUnmount(() => {
   if (debounceTimer) clearTimeout(debounceTimer)
   saveScroll()
-  document.removeEventListener('click', onDocClick, true)
 })
 
 // ---------- 列表滚动位置恢复 ----------
@@ -269,7 +364,24 @@ function restoreScroll() {
 
 // ---------- 派生数据 ----------
 
-const list = computed(() => applyFilters(bank.questions, state.value))
+/**
+ * 题目列表 = 组级过滤 → `applyFilters` 的多维筛选。
+ *
+ * ## 为什么要先做组级过滤这一次预筛
+ *
+ * 左栏只选了「数据库与存储」而没选具体分类时，需要把这 6 个分类的题都留下。
+ * `applyFilters` 的 `category` 只接受**单个**分类字符串（纯函数、有独立单测），
+ * 不该为一个展示层需求把它改成支持数组 —— 那会影响收藏页等其它调用方。
+ *
+ * 所以在这里先按组过滤一次，再交给 `applyFilters` 处理搜索词/维度/题型/难度/频率。
+ * 两个条件天然正交，顺序不影响结果；预筛后的数组更小，搜索也更快。
+ */
+const list = computed(() => {
+  const source = groupFilter.value
+    ? bank.questions.filter((q) => groupFilter.value.has(q.category))
+    : bank.questions
+  return applyFilters(source, state.value)
+})
 
 /**
  * 错误态文案：原始错误 + 退避冷却 / 不可重试的说明。
@@ -277,7 +389,8 @@ const list = computed(() => applyFilters(bank.questions, state.value))
  */
 const retryHint = computed(() => buildRetryHint(bank))
 
-/** 当前页码（来自 URL，非法值会由 pageMeta 收敛） */const currentPage = computed(() => {
+/** 当前页码（来自 URL，非法值会由 pageMeta 收敛） */
+const currentPage = computed(() => {
   const n = Number(route.query.page)
   return Number.isFinite(n) && n > 0 ? Math.floor(n) : 1
 })
@@ -471,18 +584,42 @@ watch(
 /**
  * 是否处于「有筛选」状态。
  *
- * 决定两件事：计数文案显示「共 N 题」还是「筛选出 N 题」、
+ * 决定两件事：计数文案显示「共 N 题」还是「N 题」、
  * 「重置」按钮是否出现。**新增任何筛选维度都必须加进这里**，
  * 否则会出现「筛了但计数不变、也没有重置按钮」的错觉（题型筛选就漏过一次）。
  */
 const hasFilter = computed(
   () =>
     Boolean(state.value.category) ||
+    // 只选了知识域（组）也算筛选：列表已按整组过滤，
+    // 若不计入，头部会显示 3800 题而列表只有 704 题
+    Boolean(activeGroup.value) ||
     Boolean(state.value.type) ||
     Boolean(state.value.dimension) ||
     Boolean(state.value.frequency) ||
     Boolean(state.value.difficulty) ||
     Boolean(state.value.keyword)
+)
+
+/**
+ * 展开体是否已经进入第二级（分类 + 四组精调）。
+ *
+ * 正常路径是「点了某个域」。但还有两条路会带着四组筛选进来而没选组：
+ *
+ * ① 从收藏、薄弱项或分享链接直接进 `?difficulty=简单&type=single`；
+ * ② 在第二级里点「←」退回网格 —— 此时四组筛选可能仍然生效。
+ *
+ * 这两种情况下如果还按「只看 activeGroup」判定，四组控件就会被整个藏起来：
+ * 用户身上挂着「难度=简单」，面板里却找不到任何能改或取消难度的地方。
+ * 所以只要有任意一组精调生效，也算进入第二级。
+ */
+const showFacets = computed(
+  () =>
+    Boolean(activeGroupObj.value) ||
+    Boolean(state.value.dimension) ||
+    Boolean(state.value.type) ||
+    Boolean(state.value.difficulty) ||
+    Boolean(state.value.frequency)
 )
 
 /** 各分类题量，用于 Tab 上的角标 */
@@ -507,85 +644,9 @@ const availableCategories = computed(() => {
   return [...ordered, ...extras]
 })
 
-/** 是否真的需要「展开」按钮（分类很少时不必出现） */
-const catsCollapsible = computed(() => availableCategories.value.length > COLLAPSED_CAT_COUNT)
-
 /* ==================== 维度筛选：照搬分类的实现 ==================== */
 
-/** 维度折叠状态 */
-const dimsExpanded = ref(false)
-
-/**
- * 折叠时显示的维度数（不含「全部」）。
- *
- * 维度用 6 列网格、chip 挂 `chip--sm`（与题型/频率/难度同尺寸）。
- * 「全部」+ 5 个 = 6 格 = **恰好 1 行满格**；
- * 8 个维度要展开（点箭头）看全部，展开后限高滚动。
- */
-const COLLAPSED_DIM_COUNT = 5
-
-/** 折叠时显示的维度（选中项若被折叠掉，补到最前面，避免「选中了却看不见」） */
-const visibleDimensions = computed(() => {
-  const all = DIMENSIONS.map((d) => d.value)
-  if (dimsExpanded.value) return all
-  const shown = all.slice(0, COLLAPSED_DIM_COUNT)
-  const selected = state.value.dimension
-  if (selected && !shown.includes(selected)) {
-    return [selected, ...shown.slice(0, COLLAPSED_DIM_COUNT - 1)]
-  }
-  return shown
-})
-
-/** 维度是否需要展开按钮 */
-const dimsCollapsible = computed(() => DIMENSIONS.length > COLLAPSED_DIM_COUNT)
-
-/** 维度展开时是否可滚动（内容超出限高） */
-const dimScrollable = ref(false)
-const dimThumbHeightPct = ref(100)
-const dimThumbOffsetPct = ref(0)
-
-/** 展开/收起维度，并把选中项滚入可见区 */
-async function toggleDims() {
-  dimsExpanded.value = !dimsExpanded.value
-  if (!dimsExpanded.value) return
-  await nextTick()
-  const nav = document.getElementById('bank-dims')
-  const active = nav?.querySelector('.chip--active')
-  if (active && typeof active.scrollIntoView === 'function') {
-    active.scrollIntoView({ block: 'nearest', behavior: 'auto' })
-  }
-}
-
-/** 重算维度滚动条尺寸/位置 */
-function updateDimScrollState() {
-  const nav = document.getElementById('bank-dims')
-  if (!nav) return
-  const { scrollHeight, clientHeight, scrollTop } = nav
-  const canScroll = scrollHeight > clientHeight + 2
-  dimScrollable.value = canScroll
-  if (!canScroll) {
-    dimThumbHeightPct.value = 100
-    dimThumbOffsetPct.value = 0
-    return
-  }
-  const h = Math.max(14, (clientHeight / scrollHeight) * 100)
-  const maxScroll = scrollHeight - clientHeight
-  const progress = maxScroll > 0 ? scrollTop / maxScroll : 0
-  dimThumbHeightPct.value = h
-  dimThumbOffsetPct.value = ((100 - h) / h) * progress * 100
-}
-
-function onDimsScroll() {
-  updateDimScrollState()
-}
-
-watch([dimsExpanded, () => DIMENSIONS.length], async () => {
-  await nextTick()
-  updateDimScrollState()
-})
-
 onMounted(() => {
-  document.getElementById('bank-dims')?.addEventListener('scroll', onDimsScroll, { passive: true })
   /**
    * 视口测量：必须在列表渲染**之后**读 `.list` 的真实位置。
    * 首次挂载时数据可能还在加载（列表为空、`.list` 不存在），
@@ -597,128 +658,256 @@ onMounted(() => {
 })
 
 onBeforeUnmount(() => {
-  document.getElementById('bank-dims')?.removeEventListener('scroll', onDimsScroll)
   window.removeEventListener('resize', onViewportResize)
   window.removeEventListener('orientationchange', onViewportResize)
   if (resizeRaf) cancelAnimationFrame(resizeRaf)
 })
 
-/* ==================== 筛选面板 ==================== */
+/* ==================== 过滤面板 ==================== */
 
 /**
- * 筛选面板是否展开 —— 分类/题型/维度/频率/难度**全部**收进这个面板。
+ * 过滤面板是否展开（分类 9 格 + 维度 / 题型 / 难度 / 频率共用这一个开关）。
  *
- * 收起态只占一行 34px，无论加多少筛选项首屏高度都不变。
+ * 默认收起：收起时只有 38px 一行（搜索 + 已选条件 + 题数），题目列表紧跟着
+ * 出现。题库页的第一诉求是看题，不是调筛选 —— 需要缩小范围时再展开。
+ *
+ * 不持久化是刻意的：上次展开着离开多半是在挑条件，挑完下次进来还撑着
+ * 一大块，又要把题挤下去。每次进入都是紧凑态，最坏只多一次点击。
  */
-const filtersOpen = ref(false)
+const panelOpen = ref(false)
+
+/** 面板根节点，用来判断「点的是不是面板外面」 */
+const fbarEl = ref(null)
+
+/** 整行、箭头按钮共用的开合动作 */
+function togglePanel() {
+  panelOpen.value = !panelOpen.value
+  /**
+   * 收起时把焦点还给页面，否则光标留在已经不可见的输入框里，
+   * 移动端键盘会一直停在屏幕上。
+   */
+  if (!panelOpen.value) searchInputEl.value?.blur()
+}
 
 /**
- * 已选筛选的摘要（收起态显示在那一行）。
+ * 只展开、不切换 —— 键盘 Tab 进输入框（`@focus`）时用。
  *
- * ⚠️ **新增任何筛选维度都必须加进这里**，否则面板收起来后
- * 用户看不见自己筛了这一项 —— 会出现「明明筛了 Linux 基础，
- * 顶部却像是没筛分类」的情况（分类就漏过一次）。
- *
- * 顺序按维度「由粗到细」：分类 → 题型 → 维度 → 频率 → 难度，最后是关键词。
- * 与展开面板里五组的上下顺序一致，读摘要时能和面板对上号。
+ * 焦点事件不是用户「点了一下」，它可能在面板已经展开时被各种路径触发
+ * （程序化聚焦、读屏器聚焦、浏览器恢复焦点）。那时再 toggle 一次
+ * 就会莫名其妙把面板关掉，所以 focus 只保证「开着」。
  */
-const activeFilterSummary = computed(() => {
-  const parts = []
-  // 分类：URL 里存的是分类全名，直接显示
-  if (state.value.category) parts.push(state.value.category)
-  if (state.value.type) {
-    const t = TYPES.find((x) => x.value === state.value.type)
-    if (t) parts.push(t.label)
-  }
-  if (state.value.dimension) parts.push(state.value.dimension)
-  if (state.value.frequency) parts.push(state.value.frequency)
-  if (state.value.difficulty) parts.push(state.value.difficulty)
-  // 关键词加引号，不然会与筛选词混在一起看不出是搜索词
-  if (state.value.keyword) parts.push(`「${state.value.keyword}」`)
-  return parts
-})
+function openPanel() {
+  panelOpen.value = true
+}
 
 /**
- * 展开态的自定义滚动指示条。
+ * 点搜索框。**它不是固定的开或关，而是看当前处在哪种状态** ——
+ * 这一行的含义随「有没有筛选」而变。
  *
- * ## 为什么不用原生滚动条
+ * ## 没筛选时：它是入口
  *
- * 实测 Chrome 下 `::-webkit-scrollbar` 因全局 `scrollbar-width: thin`
- * 走了 overlay 路径：`offsetWidth - clientWidth = 0`，**不占位、几乎不可见**。
- * 而这条滚动条的作用恰恰是「提示下面还有内容」，看不见就完全失去意义。
+ * 用户落在搜索区就是想「开始挑条件 / 开始搜」。点一下 → 展开分类组、
+ * 光标进输入框，可以直接打字，也可以点分类和四组精调。这时**不能**
+ * 收起：面板刚打开就没了，等于点了没反应。
  *
- * ## 实现要点
+ * ## 有筛选时：它是出口
  *
- * - 只在 `catsExpanded && catScrollable` 时渲染
- * - `thumbHeightPct` / `thumbOffsetPct` 由「可视高度 / 内容高度」与滚动位置算出
- * - 滚动事件用 passive 监听，不阻塞滚动
+ * 条件已经挑好，用户接下来要看的是**筛选出来的题目**，而展开的面板
+ * 正占着 273px 把题目挤出屏幕。这时手指最自然的落点就是搜索框或它
+ * 旁边的空白 —— 点一下收起，题目立刻回到视野。同样**不能**再展开，
+ * 那样点一下就多开一层，越点越挤。
+ *
+ * ## 所以不是 toggle
+ *
+ * toggle 只看「开没开」，不看「筛没筛」，会在没筛选时把刚打开的面板
+ * 关掉。这里按 hasFilter 分流，两种状态各自只有一个动作，
+ * 点下去的结果永远可预期。
+ *
+ * 收起时不聚焦：整块都收起来了，光标留在已经缩成 26px 的窄条里
+ * 没有意义，还会让移动端弹出键盘挡住题目。
  */
-const catScrollable = ref(false)
-const thumbHeightPct = ref(100)
-const thumbOffsetPct = ref(0)
-
-/** 重新计算「是否可滚动」与滑块尺寸/位置 */
-function updateCatScrollState() {
-  const nav = document.getElementById('bank-cats')
-  if (!nav) return
-  const { scrollHeight, clientHeight, scrollTop } = nav
-  const canScroll = scrollHeight > clientHeight + 2
-  catScrollable.value = canScroll
-  if (!canScroll) {
-    thumbHeightPct.value = 100
-    thumbOffsetPct.value = 0
+function onSearchClick(e) {
+  /**
+   * 判据是**按下那一刻**面板开着没有，不是现在。
+   *
+   * ## 为什么不能用 panelOpen.value
+   *
+   * 输入框上还挂着 `@focus="openPanel"`，而 focus 在 click **之前**
+   * 触发。于是点一下收起态的输入框时，实际顺序是：
+   *
+   * 1. focus → openPanel → 面板展开
+   * 2. click → 看到「开着 + 有筛选」→ 立刻收起
+   *
+   * 两步互相抵消，表现为「点了完全没反应」，输入框成了死区、连关键词
+   * 都输不进去（实测踩到过）。所以必须在 pointerdown 时就把当时的
+   * 状态记下来，让 click 去判断用户「按下时看到的是什么」。
+   *
+   * ## 键盘触发
+   *
+   * 键盘激活的 click 没有 pointerdown 配对（`e.detail === 0`），
+   * 沿用上次按下的快照会是过期值。那种情况一律按「打开」处理 ——
+   * 键盘用户按回车时想的就是开始输入。
+   */
+  const wasOpen = e && e.detail > 0 ? panelOpenBeforePress : panelOpen.value
+  if (wasOpen && hasFilter.value) {
+    panelOpen.value = false
+    searchInputEl.value?.blur()
     return
   }
+  // 其余情况都是「打开并把光标放进输入框」
+  openPanel()
+  requestAnimationFrame(() => searchInputEl.value?.focus())
+}
+
+/**
+ * 记录按下搜索框那一刻面板是开还是关（见 onSearchClick 的说明）。
+ */
+let panelOpenBeforePress = false
+
+function onSearchPointerDown() {
+  panelOpenBeforePress = panelOpen.value
+}
+
+/**
+ * 点「空白处」收起 —— 面板外的页面留白，**以及面板内部的留白**。
+ *
+ * 面板展开时占掉 273px，正是要留给题目的高度。用户看完筛选结果、
+ * 目光移到题目上随手一点，就是「我看完了」的意思 —— 这时不该还要
+ * 回头去够右上角那个箭头。
+ *
+ * ## 面板内部的留白也算空白
+ *
+ * 一开始这里写的是「点落在面板内就跳过」，结果每行 chip 右侧那一大片
+ * 空处点了毫无反应（chip 撑不满整行，右边留白很宽）。用户看到的就
+ * 是一块「像空白、但点不动」的区域。所以判据从「在不在面板里」
+ * 改成「点的是不是控件」：
+ *
+ * - 点到 chip / 输入框 / 按钮 → 那是**控件**，交给它自己处理；
+ * - 点到行的留白、标签、行与行之间的空隙 → 与页面空白一视同仁，收起。
+ *
+ * ## 两个必须排除的例外
+ *
+ * 1. `.fbar__head`：整行自己就有 @click="togglePanel"，再抢先收起会
+ *    变成「按下收起、松开又展开」，净效果是点不动。
+ * 2. 任何 button/input：`pointerdown` 收起会让面板在 `click` 之前
+ *    就瘪下去，chip 的点击可能落空。
+ *
+ * ## 为什么用 document 监听而不是给整页加遮罩
+ *
+ * 遮罩会挡住题目列表的点击（那正是用户想点的东西），还会让页面
+ * 多一层 z-index 战场。捕获阶段监听、判断点击目标，副作用最小。
+ */
+function onDocPointerDown(e) {
+  if (!panelOpen.value) return
+
+  const t = e.target
+  if (!(t instanceof Element)) return
+
+  const root = fbarEl.value
+  if (root && root.contains(t)) {
+    // 头部有它自己的开合语义，别和它抢
+    if (t.closest('.fbar__head')) return
+    // 真正的控件：chip、输入框、箭头、重置、清空都是 button/input
+    if (t.closest('button, input, a, select, textarea, label, [role="button"]')) return
+    // 落到这里 = 面板内部的留白（chip 右侧那一大片），按空白处理
+  }
+
   /**
-   * 滑块高度 = 可视/内容 比例，最小 12% 保证还能看见、能拖。
+   * 和搜索框同理：只有「开着 + 筛选好了」才收起。
    *
-   * `thumbOffsetPct` 是**相对滑块自身高度的位移百分比**（CSS translateY 语义）：
-   * 滑块可移动的总距离 = 轨道高 - 滑块高，
-   * 换算成「滑块高度的倍数」= (100 - h) / h * 滚动进度。
+   * 没筛选时，展开态是用来挑条件的，此时点一下别处（比如想看看
+   * 某道题长什么样）不该把辛苦打开的面板收掉 —— 那不是「我看完了」，
+   * 只是顺手点了下别处。
    */
-  const h = Math.max(12, (clientHeight / scrollHeight) * 100)
-  const maxScroll = scrollHeight - clientHeight
-  const progress = maxScroll > 0 ? scrollTop / maxScroll : 0
-  thumbHeightPct.value = h
-  thumbOffsetPct.value = ((100 - h) / h) * progress * 100
+  if (!hasFilter.value) return
+  panelOpen.value = false
+  searchInputEl.value?.blur()
 }
 
-/** 展开/收起、分类数量变化时重算 */
-watch([catsExpanded, () => availableCategories.value.length], async () => {
-  await nextTick()
-  updateCatScrollState()
-})
-
-/** 网格滚动时更新指示条（passive：不阻塞滚动） */
-function onCatsScroll() {
-  updateCatScrollState()
-}
-
-onMounted(() => {
-  const nav = document.getElementById('bank-cats')
-  nav?.addEventListener('scroll', onCatsScroll, { passive: true })
-})
-
-onBeforeUnmount(() => {
-  document.getElementById('bank-cats')?.removeEventListener('scroll', onCatsScroll)
+/**
+ * 已选条件，按**面板里的顺序**排（分类 / 组 → 维度 → 题型 → 难度 → 频率）。
+ *
+ * ## 为什么是对象而不是字符串
+ *
+ * 搜索行里的每个胶囊点一下要撤掉**它自己那一项**，光有文字还原不出
+ * 「该清哪个 query 字段」。`key` 就是那个字段名，`clearChip` 按它分派。
+ *
+ * ## 为什么关键词不在里面
+ *
+ * 它就明明白白在输入框里，再列一遍是重复。
+ */
+const activeChips = computed(() => {
+  const chips = []
+  if (state.value.category) {
+    // 分类名保持最长可见：它是这一串里唯一能唯一定位范围的一段
+    chips.push({ key: 'category', label: state.value.category })
+  } else if (activeGroup.value) {
+    // 探索态（只点了知识域、还没选具体分类）：组名就是当前范围，
+    // 不显示的话摘要会写着「全部分类」，而列表其实已按整组过滤
+    chips.push({ key: 'group', label: activeGroup.value })
+  }
+  if (state.value.dimension) chips.push({ key: 'dimension', label: state.value.dimension })
+  if (state.value.type) {
+    const t = TYPES.find((x) => x.value === state.value.type)
+    if (t) chips.push({ key: 'type', label: t.label })
+  }
+  if (state.value.difficulty) chips.push({ key: 'difficulty', label: state.value.difficulty })
+  if (state.value.frequency) chips.push({ key: 'frequency', label: state.value.frequency })
+  return chips
 })
 
 /**
- * 展开筛选面板时重算两个滚动条。
+ * 撤掉某一个条件（点搜索行里的胶囊）。
  *
- * 面板收起时两组都是 `display:none`，`clientHeight` 为 0，
- * 滚动条尺寸算不出来；展开后要补算一次。
+ * 分类与组是**同一维度的两级**，要一起清 —— 只清一级会留下
+ * 「组还亮着但列表已经是全部题」的不一致。
  */
-watch(filtersOpen, async () => {
-  await nextTick()
-  updateCatScrollState()
-  updateDimScrollState()
-})
+function clearChip(chip) {
+  if (chip.key === 'category' || chip.key === 'group') {
+    clearCategory()
+    return
+  }
+  pushState({ [chip.key]: '' })
+}
 
+/**
+ * 已选条件的路径文字：`分类.维度.题型.难度.频率`，例如
+ * `网络基础.原理.单选.简单.低频`。
+ *
+ * ## 为什么是一条路径，而不是一排胶囊
+ *
+ * 早先是「最多 2 个胶囊 + 其余折成 +N」。问题不在宽度，在**信息藏起来了**：
+ * 用户选了 4 项，收起态只看得见 2 项，剩下一项藏在 `+1` 里，
+ * 得点开面板才知道自己筛了什么。而收起态正是他绝大多数时候看的状态。
+ *
+ * 条件之间没有层级差别，拼成一条用 `.` 分隔的路径反而更像「当前范围」，
+ * 也比一排各自带边框的胶囊轻 —— 不会和下面真正的筛选 chip 抢注意力。
+ *
+ * ## 为什么不含知识域（组名）
+ *
+ * 实测最坏组合 `安全与访问控制.iptables/firewalld.原理.单选.困难.高频`
+ * 需要 269px，而条件区在 390/375/360 下分别只有 238/223/208px ——
+ * 33 个分类里有 7 个在 390 也放不下，360 下 22 个放不下。
+ * 去掉组名后最坏 189px，**三档全部 33 个都放得下**，不用省略号、不用折行。
+ * 分类名本身已能唯一定位范围，组名省掉不丢信息。
+ *
+ * 只选了知识域、还没选具体分类时仍然显示组名（见 activeChips），
+ * 那时它是唯一能表达范围的一段。
+ */
+const pathText = computed(() => activeChips.value.map((c) => c.label).join('.'))
 
+/** 给 aria-label / title 用：读屏念出来要有停顿，不能连成一串 */
+const summaryText = computed(() => activeChips.value.map((c) => c.label).join(' · '))
+
+/**
+ * 题数：整页只出现**一处**（就在搜索行右端）。
+ *
+ * 早先搜索框写「筛选出 3 题」、下面筛选摘要行又写「3 题」，
+ * 同一行信息说了两遍，还把筛选行撑出第二行的高度。
+ */
 const resultText = computed(() => {
   if (!hasFilter.value) return `共 ${bank.total} 题`
-  return `筛选出 ${list.value.length} 题`
+  return `${list.value.length} 题`
 })
 
 /**
@@ -748,319 +937,309 @@ const emptyDesc = computed(() => {
     -->
     <AppHeader title="题库" :back="false" />
 
-    <!-- 搜索框 -->
-    <div class="search">
-      <svg class="search__icon" viewBox="0 0 24 24" aria-hidden="true">
-        <circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="2" />
-        <path d="M16 16l4 4" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
-      </svg>
-      <!--
-        placeholder 说「题干 / 答案」而不只是「题干」：
-        `matchKeyword` 实际匹配 题干 + 答案 + 选项 + 解析 + 标签 五处，
-        只写「题干」会让用户以为搜答案里的词搜不到。
-        多词用空格分隔的行为不写进 placeholder（窄屏会被截断），
-        交给下面空态里的提示。
-      -->
-      <input
-        class="search__input"
-        type="search"
-        inputmode="search"
-        enterkeyhint="search"
-        placeholder="搜索题干 / 答案"
-        aria-label="搜索题目，可用空格分隔多个关键词"
-        :value="keywordInput"
-        @input="onKeywordInput"
-      />
-      <!-- 题数：贴在搜索框最右侧，省一行高度 -->
-      <span class="search__count">{{ resultText }}</span>
-      <button v-if="keywordInput" class="search__clear" aria-label="清空搜索" @click="clearKeyword">
-        <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
-          <path d="M7 7l10 10M17 7L7 17" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
-        </svg>
-      </button>
-    </div>
-
     <!--
-      筛选面板：五个筛选组（分类 / 题型 / 维度 / 频率 / 难度）全部收在这里。
+      过滤面板：**搜索行 + 展开体**（分类 9 格 + 四组 chip），同一张卡片。
 
-      ## 为什么收进来
-      五组筛选平铺时高度随选项数增长（维度已经占 2 行），
-      把题目列表推出首屏。收进面板后，收起态只占一行 34px。
+      ## 第八版：搜索框与筛选标题行合成一行（2026-12）
 
-      ## 关键：组内样式完全不动
-      面板只是**外层包装**，里面每一组的 DOM 与样式保持原样 ——
-      分类仍是 2 列网格 + 浮动箭头 + 自定义滚动条，
-      维度也照这套做成一样的。
+      上一版是「搜索框 38px」+「筛选摘要行 38px」两张卡上下紧贴：两行回答的
+      是同一件事（我在看什么范围、还剩多少题），题数还各写了一次，白占首屏
+      46px。现在只留一行：放大镜 + 输入框 + 已选条件胶囊 + 题数 + 展开箭头。
+      整行点一下开合；输入框、胶囊、清空按钮各自 `stop`，不会误触。
+
+      ## 已选条件为什么摆进这一行
+
+      收起面板后，这里是唯一能看见「筛了什么」的地方，胶囊点一下撤掉那一项。
+      最多摆 2 个、其余折成「+N」—— 一行还要留输入区，375px 下摆满 5 个胶囊
+      会把输入框压到连「DNS」都打不进去。完整条件放进箭头按钮的 aria-label。
     -->
-    <div class="bank-filters">
-      <button
-        class="bank-filters__summary"
-        :class="{ 'bank-filters__summary--open': filtersOpen }"
-        :aria-expanded="filtersOpen"
-        aria-controls="bank-filter-panel"
-        @click="filtersOpen = !filtersOpen"
+    <div ref="fbarEl" class="fbar" :class="{ 'fbar--open': panelOpen }">
+      <div
+        class="fbar__head"
+        :class="{ 'fbar__head--open': panelOpen, 'fbar__head--on': hasFilter }"
+        @click="togglePanel"
       >
-        <span class="bank-filters__icon" aria-hidden="true">
-          <svg viewBox="0 0 24 24">
+        <!--
+          放大镜也实现「点一下展开 + 聚焦输入框」。
+          它是这一行的视觉入口，用户很自然会点它；只让 16px 的图标
+          什么都不发生，等于在搜索区中间挖了个洞。
+        -->
+        <svg
+          class="search__icon"
+          viewBox="0 0 24 24"
+          aria-hidden="true"
+          @pointerdown="onSearchPointerDown"
+          @click.stop="onSearchClick"
+        >
+          <circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="2" />
+          <path d="M16 16l4 4" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+        </svg>
+        <!--
+          已选条件：一条路径 `分类.维度.题型.难度.频率`，每段仍可单独撤销。
+
+          ## 为什么在最左边、且顶掉 placeholder
+
+          这一行同时是搜索框和筛选摘要。有筛选时，用户要读的是「我在看什么范围」，
+          而不是「这里可以搜索」—— 后者是一句随时能猜到、且永久占位的说明。
+          所以路径直接占住放大镜右侧的主要位置，placeholder 不再显示。
+
+          没筛选（或输入框已有文字）时反过来：路径让位，输入框与 placeholder 正常出现。
+          输入框里的关键词本身就是条件的一部分，那时不必再挤一条路径进去。
+
+          ## 为什么不是「胶囊 + 其余折成 +N」
+
+          收起态只看得见前 2 项，剩下几项被藏进 +N 里 —— 而收起态
+          正是用户绝大多数时候看的状态。路径把全部条件在一行内摊开，
+          且不带边框，不会和展开体里真正的筛选 chip 抢视觉层级。
+        -->
+        <span v-if="activeChips.length && !keywordInput" class="search__path">
+          <template v-for="(chip, i) in activeChips" :key="chip.key">
+            <span v-if="i" class="search__path-sep" aria-hidden="true">.</span>
+            <button
+              class="search__path-seg"
+              :title="`取消筛选：${chip.label}`"
+              @click.stop="clearChip(chip)"
+            >
+              {{ chip.label }}
+            </button>
+          </template>
+        </span>
+
+        <!--
+          placeholder 说「题干 / 答案」而不只是「题干」：
+          `matchKeyword` 实际匹配 题干 + 答案 + 选项 + 解析 + 标签 五处，
+          只写「题干」会让用户以为搜答案里的词搜不到。
+          多词用空格分隔的行为不写进 placeholder（窄屏会被截断），交给空态提示。
+        -->
+        <input
+          ref="searchInputEl"
+          :class="['search__input', { 'search__input--yield': activeChips.length && !keywordInput }]"
+          type="search"
+          inputmode="search"
+          enterkeyhint="search"
+          placeholder="搜索题干 / 答案"
+          aria-label="搜索题目，可用空格分隔多个关键词"
+          :value="keywordInput"
+          @input="onKeywordInput"
+          @pointerdown="onSearchPointerDown"
+          @click.stop="onSearchClick"
+          @focus="openPanel"
+        />
+
+        <button v-if="keywordInput" class="search__clear" aria-label="清空搜索" @click.stop="clearKeyword">
+          <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+            <path d="M7 7l10 10M17 7L7 17" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+          </svg>
+        </button>
+
+        <!-- 题数：整页只出现这一处 -->
+        <span class="search__count">{{ resultText }}</span>
+
+        <button
+          class="search__toggle"
+          :aria-expanded="panelOpen"
+          aria-controls="fbar-body"
+          :aria-label="summaryText ? `筛选：${summaryText}` : '筛选'"
+          @click.stop="togglePanel"
+        >
+          <svg class="fbar__chev" viewBox="0 0 24 24" aria-hidden="true">
             <path
-              d="M4 6h16M7 12h10M10 18h4"
+              d="M6 9l6 6 6-6"
               fill="none"
               stroke="currentColor"
               stroke-width="2"
               stroke-linecap="round"
+              stroke-linejoin="round"
             />
           </svg>
-        </span>
-        <span class="bank-filters__text">
-          <template v-if="activeFilterSummary.length">
-            {{ activeFilterSummary.join(' · ') }}
-          </template>
-          <template v-else>筛选</template>
-        </span>
-        <span v-if="hasFilter" class="bank-filters__count">已筛 {{ list.length }} 题</span>
-        <svg
-          class="bank-filters__chev"
-          viewBox="0 0 24 24"
-          aria-hidden="true"
-        >
-          <path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
-        </svg>
-      </button>
-
-      <div v-show="filtersOpen" id="bank-filter-panel" class="bank-filters__panel">
-
-    <!--
-      分类 Tab：**2 列等宽网格**，折叠显示 7 个（恰好 4 行满格）。
-
-      为什么是 2 列而不是 3 列：3 列能省一行，但会把
-      `iptables/firewalld` 和 `Tomcat/JVM` 截断成 `iptables/fi...`，
-      用户根本认不出是哪个分类。2 列让所有名字完整可读。
-      详见 styles.css 里 `.chip-grid` 的注释。
-    -->
-    <div class="bank-filters__group">
-      <span class="bank-filters__label">分类</span>
-      <div class="bank-cats">
-        <nav
-          id="bank-cats"
-          class="chip-grid bank-tabs"
-          :class="{ 'chip-grid--scroll': catsExpanded }"
-          aria-label="分类筛选"
-          @scroll.passive="onCatsScroll"
-        >
-        <button
-          class="chip chip--sm"
-          :class="{ 'chip--active': !state.category }"
-          @click="selectCategory('')"
-        >
-          <span class="chip__label">全部</span><span class="chip__count">{{ bank.total }}</span>
         </button>
-        <button
-          v-for="cat in visibleCategories"
-          :key="cat"
-          class="chip chip--sm"
-          :class="{ 'chip--active': state.category === cat }"
-          :title="cat"
-          @click="selectCategory(cat)"
-        >
-          <span class="chip__label">{{ cat }}</span><span class="chip__count">{{ categoryCounts[cat] }}</span>
-        </button>
-      </nav>
-
-      <!--
-        展开/收起箭头：**浮动在右上角**（第 1 行位置），不占网格格子。
-
-        用户要求：展开时箭头在上一行，**滚动条显示在箭头下方** ——
-        右侧形成一条纵向操作栏（上箭头、下滑动条），
-        既方便连续点击，也能直观看出「下面还有内容」。
-      -->
-      <button
-        v-if="catsCollapsible"
-        class="bank-cats__more"
-        :class="{ 'bank-cats__more--open': catsExpanded }"
-        :aria-expanded="catsExpanded"
-        aria-controls="bank-cats"
-        :aria-label="catsExpanded ? '收起分类' : `展开全部 ${availableCategories.length} 个分类`"
-        :title="catsExpanded ? '收起分类' : `展开全部 ${availableCategories.length} 个分类`"
-        @click="toggleCats"
-      >
-        <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true">
-          <path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
-        </svg>
-      </button>
-
-      <!--
-        滚动指示条：**只在展开且内容超出时显示**，位置在箭头正下方。
-
-        ## 为什么自己画而不用原生滚动条
-        Chrome 下 `::-webkit-scrollbar` 因全局 `scrollbar-width: thin`
-        会走 overlay 路径（实测 `offsetWidth - clientWidth = 0`）——
-        **不占位、静态下几乎看不见**，起不到「下面还有内容」的提示作用。
-
-        自己画一条：位置/粗细/颜色完全可控，且能真实反映滚动进度。
-      -->
-      <div
-        v-if="catsExpanded && catScrollable"
-        class="bank-cats__bar"
-        aria-hidden="true"
-      >
-        <div
-          class="bank-cats__thumb"
-          :style="{ height: `${thumbHeightPct}%`, transform: `translateY(${thumbOffsetPct}%)` }"
-        />
       </div>
-      </div>
-    </div>
 
-    <!--
-      题型筛选：单选 / 多选 / 简答。
-      放在频率与难度**之前** —— 题型是「这道题要不要我自己判对错」这种最前置的区分，
-      比频率、难度更影响用户在不在这一页停留。
-    -->
-    <!--
-      能力维度筛选（2026-12 新增）。
+      <div v-show="panelOpen" id="fbar-body" class="fbar__body">
+        <!--
+          ## 展开体是**两级**的：先挑知识域，再精调
 
-      与「分类」正交：分类是「考哪个技术栈」，维度是「考哪种能力」。
-      组合起来可以筛「MySQL 里所有排查题」这类精确范围。
+          第一级：9 个知识域铺成 3×3 网格 —— 没选组时面板里**只有这一块**。
+          第二级：点了某个域之后，网格**就地换成**该组的分类行，四组精调
+          （维度/题型/难度/频率）这时才出现。
 
-      维度来自标签体系规范化 —— 每道题的首个标签就是能力维度，
-      已放进索引的 `m` 字段（只存一个词，索引仅 +41KB）。
-    -->
-    <!--
-      维度筛选：**结构完全照搬分类筛选**。
+          ### 为什么两级互斥、而非三块叠着
 
-      分类是「2 列网格 + 折叠 2 行 + 浮动箭头 + 自定义滚动条」，
-      维度也做成一样 —— 用户明确要求「维度筛选做成跟分类筛选一样的效果」。
+          早先三块同时铺开：网格 116px + 分类行 68px + 四组 240px ≈ 440px，
+          在 375×667 上展开就把题目全挤出屏幕，展开面板看到的全是筛选器本身。
+          更要紧的是层级：9 个域本来就比「维度/题型」高一层（它是浏览入口，
+          后者是精调），三块平铺成一样的分量，用户看不出该先动哪个。
+          互斥之后第一级只占 116px，四组的出现时机也让层级自己说明了。
 
-      维度目前 8 个，折叠显示 3 个（2 列下「全部」+3 = 4 格 = 2 行满格），
-      展开后限高滚动。以后加维度只需改 constants 的 DIMENSIONS，UI 自动适应。
-    -->
-    <div class="bank-filters__group">
-      <span class="bank-filters__label">维度</span>
-      <div class="bank-cats">
-        <nav
-          id="bank-dims"
-        class="chip-grid chip-grid--dims bank-tabs"
-        :class="{ 'chip-grid--scroll': dimsExpanded }"
-        aria-label="能力维度筛选"
-        @scroll.passive="onDimsScroll"
-      >
-        <button
-          class="chip chip--sm"
-          :class="{ 'chip--active': !state.dimension }"
-          @click="selectDimension('')"
-        >
-          全部
-        </button>
-        <button
-          v-for="dim in visibleDimensions"
-          :key="dim"
-          class="chip chip--sm"
-          :class="{ 'chip--active': state.dimension === dim }"
-          :title="dim"
-          @click="selectDimension(dim)"
-        >
-          {{ dim }}
-        </button>
-      </nav>
+          ### 网格为什么不挂标签
 
-      <!--
-        展开/收起箭头：与分类同款，但**垂直位置单独修正**。
+          标签列占掉 42px + 8px 间距，每格只剩 93px，
+          「可观测与稳定性」+ 题量单行放不下，只能再截断。
+          去掉后网格吃满 342px，每格约 110px，名称在左、题量在右，一行放完。
 
-        箭头 `top: 4px` 是按分类 chip 高 32px 算的（(32-24)/2）。
-        维度 chip 挂 `chip--sm` 只有 27px，同一个 4px 会让箭头中心
-        比 chip 中心低 2.5px —— 用户反馈「维度的箭头横向没对齐」
-        （其实是纵向偏低）。维度用 `--sm` 修正到 (27-24)/2 = 1.5px。
-      -->
-      <button
-        v-if="dimsCollapsible"
-        class="bank-cats__more bank-cats__more--sm"
-        :class="{ 'bank-cats__more--open': dimsExpanded }"
-        :aria-expanded="dimsExpanded"
-        aria-controls="bank-dims"
-        :aria-label="dimsExpanded ? '收起维度' : `展开全部 ${DIMENSIONS.length} 个维度`"
-        :title="dimsExpanded ? '收起维度' : `展开全部 ${DIMENSIONS.length} 个维度`"
-        @click="toggleDims"
-      >
-        <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true">
-          <path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
-        </svg>
-      </button>
+          ### 换回别的组
 
-      <!-- 滚动指示条：与分类同款，位置在箭头正下方 -->
-      <div
-        v-if="dimsExpanded && dimScrollable"
-        class="bank-cats__bar"
-        aria-hidden="true"
-      >
-        <div
-          class="bank-cats__thumb"
-          :style="{ height: `${dimThumbHeightPct}%`, transform: `translateY(${dimThumbOffsetPct}%)` }"
-        />
-      </div>
-      </div>
-    </div>
+          分类行最左边是「←」，点一下**重置**：退回网格，四组筛选与分类
+          一并清空（与频率行右端的「重置」同一个动作）。
 
-    <div class="bank-filters__group">
-      <span class="bank-filters__label">题型</span>
-      <nav class="chip-wrap bank-tabs" aria-label="题型筛选">
-      <button
-        class="chip chip--sm"
-        :class="{ 'chip--active': !state.type }"
-        @click="selectType('')"
-      >全部</button>
-      <button
-        v-for="t in TYPES"
-        :key="t.value"
-        class="chip chip--sm"
-        :class="{ 'chip--active': state.type === t.value }"
-        @click="selectType(t.value)"
-      >
-        {{ t.label }}
-      </button>
-      </nav>
-    </div>
+          没有它，进了第二级就再也没法换组 —— 只能先收起面板再重开。
+        -->
+        <!--
+          网格还是分类行，只看**有没有选中组**，不看 showFacets。
+          曾经这里写的是 `v-if="!showFacets"`：深链带 ?type=single
+          进来时 showFacets 为真、activeGroup 为空，于是渲染出一条没有
+          组的「分类行」，里面只有「←」和一颗「本组全部 0」——
+          0 既不是当前题量、也没有任何分类可点，纯噪声。
+        -->
+        <nav v-if="!activeGroup" class="fbar__group" aria-label="分类筛选">
+          <div class="fbar__grid">
+            <button
+              v-for="group in categoryGroups"
+              :key="group.name"
+              class="fbar__cell"
+              :class="{ 'fbar__cell--on': activeGroup === group.name }"
+              :title="`${group.name}：${group.hint}`"
+              :aria-pressed="activeGroup === group.name"
+              @click="selectGroup(group.name)"
+            >
+              <span class="fbar__cell-name">{{ group.name }}</span>
+              <span class="fbar__cell-count">{{ groupTotal(group) }}</span>
+            </button>
+          </div>
+        </nav>
 
-    <!-- 频率筛选 -->
-    <div class="bank-filters__group">
-      <span class="bank-filters__label">难度</span>
-      <nav class="chip-wrap bank-tabs" aria-label="难度筛选">
-      <button
-        class="chip chip--sm"
-        :class="{ 'chip--active': !state.difficulty }"
-        @click="selectDifficulty('')"
-      >全部</button>
-      <button
-        v-for="diff in DIFFICULTIES"
-        :key="diff"
-        class="chip chip--sm"
-        :class="{ 'chip--active': state.difficulty === diff }"
-        @click="selectDifficulty(diff)"
-      >
-        {{ diff }}
-      </button>
-      </nav>
-    </div>
+        <!-- 第二级：该组的分类，单独一行（同一个 chip 样式） -->
+        <nav v-else class="fbar__group fbar__group--sub" aria-label="分类筛选">
+          <span class="fbar__label">分类</span>
+          <div class="fbar__wrap">
+            <button
+              class="chip chip--sm chip--back"
+              title="重置筛选，返回全部知识域"
+              aria-label="重置筛选，返回全部知识域"
+              @click="backToGroups"
+            >
+              <span class="chip__back-arrow" aria-hidden="true">←</span>
+              <span class="fbar__sr">重置筛选，返回全部知识域</span>
+            </button>
+            <button
+              class="chip chip--sm"
+              :class="{ 'chip--active': !state.category }"
+              @click="selectCategory('')"
+            >
+              <span class="chip__label">本组全部</span>
+              <span class="chip__count">{{ groupTotal(activeGroupObj) }}</span>
+            </button>
+            <button
+              v-for="cat in groupCategoriesList"
+              :key="cat"
+              class="chip chip--sm"
+              :class="{ 'chip--active': state.category === cat }"
+              :title="cat"
+              @click="selectCategory(cat)"
+            >
+              <span class="chip__label">{{ cat }}</span>
+              <span class="chip__count">{{ categoryCounts[cat] }}</span>
+            </button>
+          </div>
+        </nav>
 
-    <div class="bank-filters__group">
-      <span class="bank-filters__label">频率</span>
-      <nav class="chip-wrap bank-tabs" aria-label="频率筛选">
-      <button
-        class="chip chip--sm"
-        :class="{ 'chip--active': !state.frequency }"
-        @click="selectFrequency('')"
-      >全部</button>
-      <button
-        v-for="freq in FREQUENCIES"
-        :key="freq"
-        class="chip chip--sm"
-        :class="{ 'chip--active': state.frequency === freq }"
-        @click="selectFrequency(freq)"
-      >
-        {{ freq }}
-      </button>
-      <button v-if="hasFilter" class="chip chip--sm chip--reset" @click="resetAll">重置</button>
-      </nav>
-    </div>
+        <!--
+          四组精调：**只有进了第二级才出现**（见上面两级的说明）。
+
+          没选组时把它们藏起来不是为了省高度，而是为了不抢第一级的位置：
+          9 个域里挑一个是「我要看哪个领域」，维度/难度是在那之后才有的问题。
+        -->
+        <nav v-if="showFacets" class="fbar__group" aria-label="维度筛选">
+          <span class="fbar__label">维度</span>
+          <div class="fbar__wrap">
+            <button
+              class="chip chip--sm"
+              :class="{ 'chip--active': !state.dimension }"
+              @click="selectDimension('')"
+            >
+              全部
+            </button>
+            <button
+              v-for="dim in DIMENSIONS"
+              :key="dim.value"
+              class="chip chip--sm"
+              :class="{ 'chip--active': state.dimension === dim.value }"
+              :title="dim.value"
+              @click="selectDimension(dim.value)"
+            >
+              {{ dim.value }}
+            </button>
+          </div>
+        </nav>
+
+        <nav v-if="showFacets" class="fbar__group" aria-label="题型筛选">
+          <span class="fbar__label">题型</span>
+          <div class="fbar__wrap">
+            <button
+              class="chip chip--sm"
+              :class="{ 'chip--active': !state.type }"
+              @click="selectType('')"
+            >
+              全部
+            </button>
+            <button
+              v-for="t in TYPES"
+              :key="t.value"
+              class="chip chip--sm"
+              :class="{ 'chip--active': state.type === t.value }"
+              @click="selectType(t.value)"
+            >
+              {{ t.label }}
+            </button>
+          </div>
+        </nav>
+
+        <nav v-if="showFacets" class="fbar__group" aria-label="难度筛选">
+          <span class="fbar__label">难度</span>
+          <div class="fbar__wrap">
+            <button
+              class="chip chip--sm"
+              :class="{ 'chip--active': !state.difficulty }"
+              @click="selectDifficulty('')"
+            >
+              全部
+            </button>
+            <button
+              v-for="diff in DIFFICULTIES"
+              :key="diff"
+              class="chip chip--sm"
+              :class="{ 'chip--active': state.difficulty === diff }"
+              @click="selectDifficulty(diff)"
+            >
+              {{ diff }}
+            </button>
+          </div>
+        </nav>
+
+        <nav v-if="showFacets" class="fbar__group" aria-label="频率筛选">
+          <span class="fbar__label">频率</span>
+          <div class="fbar__wrap">
+            <button
+              class="chip chip--sm"
+              :class="{ 'chip--active': !state.frequency }"
+              @click="selectFrequency('')"
+            >
+              全部
+            </button>
+            <button
+              v-for="freq in FREQUENCIES"
+              :key="freq"
+              class="chip chip--sm"
+              :class="{ 'chip--active': state.frequency === freq }"
+              @click="selectFrequency(freq)"
+            >
+              {{ freq }}
+            </button>
+            <button v-if="hasFilter" class="chip chip--sm chip--reset" @click="resetAll">
+              重置
+            </button>
+          </div>
+        </nav>
       </div>
     </div>
 
@@ -1124,18 +1303,13 @@ const emptyDesc = computed(() => {
  * 原来是 `display: flex; justify-content: space-between; align-items: baseline`
  * —— 标题贴左、计数贴右，与全站其它页面（标题居中）不同。
  */
-/* 搜索框 */
-.search {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  height: 38px;
-  padding: 0 10px;
-  background: var(--c-card);
-  border: 1px solid var(--c-border);
-  border-radius: var(--radius-sm);
-  margin-bottom: 8px;
-}
+/**
+ * 搜索行内部件：放大镜 / 输入框 / 已选条件 / 题数 / 开合按钮。
+ *
+ * 这一行原本是**两张卡**（.search 搜索框 + .fbar__head 筛选摘要行）上下紧贴。
+ * 合并后外框只剩 .fbar__head 一个，下面的规则都只是行内的零件，
+ * 不再自带背景、边框、圆角 —— 那些归 .fbar__head 管。
+ */
 .search__icon {
   width: 16px;
   height: 16px;
@@ -1161,19 +1335,110 @@ const emptyDesc = computed(() => {
 .search__input::-webkit-search-cancel-button {
   display: none;
 }
+
 /**
- * 题数：贴在搜索框最右侧。
+ * 已选条件路径：`分类.维度.题型.难度.频率`，收起态唯一能看见「筛了什么」的地方。
  *
- * 早先是页头右侧单独一行（`justify-content: space-between` 把标题挤到左边），
- * 既多占一行、又让页头与全站居中的标题不一致。
- * 现在放进搜索框尾部 —— 搜索时它顺带告诉你「筛出了多少题」，语义也更顺。
- * 左侧加一条细分割线，与输入区隔开。
+ * ## 为什么不是一排胶囊
+ *
+ * 早先是「最多 2 个胶囊 + 其余折成 +N」。信息被藏起来了 ——
+ * 选了 4 项只看得见 2 项，剩下一项要点开面板才知道。
+ *
+ * ## 宽度
+ *
+ * 11px 下最坏组合（不含组名）`iptables/firewalld.原理.单选.困难.高频`
+ * 实测 189px，而条件区在 390/375/360 下分别是 238/223/208px ——
+ * 33 个分类全部 33 种都对得上，三档都不需要省略号或折行。
+ * 组名不进路径的原因见 `pathText` 的注释。
+ *
+ * ## 为什么不用边框胶囊
+ *
+ * 展开体里已经有真正的筛选 chip（带边框、32px 高）。这一段如果也做成胶囊，
+ * 两种「可点的圆角块」会混在一起；现在它是**文字 + 主色**，
+ * 读起来是「当前范围」，点一下撤销只是附带的便利。
+ */
+/*
+ * 有筛选且输入框为空时：路径占住这一行，输入框缩成一条可点的窄条。
+ *
+ * ## 为什么不干脆 display:none
+ *
+ * 输入框是这一行唯一的搜索入口。整个藏掉之后，用户想在这个筛选范围里
+ * 再搜一个词就无从下手 —— 一个「看起来只是摘要」的行会失去搜索能力。
+ * 留 26px 可点区域，点进去就展开，功能与视觉都不丢。
+ *
+ * ## 为什么藏掉 placeholder 的文字
+ *
+ * 这一行只能容下「路径」或「搜索题干 / 答案」其中一个，两者都出现必然
+ * 有一个被截成半句。有筛选时用户要读的是范围，不是「这里可以搜索」；
+ * 后者是一句随时能猜到的说明，让位。文字透明但元素仍在，所以点得到。
+ */
+.search__input--yield {
+  flex: 0 1 26px;
+  min-width: 26px;
+}
+.search__input--yield::placeholder {
+  color: transparent;
+}
+/* 点进来就展开：此时 placeholder 已经看不见，让位没有意义了 */
+.search__input--yield:focus {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.search__input--yield:focus::placeholder {
+  color: var(--c-text-3);
+}
+.search__path {
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  font-size: 11px;
+  line-height: 1;
+  color: var(--c-primary);
+  /* 只要一条，不用 gap —— 分隔符自己带间距，字面更紧、更像一句路径 */
+  white-space: nowrap;
+}
+.search__path-seg {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--c-primary);
+  font-family: inherit;
+  font-size: 11px;
+  line-height: 1;
+  /*
+   * <button> 的 UA 默认 padding 是 `1px 6px`（实测），
+   * 5 段就是 60px 的额外宽度 —— 足够把这一行撑溢出。
+   * 这里把它归零，让每段就只是「一段文字」。
+   */
+  padding: 0;
+  background: none;
+  border: none;
+  /* 撤销提示：文字本身不加装饰，按下时给一点点反馈（不是背景块） */
+  transition: opacity 0.15s ease;
+}
+.search__path-seg:active {
+  opacity: 0.55;
+}
+.search__path-sep {
+  flex-shrink: 0;
+  /* 圆点两侧各 1px：足够断开又能读成一句路径，再宽就散了 */
+  padding: 0 1px;
+  color: var(--c-text-3);
+  opacity: 0.7;
+}
+
+/**
+ * 题数：整页只出现这一处，就在搜索行右端。
+ *
+ * 早先搜索框写「筛选出 3 题」、下面筛选摘要行又写「3 题」，同一件事说两遍。
+ * 合并成一行后只留这里，**并且不再画左侧分割线** ——
+ * 这一行已经有胶囊、清空按钮两处竖元素，再加一条线会碎成四段。
  */
 .search__count {
   flex-shrink: 0;
-  padding-left: 8px;
   margin-left: 2px;
-  border-left: 1px solid var(--c-border);
   font-size: 11.5px;
   color: var(--c-text-3);
   font-variant-numeric: tabular-nums;
@@ -1192,288 +1457,346 @@ const emptyDesc = computed(() => {
   background: var(--c-bg);
 }
 
-/* Tab */
-.bank-tabs {
-  margin-bottom: 6px;
+/* ==================== 过滤总面板（分类 + 四项筛选） ==================== */
+
+/**
+ * 收回成**一张卡片**，与首页 / 我的页同一套视觉语言。
+ *
+ * ## 为什么不是两块
+ *
+ * 上一版是「分类折叠块」+「筛选折叠块」：两个标题行、两条边、两套圆角，
+ * 收起态白占 74px。而它们本来就是同一件事 —— 都是「把题缩小到我要的范围」，
+ * 分成两张卡片只是历史遗留（分类先做、维度后加、各自带了一套折叠）。
+ *
+ * ## 为什么不沿用灰色方格
+ *
+ * 全站唯一一处灰底方块网格，与首页的白色玻璃卡、胶囊按钮不是一个产品。
+ * 9 个知识域本来就是「取值」，用 chip 表达最自然，也省掉一层网格容器。
+ */
+/**
+ * 卡片容器：只有一行 + 一个可展开的体。
+ *
+ * 上一版这里是「.search 搜索卡」+「.fbar 筛选卡」两个盒子，各自带边框圆角，
+ * 上下紧贴时那道接缝正好落在视觉中线上，像是排版错误。现在搜索与筛选摘要
+ * 合成同一个盒子，上下本来就该是一体的。
+ */
+/**
+ * 上下间距必须对称。
+ *
+ * 原本只有 `margin-top: 4px`，下面的列表贴到 0 —— 顶上 4px、底下 0px，
+ * 在深色主题下尤其明显：搜索行的下边框和第一张卡片的上边框几乎粘在一起，
+ * 看着像卡片漏画了一条缝。
+ *
+ * 4px 是页头与这张卡之间既有的间距，保持它，把下方补齐成同一个数。
+ */
+.fbar {
+  margin-top: 4px;
+  margin-bottom: 4px;
 }
 
-/* ---------- 筛选面板 ---------- */
 /**
- * 收起态：一行摘要，高度恒定 34px。
+ * 搜索行：**收起态下整个筛选器的全部可见部分**。
  *
- * 五组筛选平铺时高度随选项数增长（维度已占 2 行），
- * 收进面板后收起只占一行，**无论多少筛选项首屏高度不变**。
+ * 一行装下：放大镜 + 输入框 + 已选条件胶囊 + 题数 + 开合箭头。
+ * 38px —— 输入框要能正常点击输入，32px 在 iOS 上会被 Safari 自动放大页面。
+ *
+ * 开合挂在这一行上（点任意空白处都能展开），但输入框、胶囊、清空按钮、
+ * 箭头都各自 `stop` —— 手势冲突在这一层就切干净，不用靠延时判断。
  */
-.bank-filters {
-  margin-bottom: 6px;
-}
-.bank-filters__summary {
-  width: 100%;
-  /**
-   * 与上方搜索框**同高**（38px）。
-   *
-   * 早先这里是 34px，而搜索框是 38px —— 两条紧贴的栏高度差 4px，
-   * 圆角弧度也不同（这里 999px 胶囊、搜索框 8px 圆角），
-   * 摆在一起看着像「没对齐的两块拼图」。用户反馈「应该是一样高的边框」，
-   * 现在两条栏统一到 38px。
-   */
-  height: 38px;
+.fbar__head {
   display: flex;
   align-items: center;
-  gap: 7px;
-  padding: 0 11px;
-  border-radius: 999px;
-  border: 1px solid var(--c-border);
+  gap: 6px;
+  width: 100%;
+  height: 38px;
+  padding: 0 10px;
   background: var(--c-card);
-  color: var(--c-text-2);
-  font-size: 12.5px;
-  cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
-}
-.bank-filters__summary:active {
-  background: var(--c-primary-weak);
-}
-.bank-filters__summary--open {
-  border-color: var(--c-primary);
-  color: var(--c-primary);
-}
-/**
- * 两栏的图标统一 16px，且都用 `display: block` 消掉 SVG 的基线间隙。
- *
- * 早先搜索图标 18px、筛选图标 14px（还是内联 width 写死的），
- * 和各自旁边 14px / 12.5px 的文字摆在一起，高度与视觉重量都对不上。
- * 现在尺寸只由 CSS 决定，HTML 里不再写死 width/height ——
- * 以后改一处就够，不会出现「改了筛选漏了搜索」。
- */
-.bank-filters__icon {
-  flex-shrink: 0;
-  display: flex;
-  color: var(--c-text-3);
-}
-.bank-filters__icon svg {
-  width: 16px;
-  height: 16px;
-  display: block;
-}
-.bank-filters__summary--open .bank-filters__icon {
-  color: var(--c-primary);
-}
-.bank-filters__text {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  border: 1px solid var(--c-border);
+  border-radius: 10px;
   text-align: left;
-  font-weight: 600;
-}
-.bank-filters__count {
-  flex-shrink: 0;
-  font-size: 11px;
-  color: var(--c-text-3);
-  font-variant-numeric: tabular-nums;
-}
-.bank-filters__chev {
-  flex-shrink: 0;
-  width: 16px;
-  height: 16px;
-  display: block;
-  color: var(--c-text-3);
-  transition: transform 0.2s ease;
-}
-.bank-filters__summary--open .bank-filters__chev {
-  transform: rotate(180deg);
-  color: var(--c-primary);
-}
-/**
- * 展开态：五组筛选。
- *
- * **这里不设限高** —— 面板内部要放五组，各自还有折叠与滚动，
- * 外层再限高会形成「滚动套滚动」，体验很差。
- * 面板本身跟随内容高度，交给页面滚动。
- */
-.bank-filters__panel {
-  margin-top: 6px;
-}
-
-/**
- * 一组筛选（组名 + 内容）。
- *
- * ## 2026-12 改版：组名从「上方」移到「左侧」
- *
- * 原来组名独占一行，五组加起来多占 5 行（约 100px）。
- * 改成左置后，组名与筛选项同行，**整块节省约 100px 高度**。
- *
- * 左侧固定宽度 34px（「分类」两个字 + 余量），保证五组的 chip 起点对齐。
- * 组名与内容顶部对齐（`padding-top` 补偿 chip 的圆角视觉重心）。
- */
-.bank-filters__group {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  /* 行距：原来是 10px，收紧到 7px（组名左置后不再需要那么大的分隔） */
-  margin-bottom: 7px;
-}
-.bank-filters__group:last-child {
-  margin-bottom: 0;
-}
-.bank-filters__label {
-  flex-shrink: 0;
-  width: 34px;
-  /* 与 chip 文字基线对齐（chip 高 32px、字号 13px，约 8px 上边距视觉居中） */
-  padding-top: 8px;
   font-size: 13px;
-  font-weight: 700;
   color: var(--c-text-2);
-  text-align: right;
-  line-height: 1;
+  transition: border-color 0.15s ease;
+}
+.fbar__head:active {
+  border-color: var(--c-primary-weak);
+}
+/**
+ * 有生效筛选：只给外框上主色，**不给文字上色**。
+ *
+ * 这一行里有输入框和胶囊，它们有自己的颜色语义；如果整行改成主色，
+ * 输入框里的字和 placeholder 也会跟着变蓝，看着像链接。
+ */
+.fbar__head--on {
+  border-color: var(--c-primary);
+}
+/* 展开态：下边框去掉，和展开体连成一片（放在 --on 之后，才能盖掉它的下边） */
+.fbar__head--open {
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+  border-bottom-color: transparent;
 }
 
 /**
- * 分类区容器：为右下角的「展开」浮动按钮提供定位上下文。
+ * 开合箭头：热区 30px（视觉 16px），够手指点中但不占宽度。
  *
- * 布局诉求（用户描述）：
- *
- * ```
- * 第 1 行:  全部        Linux基础
- * 第 2 行:  网络基础    综合场景题      ⌄
- * ```
- *
- * 所以箭头**贴在容器右下角**，不参与网格排版。
- * 为了让箭头不压住第 2 行的第 2 格，容器右侧留出 32px
- * （网格宽度 = 容器宽 - 32px），两列各约 165px，长名字仍能完整显示。
+ * 负右边距把热区吃进卡片的 10px 内边距里，
+ * 让箭头图标与「题数」的右边缘在视觉上对齐。
  */
-.bank-cats {
-  position: relative;
-  /**
-   * 右侧留出箭头的宽度，避免遮挡最右侧的 chip。
-   *
-   * ⚠️ 这个 padding 是**滚动条不被挤压**的关键：
-   * 滚动条绝对定位在这 32px 内，不占用 nav 的内容宽度，
-   * 所以展开态和折叠态的列宽完全一致。
-   */
-  padding-right: 28px;
-  /* 组名左置后，本组占满剩余宽度 */
-  flex: 1;
-  min-width: 0;
-}
-.bank-cats__more {
-  position: absolute;
-  /**
-   * **固定在第 1 行的垂直位置**。
-   *
-   * 为什么不是 `bottom: 6px`：那样折叠态（2 行）时落在第 2 行右侧看着没问题，
-   * 但**展开后容器变高、`bottom` 锚点会让箭头跑到网格最底部**，
-   * 手指要移到屏幕下方才点得到收起。
-   *
-   * ## 尺寸 26 → 24px（2026-12）
-   *
-   * 箭头占掉右侧 26px 后，nav 只剩 292px —— 放不下「6 列 × 45px + 5 × 6px = 300px」。
-   * 收到 24px 后同时把 `.bank-cats` 的 `padding-right` 从 32 收到 24（箭头正好填满），
-   * nav 达到 **300px，6 列刚好放下**。
-   *
-   * ## 垂直位置：现在两组统一 1.5px
-   *
-   * 分类 chip 原本是 `.chip`（32px），`top: 4px`；2026-12 统一成 `chip--sm`
-   * （27px，与其他四组一致）后，正确值变为 `(27-24)/2 = 1.5px`。
-   *
-   * 分类与维度 chip 高度相同，箭头位置也应相同 —— 所以
-   * `.bank-cats__more--sm` 现在只是语义标记，不再需要覆盖 `top`。
-   */
-  top: 1.5px;
-  right: 0;
-  width: 24px;
-  height: 24px;
-  padding: 0;
+.search__toggle {
+  flex-shrink: 0;
   display: flex;
   align-items: center;
   justify-content: center;
+  width: 30px;
+  height: 30px;
+  margin-right: -6px;
   border-radius: 50%;
-  border: 1px solid var(--c-border);
-  background: var(--c-card);
   color: var(--c-text-3);
-  cursor: pointer;
-  transition:
-    transform 0.2s ease,
-    background 0.15s ease;
-  -webkit-tap-highlight-color: transparent;
-  z-index: 1;
+  transition: background 0.15s ease;
 }
-.bank-cats__more:active {
-  background: var(--c-primary-weak);
-  border-color: var(--c-primary);
-  color: var(--c-primary);
+.search__toggle:active {
+  background: var(--c-bg);
 }
-/* 展开后箭头翻转，提示「点它收起」 */
-.bank-cats__more--open {
+
+/* 箭头：展开时翻转 180° */
+.fbar__chev {
+  flex-shrink: 0;
+  display: block;
+  width: 16px;
+  height: 16px;
+  opacity: 0.5;
+  transition: transform 0.2s ease;
+}
+.fbar__head--open .fbar__chev {
   transform: rotate(180deg);
 }
-
-/**
- * 维度组的箭头：**垂直位置单独修正**。
- *
- * 分类 chip 高 32px → 箭头 `top: (32-24)/2 = 4px` 才垂直居中。
- * 维度 chip 挂 `chip--sm` 只有 27px，沿用 4px 会让箭头中心比 chip 中心
- * **低 2.5px**（用户反馈「维度的箭头横向没对齐」，实为纵向偏低）。
- *
- * 这里 top = (27-24)/2 = **1.5px**。
- */
-.bank-cats__more--sm {
-  top: 1.5px;
-}
-
-/**
- * 展开态的滚动指示条：位于箭头**正下方**，构成右侧纵向操作栏。
- *
- * ## 水平对齐：中线必须与箭头一致
- *
- * 箭头是 26×26 的圆，`right: 0` → 圆心在 `右边缘 - 13px`。
- * 滚动条宽 4px，要让它的中线也落在 13px 处，
- * 则 `right = 12 - 4/2 = 10px`。
- *
- * ## 垂直范围
- *
- * 箭头高 24、`top: 4px` → 底部 28px，滚动条起点 = 28 + 4 间距 = **32px**。
- * 底部留 2px 不贴边。
- */
-.bank-cats__bar {
-  position: absolute;
-  top: 32px;
-  bottom: 2px;
-  /* 中线对齐箭头：箭头宽 24 → 中线距右 12；滚动条宽 4 → 12 - 2 = 10 */
-  right: 10px;
-  width: 4px;
-  border-radius: 2px;
-  background: color-mix(in srgb, var(--c-text-3) 14%, transparent);
-  /* 只是提示，不拦截网格的滚动手势 */
-  pointer-events: none;
-  overflow: hidden;
-}
-.bank-cats__thumb {
-  width: 100%;
-  border-radius: 2px;
-  background: var(--c-text-3);
-  opacity: 0.55;
-  /* 高度与位移由 JS 按滚动进度算 */
-  transition:
-    transform 0.08s linear,
-    height 0.12s ease;
-}
-/* 尊重「减少动效」偏好：滑块跟随滚动时不要有拖影 */
 @media (prefers-reduced-motion: reduce) {
-  .bank-cats__thumb {
+  .fbar__chev {
     transition: none;
   }
 }
 
-/* 分类名较长，网格内字号略小，保证 8 字分类名能完整显示 */
-.bank-tabs .chip {
-  font-size: 12.5px;
-}
 /**
- * chip 内的文字容器：长度超出时省略，不撑破胶囊。
- * 不设 min-width:0 的话，flex 子项会被内容撑开（这就是分类名溢出边框的原因）。
+ * 展开体：5 组 chip 从上到下排列。
+ *
+ * 不再有内部滚动条 —— 之前的「展开限高 + 自绘滚动条 + 浮动箭头」
+ * 是为了在 297px 的分栏里塞更多内容，合并后纵向空间够用，
+ * 那套机制（含点击空白收起）全部删除。
  */
+.fbar__body {
+  padding: 10px 12px 12px;
+  background: var(--c-card);
+  border: 1px solid var(--c-border);
+  border-top: none;
+  border-bottom-left-radius: 10px;
+  border-bottom-right-radius: 10px;
+}
+
+/**
+ * 一组筛选：左侧固定宽度的标签 + 右侧 chip 流。
+ *
+ * 标签统一 42px 宽并左对齐，5 组的 chip 起始位置因此**严格对齐** ——
+ * 之前每组标签宽度随字数变，「维度」「题型」「难度」「频率」四行
+ * 的 chip 左边界各差几个像素，看起来像没对齐。
+ */
+.fbar__group {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+.fbar__group + .fbar__group {
+  margin-top: 8px;
+}
+
+.fbar__label {
+  flex: 0 0 42px;
+  padding-top: 6px;
+  font-size: 11.5px;
+  line-height: 1.2;
+  color: var(--c-text-3);
+  text-align: left;
+  white-space: nowrap;
+}
+
+/**
+ * 分类那一行：上边框把「组 → 组内分类」的下钻关系表达出来。
+ *
+ * ## 标签为什么不单独上色
+ *
+ * 早先这里把「具体分类」标成主色 + 600 字重，理由是「提醒这是下钻」。
+ * 但四行同级标签（维度/题型/难度/频率）都是灰的，只有这一行是蓝的加粗，
+ * 在一列里显得像没对齐的标题 —— 而虚线已经说明了上下关系。
+ * 现在五个标签完全同一套字重与颜色，靠缩进和虚线区分层级。
+ */
+.fbar__group--sub {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--c-border);
+}
+
+/**
+ * 返回按钮：把「←」做成和普通 chip 等高的小方块。
+ *
+ * 只放箭头、不放文字 —— 分类行本来就挤（「本组全部 636」+ 4 个分类），
+ * 写「返回」两个字要再占 30px，会挤掉一个分类。
+ * 文字版留给读屏（视觉隐藏），所以这个按钮对两种用户都说得清。
+ */
+.chip--back {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  /* 和其它 chip 一样高（chip--sm 是 26px），但只占一个箭头的宽度 */
+  padding: 0 8px;
+  color: var(--c-text-3);
+}
+.chip--back:active {
+  color: var(--c-primary);
+  border-color: var(--c-primary-weak);
+}
+.chip__back-arrow {
+  font-size: 13px;
+  line-height: 1;
+}
+
+/** 只给读屏的文字 */
+.fbar__sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/**
+ * 分类网格：3 列 × 3 行，**格子与下面四组的 chip 同一套材质**。
+ *
+ * ## 为什么分类用网格、其它四组用 chip 流
+ *
+ * 9 个知识域是**同一层级的固定枚举**，且每个都带题量 ——
+ * 用 chip 流会排成 5 行不规则的长度（「安全与访问控制」独占一行），
+ * 整个面板被撑到 465px，展开后题目被挤出屏幕。
+ * 3 列网格把高度锁在 3 行，且 9 格严丝合缝不留半个空位。
+ *
+ * ## 为什么不再用灰底方格
+ *
+ * 上一版格子是 `--c-code-bg` 灰底 + 8px 小圆角 + 竖排两行字，
+ * 而同一个面板里的四组筛选是「白底 + 细边框 + 药丸」。同一块面板里两套
+ * 材质，看着就像两拨人做的。现在格子直接抄 chip 的边框/圆角/底色/字号，
+ * 只在**排布**上不同：格子要单行放「名称 + 题量」，所以是两端对齐。
+ *
+ * ## 尺寸
+ *
+ * 这一行不挂「分类」标签（标签列要占 42px + 8px 间距），网格吃满整个面板
+ * 宽度：390 屏下 342px，每格 110px；375 屏下每格 105px。
+ * 组名 10px 在左、题量 9px 在右，单行放得下「可观测与稳定性 + 528」。
+ *
+ * ## 尺寸为什么卡得这么死
+ *
+ * 最长组名是 7 个汉字（「可观测与稳定性」「安全与访问控制」），
+ * 汉字在 font-size F 下的宽度**正好是 F**。一格的可分配宽度 =
+ * 格宽 − 12(左右 padding) − 2(边框)。要让「7F + 3(间距) + 3×5(三位题量)」
+ * 装进去，F 只能取 10px：390 屏富余 8px，375 屏富余 3px；取 10.5px
+ * 时 375 屏就已经开始出省略号了（实测截断两个字）。
+ *
+ * 28px 高，与 chip--sm 的 27px 差 1px：药丸在同一块面板里要看起来一样高。
+ */
+.fbar__grid {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 5px;
+}
+
+.fbar__cell {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0;
+  min-width: 0;
+  height: 28px;
+  padding: 0 6px;
+  background: var(--c-card);
+  border: 1px solid var(--c-border);
+  border-radius: 14px;
+  text-align: left;
+  transition:
+    background 0.15s ease,
+    border-color 0.15s ease,
+    color 0.15s ease;
+}
+.fbar__cell:active {
+  background: var(--c-primary-soft);
+}
+/* 选中态与 .chip--active 完全一致：主色实底 + 白字 */
+.fbar__cell--on {
+  background: var(--c-primary);
+  border-color: var(--c-primary);
+}
+
+.fbar__cell-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  /**
+   * 10px 不是随手压的：7 个汉字的组名（「可观测与稳定性」「安全与访问控制」）
+   * 在 375px 的每格 105.7px 里必须与 3 位题量同处一行 ——
+   * 汉字在 font-size F 下宽正好 F，7×10 + 3(间距) + 3×5(题量) + 12(内边距)
+   * + 2(边框) = 102px，刚好留 3px 余量；11px 则需要 109px，必然截断。
+   */
+  font-size: 10px;
+  line-height: 1.2;
+  color: var(--c-text-2);
+}
+.fbar__cell--on .fbar__cell-name {
+  color: #fff;
+  font-weight: 600;
+}
+
+.fbar__cell-count {
+  flex-shrink: 0;
+  margin-left: 3px;
+  font-size: 9px;
+  line-height: 1.1;
+  color: var(--c-text-3);
+  font-variant-numeric: tabular-nums;
+}
+.fbar__cell--on .fbar__cell-count {
+  color: #fff;
+  opacity: 0.8;
+}
+
+/**
+ * 360px 安卓机：每格只剩 100px，10px 的 7 字组名差 2px 会出省略号。
+ *
+ * 只在这一档把组名收 1px（10 → 9），并同步收紧左右内边距换回 2px。
+ * 不把 9px 写成全局值 —— 390/375 上 10px 更好读，没必要一起遭罪。
+ */
+@media (max-width: 369px) {
+  .app-shell .page .fbar__cell {
+    padding: 0 5px;
+  }
+  .app-shell .page .fbar__cell-name {
+    font-size: 9px;
+  }
+}
+
+/* chip 流：按内容自适应换行，宽度不够就折行，不设 max-height */
+.fbar__wrap {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
 .chip__label {
   min-width: 0;
   overflow: hidden;
@@ -1508,7 +1831,14 @@ const emptyDesc = computed(() => {
   border-style: dashed;
 }
 
-/* 列表 */
+/* ==================== 题目列表 ==================== */
+
+/**
+ * 题目列表容器：只做重置（去 ul 默认缩进/项目符号）。
+ *
+ * 每道题的间距由 `.qcard` 自己的 margin-bottom 给，
+ * 大屏双列时再归零交还给 grid 的 gap（见文件末尾媒体查询）。
+ */
 .list {
   margin: 0;
   padding: 0;
@@ -1523,17 +1853,19 @@ const emptyDesc = computed(() => {
  * 375×667 下**只能看到 4 题**（390×844 是 6 题，667×375 横屏只有 2 题）。
  * 题库是停留时间最长的页面，一屏 4 题意味着翻页极频繁。
  *
- * ## 纵向空间的账（375×667 实测）
+ * ## 纵向空间的账（375×667 实测，v8 搜索与筛选合成一行之后）
  *
  * ```
  * 视口 667
- * ├─ 页头     48 + 12(下边距)   ← 压到 40 + 8
- * ├─ 搜索框   38 + 8            ← 压到 32 + 6
- * ├─ 筛选栏   38 + 6            ← 压到 32 + 6
- * ├─ 列表顶   150  → 124        （省 26px）
- * ├─ 卡片 91 → 79 × N           （每张省 12px）
+ * ├─ 页头     40 + 8(下边距)
+ * ├─ 搜索行   32（含输入框、条件胶囊、题数、开合箭头）
+ * ├─ 列表顶   80
+ * ├─ 卡片 79 × N
  * └─ TabBar   浮动胶囊，盖住底部约 62px
  * ```
+ *
+ * 搜索和筛选**共用这一行**：上一版是「搜索卡 38+8」加「摘要行 34+6」，
+ * 光这两块就吃掉 86px。合并后列表顶从 118 降到 80。
  *
  * 卡片 91px 的构成与压法：内边距 10/10 → 7/7（省 6）、徽标上边距 8 → 5（省 3）、
  * 题干行高 1.45 → 1.35（两行省 3，且**不截断**）。
@@ -1584,11 +1916,8 @@ const emptyDesc = computed(() => {
     line-height: 1.35;
   }
 
-  /* 搜索框与筛选栏：38 → 32，仍是 44px 触摸热区（有透明外扩） */
-  .app-shell .page .search {
-    height: 32px;
-  }
-  .app-shell .page .bank-filters {
+  /* 搜索行：38 → 32（这一行同时是输入框与筛选开关，32px 仍好点） */
+  .app-shell .page .fbar__head {
     height: 32px;
   }
   /**
