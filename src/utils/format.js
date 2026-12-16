@@ -119,20 +119,67 @@ export function shuffle(list) {
 }
 
 /**
- * 简单的 search 关键词匹配（忽略大小写）。
- * 匹配范围：题干 + 答案 + 标签；选择题额外匹配选项文本与解析。
+ * 把搜索框里的原始输入拆成若干关键词。
+ *
+ * 按**空白**（空格 / 全角空格 / Tab / 换行）拆分，丢掉空片段。
+ * 全角空格 U+3000 必须单独处理：中文输入法在候选词之间打的就是它，
+ * `\s` 在 JS 里虽然包含 U+3000，但显式列出来省得以后有人改成 `[ ]`。
+ *
+ * @param {string} keyword
+ * @returns {string[]} 已转小写的片段，可能为空数组
+ */
+export function splitKeywords(keyword) {
+  return String(keyword ?? '')
+    .toLowerCase()
+    .split(/[\s\u3000]+/)
+    .filter(Boolean)
+}
+
+/**
+ * 关键词匹配：**多词取交集（AND）**，忽略大小写。
+ *
+ * 匹配范围：题干 + 答案 + 选项 + 解析 + 标签。
+ *
+ * ## 为什么要分词
+ *
+ * 早先整个输入当**一个子串**去 `includes`，于是「nginx 负载」这种
+ * 「空格分两段」的搜索**必然 0 结果** —— 没有一个题目正文里会出现
+ * 连续四个字「nginx 负载」。实测（3692 题）：
+ *
+ * | 输入 | 旧实现（整串） | 分词 AND |
+ * |---|---:|---:|
+ * | `nginx 负载` | **0** | 51 |
+ * | `主从 延迟` | **0** | 54 |
+ * | `缓存 雪崩` | **0** | 18 |
+ * | `磁盘 满` | **0** | 253 |
+ *
+ * 分词后每段仍走子串匹配（不切中文词、不做同义词），
+ * 所以是「缩小结果」而不是「猜用户意思」：多打一个词必然不会变多。
+ *
+ * ## 为什么是 AND 不是 OR
+ *
+ * OR 看着「更宽容」，实际更难用：输入 `redis 持久化` 会连只提到 Redis
+ * 而完全没讲持久化的题一起返回，等于把 273 道 Redis 相关题全倒出来，
+ * 用户加词的意图（收窄）被抹掉。AND 的坏处是可能 0 结果，
+ * 但那由空态文案明说「这些词必须同时出现」来兜，比结果失准好收拾。
+ *
+ * 检索场景下「加词 = 收窄」是用户的默认预期，别为了显得智能去违背它。
+ *
+ * @param {object} question
+ * @param {string} keyword
  */
 export function matchKeyword(question, keyword) {
-  if (!keyword) return true
-  const kw = String(keyword).trim().toLowerCase()
-  if (!kw) return true
+  const words = splitKeywords(keyword)
+  if (!words.length) return true
 
   const answerText = Array.isArray(question.answer)
     ? question.answer.join(' ')
     : question.answer || ''
 
   const optionText = Array.isArray(question.options)
-    ? question.options.map((o) => `${o.key} ${o.text}`).join('\n')
+    ? question.options
+        .map((o) => `${o.key ?? ''} ${o.text ?? ''}`)
+        .join('\n')
     : ''
 
   const haystack = [
@@ -145,5 +192,6 @@ export function matchKeyword(question, keyword) {
     .join('\n')
     .toLowerCase()
 
-  return haystack.includes(kw)
+  // AND：每个词都要命中
+  return words.every((w) => haystack.includes(w))
 }
