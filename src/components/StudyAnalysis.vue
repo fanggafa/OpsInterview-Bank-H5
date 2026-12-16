@@ -1,8 +1,10 @@
 <script setup>
 import { computed, ref } from 'vue'
 import { useStudyStore } from '@/stores/studyStore'
+import { useBankStore } from '@/stores/bankStore'
 import { formatPercent } from '@/utils/format'
 import { CATEGORIES } from '@/utils/constants'
+import { dimensionStats, rankDimensions } from '@/utils/dimensions'
 import BarChart from '@/components/BarChart.vue'
 
 /**
@@ -25,6 +27,7 @@ import BarChart from '@/components/BarChart.vue'
  */
 
 const study = useStudyStore()
+const bank = useBankStore()
 
 /**
  * 分类覆盖率：**只列刷过的分类**。
@@ -106,6 +109,56 @@ const hiddenWeakCount = computed(() =>
  * 只剩「比较弱」和「非常弱」，多一档反而分不清。
  */
 const toneOf = (rate) => (rate >= 50 ? 'danger' : 'warn')
+
+/**
+ * 正确率配色 —— **方向与 `toneOf` 相反，不能复用**。
+ *
+ * `toneOf` 服务于「薄弱排行」，那里的数值是**错误率**，越高越糟，所以
+ * ≥50% 给 danger。而维度卡显示的是**正确率**，90% 是好成绩，
+ * 直接套 `toneOf` 会把「优化正确率 92%」染成红色 —— 语义完全反过来。
+ *
+ * 分档按「还得多练 → 基本掌握」：
+ * - < 50%：danger，错得比对得多
+ * - < 80%：warn，有基础但不稳
+ * - ≥ 80%：ok，用正文色而非绿色 —— 项目里绿色只用于「掌握」这类确定性状态，
+ *   而正确率是估计值，不该给出「已完成」的暗示
+ */
+const accTone = (acc) => (acc >= 80 ? 'ok' : acc >= 50 ? 'warn' : 'danger')
+
+/**
+ * 维度视角：回答「我这类题做得行不行」。
+ *
+ * **与分类视角不重复**，两者回答的问题不同：
+ * - 分类覆盖率：「MySQL 这 150 题我刷了多少」—— 说的是**投入**
+ * - 维度正确率：「优化这件事我做得好不好」—— 说的是**能力**
+ *
+ * 优化 / 成本这两个维度是「中级运维」到「资深 / 架构」的分水岭
+ * （roadmap §1.3），但它们散落在 MySQL、Nginx、K8s 等所有分类里，
+ * 分类视角**根本看不见**。用户刷完一堆分类，也不知道自己优化题答得怎样。
+ *
+ * 统计逻辑放 `utils/dimensions.js`（纯函数、有独立测试），
+ * 组件只负责取数和渲染 —— 门槛规则不在这里重算，
+ * 与 `weakCategories` 的处理原则一致。
+ */
+const dimAll = computed(() =>
+  rankDimensions(dimensionStats(bank.questions, study.recordOf)),
+)
+
+const dimExpanded = ref(false)
+const dims = computed(() =>
+  dimExpanded.value ? dimAll.value : dimAll.value.slice(0, PREVIEW),
+)
+const hiddenDimCount = computed(() => Math.max(0, dimAll.value.length - PREVIEW))
+
+/**
+ * 已经能下结论的维度数 —— 卡片右上角的口径说明。
+ *
+ * 只说「几个维度有数据」而不说「一共八个」：八个是固定值没信息量，
+ * 用户要知道的是「我聊过的维度多不多」。
+ */
+const measurableDimCount = computed(
+  () => dimAll.value.filter((d) => d.accuracy !== null).length,
+)
 
 const hasAnyRecord = computed(() => study.reviewedCount > 0)
 </script>
@@ -250,6 +303,93 @@ const hasAnyRecord = computed(() => study.reviewedCount > 0)
           </svg>
         </button>
       </div>
+      <!-- ③ 维度正确率 -->
+      <div class="card analysis__card">
+        <div class="analysis__head">
+          <h3 class="analysis__label">维度正确率</h3>
+          <!--
+            露「能下结论的维度数」而不是「刷过的维度数」：
+            「8 个维度里我答得怎样」才是用户要看的，
+            刷过但样本不足的维度算进来会让人高估自己的进度。
+          -->
+          <span class="analysis__hint">
+            {{ measurableDimCount }} / {{ dimAll.length }} 个维度样本足够
+          </span>
+        </div>
+
+        <p v-if="!dimAll.length" class="analysis__note">
+          刷题量还不够，多刷几道再来看。
+        </p>
+
+        <!--
+          维度行复用薄弱排行的**视觉**，但类名独立（`dim-item__*`）。
+          用同一套 `.weak-item__*` 会让「薄弱分类有几个」这类断言
+          把维度行也算进去 —— 两张卡的条数毫无关系，不该共用一个选择器。
+        -->
+        <ul v-else class="dim-list">
+          <li v-for="d in dims" :key="d.value" class="dim-item">
+            <div class="dim-item__head">
+              <span class="dim-item__name">{{ d.label }}</span>
+              <span
+                v-if="d.accuracy !== null"
+                class="dim-item__rate"
+                :class="`dim-item__rate--${accTone(d.accuracy)}`"
+              >
+                正确率 {{ formatPercent(d.accuracy) }}
+              </span>
+              <!--
+                样本不足时说清「为什么没有正确率」，而不是留空 ——
+                空着会被读成「0%」或「页面坏了」。
+              -->
+              <span v-else class="dim-item__rate dim-item__rate--none">
+                样本不足
+              </span>
+            </div>
+            <div class="dim-item__track">
+              <div
+                class="dim-item__fill"
+                :class="d.accuracy !== null ? `dim-item__fill--${accTone(d.accuracy)}` : ''"
+                :style="{ width: `${d.accuracy !== null ? Math.min(100, d.accuracy) : 0}%` }"
+              />
+            </div>
+            <!--
+              把分母写出来：同样是 60%，刷 5 次和刷 100 次不是一回事。
+              正确率只统计选择题（简答是自评，无客观对错），
+              所以这里写「选择 N 次」而不是笼统的「作答 N 次」。
+            -->
+            <p class="dim-item__meta">
+              选择题答 {{ d.answered }} 次 · 该维度共 {{ d.total }} 题
+            </p>
+          </li>
+        </ul>
+
+        <button
+          v-if="hiddenDimCount > 0"
+          type="button"
+          class="analysis__toggle"
+          :aria-expanded="dimExpanded"
+          @click="dimExpanded = !dimExpanded"
+        >
+          <span>{{ dimExpanded ? '收起' : `展开其余 ${hiddenDimCount} 个维度` }}</span>
+          <svg
+            class="analysis__chevron"
+            :class="{ 'analysis__chevron--up': dimExpanded }"
+            viewBox="0 0 24 24"
+            width="14"
+            height="14"
+            aria-hidden="true"
+          >
+            <path
+              d="M6 9l6 6 6-6"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+          </svg>
+        </button>
+      </div>
     </template>
   </section>
 </template>
@@ -353,8 +493,17 @@ const hasAnyRecord = computed(() => study.reviewedCount > 0)
   color: var(--c-text-3);
 }
 
-/* ---------- 薄弱排行 ---------- */
-.weak-list {
+/* ---------- 薄弱排行 与 维度正确率（共用同一套视觉） ---------- */
+/*
+ * 两张卡的条目结构完全一样（名称 / 数值 / 进度条 / 说明），
+ * 所以样式规则共用，选择器并列写。
+ *
+ * **但类名必须分开**：`.weak-item` 的条数被测试断言为「最多 3 个薄弱分类」，
+ * 维度行若也叫 `.weak-item`，两张卡的条数就混在一起，断言失去意义。
+ * 视觉可以共享，语义不能。
+ */
+.weak-list,
+.dim-list {
   margin: 0;
   padding: 0;
   list-style: none;
@@ -362,14 +511,16 @@ const hasAnyRecord = computed(() => study.reviewedCount > 0)
   flex-direction: column;
   gap: 12px;
 }
-.weak-item__head {
+.weak-item__head,
+.dim-item__head {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
   gap: 8px;
   margin-bottom: 5px;
 }
-.weak-item__name {
+.weak-item__name,
+.dim-item__name {
   flex: 1;
   min-width: 0;
   font-size: 12.5px;
@@ -378,40 +529,72 @@ const hasAnyRecord = computed(() => study.reviewedCount > 0)
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.weak-item__rate {
+.weak-item__rate,
+.dim-item__rate {
   flex-shrink: 0;
   font-size: 12px;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
-.weak-item__rate--danger {
+.weak-item__rate--danger,
+.dim-item__rate--danger {
   color: var(--c-danger);
 }
-.weak-item__rate--warn {
+.weak-item__rate--warn,
+.dim-item__rate--warn {
   color: var(--c-warning);
 }
+.weak-item__rate--ok,
+.dim-item__rate--ok {
+  color: var(--c-primary);
+}
+/*
+ * 样本不足：用正文第三级灰，不加粗。
+ * 它不是「成绩」，只是一个占位说明 —— 与旁边那个加粗的数字明显区分开，
+ * 免得被读成「这一项的正确率是 0」。
+ */
+.weak-item__rate--none,
+.dim-item__rate--none {
+  font-weight: 500;
+  color: var(--c-text-3);
+}
 
-.weak-item__track {
+.weak-item__track,
+.dim-item__track {
   height: 6px;
   border-radius: 3px;
   background: var(--c-bg);
   overflow: hidden;
 }
-.weak-item__fill {
+.weak-item__fill,
+.dim-item__fill {
   height: 100%;
   border-radius: 3px;
   transition: width 0.35s ease;
 }
-.weak-item__fill--danger {
+.weak-item__fill--danger,
+.dim-item__fill--danger {
   background: var(--c-danger);
   opacity: 0.9;
 }
-.weak-item__fill--warn {
+.weak-item__fill--warn,
+.dim-item__fill--warn {
   background: var(--c-warning);
   opacity: 0.9;
 }
+/*
+ * 正确率 ≥80%：用主色调而不是绿色。
+ * 绿色在本项目里表示「已掌握」这种确定状态（四宫格、熟练度），
+ * 而正确率只是根据已有作答算出的估计值，不该暗示「这块完成了」。
+ */
+.weak-item__fill--ok,
+.dim-item__fill--ok {
+  background: var(--c-primary);
+  opacity: 0.9;
+}
 
-.weak-item__meta {
+.weak-item__meta,
+.dim-item__meta {
   margin: 5px 0 0;
   font-size: 10.5px;
   color: var(--c-text-3);
