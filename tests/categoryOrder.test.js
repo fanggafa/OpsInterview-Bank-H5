@@ -45,6 +45,7 @@ const EXPECTED = [
   '网关与服务发现',
   '安全与跳板机',
   'AI 与大模型', 'AIOps 与智能运维', 'Go 语言', '平台工程',
+  '数据库综合',
 ]
 
 describe('CATEGORIES 展示顺序（业务优先级）', () => {

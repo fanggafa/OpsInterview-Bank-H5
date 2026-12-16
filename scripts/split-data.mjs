@@ -1,4 +1,4 @@
-﻿/**
+/**
  * 生成「轻量索引 + 按分类拆分的答案分片」。
  *
  * 为什么：questions.json 7.29 MB / gzip 2580 KB，而列表页只需要
@@ -55,6 +55,7 @@ const CAT_SLUG = {
   'AIOps 与智能运维': 'aiops',
   'Go 语言': 'go',
   平台工程: 'platform',
+  '数据库综合': 'database-general',
 }
 
 const bank = JSON.parse(readFileSync(SRC, 'utf8'))
