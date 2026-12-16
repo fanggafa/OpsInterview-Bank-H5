@@ -16,6 +16,7 @@ import {
   SEARCH_DEBOUNCE_MS,
 } from '@/utils/constants'
 import { applyFilters, parseQueryState, toQueryState } from '@/utils/filter'
+import { splitKeywords } from '@/utils/format'
 import { pageMeta, paginate } from '@/utils/paginate'
 import { buildRetryHint } from '@/utils/retryHint'
 import { scrollToTop } from '@/utils/scroll'
@@ -719,6 +720,20 @@ const resultText = computed(() => {
   if (!hasFilter.value) return `共 ${bank.total} 题`
   return `筛选出 ${list.value.length} 题`
 })
+
+/**
+ * 空态说明：多词搜索是 AND，要把这点讲明白。
+ *
+ * 只输入一个词时沿用原来的通用建议；两个词以上则点名「这些词必须同时出现」——
+ * 否则用户看着自己刚敲的词，猜不出是「哪个词拖累了结果」。
+ */
+const emptyDesc = computed(() => {
+  const words = splitKeywords(state.value.keyword)
+  if (words.length >= 2) {
+    return `「${words.join('」「')}」必须同时出现在同一道题里。减少关键词，或清空筛选试试。`
+  }
+  return '换个关键词，或清空分类 / 频率 / 难度筛选试试。'
+})
 </script>
 
 <template>
@@ -739,13 +754,20 @@ const resultText = computed(() => {
         <circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="2" />
         <path d="M16 16l4 4" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
       </svg>
+      <!--
+        placeholder 说「题干 / 答案」而不只是「题干」：
+        `matchKeyword` 实际匹配 题干 + 答案 + 选项 + 解析 + 标签 五处，
+        只写「题干」会让用户以为搜答案里的词搜不到。
+        多词用空格分隔的行为不写进 placeholder（窄屏会被截断），
+        交给下面空态里的提示。
+      -->
       <input
         class="search__input"
         type="search"
         inputmode="search"
         enterkeyhint="search"
-        placeholder="搜索题干"
-        aria-label="搜索题目"
+        placeholder="搜索题干 / 答案"
+        aria-label="搜索题目，可用空格分隔多个关键词"
         :value="keywordInput"
         @input="onKeywordInput"
       />
@@ -1064,11 +1086,16 @@ const resultText = computed(() => {
       desc="题库数据为空，请运行 npm run split:data 后重试。"
     />
 
+    <!--
+      空态文案要区分「为什么空」：
+      多词是 AND 语义，用户多打一个词就 0 结果，却看不出是自己加的词导致的 ——
+      这时直接点名「这几个词必须同时出现」，比笼统的「换个关键词」有用得多。
+    -->
     <EmptyState
       v-else-if="!list.length"
       variant="search"
       title="没有匹配的题目"
-      desc="换个关键词，或清空分类 / 频率 / 难度筛选试试。"
+      :desc="emptyDesc"
       action="重置筛选"
       @action="resetAll"
     />

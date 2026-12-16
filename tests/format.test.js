@@ -8,6 +8,7 @@ import {
   ratioPrecise,
   relativeTime,
   shuffle,
+  splitKeywords,
   startOfToday,
   toDateKey,
   truncate,
@@ -217,5 +218,64 @@ describe('matchKeyword', () => {
 
   it('未命中返回 false', () => {
     expect(matchKeyword(q, 'redis')).toBe(false)
+  })
+})
+
+describe('matchKeyword · 多词 AND', () => {
+  const q = {
+    question: 'Kubernetes 的 Service 有哪几种类型',
+    answer: 'ClusterIP / NodePort / LoadBalancer / ExternalName',
+    tags: ['Kubernetes', '网络'],
+  }
+
+  it('空格分段，每段都要命中', () => {
+    expect(matchKeyword(q, 'kubernetes nodeport')).toBe(true)
+  })
+
+  it('任一段未命中就返回 false', () => {
+    // redis 不在本题里 → 整条不匹配，哪怕前半段命中
+    expect(matchKeyword(q, 'kubernetes redis')).toBe(false)
+  })
+
+  it('顺序无关：正着反着都能搜到', () => {
+    expect(matchKeyword(q, 'kubernetes service')).toBe(true)
+    expect(matchKeyword(q, 'service kubernetes')).toBe(true)
+  })
+
+  it('全角空格也能分段（中文输入法默认打的）', () => {
+    // U+3000，不是普通空格
+    expect(matchKeyword(q, 'kubernetes\u3000service')).toBe(true)
+  })
+
+  it('多个空白只当一次分隔，不产生空片段', () => {
+    expect(matchKeyword(q, '  kubernetes    service  ')).toBe(true)
+    // 空片段若被当成「必须命中空串」会恒真；若被当成关键词会是空串恒真，
+    // 两种都退化成 bug —— 这里确保结果与单词时一致
+    expect(matchKeyword(q, '   ')).toBe(true)
+    expect(matchKeyword(q, '\u3000\u3000')).toBe(true)
+  })
+
+  it('多打一个词只会收窄结果，不会变多', () => {
+    // 单词命中
+    expect(matchKeyword(q, 'nodeport')).toBe(true)
+    // 加一个本题没有的词 → 不命中
+    expect(matchKeyword(q, 'nodeport 不存在的词')).toBe(false)
+  })
+})
+
+describe('splitKeywords', () => {
+  it('按空白拆分并转小写', () => {
+    expect(splitKeywords('  Nginx   负载 ')).toEqual(['nginx', '负载'])
+  })
+
+  it('全角空格与 Tab 都能拆', () => {
+    expect(splitKeywords('a\u3000b\tc')).toEqual(['a', 'b', 'c'])
+  })
+
+  it('空输入返回空数组', () => {
+    expect(splitKeywords('')).toEqual([])
+    expect(splitKeywords('   ')).toEqual([])
+    expect(splitKeywords(null)).toEqual([])
+    expect(splitKeywords(undefined)).toEqual([])
   })
 })

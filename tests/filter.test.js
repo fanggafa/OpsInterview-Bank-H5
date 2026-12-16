@@ -83,6 +83,20 @@ describe('filterByKeyword', () => {
   it('大小写不敏感', () => {
     expect(filterByKeyword(QUESTIONS, 'REDIS').map((q) => q.id)).toEqual([2])
   })
+
+  it('多词取交集：每个词都命中才留下', () => {
+    /**
+     * 这是「搜索增强」的核心场景。旧实现把整串当子串，
+     * `'redis 缓存'` 会因为没有题目连续出现这四个字而 0 结果。
+     */
+    expect(filterByKeyword(QUESTIONS, 'redis 缓存').map((q) => q.id)).toEqual([2])
+    // 两个词分属不同题目 → 谁也不留下
+    expect(filterByKeyword(QUESTIONS, 'redis tcp')).toEqual([])
+  })
+
+  it('多词顺序无关', () => {
+    expect(filterByKeyword(QUESTIONS, '缓存 redis').map((q) => q.id)).toEqual([2])
+  })
 })
 
 describe('filterByDifficulty', () => {
