@@ -155,13 +155,13 @@ ops-interview-h5/
 │   │   ├── bankStore.js        # 题库数据与 loading/error/empty 三态
 │   │   ├── studyStore.js       # 学习记录 / 收藏 / 进度 / 全部统计口径
 │   │   └── settingsStore.js    # 主题（light | dark | system）
-│   ├── router/index.js         # 9 条路由 + 守卫 + 页面 title
-│   ├── views/                  # 页面（9 个 + 404）
-│   ├── components/             # TabBar / AppHeader / QuestionCard / AnswerText / Pagination / Ring …
+│   ├── router/index.js         # 10 条业务路由 + 404 + 守卫 + 页面 title
+│   ├── views/                  # 页面（10 个 + 404）
+│   ├── components/             # TabBar / AppHeader / QuestionCard / AnswerText / Pagination / Ring / NavChevron / ConfirmDialog …
 │   │   └── figures/            # 379 张内联 SVG 插图组件（异步 chunk）+ index.js 注册表
 │   ├── assets/styles.css       # CSS 变量与全局样式（含深色主题）
 │   └── utils/                  # 纯函数工具（见下）
-├── tests/                      # vitest（62 个文件 / 998 个用例）
+├── tests/                      # vitest（91 个文件 / 1677 个用例）
 ├── deploy/nginx.conf.snippet
 ├── vercel.json / netlify.toml
 └── index.html

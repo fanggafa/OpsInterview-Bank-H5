@@ -12,10 +12,10 @@
  * 注意：`public/data/questions.json` 仍留在仓库里，但它是**编辑期数据源**
  * （merge-batch / fig.mjs / 各 check 脚本都读它），构建时会被剔除，不部署。
  *
- * P2 TODO（未实现，扩展点已预留）：
- * 1. 云同步 / 登录：把 fetchIndex/hydrateAnswers 换成远程接口，上层 store 无需改动。
- * 2. 每日一题：可在此加 dailyQuestion(date)，以日期为种子从题库取样（无需后端）。
- * 3. 离线 / PWA：接入 vite-plugin-pwa 后，本文件的 fetch 会被 Service Worker 缓存拦截。
+ * 已完成与未完成的扩展点：
+ * 1. 云同步 / 登录：**未做**，且与产品定位（无后端、无登录）冲突，不作为待办。
+ * 2. 每日一题：**已实现** —— 首页「每日一记」由 `src/utils/daily.js` 以日期为种子取样。
+ * 3. 离线 / PWA：**已实现** —— vite-plugin-pwa 已接入，本文件的 fetch 由 Service Worker 拦截。
  */
 
 const BASE = import.meta.env.BASE_URL

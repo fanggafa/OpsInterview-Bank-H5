@@ -4,9 +4,11 @@ import { useBankStore } from '@/stores/bankStore'
 /**
  * 路由：history 模式（部署需 rewrite，见 README）。
  *
- * P2 TODO（未实现）：
- * 1. 零配置部署：可改为 createWebHashHistory，URL 变成 /#/bank 形式。
- * 2. PWA 离线：接入 vite-plugin-pwa 后无需改本文件。
+ * 关于零配置部署：本项目用 history 模式 + GitHub Pages 的 404 回退。
+ * 想彻底免 rewrite 可改为 createWebHashHistory（URL 变成 /#/bank），
+ * 但那会让所有已有分享链接失效，**不是随手可改的开关**。
+ *
+ * PWA 离线已接入 vite-plugin-pwa（见 vite.config.js），本文件无需配合。
  */
 
 const routes = [

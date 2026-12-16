@@ -199,10 +199,11 @@ curl -s "https://api.github.com/repos/<owner>/<repo>/actions/runs/<run_id>/jobs"
 |---|---|---|
 | JS / CSS / HTML / 图标 | **precache**（SW 安装时写入） | 约 1.65 MB（45 条） |
 | `questions-index.json` | **precache**（`additionalManifestEntries` 单独加回） | 422 KB |
-| 34 个答案分片 | **runtimeCaching**（`CacheFirst`，缓存名 `answers-shards-<构建时间戳>`） | 约 4.37 MB |
+| **58 个**答案分片 | **runtimeCaching**（`CacheFirst`，缓存名 `answers-shards-<构建时间戳>`） | 约 **6.0 MB**（原始，gzip 后更小） |
 
-> **为什么不再全量预缓存**：早先 `globPatterns` 含 `json`，把 34 个分片（4.37 MB）
+> **为什么不再全量预缓存**：早先 `globPatterns` 含 `json`，把当时 **34 个**分片（4.37 MB）
 > 也塞进 precache，实测 `precache 81 entries (~6.0 MB)`。
+> 后来题量涨到 58 个分片（5.98 MB 原始），这条理由只会更成立。
 > 后果是**每次发版后首次使用明显卡顿** —— 用户反馈「更新完立马用非常卡，
 > 页面切换、按钮点击都卡顿甚至无反应，过一阵子才正常」：
 >
