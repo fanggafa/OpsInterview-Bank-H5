@@ -404,10 +404,11 @@ describe('StudyAnalysis · 标题层级', () => {
    * 之所以留着这条断言，是因为「标题该在哪」很容易被下一个人
    * 按自己的审美再改一遍 —— 钉住当前决定，想改就得先改这里。
    */
-  it('分类覆盖率 / 薄弱排行的小标题在 .card 里', () => {
+  it('分类覆盖率 / 薄弱排行 / 维度正确率的小标题都在 .card 里', () => {
     const { wrapper } = setup([q(1, 'MySQL'), q(2, 'MySQL')], { 1: rec() })
     const labels = wrapper.findAll('.analysis__label')
-    expect(labels.length).toBe(2)
+    // 2026-12 从 2 变 3：新增「维度正确率」卡
+    expect(labels.length).toBe(3)
     labels.forEach((label) => {
       expect(label.element.closest('.card')).not.toBe(null)
     })
@@ -418,6 +419,78 @@ describe('StudyAnalysis · 标题层级', () => {
     const h2 = wrapper.find('h2')
     expect(h2.text()).toBe('学习分析')
     expect(h2.element.closest('.card')).toBe(null)
-    expect(wrapper.findAll('h3.analysis__label').length).toBe(2)
+    expect(wrapper.findAll('h3.analysis__label').length).toBe(3)
+  })
+})
+
+/**
+ * 维度正确率（roadmap §1.3 的下一步）。
+ *
+ * 分类视角说的是**投入**（「MySQL 我刷了多少」），
+ * 维度视角说的是**能力**（「优化这件事我做得好不好」）。
+ * 优化 / 成本散落在所有分类里，分类视角看不见它们 ——
+ * 这组用例守的就是「换个维度看同一批记录」这件事真的发生了。
+ */
+describe('StudyAnalysis · 维度正确率', () => {
+  /** 造一道指定维度的题（`q()` 的 tags 固定为「原理」，这里要能指定） */
+  const qd = (id, dim, type = 'single') => ({ ...q(id, 'MySQL', type), tags: [dim] })
+
+  it('卡片标题是「维度正确率」，不是分类口径', () => {
+    const { wrapper } = setup([qd(1, '优化')], { 1: rec() })
+    const labels = wrapper.findAll('.analysis__label').map((l) => l.text())
+    expect(labels).toContain('维度正确率')
+  })
+
+  it('按维度聚合：同一维度的多道题合并成一行', () => {
+    const questions = [qd(1, '优化'), qd(2, '优化'), qd(3, '成本')]
+    const records = {}
+    for (let i = 1; i <= 3; i++) records[i] = rec()
+    const { wrapper } = setup(questions, records)
+    const names = wrapper.findAll('.dim-item__name').map((n) => n.text())
+    expect(names).toContain('优化')
+    expect(names).toContain('成本')
+    // 优化有两道题，也只占一行
+    expect(names.filter((n) => n === '优化').length).toBe(1)
+  })
+
+  it('样本足够的维度显示正确率，不足的显示「样本不足」', () => {
+    // 优化：答 4 次对 3 错 1 → 75%，过门槛
+    // 成本：答 1 次，不到 MIN_SAMPLE=3
+    const questions = [qd(1, '优化'), qd(2, '成本')]
+    const records = {
+      1: { ...rec(), times: 4, right: 3, wrong: 1 },
+      2: { ...rec(), times: 1, right: 1, wrong: 0 },
+    }
+    const { wrapper } = setup(questions, records)
+    const text = wrapper.text()
+    expect(text).toContain('正确率 75%')
+    expect(text).toContain('样本不足')
+  })
+
+  it('正确率高时用 ok 色，而不是沿用错误率的 danger', () => {
+    // 这是最容易写错的地方：toneOf 是「错误率越高越红」，
+    // 正确率方向相反，90% 必须是 ok 不能是 danger。
+    const questions = [qd(1, '优化')]
+    const records = { 1: { ...rec(), times: 4, right: 4, wrong: 0 } }
+    const { wrapper } = setup(questions, records)
+    expect(wrapper.find('.dim-item__rate--ok').exists()).toBe(true)
+    expect(wrapper.find('.dim-item__rate--danger').exists()).toBe(false)
+  })
+
+  it('一题没刷时不出维度列表', () => {
+    const { wrapper } = setup([qd(1, '优化')], {})
+    expect(wrapper.findAll('.dim-item').length).toBe(0)
+  })
+
+  it('维度行不与薄弱排行共用类名 —— 否则两张卡的条数会混在一起', () => {
+    // 3 道题分属「优化」「成本」两个维度，同时两个分类都有错题
+    const questions = [qd(1, '优化'), qd(2, '优化'), qd(3, '成本')]
+    const records = { 1: rec({ inWrong: true }), 2: rec({ inWrong: true }), 3: rec({ inWrong: true }) }
+    const { wrapper } = setup(questions, records)
+
+    // 薄弱排行：按分类聚合，只有 MySQL 一个分类
+    expect(wrapper.findAll('.weak-item').length).toBe(1)
+    // 维度卡：按维度聚合，优化 + 成本两个
+    expect(wrapper.findAll('.dim-item').length).toBe(2)
   })
 })
