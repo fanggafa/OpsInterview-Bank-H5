@@ -299,7 +299,38 @@ export function computeNextVersion(opts = {}) {
     ? `按 ${classified.length} 个提交判定：${classified.map((c) => c.bump).join(' / ')}`
     : ''
 
+  /**
+   * `pkg.version !== base` 说明**工作区里的 version 已经被改过**
+   * （典型是跑过一次 `--write` 还没提交）。这是幂等闸门：
+   * 已经升过一次就不许再升，否则反复跑会一路抬版本号。
+   */
+  const versionAlreadyWritten = pkg.version !== base
+
   if (!classified.length) {
+    /**
+     * 没有待分类的提交时，若调用方用 `--type` 显式给了类型，就按它算。
+     *
+     * 这是「把版本号并进同一条提交」的关键：改完代码还没提交时 `main..HEAD`
+     * 是空的，脚本推不出类型 —— 早先只提示「先提交再跑」，结果就是被迫多出
+     * 一条只改 `package.json` 的 `chore: 版本号 vX.Y.Z` 独立提交，
+     * 每个 PR 都被撑成两条提交。
+     *
+     * 注意**不要**受 `dirty` 影响：「改完代码还没提交」正是要用 `--type` 的场合。
+     * `onMain` 时不算，main 上跑到这里就是「已发布」，`--type` 不该改动它。
+     */
+    if (opts.type && !onMain && !versionAlreadyWritten) {
+      const typed = bumpOfCommit(`${opts.type}: placeholder`)
+      return {
+        next: applyBump(base, typed),
+        base,
+        baseSha: bump0.sha,
+        commits: classified,
+        bump: typed,
+        onMain,
+        reason: `按 --type ${opts.type} 判定（尚无提交，取显式类型）`,
+      }
+    }
+
     /**
      * 没有待分类的提交 → HEAD 上的版本就是权威值，原样返回。
      * 这正是幂等的来源：算完写回并提交后，再跑一次仍得到同一个数字。
@@ -318,13 +349,21 @@ export function computeNextVersion(opts = {}) {
 
     if (onMain) {
       reason = '在 main 上：基线之后没有新提交，当前版本即最终版本'
+    } else if (versionAlreadyWritten) {
+      reason = `版本已定为 v${pkg.version}，无需再升`
     } else if (dirty) {
-      reason = '有未提交的改动 —— 提交后再跑才推得出类型，或用 --type feat 显式指定'
+      reason = '有未提交的改动 —— 加 --type feat（或 fix/content）即可显式指定类型'
     } else {
       reason = `版本已定为 v${base}，无需再升`
     }
     return {
-      next: base,
+      /**
+       * `versionAlreadyWritten` 时权威值是**工作区里的 pkg.version**，不是 `base`。
+       * `base` 来自 git HEAD 上最近一次版本变更，跑过 `--write` 但还没提交时
+       * 它仍是旧值 —— 直接返回 `base` 会让脚本提示「应为 v1.10.2」，
+       * 与文件里已写好的 v1.11.0 打架，看起来像 `--write` 没生效（踩过）。
+       */
+      next: versionAlreadyWritten ? pkg.version : base,
       base,
       baseSha: bump0.sha,
       commits: classified,
@@ -332,11 +371,6 @@ export function computeNextVersion(opts = {}) {
       onMain,
       reason,
     }
-  }
-
-  if (!classified.length && opts.type) {
-    bump = bumpOfCommit(`${opts.type}: placeholder`)
-    reason = `按 --type ${opts.type} 判定`
   }
 
   return {

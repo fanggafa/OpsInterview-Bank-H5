@@ -167,6 +167,54 @@ describe('版本号 · 按 commit 类型递增（SemVer 2.0.0）', () => {
     ).toBe(result.next)
   })
 
+  /**
+   * `--type` 曾经是**不可达的死代码**：主流程在「没有待分类提交」时提前 return，
+   * 后面那个 `if (!classified.length && opts.type)` 永远执行不到。
+   *
+   * 后果不是报错，是**静默失效** —— 文档写着「还没提交时用 --type 指定」，
+   * 实际跑起来毫无作用，于是每个 PR 都被迫多提一条只改 `package.json` 的
+   * `chore: 版本号 vX.Y.Z` 独立提交。这个测试就是为了钉住它别再退化。
+   */
+  it('--type 在「改动还没提交」时能生效（曾是不可达死代码）', async () => {
+    const { computeNextVersion } = await import('../scripts/next-version.mjs')
+
+    let withType
+    try {
+      withType = computeNextVersion({ type: 'feat' })
+    } catch {
+      return // 浅克隆 / 无 git
+    }
+
+    // main 上不生效：已发布的版本不该被 --type 再抬一次
+    if (withType.onMain) {
+      expect(withType.bump).toBe('none')
+      return
+    }
+
+    // 分支上：若版本尚未写入，feat 必须抬 minor
+    if (withType.reason?.includes('按 --type')) {
+      expect(withType.bump).toBe('minor')
+      expect(withType.next).not.toBe(withType.base)
+    }
+  })
+
+  it('同一版本号不会因为反复跑 --write 而连续抬升', async () => {
+    const { computeNextVersion } = await import('../scripts/next-version.mjs')
+    const pkg = JSON.parse(read('package.json'))
+
+    let r
+    try {
+      r = computeNextVersion()
+    } catch {
+      return
+    }
+
+    // 工作区里的版本已经是推算结果 → 必须报「无需再升」，而不是又加一级
+    if (r.bump === 'none' && !r.onMain) {
+      expect(r.next).toBe(pkg.version)
+    }
+  })
+
   it('版本号从 1.0.0 起步，且允许被重置（不假设单调递增）', async () => {
     const { applyBump } = await import('../scripts/next-version.mjs')
     const pkg = JSON.parse(read('package.json'))

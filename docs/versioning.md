@@ -94,17 +94,34 @@ PR 里只要有一个提交，这次发布就真实发生了。此时「不触�
 ### 1.4 不要手算
 
 ```bash
-npm run next-version                # 只打印推算结果
-npm run next-version -- --write     # 同时写回 package.json
-npm run next-version -- --type feat # 还没提交时显式指定类型
+npm run next-version                         # 只打印推算结果
+npm run next-version -- --write               # 同时写回 package.json
+npm run next-version -- --write --type feat   # 还没提交时显式指定类型
 ```
 
-在**功能分支上、提交之前**跑，`main..HEAD` 是空的，脚本推不出类型 ——
-这时要么先提交再跑，要么用 `--type` 显式说明。**脚本不猜。**
+**推荐始终带 `--type`**：改完代码、还没提交时 `main..HEAD` 是空的，脚本推不出类型。
+早先这里只提示「先提交再跑」，代价是每个 PR 被迫多出**一条只改 `package.json`
+的独立提交**（`chore: 版本号 vX.Y.Z`）。那条提交没有信息量 —— 「哪次合并发布了
+哪版」已经由 tag 和 PR 标题记录 —— 却把一次改动劈成两截。
 
-脚本是幂等的：`--write` 并提交之后再跑，会打印「已经是最新」而不是又升一级。
-它把「改过 version 的提交」和 merge commit 都排除在待分类集合之外，
-基数固定取 `main` 上的版本 —— 反复跑结果恒定。
+所以流程是：
+
+```bash
+npm run verify
+npm run next-version -- --write --type feat   # 一条命令算出并写入
+git add package.json 你的改动文件
+git commit -m "feat: …"                        # 版本号和改动同一条提交
+```
+
+`--type` 的取值就是提交类型（`feat` / `fix` / `docs` / `content` / `chore` …），
+与分支前缀一致。
+
+脚本是幂等的：`--write` 之后再跑（不管带不带 `--type`）都会打印「已经是最新」，
+不会又升一级。它把「改过 version 的提交」和 merge commit 都排除在待分类集合之外，
+反复跑结果恒定。
+
+> **在 `main` 上 `--type` 不生效**：main 上跑到这里就是「已发布」，
+> 附加的 `--type` 不该把已发布的版本再抬一次。
 
 ### 1.5 打 tag
 

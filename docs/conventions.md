@@ -171,21 +171,38 @@ git checkout -b feat/你的改动
 # 3. 提交前必须验证（任一失败都不要提交）
 npm run verify
 
-# 4. 升版本号（提交类型决定版本位），并提交
-npm run next-version -- --write
+# 4. 升版本号：用 --type 显式指定本次类型，写回 package.json
+npm run next-version -- --write --type feat
+
+# 5. 版本号和改动一起提交（一条提交，不要为版本号单独再提一次）
 git add package.json 你的改动文件
 git commit -m "feat: 一句话说明改了什么"
 git push -u origin feat/你的改动
 
-# 5. 提 PR，等两个 check 变绿后 Squash and merge
+# 6. 提 PR，等两个 check 变绿后 Squash and merge
 
-# 6. 同步本地、打 tag、清分支
+# 7. 同步本地、打 tag、清分支
 git checkout main
 git pull
 git tag -a v1.0.0 -m "v1.0.0：一句话说明"
 git push origin v1.0.0
 git branch -d feat/你的改动
 ```
+
+> **版本号必须跟着改动一起提交，不要单独提一条 `chore: 版本号 vX.Y.Z`。**
+>
+> 2026-12 之前每个 PR 都是两条提交：一条改动、一条只改 `package.json` 的版本号。
+> 后者没有任何信息量，只是把「这次发布是哪个版本」多记了一遍 —— 而这件事
+> **tag 和 PR 标题已经记了**。看 `git log` 时它只是噪音，
+> 还让「这次 PR 到底改了什么」被劈成两截。
+>
+> 之所以以前会分成两条，是因为脚本在「改动还没提交」时推不出类型，
+> 只能先改代码提交、再跑 `--write`、再提交一次。现在 `--type` 修好了
+> （`scripts/next-version.mjs`），改完代码、还没提交时就能直接算出新版本号，
+> 一条提交带上全部内容即可。
+>
+> 历史里那 27 条版本号提交**保持原样不动**：它们已经在 `main` 上、
+> 多数还被 tag 指着，改写等于伪造发布历史。改的只是**以后的做法**。
 
 > ⚠️ **不要 `git add -A`。** 按文件名逐个 add。
 >
