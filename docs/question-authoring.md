@@ -488,8 +488,11 @@ iptables/firewalld   LVS/HAProxy   Tomcat/JVM   Git/GitLab   CI/CD
 > `tests/idContinuity.test.js` 会守住这条。
 
 > **新增分类时必须同步 4 处**：`ID_RANGES`（merge-batch.mjs）、`CAT_SLUG`（split-data.mjs）、
-> `CATEGORIES` 与 `CATEGORY_ADVICE`/颜色（constants.js），以及本文档上表 + README。
+> `CATEGORIES` 与 `CATEGORY_ADVICE`/颜色（constants.js），以及本文档上表。
 > 漏改会被 `tests/idRange.test.js` 与 `tests/categoryOrder.test.js` 拦下。
+>
+> **README 不用改**：它只写总数「32 个分类」，不逐条列分类名（2026-12 已确认）。
+> 逐条清单的唯一真相是 `src/utils/constants.js` 的 `CATEGORIES`。
 
 ### 分配新 id：区间下界 + 当前题数
 

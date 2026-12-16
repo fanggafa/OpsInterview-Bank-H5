@@ -28,14 +28,16 @@ npm run dev          # http://127.0.0.1:5273
 | `npm run dev` | 开发服务器（127.0.0.1:5273） |
 | `npm run build` | 生产构建到 `dist/` |
 | `npm run preview` | 预览构建产物（127.0.0.1:5274） |
-| `npm run test` | 运行 vitest（48 个文件 / 791 个用例） |
+| `npm run test` | 运行 vitest（91 个文件 / 1677 个用例） |
 | `npm run validate:data` | 校验题库结构（枚举 / id / 题数 / 字段） |
 | `npm run split:data` | 由 `questions.json` 生成索引 + 答案分片 |
+| `npm run next-version` | 按提交类型推算下个版本号（见 [versioning](docs/versioning.md)） |
 | `npm run check:encoding` | 编码守卫（防中文被写坏） |
 | `npm run check:import-case` | 导入路径大小写检查 |
 | `npm run check:figures` | 插图文字溢出检查 |
 | `npm run check:figure-sfc` | 插图结构检查（SFC 完整性 + 文字压字） |
 | `npm run check:figure-placement` | 插图挂载检查（图是否被正确引用） |
+| `npm run check:registry-counts` | 插图注册表计数校验（汇总表 = 分类标题 = 表体 = 实际文件数） |
 | **`npm run verify`** | **提交前跑这个**：编码 + 题库 + 插图 + 测试 + 构建 全流程 |
 
 环境要求：Node.js ≥ 18。
@@ -48,18 +50,19 @@ npm run dev          # http://127.0.0.1:5273
 
 | 页面 | 说明 |
 |---|---|
-| `/` 首页 | 总进度环、三个指标、**每日一题**、**每日一刷**（30 题限时自测，给分数与建议）、**每日复习 / 薄弱项推荐**、错题本入口 |
-| `/bank` 题库 | 分类（默认折叠）+ 频率 + 难度筛选、防抖搜索、分页（页码进 URL） |
+| `/` 首页 | 总进度环、三个指标、**每日一题**、**每日一刷**（25 题 / 30 分钟限时自测，给分数与建议）、**每日复习 / 薄弱项推荐**、错题本入口 |
+| `/bank` 题库 | 分类（默认折叠）+ 频率 + 难度筛选、防抖搜索、分页（页码进 URL）；**≥900px 横屏双列** |
 | `/question/:id` | 简答折叠答案 + 自评；选择题选项判定 + 解析；**左右滑动切题** |
-| `/practice` | 两步：**先选做题 / 背题，再出题卡**；**默认随机**（可切顺序），滑动 + 键盘，**仅顺序模式**自动续刷 |
-| `/practice?review=dailyDrill\|wrong\|weak` | **一次性题组**：每日一刷（全库 30 题）/ 每日复习（错题本 30 题）/ 薄弱项自测（推荐分类内 30 题）—— 三种均限时 20 分钟并给分数。均不写断点 |
+| `/practice` | 两步：**先选做题 / 背题，再出题卡**；**默认随机**（可切顺序），滑动 + 键盘，**仅顺序模式**自动续刷；**专项模式**用弹窗选分类 |
+| `/practice?review=dailyDrill\|wrong\|weak` | **独立路由页（无 TabBar）**：每日一刷（全库 25 题）/ 每日复习（错题本 25 题）/ 薄弱项自测（指定分类内 25 题）—— 三种均限时 **30 分钟**并给卷面分。均不写断点 |
 | `/wrong` 错题本 | 分类汇总（**按错题数降序**）→ 点进某类看明细；**连对 3 次才移出**，进度在卡片右下角 |
-| `/weak` 薄弱分类 | 按分类掌握率升序，可下钻到分类刷题或题库；样本门槛 = 刷过 ≥3 题且含错题 |
 | `/favorites` 收藏 | 分类汇总（**按收藏数降序**，金色）→ 点进某类看明细；按收藏时间倒序，分页 |
-| `/me` | 个人卡、四宫格数据、**分类图表（折叠）**、入口 |
+| `/me` | 个人卡（含设置齿轮、仓库链接）、**八宫格练习概览**、**学习热力图**、入口 |
+| `/profile` 个人资料 | 资料卡信息可编辑，**留空即隐藏** |
 | `/settings` | 外观主题、清空数据、**安装到桌面**、关于 |
+| `/career` 岗位方向 | 32 个分类按 5 个岗位方向分两档（`core` 必考 / `plus` 加分） |
 
-共 9 条业务路由 + 404。底部 TabBar 4 项（首页 / 刷题 / 题库 / 我的）。
+共 **10 条业务路由** + 404。底部 TabBar 4 项（首页 / 刷题 / 题库 / 我的）。
 
 **详细需求与验收标准**：[PRD](docs/ops-interview-bank-PRD.md)
 
@@ -99,12 +102,12 @@ ops-interview-h5/
 ├── src/
 │   ├── api/dataService.js      # 题库加载封装
 │   ├── stores/                 # bankStore / studyStore / settingsStore
-│   ├── router/index.js         # 9 条路由 + 守卫
-│   ├── views/                  # 页面（9 个 + 404）
+│   ├── router/index.js         # 10 条业务路由 + 404
+│   ├── views/                  # 页面（10 个 + 404）
 │   ├── components/             # 通用组件 + figures/（379 张插图）
 │   ├── assets/styles.css       # CSS 变量与全局样式
 │   └── utils/                  # 纯函数工具
-├── tests/                      # vitest（62 个文件 / 998 个用例）
+├── tests/                      # vitest（91 个文件 / 1677 个用例）
 ├── deploy/nginx.conf.snippet
 ├── vercel.json / netlify.toml
 └── index.html
