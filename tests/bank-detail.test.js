@@ -64,11 +64,68 @@ async function mountDetail(id = 1, query = {}) {
   return { wrapper, router }
 }
 
-/** 找分类 Tab 中指定文字的那一项 */
-function categoryTab(wrapper, label) {
+/**
+ * 找分类胶囊中指定文字的那一项。
+ *
+ * 分类与四项筛选都在同一张卡片（.fbar）里：默认收起，
+ * 展开后先点所在的知识域（3×3 网格），下方才出现该组的二级分类。
+ *
+ * @param {object} wrapper
+ * @param {string} label 分类名
+ */
+async function categoryTab(wrapper, label) {
+  // 先展开面板（默认收起）
+  await openCats(wrapper)
+
+  // 再找到这个分类属于哪个知识域（分组表是纯展示层，直接导入即可）
+  const { groupOf } = await import('@/utils/categoryGroups')
+  const groupName = groupOf(label)
+  if (!groupName) throw new Error(`分类「${label}」没有对应的知识域`)
+
+  /**
+   * 面板可能已经处在第二级（例如 URL 里带了分类，或前面刚点过某个域）——
+   * 那时网格不在 DOM 里，没有格子可点，直接找分类即可。
+   * 若停在第一级，才需要先点进它所属的域。
+   */
+  if (!wrapper.find('.fbar__group--sub').exists()) {
+    const cell = wrapper
+      .findAll('.fbar__cell')
+      .find((b) => b.find('.fbar__cell-name').text() === groupName)
+    if (!cell) throw new Error(`网格里没有「${groupName}」`)
+    await cell.trigger('click')
+    await wrapper.vm.$nextTick()
+  }
+
   return wrapper
-    .findAll('nav[aria-label="分类筛选"] .chip')
-    .find((c) => c.text().startsWith(label))
+    .findAll('.fbar__group--sub .chip')
+    // 「←」返回键没有 .chip__label，分类比较要跳过它
+    .filter((c) => c.find('.chip__label').exists())
+    .find((c) => c.find('.chip__label').text() === label)
+}
+
+/** 展开过滤面板（默认收起，测试里几乎都要先展开） */
+async function openCats(wrapper) {
+  if (!wrapper.find('.fbar__body').isVisible()) {
+    await wrapper.find('.fbar__head').trigger('click')
+    await wrapper.vm.$nextTick()
+  }
+}
+
+/** 网格里某个知识域是否高亮 */
+/**
+ * 面板当前是否「定位在某个域」。
+ *
+ * 展开体是两级的：第一级只有 9 域网格，选中某个域之后网格**就地换成**
+ * 该组的分类行。所以「已定位到某组」在第一级表现为格子高亮、
+ * 在第二级表现为网格消失 + 分类行出现（组的身份由分类内容说明）。
+ */
+function railActive(wrapper, groupName) {
+  const inSecondLevel = wrapper.find('.fbar__group--sub').exists()
+  if (inSecondLevel) return !wrapper.find('.fbar__grid').exists()
+  const cell = wrapper
+    .findAll('.fbar__cell')
+    .find((b) => b.find('.fbar__cell-name').text() === groupName)
+  return !!cell && cell.classes().includes('fbar__cell--on')
 }
 
 describe('题库页 · 渲染', () => {
@@ -81,23 +138,35 @@ describe('题库页 · 渲染', () => {
   it('分类 Tab = 全部 + 题库中实际存在的分类', async () => {
     const { wrapper } = await mountBank()
     /**
-     * 2026-12：分类折叠阈值改为 1（折叠态只显示「全部 + 1 个」），
-     * 所以要先展开才能看到全部分类。
+     * 面板默认收起，展开后是 3×3 知识域网格。
+     *
+     * 夹具只有 Linux 基础（基础与网络）与 MySQL（数据库与存储）两个分类，
+     * 所以网格里应该恰好两个格子。
      */
-    await wrapper.find('.bank-cats__more').trigger('click')
-    await wrapper.vm.$nextTick()
+    await openCats(wrapper)
 
-    const tabs = wrapper.findAll('nav[aria-label="分类筛选"] .chip')
-    // 夹具只有 Linux 基础 与 MySQL 两个分类
-    expect(tabs).toHaveLength(3)
-    expect(tabs[0].text()).toContain('全部')
-    expect(tabs[1].text()).toContain('Linux 基础')
-    expect(tabs[2].text()).toContain('MySQL')
+    const cellNames = wrapper
+      .findAll('.fbar__cell')
+      .map((b) => b.find('.fbar__cell-name').text())
+    // 组顺序是分组表的声明顺序（基础与网络在前、数据库与存储在后），不按题量重排
+    expect(cellNames).toEqual(['基础与网络', '数据库与存储'])
+
+    // 未选组时二级分类区不渲染
+    expect(wrapper.find('.fbar__group--sub').exists()).toBe(false)
+
+    // 点开「基础与网络」后，二级分类 = 「←」返回键 + 本组全部 + Linux 基础
+    await categoryTab(wrapper, 'Linux 基础')
+    const chips = wrapper.findAll('.fbar__group--sub .chip')
+    expect(chips).toHaveLength(3)
+    expect(chips[0].classes()).toContain('chip--back')
+    expect(chips[1].text()).toContain('本组全部')
+    expect(chips[2].text()).toContain('Linux 基础')
   })
 
   it('分类 Tab 显示题量角标', async () => {
     const { wrapper } = await mountBank()
-    expect(categoryTab(wrapper, 'Linux 基础').text()).toContain('2')
+    const tab = await categoryTab(wrapper, 'Linux 基础')
+    expect(tab.text()).toContain('2')
   })
 
   it('频率筛选含重置按钮（有筛选时）', async () => {
@@ -115,7 +184,8 @@ describe('题库页 · URL 筛选态', () => {
   it('URL 带分类时只显示该分类', async () => {
     const { wrapper } = await mountBank({ category: 'Linux 基础' })
     expect(wrapper.findAll('.qcard')).toHaveLength(2)
-    expect(wrapper.text()).toContain('筛选出 2 题')
+    // v8：题数只说一次，就在搜索行右端（"共 N 题" / "N 题"）
+    expect(wrapper.find('.search__count').text()).toBe('2 题')
   })
 
   it('URL 带关键词时过滤', async () => {
@@ -130,21 +200,36 @@ describe('题库页 · URL 筛选态', () => {
 
   it('点击分类写入 URL', async () => {
     const { wrapper, router } = await mountBank()
-    await categoryTab(wrapper, 'Linux 基础').trigger('click')
+    const tab = await categoryTab(wrapper, 'Linux 基础')
+    await tab.trigger('click')
     await new Promise((r) => setTimeout(r, 10))
     expect(router.currentRoute.value.query.category).toBe('Linux 基础')
   })
 
   it('再次点击同一分类可取消筛选', async () => {
     const { wrapper, router } = await mountBank({ category: 'Linux 基础' })
-    await categoryTab(wrapper, 'Linux 基础').trigger('click')
+    // 进来时已带分类 → 展开后网格应已定位到它所在的组
+    await openCats(wrapper)
+    expect(railActive(wrapper, '基础与网络')).toBe(true)
+    const tab = await categoryTab(wrapper, 'Linux 基础')
+    await tab.trigger('click')
     await new Promise((r) => setTimeout(r, 10))
     expect(router.currentRoute.value.query.category).toBeUndefined()
   })
 
-  it('点击「全部」清空分类但保留关键词', async () => {
+  it('点击「本组全部」清空分类但保留关键词', async () => {
     const { wrapper, router } = await mountBank({ category: 'MySQL', q: 'mysql' })
-    await wrapper.findAll('nav[aria-label="分类筛选"] .chip')[0].trigger('click')
+    /**
+     * 「本组全部」= 二级分类第一项，作用等同于原来的「全部」：
+     * 清掉具体分类、但保留组（以及其它筛选条件）。
+     */
+    await openCats(wrapper)
+    // 按内容找，不按位置 —— 首位现在是「←」返回键
+    const allChip = wrapper
+      .findAll('.fbar__group--sub .chip')
+      .find((c) => c.text().includes('本组全部'))
+    expect(allChip, '找不到「本组全部」').toBeTruthy()
+    await allChip.trigger('click')
     await new Promise((r) => setTimeout(r, 10))
     expect(router.currentRoute.value.query.category).toBeUndefined()
     expect(router.currentRoute.value.query.q).toBe('mysql')

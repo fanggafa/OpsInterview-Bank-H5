@@ -184,12 +184,13 @@ ops-interview-h5/
 | `installGuide.js` | 安装引导。**两个入口**：`installGuideAll()` 给设置页列出全部平台（`{ current, installed, groups }`）；`installGuide()` / `installSteps()` 供单平台查询。含 iPadOS 伪装 macOS 的处理 |
 | `pinch.js` | 看图缩放（双指 + 滚轮） |
 | `gestures.js` | 滑动手势判定（轴锁定 + 阈值 + 速度）。**含横滚区分流**：起点落在 `.js-scroll-x` 容器内且内容超宽时，由脚本同步 `scrollLeft`、不切题（`SCROLL_X_CLASS` 标记被 CSS 与手势层共用）。刷题页的题号条（`.qstrip`）也带这个类 —— 条子上横拖是滚条子，不是切题。**另导出 `attachDragScroll()`**：给横滚容器补「鼠标拖动滚动」（原生只给触摸与触控板，鼠标拖不动），并吞掉拖动后那次 `click`，详见下文「横滚容器要自己实现鼠标拖动」 |
+| `scroll.js` | 回到顶部（兼容测试环境） |
+| `categoryGroups.js` | 把 33 个平铺分类在**展示层**收敛成 9 个知识域（题库页 3×3 网格用）。**纯展示**：不改 `questions.json` 的 `category`、不改 id、不改 `CATEGORIES` 顺序，所以收藏与进度不受影响。新增分类必须归入某个组，`tests/categoryGroups.test.js` 会守着 |
 
 > **`CATEGORIES` 是分类顺序的唯一真相源**（业务优先级，非字母序）。
 > 凡是要列「所有分类」的地方，都必须按它排序 —— 题库页筛选、我的页掌握度图表、
 > 首页与设置页的分类相关展示、`groupByCategory` 的分组顺序都遵守这条。
 > **不要**按题库遍历顺序或 id 顺序排，那会让同一批分类在两个页面上排列不同。
-| `scroll.js` | 回到顶部（兼容测试环境） |
 
 ## 图解的异步加载（首屏性能，别改回同步 import）
 

@@ -88,74 +88,57 @@ describe('布局回归 · 题号宽度自适应', () => {
   })
 })
 
-describe('布局回归 · 题库顶部两条栏等高对齐', () => {
+describe('布局回归 · 题库搜索行只占一行', () => {
   /**
    * 用户反馈：「这图标和文字都对齐一下，应该是一样高的边框吧，
    * 那就文字图标大小也统一」。
    *
-   * 早先搜索框 38px、筛选栏 34px，两条紧贴的栏差 4px；
+   * v6 是「搜索框 38px」+「筛选栏 34px」两条紧贴的栏，差 4px；
    * 图标一个 18px、一个 14px（还是内联 width 写死的）。
-   * 摆在一起像两块没对齐的拼图。
+   * v8 把两条合成一行，等高这件事从「两条要对齐」变成「只有一条」——
+   * 但仍要守住：图标尺寸只由 CSS 决定、全部 16px、display:block。
    */
   const bank = () => read('src/views/BankView.vue')
 
-  it('搜索框与筛选摘要**等高**', () => {
+  it('搜索与筛选**合成同一行**，不再有独立的 .search 盒子', () => {
     const src = bank()
-    const search = styleBlock(src, '.search')
-    const filters = styleBlock(src, '.bank-filters__summary')
-    expect(search, '缺少 .search 样式').toBeTruthy()
-    expect(filters, '缺少 .bank-filters__summary 样式').toBeTruthy()
-
-    const hOf = (block) => {
-      const m = block.match(/height:\s*(\d+)px/)
-      return m ? Number(m[1]) : null
-    }
-    expect(hOf(search), '搜索框没有显式高度').not.toBeNull()
-    expect(hOf(filters), '筛选摘要没有显式高度').not.toBeNull()
-    expect(hOf(filters), '两条栏高度必须一致').toBe(hOf(search))
+    expect(styleBlock(src, '.search'), '旧的独立搜索卡已删除').toBeFalsy()
+    const head = styleBlock(src, '.fbar__head')
+    expect(head, '缺少 .fbar__head 样式').toBeTruthy()
+    expect(head).toMatch(/height:\s*38px/)
   })
 
-  it('两栏图标同为 16px，且尺寸只由 CSS 决定', () => {
+  it('行内图标统一 16px，且尺寸只由 CSS 决定', () => {
     const src = bank()
     const searchIcon = styleBlock(src, '.search__icon')
     expect(searchIcon).toMatch(/width:\s*16px/)
     expect(searchIcon).toMatch(/height:\s*16px/)
 
-    // 筛选图标没有独立类样式，尺寸挂在父级的 svg 选择器上
-    expect(src).toMatch(/\.bank-filters__icon svg\s*\{[^}]*width:\s*16px/)
-    expect(src).toMatch(/\.bank-filters__icon svg\s*\{[^}]*height:\s*16px/)
-
-    // 箭头也统一到 16px，避免第三个尺寸
-    const chev = styleBlock(src, '.bank-filters__chev')
+    const chev = styleBlock(src, '.fbar__chev')
     expect(chev).toMatch(/width:\s*16px/)
+    expect(chev).toMatch(/height:\s*16px/)
   })
 
-  it('两条栏的图标不在 HTML 里写死尺寸（改 CSS 一处即可）', () => {
+  it('行内图标不在 HTML 里写死尺寸（改 CSS 一处即可）', () => {
     const src = bank()
     /**
-     * 只约束本次改动的三个图标：搜索图标、筛选图标、筛选箭头。
+     * 只约束本行的两个图标：搜索图标、开合箭头。
      * 页面里还有别的 svg（清空按钮、面板内各组的小图标），
      * 它们各有各的尺寸语境，不在本回归的范围内。
      */
-    const iconTags = src.match(/<svg[^>]*class="[^"]*(?:search__icon|bank-filters__chev)[^"]*"[^>]*>/g) || []
-    expect(iconTags.length, '没找到带 class 的栏内图标').toBeGreaterThan(0)
+    const iconTags = src.match(/<svg[^>]*class="[^"]*(?:search__icon|fbar__chev)[^"]*"[^>]*>/g) || []
+    expect(iconTags.length, '没找到带 class 的行内图标').toBeGreaterThan(0)
     for (const t of iconTags) {
       // (?<![-\w]) 排除 stroke-width 这类带前缀的属性
       expect(t, `图标写死了尺寸，CSS 就管不到它了：${t}`).not.toMatch(/(?<![-\w])width="\d+"/)
       expect(t, `图标写死了尺寸，CSS 就管不到它了：${t}`).not.toMatch(/(?<![-\w])height="\d+"/)
     }
-
-    // 筛选图标是父级 span 包 svg 的结构，同样不能写死
-    const filterIconBlock = src.match(/<span class="bank-filters__icon"[\s\S]{0,300}?<\/span>/)?.[0]
-    expect(filterIconBlock, '没找到 .bank-filters__icon 结构').toBeTruthy()
-    expect(filterIconBlock, '筛选图标写死了尺寸').not.toMatch(/(?<![-\w])width="\d+"/)
   })
 
   it('图标用 display:block 消掉 SVG 基线间隙，才能与文字真正居中', () => {
     const src = bank()
     expect(styleBlock(src, '.search__icon')).toMatch(/display:\s*block/)
-    expect(styleBlock(src, '.bank-filters__chev')).toMatch(/display:\s*block/)
-    expect(src).toMatch(/\.bank-filters__icon svg\s*\{[^}]*display:\s*block/)
+    expect(styleBlock(src, '.fbar__chev')).toMatch(/display:\s*block/)
   })
 })
 

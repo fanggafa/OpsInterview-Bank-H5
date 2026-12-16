@@ -193,8 +193,23 @@ describe('题库页 · 分页边界', () => {
 
   it('切换分类后回到第 1 页（分页不残留）', async () => {
     const { wrapper, router } = await mountView(BankView, '/bank', { page: '3' })
-    const allTab = wrapper.findAll('nav[aria-label="分类筛选"] .chip')[0]
-    await allTab.trigger('click')
+    /**
+     * 面板默认收起，展开后是 3×3 知识域网格。
+     *
+     * 这里点某个域的「本组全部」——它清掉具体分类但保留组，
+     * 同样会触发 pushState → 页码必须重置为 1。
+     */
+    await wrapper.find('.fbar__head').trigger('click')
+    await flushPromises()
+    const cell = wrapper.findAll('.fbar__cell')[0]
+    await cell.trigger('click')
+    await flushPromises()
+    // 按内容找，不按位置 —— 首位现在是「←」返回键
+    const allChip = wrapper
+      .findAll('.fbar__group--sub .chip')
+      .find((c) => c.text().includes('本组全部'))
+    expect(allChip, '找不到「本组全部」').toBeTruthy()
+    await allChip.trigger('click')
     await flushPromises()
     expect(router.currentRoute.value.query.page).toBeUndefined()
   })

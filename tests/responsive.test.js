@@ -376,17 +376,22 @@ describe('响应式 · 单列密度（矮屏一屏看几题）', () => {
     const block = BANK.slice(idx, BANK.indexOf('大屏（≥900px）题库列表改', idx))
 
     expect(block, '页头应压到 40px').toMatch(/\.header\s*\{[^}]*height:\s*40px/)
-    expect(block, '搜索框应压到 32px').toMatch(/\.search\s*\{[^}]*height:\s*32px/)
-    expect(block, '筛选栏应压到 32px').toMatch(/\.bank-filters\s*\{[^}]*height:\s*32px/)
+    /**
+     * v8 把搜索框与筛选摘要合成同一行后，这里只剩一个高度要压：
+     * 38 → 32。它同时是输入框与筛选入口，32px 是输入框可用下限。
+     */
+    expect(block, '搜索行应压到 32px').toMatch(/\.fbar__head\s*\{[^}]*height:\s*32px/)
+    // 旧的独立搜索卡已删除，这里不该再出现 .search 规则
+    expect(block, '旧的 .search 卡片应已删除').not.toMatch(/\.search\s*\{/)
 
     /**
-     * 下限守卫：40px 页头 / 32px 输入框都还能点中，再小就违反触摸规范。
+     * 下限守卫：40px 页头 / 32px 搜索行都还能点中，再小就违反触摸规范。
      * 这条防的是「为了塞题一路压到 28px」。
      */
     const hdr = Number(block.match(/\.header\s*\{[^}]*height:\s*(\d+)px/)[1])
     expect(hdr, '页头不该低于 36px').toBeGreaterThanOrEqual(36)
-    const search = Number(block.match(/\.search\s*\{[^}]*height:\s*(\d+)px/)[1])
-    expect(search, '搜索框不该低于 32px').toBeGreaterThanOrEqual(32)
+    const row = Number(block.match(/\.fbar__head\s*\{[^}]*height:\s*(\d+)px/)[1])
+    expect(row, '搜索行不该低于 32px').toBeGreaterThanOrEqual(32)
   })
 
   it('压缩档不许动字号', () => {
@@ -707,5 +712,33 @@ describe('响应式 · 题干两行封顶（按行截断，不按字数）', () 
     expect(CARD, '高亮应基于 summary').toMatch(
       /highlightSegments\(\s*summary\.value\s*,\s*props\.keyword\s*\)/,
     )
+  })
+})
+
+describe('无障碍 · 全局动画降级', () => {
+  it('styles.css 必须有 prefers-reduced-motion 归零块', () => {
+    /**
+     * 系统开启「减少动态效果」时，全站的 transition / animation 都要归零。
+     *
+     * 这条曾经**悄悄消失过**：移除 `.chip-grid` 家族时按行范围删除，
+     * 把紧邻的这块一起带走了，而 1704 条测试一条都没红 ——
+     * 因为它不体现在任何断言里，只体现在用户的系统设置里。
+     *
+     * 归零用 0.001ms 而不是 0：部分浏览器把 0 当作「未声明」，
+     * 仍走默认时长，所以要留一个趋近于零的值 + !important。
+     */
+    expect(STYLES, '全局 prefers-reduced-motion 块被删了').toMatch(
+      /@media\s*\(prefers-reduced-motion:\s*reduce\)/,
+    )
+
+    // 通配选择器必须覆盖伪元素，否则 ::before/::after 的动画还在跑
+    const block =
+      /@media\s*\(prefers-reduced-motion:\s*reduce\)\s*\{([\s\S]*?)\n\}/.exec(STYLES)
+    expect(block, '块写在了但取不到内容，检查格式').not.toBeNull()
+    const body = block[1]
+    expect(body, '缺少 *, *::before, *::after 通配').toMatch(/\*::before/)
+    expect(body, '缺少 *, *::before, *::after 通配').toMatch(/\*::after/)
+    expect(body, 'transition 没归零').toMatch(/transition-duration:\s*0\.001ms\s*!important/)
+    expect(body, 'animation 没归零').toMatch(/animation-duration:\s*0\.001ms\s*!important/)
   })
 })
