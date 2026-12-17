@@ -76,6 +76,17 @@ describe('分类胶囊不再溢出', () => {
     expect(bankView).toMatch(/\.chip__label\s*\{[^}]*min-width:\s*0/)
     // 计数：不能被压缩掉
     expect(bankView).toMatch(/\.chip__count\s*\{[^}]*flex-shrink:\s*0/)
+
+    /**
+     * 计数与分类名之间要有看得出的间隔（2026-12 改，用户反馈
+     * 「分类名和数字没间隔」）。
+     *
+     * 原先 3px：在 10px 的数字旁几乎分辨不出边界，截图里
+     * 「自动化与配置管理133」连成一串。这里锁 5px，防止有人改回去。
+     */
+    const count = bankView.match(/\.chip__count\s*\{[^}]*\}/)
+    expect(count, '找不到 .chip__count').toBeTruthy()
+    expect(count[0], '计数与分类名之间至少留 5px').toMatch(/margin-left:\s*5px/)
   })
 
   it('网格格子里的组名同样可省略，不让长组名撑破格子', () => {

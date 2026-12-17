@@ -154,13 +154,13 @@ describe('题库页 · 渲染', () => {
     // 未选组时二级分类区不渲染
     expect(wrapper.find('.fbar__group--sub').exists()).toBe(false)
 
-    // 点开「基础与网络」后，二级分类 = 「←」返回键 + 本组全部 + Linux 基础
+    // 点开「基础与网络」后，二级分类 = 本组全部 + Linux 基础 + 「←」返回键（行尾）
     await categoryTab(wrapper, 'Linux 基础')
     const chips = wrapper.findAll('.fbar__group--sub .chip')
     expect(chips).toHaveLength(3)
-    expect(chips[0].classes()).toContain('chip--back')
-    expect(chips[1].text()).toContain('本组全部')
-    expect(chips[2].text()).toContain('Linux 基础')
+    expect(chips[chips.length - 1].classes()).toContain('chip--back')
+    expect(chips[0].text()).toContain('本组全部')
+    expect(chips[1].text()).toContain('Linux 基础')
   })
 
   it('分类 Tab 显示题量角标', async () => {
