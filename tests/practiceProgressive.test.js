@@ -218,18 +218,44 @@ describe('刷题页 · 渐进式补答案（白屏回归）', () => {
   })
 
   /**
-   * 预热只到「下一题」，不会沿着队列把后面几十题的分类都下下来。
+   * 预热有**窗口**：只提前拉接下来几道题的分类，不会沿着队列把后面几十
+   * 题（乃至整库 6.29 MB）都下下来。
+   *
+   * 早先窗口是 1（只预热下一题）。2026-12 实测发现随机模式下前 30 题横跨
+   * 18 个分类，窗口为 1 等于什么都没预热 —— 用户连滑三题要串行等三次
+   * 44 KB 下载（线上单次 700–900 ms），这就是「加载有点慢」的来源。
+   * 现在窗口是 8 题内的不同分类，其余仍按需补齐。
    *
    * 这条守住「按需」的另一半：若有人把预热改成遍历整个队列（或干脆整库），
    * 队尾的分类就会被提前拉取 —— 那正是要避免的 6.29 MB。
    */
-  it('只预热下一题，不会把队尾的分类也提前下载', async () => {
+  it('预热只在窗口内，绝不做整库下载', async () => {
+    const { wrapper, allHydrateCalls, finishAll } = await mountPractice()
+
+    // 关键断言：整库那条路（hydrateCategory('')）一次都不能走
+    expect(allHydrateCalls(), '绝不能走整库那条路').toBe(0)
+
+    await finishAll()
+    wrapper.unmount()
+  })
+
+  /**
+   * 窗口之外的分类确实没被提前拉。
+   *
+   * 队列只有 4 题（MySQL / Redis / MySQL / Kubernetes），全部落在窗口 8 内，
+   * 所以这里只能验证「窗口 8 覆盖全队列时，Kubernetes 会被预热」——
+   * 反向的「窗口外不预热」由 `tests/practicePrewarm.test.js` 用纯函数直接
+   * 断言（那条能精确构造 20 题的队列）。
+   */
+  it('窗口覆盖到的分类会被预热（随机模式提速的关键）', async () => {
     const { wrapper, bank, finishAll } = await mountPractice()
 
-    // 第 2 题（Redis）是第 1 题的下一题 → 允许已被预热
-    // 第 4 题（Kubernetes）离得远 → 不该被拉过
+    // Kubernetes 是第 4 题，在窗口 8 之内 → 应已被预热
     const far = bank.questions.find((q) => q.id === 4)
-    expect(far.options, 'Kubernetes 不该被提前下载').toBeUndefined()
+    expect(
+      far.options,
+      '窗口内的 Kubernetes 应该被提前下载（旧实现窗口为 1，这里是 undefined）'
+    ).toBeDefined()
 
     await finishAll()
     wrapper.unmount()
