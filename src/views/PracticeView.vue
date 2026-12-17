@@ -100,6 +100,24 @@ const retryHint = computed(() => buildRetryHint(bank))
 const isSpecial = computed(() => route.query.special === '1')
 
 /**
+ * 是否显示题号条。
+ *
+ * 题号条是**卷子级**的控件：它的价值在「一屏装不下的一场题里跳来跳去」。
+ * 只有两种模式符合：
+ * - 考试卷（`isDrill`，每日一刷 / 每日复习）：25–30 题一场，交卷前要回看、要改；
+ * - 专项模式（`isSpecial`）：一次过完一个分类，题量大，跳题有用。
+ *
+ * 普通刷题/背题不看：那里的语义就是「一题一题往下走」，横向滑一下
+ * 就到下一题了，头顶再挂一条要与题干抢注意力的格子反而添乱。
+ *
+ * 这是修回 `6e1837e` 的越界：那次为考试卷加入题号条时，
+ * 直接渲染在 `v-else-if="current"` 里，没加模式守卫 ——
+ * 于是普通刷题也长出了一条，用户原话「题号之前也是考试页做的，
+ * 怎么也弄到刷题来了？专项模式用题号倒是符合使用场景」。
+ */
+const showStrip = computed(() => isDrill.value || isSpecial.value)
+
+/**
  * 队列顺序（顺序 / 随机）。
  *
  * 专项模式与普通刷题共用这一组开关，所以这里**不再对 special 做特判**。
@@ -1419,8 +1437,25 @@ function onSelect(key) {
     selected.value = toggleOption(selected.value, key)
     return
   }
-  // 单选：直接覆盖，`answerSingle` 负责归一化成单元素数组
-  selected.value = answerSingle(q, key).selected
+  /**
+   * 单选：点选即判定，不停在「已选等提交」这一步。
+   *
+   * ## 这是修回 v1.11.11 之前的回归
+   *
+   * 初版的单选就是「点一下立刻出对错」。`6e1837e`（考试页题号条那次）
+   * 为了让考试卷「选中即落笔、不判定」，把这一段改写成统一的
+   * `selected.value = answerSingle(...)`，**顺带把普通刷题的单选也
+   * 变成了「先选 → 再点提交答案」**。那次改动本意只动考试卷，
+   * 却改了普通刷题与专项模式共用的这一段。
+   *
+   * 单选只有一次点击机会，选完就已经表达了全部意图；再要求按一次
+   * 「提交答案」是多余的一步，也不符合用户「点击选项作答」的预期。
+   * 多选题必须留「提交答案」（要选好几个），那支按钮因此只在
+   * `multiple` 时渲染。
+   */
+  const res = answerSingle(q, key)
+  selected.value = res.selected
+  commitResult(res.passed)
 }
 
 /**
@@ -1726,14 +1761,19 @@ function onKeydown(e) {
     continueNext()
   } else if (e.key === 'Enter' && !submitted.value) {
     /**
-     * Enter 提交对**单选也生效**（2026-12）。
+     * Enter 提交**只对多选题有意义**。
      *
-     * 单选改成「先选后提交」之后，键盘流也需要一个确认键 ——
-     * 否则选中 A 之后只能去点底部的按钮，纯键盘用户被卡住。
-     * 多选原有行为不变。
+     * 单选已经回到「按 A-D 就判定」（见 `onSelect`），选中即作答，
+     * 没有待确认的状态，按 Enter 自然什么都不用做。
+     *
+     * 曾经这里写着「单选改成先选后提交之后，键盘流也需要一个确认键」——
+     * 那是 `6e1837e` 引入的回归带来的补丁：因为单选被改成了先选后提交，
+     * 才不得不补一个 Enter。单选判定改回即时之后，这个补丁也跟着不需要了。
      */
-    e.preventDefault()
-    submitAnswer()
+    if (multiple.value) {
+      e.preventDefault()
+      submitAnswer()
+    }
   } else if (e.key === 'ArrowRight' && submitted.value) {
     e.preventDefault()
     continueNext()
@@ -3111,6 +3151,7 @@ const emptyDesc = computed(() => {
         因此不会再有「只显示半个」的格子。没有实测值时退回 CSS 里的默认值。
       -->
       <div
+        v-if="showStrip"
         ref="stripBarRef"
         class="qstrip-wrap"
         :style="{
@@ -3468,13 +3509,16 @@ const emptyDesc = computed(() => {
         </template>
         <template v-else>
           <!--
-            普通刷题：单选与多选共用「先选 → 提交」这一支按钮。
-            - 没选任何项：置灰
-            - 选了：`提交答案（已选 N）`
-            - 已判定：同一位置换成「下一题 →」/「完成本轮」
+            普通刷题 / 专项模式：**单选点选即判定**，所以这里没有「提交答案」；
+            只有多选题需要这一支（要凑齐几个选项才表达完整意图）。
+
+            这是修回 `6e1837e` 的回归：那次把 `v-if="multiple && !submitted"`
+            改成了 `v-if="!submitted"`，单选于是也长出「提交答案」，
+            与「点击选项作答」的预期冲突。单选走 onSelect → commitResult，
+            提交后同样落到下面这支「下一题 → / 完成本轮」。
           -->
           <button
-            v-if="!submitted"
+            v-if="multiple && !submitted"
             class="btn btn--primary actions__submit"
             :disabled="!selected.length || optionsPending"
             @click="submitAnswer"
