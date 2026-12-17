@@ -678,7 +678,14 @@ const statusText = computed(() => {
 
 /* 解析 */
 .explain {
-  margin-top: 10px;
+  /**
+   * 12px：与上面 `.result`（回答错误横幅）的 `margin-top: 12px` 对齐。
+   *
+   * 第一版改成 16px，比横幅自己的上间距还大，用户看出「现在有太远了，
+   * 跟上面那个间距一样不就好了」。横幅上下等距才像一条独立分隔，
+   * 而不是上紧下松。
+   */
+  margin-top: 12px;
   padding: 10px 12px;
   background: var(--c-bg);
   border-radius: var(--radius-sm);

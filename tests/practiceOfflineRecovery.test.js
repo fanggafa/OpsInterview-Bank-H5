@@ -131,6 +131,33 @@ async function settle(wrapper) {
   await wrapper.vm.$nextTick()
 }
 
+/**
+ * 轮询等待某个条件成立，超时则返回 false。
+ *
+ * ## 为什么不能用「睡固定时长」
+ *
+ * 这里最初写的是 `await new Promise(r => setTimeout(r, 1200))` —— 等 1.2 秒
+ * 让退避冷却（首档 1 秒）过去。本地一直是绿的，**CI 上红了**：
+ *
+ *   AssertionError: 冷却结束后按钮必须可点
+ *   expected 'undefined' to be 'undefined'  // 实际收到 ''
+ *
+ * 冷却没走完，按钮还是 disabled。原因是冷却靠 `setInterval`（250ms 步长）
+ * 递减，而 CI 机器负载高、定时器被推迟，1.2 秒并不保证已经跳完那几拍。
+ *
+ * 教训：**测「一段时间之后会发生的事」，不能睡固定时长**。睡多久都只是
+ * 赌机器够快 —— 本地快就绿，CI 慢就红，而这种红会消耗对测试的信任。
+ * 正确做法是轮询到条件成立为止，只给一个足够宽的上限兜底。
+ */
+async function waitUntil(predicate, { timeout = 5000, step = 50 } = {}) {
+  const started = Date.now()
+  while (Date.now() - started < timeout) {
+    if (predicate()) return true
+    await new Promise((r) => setTimeout(r, step))
+  }
+  return predicate()
+}
+
 beforeEach(() => {
   localStorage.clear()
   sessionStorage.clear()
@@ -169,7 +196,7 @@ describe('场景 B · 断网后恢复', () => {
    */
   it('恢复网络、冷却结束后点重试：题卡出来且选项补齐', async () => {
     fetchIndexShouldFail = true
-    const { wrapper } = await mountPractice()
+    const { wrapper, bank } = await mountPractice()
     await settle(wrapper)
     expect(wrapper.text()).toContain('题库加载失败')
 
@@ -177,8 +204,9 @@ describe('场景 B · 断网后恢复', () => {
     fetchIndexShouldFail = false
     offline = false
 
-    // 等过退避冷却（首档 1 秒）
-    await new Promise((r) => setTimeout(r, 1200))
+    // 等过退避冷却（首档 1 秒）—— 轮询而不是睡固定时长，见 waitUntil 注释
+    const cooled = await waitUntil(() => !bank.inCooldown)
+    expect(cooled, '冷却应在上限内自动解除').toBe(true)
     await settle(wrapper)
 
     // 点错误态里的「重试」按钮

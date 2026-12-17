@@ -777,6 +777,17 @@ ul {
   min-height: 0;
 }
 .answer__body {
+  /**
+   * 10px：与详情页 `.explain` 一致，也与上面「回答正确/错误」横幅的
+   * `margin-top: 10px` 对齐。
+   *
+   * 这块上面紧挨着的是「✓ 回答正确 / ✕ 回答错误」那条**带底色的横幅**。
+   * 早先刷题页里有一条更具体的 `.qcard-p__scroll .answer__body { margin-top: 0 }`
+   * 把它重置成 0，两个色块直接贴在一起，用户反馈「太近」。
+   *
+   * 修的时候一度取 16px，结果「上面 10、下面 16」上紧下松，用户又说
+   * 「现在有太远了，跟上面那个间距一样不就好了」——**对称比绝对数值更重要**。
+   */
   margin-top: 10px;
   padding: 11px 12px;
   background: var(--c-answer-bg);
