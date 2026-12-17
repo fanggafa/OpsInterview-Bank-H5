@@ -254,12 +254,55 @@ studyStore（records / favorites / progress）→ localStorage
 | 题目详情 | `loadIndex()` + `hydrateCategory(该题分类)` | 索引 + 1 个分片 |
 | 刷题 / 复习（指定分类） | 同上 | 索引 + 1 个分片 |
 | 刷题（全部分类，**按需**） | `loadIndex()` → `build()` → `hydrateCategory(当前题分类)` | 索引 + 1 个分片（+下一题预热） |
-| 复习赛（错题/薄弱/每日一刷） | `loadIndex()` + `hydrateCategory(题池分类)` | 索引 + 相关分片 |
+| 复习赛（错题/薄弱/每日一刷） | `loadIndex()` + `hydrateAll({force:true})` | 索引 + 全部分片 |
 
 `hydrateCategory` 有守卫：题目已带 `answer` 字段时不再请求分片
 （这让测试直接注入 fixture 的模式继续有效）。
 
-**「全部分类」不再等于「拉全部分片」（2026-12）**
+**两个入口，不再用空串表达「全库」（2026-12 变更）**
+
+| 方法 | 语义 | 代价 |
+|---|---|---|
+| `hydrateCategory(cat)` | 只补**一个**分类 | 约 220 KB |
+| `hydrateAll({ force: true })` | 补**全部**分类 | 28 个分片 / 6.29 MB |
+
+早先 `hydrateCategory('')` 用**空字符串**表示「全部分类」。差别在调用点
+完全看不出来 —— `hydrateCategory(category || '')` 里那个 `|| ''` 一旦命中
+空值，代价从 220 KB 跳到 6.29 MB。它已经造成两次加载事故（全量 `load()`
+和刷题白屏），所以现在：
+
+- `hydrateCategory('')` **直接抛错**，误用在开发期就暴露
+- `hydrateAll()` 默认拒绝执行，必须显式 `{ force: true }` ——
+  让每一处 6.29 MB 的下载都在代码里看得见
+
+**并发写入必须串行化（2026-12 修）**
+
+渐进式加载会让多个分类同时在路上（当前题 / 预热下一题 / 跳题时
+`watch(current)`），而 `hydrateAnswers()` 是拿「调用那一刻的 questions
+快照」去合并的。早先直接 `questions.value = merged` 整体覆盖，于是
+**先完成的分类被后完成那次的旧快照抹掉**，表现为选项倒退回
+「正在加载选项…」（实测 `Redis 最终: 丢失 | MySQL 最终: 还在`）。
+
+现在两层处理：
+
+1. **网络请求在锁外** —— 分类之间保持并行，不把 6.29 MB 的下载串行化
+2. **写回进同一条队列**（`serialize()`），并以**当前**数组为基准合并
+   （`mergeInto()`），已有答案的题一律不降级
+
+`loadIndex()` / `load()` 的写入也走同一条队列，且索引重载会按 id
+保留已补好的答案字段 —— 否则点一次「重试」就把答案全抹了。
+
+**`fullLoaded` 按实际结果判定，不再无条件置真**
+
+`hydrateAnswers()` 对拿不到答案的行是**静默跳过**的（`if (!ans) return row`），
+分片失败/超时会留下空洞。早先无条件 `fullLoaded = true`，那些题此后
+**永远补不回来** —— 因为所有入口都被 `if (fullLoaded) return` 挡掉。
+现在改为「真的每题都有答案」才算全量，有空洞就还能再补。
+
+回归测试：`tests/bankHydrateRace.test.js`（8 例，每条都做过变异验证 ——
+即把修复回退后确认测试会失败）。
+
+**「全部分类」不再等于「拉全部分片」**
 
 早先全库刷题走 `hydrateCategory('')`，语义是补齐全部分类 ——
 也就是进答题就要下完 **28 个分片、6.29 MB**，期间题卡被骨架屏挡住。
