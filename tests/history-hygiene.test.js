@@ -138,3 +138,130 @@ describe('导航历史不被污染', () => {
     expect(tpl).toMatch(/@click="exitFromResult"/)
   })
 })
+
+/**
+ * 「选择练习方式 → 开始答题」必须**压一层历史**。
+ *
+ * ## 用户反馈（2026-12）
+ *
+ * 「刷题页不管进什么模式，因为 tabbar 在，只有一返回就回到桌面去了，这是 bug」。
+ *
+ * ## 根因：历史栈只有一层
+ *
+ * 底部四个 tab 各自用 `replace` 切（同级切换，刻意不压历史 —— 见上面那组守卫）。
+ * 于是用户点「刷题」tab 进来时，栈里就只有 `/practice` 一条：
+ * `history.length === 1`，没有任何可退回的条目。
+ *
+ * 此时从选择页点「做题模式」若仍然是 `replace`，栈**依然只有一层**。
+ * 按返回（页内箭头 / 安卓物理返回 / 侧滑手势）就是「无路可退」——
+ * 浏览器 / WebView 于是把整个应用弹掉，用户看到的就是「回到桌面」。
+ *
+ * ## 修法
+ *
+ * 把「选择页 → 答题」当成**进入下一层**，用 `push` 压一层：
+ * 栈变成 `["/practice", "/practice?started=1"]`，返回就落回「选择练习方式」。
+ * 这与 `resolveBackAction` 的既定原则一致：同级切换不压历史，进入下一层要压。
+ *
+ * **绝不能靠把 TabBar 改成 push 来修** —— 那会让四个 tab 越切越深，
+ * 重现上面的「赛博鬼打墙」。所以这组断言和上面那组必须同时成立。
+ *
+ * 这些行为在 jsdom 里测不出来（`history.length` 在 jsdom 中不可靠），
+ * 只能对源码断言。
+ */
+describe('选择练习方式 → 答题要压一层历史，返回才落回选择页', () => {
+  const read = (p) => readFileSync(resolve(process.cwd(), p), 'utf8')
+
+  it('startStudy 用 push 进入答题态', () => {
+    const src = read('src/views/PracticeView.vue')
+    const fn = src.match(/function startStudy\(next\)[\s\S]*?\n\}/)
+    expect(fn, 'startStudy 找不到').toBeTruthy()
+
+    // 必须把 started=1 写进 URL，且是 push（压一层）
+    expect(fn[0]).toMatch(/router\.push\(\{\s*path:\s*'\/practice'/)
+    expect(fn[0]).toMatch(/started:\s*'1'/)
+    // 不能退回 replace —— 那会让历史栈只剩一层，返回直接退出 App
+    expect(
+      fn[0],
+      'startStudy 不能用 replace：历史栈只有一层时，返回会把整个 App 弹掉（回到桌面）',
+    ).not.toMatch(/router\.replace\(\{\s*path:\s*'\/practice'/)
+  })
+
+  it('startSpecial（专项模式）同样用 push', () => {
+    const src = read('src/views/PracticeView.vue')
+    const fn = src.match(/function startSpecial\(name\)[\s\S]*?\n\}/)
+    expect(fn, 'startSpecial 找不到').toBeTruthy()
+
+    expect(fn[0]).toMatch(/router\.push\(/)
+    expect(fn[0]).toMatch(/started:\s*'1'/)
+    expect(
+      fn[0],
+      'startSpecial 不能用 replace：理由同 startStudy',
+    ).not.toMatch(/router\.replace\(/)
+  })
+
+  /**
+   * `doExit()`（退回选择页）必须**真退一步**，而不是原地 replace。
+   *
+   * 「选择页 → 答题」push 之后，栈是 `["/practice", "/practice?started=1"]`。
+   * 若退出仍硬 replace，栈就变成 `["/practice", "/practice"]` —
+   * 两条一模一样的记录，用户再按一次设备返回「退了一步」却还是选择页，
+   * 看起来像返回键坏了。
+   *
+   * 所以普通刷题那一支要经 `resolveBackAction` 判断：来路确实是 `/practice`
+   * 才 `back()`，否则才 replace 补位（例如从外部链接冷启动进来）。
+   */
+  it('doExit 退回选择页时优先真·退一步（back），不是原地 replace', () => {
+    const src = read('src/views/PracticeView.vue')
+    const fn = src.match(/function doExit\(\)[\s\S]*?\n\}/)
+    expect(fn, 'doExit 找不到').toBeTruthy()
+
+    expect(
+      fn[0],
+      'doExit 要用 resolveBackAction 判断能不能真退一步',
+    ).toMatch(/resolveBackAction\('\/practice'/)
+    expect(fn[0], 'doExit 要有 router.back() 分支').toMatch(/router\.back\(\)/)
+    // 复习赛那一支保持 replace('/', )（另一个坑，见上一组用例）
+    expect(fn[0]).toMatch(/router\.replace\('\/'\)/)
+  })
+
+  /**
+   * 反向守卫：TabBar 必须**继续**用 replace。
+   *
+   * 这一条和上面的 push 是配套的。如果为了修「返回退出 App」而把 TabBar
+   * 改成 push，四个 tab 越切越深，历史栈 2→6，「赛博鬼打墙」立刻复发。
+   */
+  it('TabBar 不能被顺手改成 push（否则鬼打墙复发）', () => {
+    const src = read('src/components/TabBar.vue')
+    expect(src).toMatch(/<router-link[\s\S]{0,300}?\breplace\b/)
+    expect(
+      src,
+      'TabBar 切 tab 是同级切换，压历史会让四个 tab 越切越深',
+    ).not.toMatch(/<router-link[\s\S]{0,300}?\bpush\b/)
+  })
+
+  /**
+   * URL 里的 `started` 掉了 → 界面必须回到选择页。
+   *
+   * push 之后按返回会**弹掉栈顶**，但 Vue Router 对同一个组件的两次导航
+   * 不会重新挂载（`/practice` → `/practice` 走复用），`onMounted` 不再执行 ——
+   * 而 `started` 是内存里的 ref，还是 true。
+   *
+   * 结果是历史回退了、界面却仍停在题卡上，看起来「返回没反应」，
+   * 第二次按返回才真的退出。这是 Bug 2 的另一半成因。
+   */
+  it('URL 里的 started 消失时要复位界面（否则返回后仍停在题卡）', () => {
+    const src = read('src/views/PracticeView.vue')
+    const w = src.match(/watch\(\s*\(\)\s*=>\s*route\.query\.started,[\s\S]*?\n\)/)
+    expect(w, 'route.query.started 的 watcher 找不到').toBeTruthy()
+
+    expect(w[0]).toMatch(/started\.value\s*=\s*false/)
+    expect(w[0]).toMatch(/clearPracticeSession\(\)/)
+    // 首次挂载交给 onMounted，别抢跑
+    expect(w[0]).toMatch(/prev === undefined/)
+    // **不能动 URL**：这时 URL 已经是选择页的样子，再 replace 会多留一条副本
+    expect(
+      w[0],
+      '这个 watcher 不能改 URL —— 再 replace 一次会在历史里多留副本，返回键又变回「按了没反应」',
+    ).not.toMatch(/router\.(replace|push)\(/)
+  })
+})

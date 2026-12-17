@@ -21,6 +21,48 @@ const questions = Array.isArray(bank) ? bank : bank.questions || []
 const DIMENSION_VALUES = DIMENSIONS.map((d) => d.value)
 
 describe('维度 · 数据前提', () => {
+  /**
+   * 索引与全量必须给出**同一个维度**。
+   *
+   * 2026-12 修复维度卡空白的根因时发现：索引里其实已有 `m`（→ `dimension`），
+   * 而 `tags` 因为体积被裁掉了。两条读取路径并存，就有分叉的风险 ——
+   * 一旦索引的 `m` 与全量 `tags` 里的维度对不上，维度卡的数字会随
+   * 「有没有加载全量」而变，用户刷新一下就换个答案，且无从解释。
+   *
+   * 实测 3800/3800 完全一致，这里把它钉住。
+   */
+  it('索引的 dimension 与全量 tags 里的维度逐题一致', () => {
+    const index = JSON.parse(readFileSync('public/data/questions-index.json', 'utf8'))
+    const fullById = new Map(questions.map((q) => [q.id, q]))
+
+    const mismatched = []
+    const missingInIndex = []
+
+    index.forEach((row) => {
+      /**
+       * 注意：这里读的是**磁盘上的原始索引**，字段是 `m`（压缩过的键）。
+       * `dimension` 这个名字是 `fetchIndex()` 在运行时映射出来的
+       * （`m → dimension`），原始 JSON 里没有。用 `dimensionOf(row)` 会
+       * 读不到东西 —— 这也正是本次 bug 的形态：读取层与数据层对不上。
+       */
+      const dim = DIMENSION_VALUES.includes(row.m) ? row.m : null
+      if (!dim) {
+        missingInIndex.push(row.i)
+        return
+      }
+      const q = fullById.get(row.i)
+      if (!q) return
+      // 全量题按 tags 读出的维度（单独算，绕开 dimension 优先逻辑）
+      const fromTags = (q.tags || []).find((t) => DIMENSION_VALUES.includes(t)) || null
+      if (fromTags !== dim) {
+        mismatched.push(`id=${row.i} 索引=${dim} tags=${fromTags}`)
+      }
+    })
+
+    expect(missingInIndex, `索引行缺维度：${missingInIndex.slice(0, 5).join(', ')}`).toEqual([])
+    expect(mismatched, `索引与全量维度不一致：${mismatched.slice(0, 5).join(' | ')}`).toEqual([])
+  })
+
   it('每道题恰好有一个维度标签，合计等于题库总数', () => {
     const counts = new Map()
     let missing = []
@@ -63,6 +105,58 @@ describe('维度 · 数据前提', () => {
     expect(dimensionOf({})).toBeNull()
     expect(dimensionOf({ tags: [] })).toBeNull()
     expect(dimensionOf(null)).toBeNull()
+  })
+
+  /**
+   * 回归测试（2026-12 修复）。
+   *
+   * 早先 `dimensionOf` 只读 `tags`，但 `fetchIndex()` 出于体积考虑
+   * **不返回 tags**（`dataService.js`：`tags: []` 占位）。
+   * 于是「我的」页的维度卡在索引态下永远统计出 0 条 ——
+   * 界面上是空卡，数据却完好无损。这类 bug 单测最容易漏：
+   * 用全量题库跑测试时 tags 齐全，一切正常；只有施到真实加载路径才暴露。
+   */
+  it('索引行（有 dimension、无 tags）也能读出维度', () => {
+    // 真实索引行的形状：m → dimension，没有 tags
+    const indexRow = { id: 1000, type: 'single', category: 'DNS', dimension: '原理', tags: [] }
+    expect(dimensionOf(indexRow)).toBe('原理')
+
+    // 也容忍完全没有 tags 字段（而不是空数组）
+    expect(dimensionOf({ id: 1, dimension: '优化' })).toBe('优化')
+  })
+
+  it('dimension 优先于 tags，且同样精确匹配', () => {
+    // 两者冲突时以索引为准（全量数据里两者一致，有守卫测试）
+    expect(dimensionOf({ dimension: '优化', tags: ['成本'] })).toBe('优化')
+
+    // dimension 是形近词 / 空串 / 乱值 → 不算，继续看 tags
+    expect(dimensionOf({ dimension: '性能优化' })).toBeNull()
+    expect(dimensionOf({ dimension: '性能优化', tags: ['优化'] })).toBe('优化')
+    expect(dimensionOf({ dimension: '' })).toBeNull()
+    expect(dimensionOf({ dimension: null })).toBeNull()
+    expect(dimensionOf({ dimension: 123 })).toBeNull()
+  })
+
+  it('索引态下也能统计出覆盖率与正确率（这是维度卡的正常工作路径）', () => {
+    // 三题都是索引行：有 dimension，tags 为空
+    const list = [
+      { id: 1, type: 'single', dimension: '优化', tags: [] },
+      { id: 2, type: 'single', dimension: '优化', tags: [] },
+      { id: 3, type: 'single', dimension: '优化', tags: [] },
+    ]
+    const records = {
+      1: { times: 2, right: 2, wrong: 0, inWrong: false },
+      2: { times: 1, right: 0, wrong: 1, inWrong: false },
+    }
+    const stats = dimensionStats(list, (id) => records[id] || null)
+    const opt = stats.find((s) => s.value === '优化')
+
+    expect(opt.total).toBe(3)
+    expect(opt.reviewed).toBe(2)
+    expect(opt.answered).toBe(3)
+    expect(opt.accuracy).toBe(67) // 2 对 / 3 次
+    // 而且它不再被「只列刷过的维度」过滤掉
+    expect(rankDimensions(stats).map((s) => s.value)).toContain('优化')
   })
 })
 

@@ -42,21 +42,43 @@ const DIMENSION_VALUES = new Set(DIMENSIONS.map((d) => d.value))
 export const MIN_SAMPLE = 3
 
 /**
- * 取一道题的维度标签。
+ * 取一道题的维度。
  *
- * **必须精确匹配 `DIMENSIONS` 的值**，不能用 `includes` / 子串判断 ——
+ * ## 两个来源，按可靠性排序
+ *
+ * 1. **`question.dimension`** —— 索引行自带（`questions-index.json` 里的 `m`），
+ *    全量加载后也保留。**列表页只有这个可用。**
+ * 2. `question.tags` 里的维度值 —— 只在答案分片 hydrate 之后才存在。
+ *
+ * 2026-12 修复：早先只读 `tags`，而 `fetchIndex()` 出于体积考虑**不返回 tags**
+ * （见 `dataService.js` 的注释，`tags` 恒为 `[]`）。于是「我的」页的维度卡
+ * 永远统计出 0 条 —— 数据全在，读取路径错了。索引里明明有 `dimension` 字段，
+ * 是给题库页按维度筛选用的，这里复用它即可，不需要额外请求。
+ *
+ * ## 为什么不能退回子串匹配
+ *
  * `tags` 里有一堆形近词：「性能优化」（115 题）、「索引优化」、「成本优化」、
  * 「镜像优化」、「SQL 优化」…… 它们都是**普通标签，不是维度**。
  * 用 `/优化/` 之类的子串匹配会把它们统统算进「优化」维度，
  * 让样本量凭空多出一大截且无法解释。
  *
- * 返回 `null` 表示这题没有维度标签（正常数据里不会发生）。
+ * 两个来源都做**精确匹配**：`dimension` 必须严格等于某个维度值，
+ * `tags` 必须 `Set.has()` 命中。
+ *
+ * 返回 `null` 表示这题读不出维度（正常数据里不会发生，3800/3800 有测试守卫）。
  *
  * @param {object} question
  * @returns {string|null}
  */
 export function dimensionOf(question) {
-  const tags = question && Array.isArray(question.tags) ? question.tags : []
+  if (!question) return null
+
+  // 索引路径 —— 列表页唯一可用的来源
+  const dim = question.dimension
+  if (typeof dim === 'string' && DIMENSION_VALUES.has(dim)) return dim
+
+  // 全量 / hydrate 之后才有 tags
+  const tags = Array.isArray(question.tags) ? question.tags : []
   for (const t of tags) {
     if (DIMENSION_VALUES.has(t)) return t
   }
