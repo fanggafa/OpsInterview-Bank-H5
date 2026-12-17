@@ -95,12 +95,43 @@ let manifestCache = null
 /** 全量（索引 + 全部答案）缓存 */
 let allCache = null
 
+/**
+ * 在途请求（promise 记忆化）。
+ *
+ * ## 为什么光有缓存不够
+ *
+ * 缓存是**请求完成后**才写进去的（`indexCache = rows.map(...)` 在 await 之后），
+ * 所以「同时」发起的两个调用都会看到 `indexCache === null`，各自打一次网络。
+ * 而首页启动恰恰就是同时发起的：
+ *
+ * - `main.js` 预热 → `bank.loadIndex()`
+ * - 路由 `afterEach` → `bank.load()`
+ * - 页面 `onMounted` → 又是 `loadIndex()` + `hydrateCategory()`
+ *
+ * 实测（索引 + manifest + 28 个分片全部计数）：索引 **2 次**、manifest **2 次**、
+ * 每个分片 **2 次** —— 也就是说移动端把 5.2 MB 的答案分片下载了两遍，
+ * 正是用户说的「更新后部分页面又要加载很久」。
+ *
+ * 记忆化把「同一个 URL 的并发请求」折叠成一次：后来者直接复用前一个
+ * promise。失败时立刻清掉占位，否则一次网络抖动会被永久记成失败。
+ */
+let indexInflight = null
+let manifestInflight = null
+let allInflight = null
+/** 分片在途请求：slug -> promise */
+const shardInflight = new Map()
+
 /** 清空缓存（题目更新或重试时使用） */
 export function clearCache() {
   indexCache = null
   allCache = null
   manifestCache = null
   shardCache.clear()
+  // 在途请求也要一起作废：否则 force 重试会复用到那份注定失败的旧 promise
+  indexInflight = null
+  manifestInflight = null
+  allInflight = null
+  shardInflight.clear()
 }
 
 /**
@@ -115,33 +146,46 @@ export function clearCache() {
  */
 export async function fetchIndex({ force = false } = {}) {
   if (indexCache && !force) return indexCache
+  // 同一次启动里可能有多处同时要索引（main.js 预热 / 路由 afterEach / 页面 mounted）
+  // → 复用同一个在途请求，不要再打一遍网络
+  if (indexInflight && !force) return indexInflight
 
-  const rows = await fetchJSON(INDEX_URL, '题库索引')
-  if (!Array.isArray(rows) || rows.length === 0) {
-    throw new DataError('题库索引为空，请先运行 npm run split:data', undefined, {
-      retryable: false,
-    })
+  indexInflight = (async () => {
+    const rows = await fetchJSON(INDEX_URL, '题库索引')
+    if (!Array.isArray(rows) || rows.length === 0) {
+      throw new DataError('题库索引为空，请先运行 npm run split:data', undefined, {
+        retryable: false,
+      })
+    }
+
+    indexCache = rows.map((r) => ({
+      id: r.i,
+      type: r.t,
+      category: r.c,
+      difficulty: r.d,
+      frequency: r.f,
+      question: r.q,
+      /**
+       * `m` = 能力维度（原理/排查/优化/选型/设计/运维/安全/成本）。
+       *
+       * 2026-12 加进索引，为了让题库页能**按维度筛选**而不必拉 28 个分片。
+       * 只存一个词，索引仅 +41 KB。
+       */
+      dimension: r.m || '',
+      // 索引不再包含 tags（体积考虑），标签改由答案分片提供；
+      // 这里给空数组占位，hydrate 时再补。
+      tags: [],
+    }))
+    return indexCache
+  })()
+
+  try {
+    return await indexInflight
+  } finally {
+    // 成功与否都清掉占位：成功时 indexCache 已经填好，
+    // 失败时清掉才能让下一次重试真正重发请求
+    indexInflight = null
   }
-
-  indexCache = rows.map((r) => ({
-    id: r.i,
-    type: r.t,
-    category: r.c,
-    difficulty: r.d,
-    frequency: r.f,
-    question: r.q,
-    /**
-     * `m` = 能力维度（原理/排查/优化/选型/设计/运维/安全/成本）。
-     *
-     * 2026-12 加进索引，为了让题库页能**按维度筛选**而不必拉 28 个分片。
-     * 只存一个词，索引仅 +41 KB。
-     */
-    dimension: r.m || '',
-    // 索引不再包含 tags（体积考虑），标签改由答案分片提供；
-    // 这里给空数组占位，hydrate 时再补。
-    tags: [],
-  }))
-  return indexCache
 }
 
 /**
@@ -152,26 +196,57 @@ export async function fetchIndex({ force = false } = {}) {
  */
 export async function fetchAnswerShard(slug) {
   if (shardCache.has(slug)) return shardCache.get(slug)
+  // 同一个分片可能被并发要两次（全量加载 + 页面按分类补齐）→ 复用同一请求
+  if (shardInflight.has(slug)) return shardInflight.get(slug)
 
-  const rows = await fetchJSON(`${ANSWERS_DIR}/${slug}.json`, `「${slug}」答案分片`)
-  if (!Array.isArray(rows)) {
-    throw new DataError(`答案分片格式错误：${slug}`, undefined, { retryable: false })
+  const p = (async () => {
+    const rows = await fetchJSON(`${ANSWERS_DIR}/${slug}.json`, `「${slug}」答案分片`)
+    if (!Array.isArray(rows)) {
+      throw new DataError(`答案分片格式错误：${slug}`, undefined, { retryable: false })
+    }
+
+    const out = rows.map((r) => ({
+      id: r.i,
+      answer: r.a,
+      ...(r.e ? { explanation: r.e } : {}),
+      ...(r.o ? { options: r.o } : {}),
+      ...(r.g ? { tags: r.g } : {}),
+    }))
+    shardCache.set(slug, out)
+    return out
+  })()
+
+  shardInflight.set(slug, p)
+  try {
+    return await p
+  } finally {
+    shardInflight.delete(slug)
   }
-
-  const out = rows.map((r) => ({
-    id: r.i,
-    answer: r.a,
-    ...(r.e ? { explanation: r.e } : {}),
-    ...(r.o ? { options: r.o } : {}),
-    ...(r.g ? { tags: r.g } : {}),
-  }))
-  shardCache.set(slug, out)
-  return out
 }
 
 /** 拉取分类 → slug 的映射表 */
 export async function fetchAnswersManifest() {
-  return fetchJSON(`${ANSWERS_DIR}/manifest.json`, '分片清单')
+  /**
+   * 这里**必须**有记忆化。
+   *
+   * 早先它连缓存都没有：`hydrateAnswers` 每次都调，而启动时有
+   * 全量加载和页面补齐两条路径并行 —— manifest 就被请求两遍。
+   * 它只有几 KB，但多一次 RTT 就是多一次串行等待（后面拉分片要等它）。
+   */
+  if (manifestCache) return manifestCache
+  if (manifestInflight) return manifestInflight
+
+  manifestInflight = (async () => {
+    const data = await fetchJSON(`${ANSWERS_DIR}/manifest.json`, '分片清单')
+    manifestCache = data
+    return data
+  })()
+
+  try {
+    return await manifestInflight
+  } finally {
+    manifestInflight = null
+  }
 }
 
 /**
@@ -231,9 +306,29 @@ export async function hydrateAnswers(indexRows, category = '') {
  */
 export async function fetchAllSharded({ force = false } = {}) {
   if (allCache && !force) return allCache
-  const idx = await fetchIndex({ force })
-  allCache = await hydrateAnswers(idx)
-  return allCache
+  /**
+   * `allInflight` 与 `indexInflight` 是两层不同的去重，缺一不可：
+   *
+   * 刷题页启动时会同时出现「路由器 afterEach 调 load()」和
+   * 「页面 onMounted 调 loadIndex()+hydrateCategory()」两条路径。
+   * 前者走 fetchAllSharded，后者走 fetchIndex/hydrateAnswers ——
+   * 若只有 allInflight，索引和分片各自仍会被请求两遍（实测就是这个结果）。
+   * 所以 indexInflight / manifestInflight / shardInflight 才是真正的兜底，
+   * allInflight 只是让「重复调 load()」不再重复拼装整份数组。
+   */
+  if (allInflight && !force) return allInflight
+
+  allInflight = (async () => {
+    const idx = await fetchIndex({ force })
+    allCache = await hydrateAnswers(idx)
+    return allCache
+  })()
+
+  try {
+    return await allInflight
+  } finally {
+    allInflight = null
+  }
 }
 
 export class DataError extends Error {

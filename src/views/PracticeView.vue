@@ -59,6 +59,7 @@ import {
 } from '@/utils/qstripLayout'
 import { truncate } from '@/utils/format'
 import { APP_SHA } from '@/utils/version'
+import { resolveBackAction } from '@/utils/backNavigation'
 import {
   readSessionJSON,
   writeSessionJSON,
@@ -534,12 +535,32 @@ onMounted(() => {
   const wantStarted = route.query.started === '1' && !isReview.value
   if (wantStarted) started.value = true
 
-  // 刷题要用答案：先取索引，再按当前分类补答案分片。
-  // category 为空表示「全部分类」，此时需要全量（用户要跨分类抽题）。
+  /**
+   * 选择页**不要**预先下答案（2026-12 又被反馈「部分页面加载很久」）。
+   *
+   * 早先这里无条件走 `loadIndex().then(() => hydrateCategory(category || ''))`。
+   * 而 `hydrateCategory('')` 的语义是「全部分类」= 把 **28 个分片共 6.29 MB**
+   * 一次性拉完 —— 只为了显示三个按钮和一句「选择练习方式」。
+   *
+   * 于是点底部「刷题」tab 就是这个效果：选择页要等 6 MB 下载完才出来
+   * （`!ready || bank.loading` 的骨架屏挡在前面），移动端 4G 上十几秒。
+   *
+   * 现在分开处理：
+   * - 选择页：只要索引（题量/分类/题型都在索引里，0.61 MB）→ 立刻可交互
+   * - 真开始答题（`startStudy`/`startSpecial`）或刷新回答题态：才补答案
+   * - 复习赛（`isReview`）例外：它一进来就是答题态，必须先把答案备齐
+   *
+   * 从点「做题模式」到看见题卡之间仍要下这批答案 —— 那是必要的；
+   * 但「还没决定练什么就先把整库答案拖下来」完全是不必要的等待。
+   */
+  const needAnswers = wantStarted || isReview.value
+  const afterIndex = needAnswers
+    ? () => bank.hydrateCategory(category.value || '').then(() => build())
+    : () => build()
+
   bank
     .loadIndex()
-    .then(() => bank.hydrateCategory(category.value || ''))
-    .then(() => build())
+    .then(afterIndex)
     .catch(() => {
       ready.value = true
     })
@@ -584,6 +605,43 @@ watch([mode, studyMode, category, reviewKind], (next, prev) => {
     .then(() => build())
     .catch(() => build())
 })
+
+/**
+ * URL 里的 `started` 掉了 → 回到「选择练习方式」。
+ *
+ * ## 为什么必须有这一段
+ *
+ * 把「选择页 → 答题」改成 push 之后，按返回是把历史栈顶那条
+ * `/practice?started=1` **弹掉**，回到下面那条 `/practice`。
+ * 但 Vue Router 对同一个组件的两次导航**不会重新挂载**（`/practice` → `/practice`
+ * 走复用），`onMounted` 不再执行 —— 而 `started` 是内存里的 ref，还是 true。
+ *
+ * 结果就是：历史已经回退了，界面却仍停在题卡上，看起来「返回没反应」，
+ * 第二次按返回才真的退出。这正是用户说的「返回就回到桌面」的另一半成因
+ * （另一半是历史栈只有一层，见 startStudy 的说明）。
+ *
+ * 所以这里以 URL 为准：`started` 不在 URL 里了，界面就必须回到选择页。
+ * 反方向（`started` 变成 '1'）不在这里处理 —— 那是 `startStudy`/`startSpecial`
+ * 干的活，它们已经把 started 置好了，再复位一次反而会打断刚点下的那一下。
+ *
+ * 注意**只复位本地状态，不动 URL**：这时 URL 已经是选择页的样子了，
+ * 再 replace 一次会在历史里多留一条副本，返回键又变回「按了没反应」。
+ */
+watch(
+  () => route.query.started,
+  (next, prev) => {
+    if (next === '1') return
+    // 首次挂载时 prev 是 undefined，交给 onMounted 决定，别抢跑
+    if (prev === undefined) return
+    if (!started.value) return
+    started.value = false
+    // exited 一起置上：否则淡出过程中任何 save 又会把快照写回来
+    exited.value = true
+    clearPracticeSession()
+    resumeToast.value = ''
+    clearTimeout(resumeTimer)
+  }
+)
 
 // ---------- 定时器管理 ----------
 
@@ -1381,14 +1439,8 @@ function switchMode(nextMode) {
   router.replace({ path: '/practice', query: { ...route.query, mode: nextMode } })
 }
 
-/** 切换练习模式（刷题 / 背题）：清掉旧进度并按新模式重建队列 */
-function switchStudyMode(nextStudyMode) {
-  if (studyMode.value === nextStudyMode) return
-  study.clearProgress()
-  // 先按新模式决定答案展开态，避免路由切换那一瞬还是旧状态
-  expanded.value = nextStudyMode === 'memorize'
-  router.replace({ path: '/practice', query: { ...route.query, studyMode: nextStudyMode } })
-}
+// 注：switchStudyMode / applyStudyMode 定义在 startStudy 旁边 —— 两者共用
+// 状态复位逻辑，放一起才看得出「同一处改动要同时满足 replace 和 push 两种需求」。
 
 // ---------- 键盘 ----------
 
@@ -2003,7 +2055,14 @@ function startSpecial(name) {
   started.value = true
   exited.value = false
   study.clearProgress()
-  router.replace({
+  /**
+   * **push 而不是 replace** —— 见 startStudy 里的说明。
+   * 「选择页 → 开始刷专项」同样是往下走一层，需要一层历史兜住返回。
+   *
+   * 这里改了 category/mode/studyMode 三项，`watch([mode, studyMode, category, ...])`
+   * 会跑 `hydrateCategory` + `build()` 重建队列 —— 所以不用自己调 build。
+   */
+  router.push({
     path: '/practice',
     query: {
       ...route.query,
@@ -2016,38 +2075,123 @@ function startSpecial(name) {
   })
 }
 
+/**
+ * 切换练习模式的**本地状态**（不动路由）。
+ *
+ * 抽出来是因为有两个调用方，但它们对路由的需求相反：
+ * - 答题中顶栏的模式切换 `switchStudyMode`：同级切换 → `replace`
+ * - 选择页点「做题 / 背题」`startStudy`：进入下一层 → `push`
+ *
+ * 而且 `startStudy` 还要把 `started=1` 一并写进去，两次导航会打架
+ * （详见那边的说明），所以状态复位和导航必须能分开调。
+ */
+function applyStudyMode(nextStudyMode) {
+  study.clearProgress()
+  // 先按新模式决定答案展开态，避免路由切换那一瞬还是旧状态
+  expanded.value = nextStudyMode === 'memorize'
+}
+
+/**
+ * 答题中切换练习模式（刷题 / 背题）：清掉旧进度并按新模式重建队列。
+ *
+ * 这里用 `replace` 是对的：刷题中在两种模式之间来回切是**同级切换**，
+ * 不是进入下一层。压历史会让「返回」变得不可预期。
+ */
+function switchStudyMode(nextStudyMode) {
+  if (studyMode.value === nextStudyMode) return
+  applyStudyMode(nextStudyMode)
+  router.replace({ path: '/practice', query: { ...route.query, studyMode: nextStudyMode } })
+}
+
 /** 选定练习方式并开始 */
 function startStudy(next) {
   started.value = true
   // 重新开始答题：解除「已退出」封锁
   exited.value = false
+
+  /**
+   * **一次性算好目标 query，只导航一次。**
+   *
+   * 踩过（2026-12，改 push 时引入）：这里是先 `push({started:'1'})`、
+   * 紧接着 `switchStudyMode` 里再 `replace({...route.query, studyMode})`。
+   * 两次导航都在同一个 tick 里发出，而第二次读到的 `route.query`
+   * **还是第一次生效前的旧值**（少了 `started`）—— 于是刚写进去的
+   * `started=1` 被 replace 抹掉，用户选完模式又被弹回选择页。
+   *
+   * 更糟的是 `push` 之后跟一次 `replace`，在部分浏览器里会把刚压上的
+   * 那一层顶掉，返回键又回到「无路可退」。修法就是合并成一次导航。
+   */
+  const query = { ...route.query, started: '1' }
+
   /**
    * 从专项模式的分类选择进来 → 清掉专项标记。
    *
    * 选择页上点「做题 / 背题」的语义是「刷全库」，若还留着 `special=1`，
    * 顶栏会继续显示分类专项的题型分段、队列也仍被限制在旧分类里。
    */
-  if (route.query.special === '1') {
-    const { special, category: _c, ...rest } = route.query
-    router.replace({ path: '/practice', query: { ...rest, started: '1' } })
-    return
+  if (query.special === '1') {
+    delete query.special
+    delete query.category
   }
+
+  const modeChanged = studyMode.value !== next
+  if (modeChanged) {
+    applyStudyMode(next)
+    query.studyMode = next
+  }
+
   /**
-   * 把「已开始答题」写进 URL。
+   * 把「已开始答题」写进 URL，并**压一层历史**。
    *
    * started 只存在内存里，刷新就复位 → 页面回落到「选择练习方式」，
    * 用户抱怨「刷题页一刷新就退回选模式」。写进 URL 后刷新能读回来。
+   *
+   * ## 为什么这里是 push 而不是 replace（2026-12 bug）
+   *
+   * 用户反馈：「不管进什么模式，只要一返回就回到桌面去了」。
+   *
+   * 根因不在刷题页，而在**历史栈只有一层**：底部四个 tab 各自用
+   * `replace` 切（同级切换，刻意不压历史，见 tests/history-hygiene），
+   * 于是用户点「刷题」tab 进来时，历史栈里就只有 `/practice` 一条，
+   * `history.length === 1`、没有可退回的条目。
+   * 再从选择页点「做题模式」时如果还是 replace，栈**依然只有一层** ——
+   * 这时按返回（页内箭头 / 安卓物理返回 / 侧滑手势）就是「无路可退」，
+   * 浏览器/WebView 于是把整个应用弹掉，用户看到的就是「回到桌面」。
+   *
+   * 修法：把「选择页 → 开始答题」当成**进入下一层**，用 push 压一层。
+   * 栈变成 `["/practice", "/practice?started=1"]`，返回就落到「选择练习方式」。
+   * 这与 `resolveBackAction` 的既定原则一致：同级切换不压历史，
+   * 进入下一层要压。
+   *
+   * 不能靠 TabBar 改 push 来修 —— 那会让四个 tab 越切越深，
+   * 重现「赛博鬼打墙」（history.length 2→6）。
    */
-  if (route.query.started !== '1') {
-    router.replace({ path: '/practice', query: { ...route.query, started: '1' } })
+  const needsNav = route.query.started !== '1' || route.query.special === '1' || modeChanged
+  if (needsNav) router.push({ path: '/practice', query })
+
+  if (modeChanged) {
+    /**
+     * 模式变了 → 交给 `watch([mode, studyMode, category, reviewKind])`：
+     * 它会 `hydrateCategory` 补答案再 `build()` 重建队列。
+     *
+     * 这里不能自己再 build 一次 —— 会和 watcher 撞在一起，
+     * 同一个 tick 里建两遍队列，随机模式还会洗出不同结果。
+     */
+    return
   }
-  if (studyMode.value !== next) {
-    switchStudyMode(next)
-  } else {
-    // 同一模式：直接在当前队列上恢复/继续
-    build()
-    persistProgress()
-  }
+
+  /**
+   * 模式没变 → 没有 watcher 会跑，必须自己补答案。
+   *
+   * 选择页现在只加载索引（省下 6 MB，见 onMounted），所以这里必须显式
+   * `hydrateCategory` —— 否则进答题态后 `current` 上没有 answer/options，
+   * 选择题判不了对错、解析也是空的。
+   */
+  bank
+    .hydrateCategory(category.value || '')
+    .then(() => build())
+    .catch(() => build())
+    .then(() => persistProgress())
 }
 
 /**
@@ -2230,14 +2374,31 @@ function doExit() {
    * 专项标记和它的分类也要一并摘掉：那两者只在「正在刷专项」时有意义，
    * 退回选择页还留着的话，用户之后点「做题模式」会被 startStudy 当成
    * 「还在专项里」而继续锁在旧分类上。
+   *
+   * ## 能退就退，退不了才 replace（2026-12）
+   *
+   * `startStudy`/`startSpecial` 现在用 push 进入答题态，历史栈是
+   * `["/practice", "/practice?started=1"]`。此时返回的正确动作是**弹掉栈顶**
+   * （`router.back()`），落到下面那条 `/practice` 上。
+   *
+   * 如果这里仍然硬 replace，历史就变成 `["/practice", "/practice"]` ——
+   * 两条一模一样的记录。用户之后按一次设备返回，「退了一步」却还是选择页，
+   * 看起来像返回键坏了（这正是 utils/backNavigation 里说的「赛博鬼打墙」）。
+   *
+   * 用 `resolveBackAction` 判断：来路确实是 `/practice` 才真退一步，
+   * 否则（例如直接从外部链接/冷启动进来）replace 补位。
+   * 界面状态的复位交给上面那个 `route.query.started` watcher。
    */
-  if (route.query.started === '1' || route.query.special === '1' || route.query.category) {
-    const next = { ...route.query }
-    delete next.started
-    delete next.special
-    delete next.category
-    router.replace({ path: '/practice', query: next })
+  const action = resolveBackAction('/practice', window.history.state)
+  if (action.type === 'back') {
+    router.back()
+    return
   }
+  const next = { ...route.query }
+  delete next.started
+  delete next.special
+  delete next.category
+  router.replace({ path: '/practice', query: next })
 }
 
 const headerTitle = computed(() => {

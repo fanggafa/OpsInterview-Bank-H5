@@ -114,26 +114,36 @@ const router = createRouter({
 const APP_NAME = '运维面试题库'
 
 /**
- * 哪些路由**真的需要答案**（answer/explanation/options）。
+ * 路由层只负责把**索引**准备好，答案一律由页面自己按需补。
  *
- * 2026-12 修复「移动端题库加载特别久」：
+ * 2026-12 修复「移动端题库加载特别久」（第一次）：
  * 早先这里是 `if (to.name !== 'home') bank.load()` —— 只要不是首页，
- * 就拉**索引 + 全部 58 个答案分片（原始约 5.2 MB）**。
- *
+ * 就拉**索引 + 全部 28 个答案分片（原始约 6.29 MB）**。
  * 但 `/bank` 列表页只渲染摘要字段（题干/分类/难度），答案一个都用不到；
  * `/favorites`、`/wrong` 也只是按 id 过滤索引。于是在 4G 上点「题库」，
- * 要等 5.2 MB 分片跑完才出列表 —— 实测 **6 秒以上**，
+ * 要等 6.29 MB 分片跑完才出列表 —— 实测 **6 秒以上**，
  * 而索引本身 TTFB 只有 441ms。
  *
- * 现在按路由区分（见 `ANSWER_ROUTES`）：
- * - 在 `ANSWER_ROUTES` 里（`question` 详情、`practice` 刷题）→ `load()`（全量）
- * - 其余非首页路由 → `loadIndex()`（只要摘要，体积约为全量的 1/8）
+ * ## 2026-12 第二次回归：`ANSWER_ROUTES` 只修了一半
  *
- * 具体页面若后来又需要答案，自己调 `hydrateCategory()` 补即可 ——
- * `QuestionView` / `PracticeView` 本来就是这么做的。
+ * 那一版按路由分了两类：`question` / `practice` 仍然走 `load()`（全量）。
+ * 于是用户反馈的「更新后部分页面又要加载很久」就落在两个页面上：
+ *
+ * - `/question/:id` 详情页：路由先下完 **28 个分片**，而页面真正用到的
+ *   只有**当前分类的那一个**（`hydrateCategory(cat)`）。为了看一道题
+ *   下载整库答案，白等 6 MB。
+ * - `/practice` 刷题页：路由 `load()` 全量下完后，`onMounted` 又走
+ *   一遍 `loadIndex() + hydrateCategory()` —— 两条独立路径各自打网络。
+ *
+ * 两处都是**重复劳动**：`QuestionView` / `PracticeView` 的 `onMounted`
+ * 本来就自己补答案了，路由再补一遍纯属多余。
+ *
+ * 所以现在路由层**统一只 `loadIndex()`**，答案由页面按需 hydrate。
+ * 这样 `/question` 只下 1 个分片，`/practice` 只下它需要的那批。
+ *
+ * 若将来又出现「某页面需要答案」，正确做法是在那个页面里调
+ * `bank.hydrateCategory()`，**不要**在这里加回全量 `load()`。
  */
-const ANSWER_ROUTES = new Set(['question', 'practice'])
-
 router.afterEach((to) => {
   const title = to.meta?.title
   document.title = title ? `${title} · ${APP_NAME}` : APP_NAME
@@ -141,12 +151,7 @@ router.afterEach((to) => {
   // 非首页进入时确保题库就绪（失败由页面自身展示 error 态）
   if (to.name === 'home') return
 
-  const bank = useBankStore()
-  if (ANSWER_ROUTES.has(to.name)) {
-    bank.load().catch(() => {})
-  } else {
-    bank.loadIndex().catch(() => {})
-  }
+  useBankStore().loadIndex().catch(() => {})
 })
 
 /**
