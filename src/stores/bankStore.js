@@ -300,18 +300,69 @@ export const useBankStore = defineStore('bank', () => {
     return Math.min(BACKOFF_BASE_MS * 2 ** Math.max(0, n - 1), BACKOFF_MAX_MS)
   }
 
+  /**
+   * 冷却倒计时。
+   *
+   * ## 为什么必须有这个定时器（2026-12 修的真实缺陷）
+   *
+   * 早先 `retryAfterMs` 只在 `noteSuccess()` 里被清零 —— **没有任何东西
+   * 会把它倒计时到 0**。而界面上的重试按钮是
+   * `:action-disabled="bank.inCooldown"`，于是：
+   *
+   * 1. 用户断网进页面 → 加载失败 → `retryAfterMs` 置为 1000
+   * 2. 界面显示「重试过于频繁，请 1 秒后再试」，按钮变灰
+   * 3. 用户等了一分钟，网络也回来了 —— 按钮**仍然是灰的**
+   *
+   * 因为要清零只能靠一次成功的加载，而成功加载只能靠点这个灰按钮。
+   * 断网恢复的场景就此死锁：文案承诺「1 秒后再试」，实际永远不可试。
+   *
+   * 现在用 deadline + 定时器让它真的倒计时，冷却期一过 `inCooldown`
+   * 自动变假，按钮自己恢复可点。
+   */
+  let cooldownTimer = null
+
+  function stopCooldownTimer() {
+    if (cooldownTimer !== null) {
+      clearInterval(cooldownTimer)
+      cooldownTimer = null
+    }
+  }
+
+  /** 启动一次冷却：`ms` 毫秒后自动解除，期间 `retryAfterMs` 逐步递减 */
+  function startCooldown(ms) {
+    stopCooldownTimer()
+    retryAfterMs.value = ms
+    if (ms <= 0) return
+
+    const deadline = Date.now() + ms
+    /**
+     * 用 250ms 的步长而不是整整一秒：文案里的「请 N 秒后再试」是按
+     * `retryAfterMs` 向上取整算的，步长太粗会让倒计时跳字、且解除得偏晚。
+     */
+    cooldownTimer = setInterval(() => {
+      const left = deadline - Date.now()
+      if (left > 0) {
+        retryAfterMs.value = left
+        return
+      }
+      stopCooldownTimer()
+      retryAfterMs.value = 0
+    }, 250)
+  }
+
   /** 记一次失败，返回该错误是否可重试 */
   function noteFailure(err) {
     retryAttempt.value += 1
     const retryable = err instanceof DataError ? err.retryable !== false : true
     // 不可重试类错误（格式解析失败 / 4xx）不设冷却 —— 冷却也没用，不如直接告诉用户没法重试
-    retryAfterMs.value = retryable ? computeBackoff(retryAttempt.value) : 0
+    startCooldown(retryable ? computeBackoff(retryAttempt.value) : 0)
     return retryable
   }
 
   /** 成功即清零退避 */
   function noteSuccess() {
     retryAttempt.value = 0
+    stopCooldownTimer()
     retryAfterMs.value = 0
   }
 
