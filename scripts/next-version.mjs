@@ -216,7 +216,9 @@ function lastVersionBump() {
  * 2. **改过 version 的提交** —— 版本号是推算的**输出**，不能当输入。
  *    不排除的话，`--write` 之后再跑一次就会又升一级（咬尾巴）。
  *
- * Squash 合并的 PR 只有一个普通提交，不受影响，照常计入。
+ * 本项目用的是 **merge commit**（不是 squash），所以第 1 条是**必需**的：
+ * 每个 PR 在 `main` 上留 `Merge pull request #N`，分支上的原始提交另有其数。
+ * 若哪天改成 squash，这条过滤无害（那时压根没有 merge 提交可滤）。
  */
 function commitsSince(revRange, versionShas) {
   if (!revRange) return []
