@@ -1113,15 +1113,6 @@ const emptyDesc = computed(() => {
           <span class="fbar__label">分类</span>
           <div class="fbar__wrap">
             <button
-              class="chip chip--sm chip--back"
-              title="重置筛选，返回全部知识域"
-              aria-label="重置筛选，返回全部知识域"
-              @click="backToGroups"
-            >
-              <span class="chip__back-arrow" aria-hidden="true">←</span>
-              <span class="fbar__sr">重置筛选，返回全部知识域</span>
-            </button>
-            <button
               class="chip chip--sm"
               :class="{ 'chip--active': !state.category }"
               @click="selectCategory('')"
@@ -1139,6 +1130,26 @@ const emptyDesc = computed(() => {
             >
               <span class="chip__label">{{ cat }}</span>
               <span class="chip__count">{{ categoryCounts[cat] }}</span>
+            </button>
+            <!--
+              「←」放在最后一个（2026-12 改，用户要求）。
+
+              原先在行首：它出现在「分类」标签右边，读起来像是这一行的
+              第一个筛选项，而它其实是「退出这一级」的动作 ——
+              和同排全是「选条件」的 chip 混在一起，容易误点。
+              挪到行尾后，它和右侧空白一起构成出口，视觉上不再冒充选项。
+
+              仍然是 `<button>` + 原 aria-label，键盘 Tab 顺序最后一个到达，
+              读屏用户听到的动词也不会变。
+            -->
+            <button
+              class="chip chip--sm chip--back"
+              title="重置筛选，返回全部知识域"
+              aria-label="重置筛选，返回全部知识域"
+              @click="backToGroups"
+            >
+              <span class="chip__back-arrow" aria-hidden="true">←</span>
+              <span class="fbar__sr">重置筛选，返回全部知识域</span>
             </button>
           </div>
         </nav>
@@ -1492,6 +1503,28 @@ const emptyDesc = computed(() => {
 .fbar {
   margin-top: 4px;
   margin-bottom: 4px;
+  /**
+   * 筛选面板专用的两级文字色。
+   *
+   * 不直接改全局 --c-text-2 / --c-text-3：那两个被 22 个文件、73 处引用，
+   * 一动全 App 的视觉层级都要重新校准，风险远大于收益。
+   * 但在这个面板里，--c-text-3 是**唯一**用来区分「题量 / 分组标题」的色，
+   * 而它在亮色主题下对白卡片只有 2.63:1（AA 要 4.5:1）——
+   * 用户说的「字体颜色太淡」正是这里。
+   *
+   * 所以只给这一块覆盖一个更实的灰阶（对比度对卡片实测）：
+   *   --fbar-weak  亮 #525c6b 6.77:1 / 暗 #b4bcc9 8.81:1  —— 题量、分组标题
+   *   --fbar-mid   亮 #3f4753 9.39:1 / 暗 #c8cfda 10.75:1 —— 未选中的 chip
+   * 层级关系保留（都比组名的 --c-text 浅一档），但全部过 AA 的 4.5:1。
+   */
+  --fbar-weak: #525c6b;
+  --fbar-mid: #3f4753;
+}
+
+/* 主题靠 <html data-theme> 切换（见 styles.css 顶部），不用 media query */
+:root[data-theme='dark'] .fbar {
+  --fbar-weak: #b4bcc9;
+  --fbar-mid: #c8cfda;
 }
 
 /**
@@ -1614,7 +1647,11 @@ const emptyDesc = computed(() => {
   padding-top: 6px;
   font-size: 11.5px;
   line-height: 1.2;
-  color: var(--c-text-3);
+  /**
+   * --fbar-weak：这五行是「维度 / 题型 / 难度 / 频率」的分组标题，
+   * 是读面板时的骨架，不是装饰 —— 配 --c-text-3 在亮色下只有 2.63:1。
+   */
+  color: var(--fbar-weak);
   text-align: left;
   white-space: nowrap;
 }
@@ -1648,7 +1685,8 @@ const emptyDesc = computed(() => {
   justify-content: center;
   /* 和其它 chip 一样高（chip--sm 是 26px），但只占一个箭头的宽度 */
   padding: 0 8px;
-  color: var(--c-text-3);
+  /* --fbar-weak：--c-text-3 在亮色下仅 2.63:1，箭头会淡到看不出可点 */
+  color: var(--fbar-weak);
 }
 .chip--back:active {
   color: var(--c-primary);
@@ -1687,23 +1725,46 @@ const emptyDesc = computed(() => {
  * 上一版格子是 `--c-code-bg` 灰底 + 8px 小圆角 + 竖排两行字，
  * 而同一个面板里的四组筛选是「白底 + 细边框 + 药丸」。同一块面板里两套
  * 材质，看着就像两拨人做的。现在格子直接抄 chip 的边框/圆角/底色/字号，
- * 只在**排布**上不同：格子要单行放「名称 + 题量」，所以是两端对齐。
+ * 只在**排布**上不同：格子是竖排两行、文字与数字居中。
  *
- * ## 尺寸
+ * ## 尺寸（2026-12 第三版：组名 14px / 题量 12px，居中，字号分三档）
  *
  * 这一行不挂「分类」标签（标签列要占 42px + 8px 间距），网格吃满整个面板
- * 宽度：390 屏下 342px，每格 110px；375 屏下每格 105px。
- * 组名 10px 在左、题量 9px 在右，单行放得下「可观测与稳定性 + 528」。
+ * 宽度。真实 padding 链：屏宽 − `.app-main` 左右 12×2 − `.fbar__body`
+ * 左右 12×2 − 边框 1×2，再减 3 列的 gap 5×2 就是三格总宽；
+ * 每格再减内边距 4×2 与边框 1×2 就是组名可用宽度。
  *
- * ## 尺寸为什么卡得这么死
+ *   430 屏：面板 380px → 格 123.3px → 组名可用 113.3px
+ *   412 屏：面板 362px → 格 117.3px → 组名可用 107.3px
+ *   390 屏：面板 340px → 格 110.0px → 组名可用 100.0px
+ *   375 屏：面板 325px → 格 105.0px → 组名可用  95.0px
+ *   360 屏：面板 310px → 格 100.0px → 组名可用  90.0px
  *
+ * ## 为什么改成上下两行
+ *
+ * 上一版是「组名 10px 在左、题量 9px 在右」单行两端对齐，组名只有 10px ——
+ * 手机上明显偏小。但单行布局下**字号被几何关系锁死**：
  * 最长组名是 7 个汉字（「可观测与稳定性」「安全与访问控制」），
- * 汉字在 font-size F 下的宽度**正好是 F**。一格的可分配宽度 =
- * 格宽 − 12(左右 padding) − 2(边框)。要让「7F + 3(间距) + 3×5(三位题量)」
- * 装进去，F 只能取 10px：390 屏富余 8px，375 屏富余 3px；取 10.5px
- * 时 375 屏就已经开始出省略号了（实测截断两个字）。
+ * 汉字在 font-size F 下的宽度**正好是 F**，7 字即 7F。
+ * 单行时这 7F 还要和 3 位题量挤同一行（格内可用仅 ~90px），
+ * 7F + 间距 + 题量 → F 只能取 10px。取 11px 就截断，
+ * 12px 在 375 屏差 11.5px —— 这就是上一版只能这么小的原因。
  *
- * 28px 高，与 chip--sm 的 27px 差 1px：药丸在同一块面板里要看起来一样高。
+ * 现在把**题量移到组名下方**，组名独占整格宽度，于是可以用 14px（需 98px）：
+ *
+ *   430 / 412 / 390 屏：可用 113.3 / 107.3 / 100px ≥ 98px → 14px ✓
+ *   375 屏：可用 95px < 98px → 收 13px（需 91px）✓
+ *   360 屏：可用 90px < 91px → 收 12px（需 84px）✓
+ *
+ * 内边距也因此从 6px 收到 4px：6px 时 390 屏只剩 96px，14px 差 2px
+ * 就出省略号；收到 4px 才有这 4px 余量。
+ *
+ * 44px = 13px 档组名行高 15 + 2 间距 + 12px 题量行高 13 + 上下留白 12 + 边框 2；
+ * 14px 档实际占用高约 1px，取 44 仍有余量 —— 不贴着算，因为 `line-height`
+ * 是小数、不同字体度量会左右浮动 1~2px，贴死容易在某个机型上把题量挤掉。
+ *
+ * 格子从 28px 增高到 44px，9 个域仍是 3 行，面板只高 48px ——
+ * 比改成 2 列（多 2 行、约 70px）划算得多。
  */
 .fbar__grid {
   flex: 1;
@@ -1715,17 +1776,17 @@ const emptyDesc = computed(() => {
 
 .fbar__cell {
   display: flex;
-  flex-direction: row;
+  flex-direction: column;
   align-items: center;
-  justify-content: space-between;
-  gap: 0;
+  justify-content: center;
+  gap: 2px;
   min-width: 0;
-  height: 28px;
-  padding: 0 6px;
+  height: 44px;
+  padding: 0 4px;
   background: var(--c-card);
   border: 1px solid var(--c-border);
   border-radius: 14px;
-  text-align: left;
+  text-align: center;
   transition:
     background 0.15s ease,
     border-color 0.15s ease,
@@ -1742,18 +1803,26 @@ const emptyDesc = computed(() => {
 
 .fbar__cell-name {
   min-width: 0;
+  max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   /**
-   * 10px 不是随手压的：7 个汉字的组名（「可观测与稳定性」「安全与访问控制」）
-   * 在 375px 的每格 105.7px 里必须与 3 位题量同处一行 ——
-   * 汉字在 font-size F 下宽正好 F，7×10 + 3(间距) + 3×5(题量) + 12(内边距)
-   * + 2(边框) = 102px，刚好留 3px 余量；11px 则需要 109px，必然截断。
+   * 14px：题量挪到下方后组名独占整格宽度，7 个汉字需 98px。
+   * 390 屏可用 100px ✓、412/430 更宽 ✓；
+   * 375 屏只有 95px（差 3px）、360 屏 90px，由下面两档媒体查询依次收到 13/12px。
+   *
+   * 内边距为此从 6px 收到 4px：6px 时 390 屏只剩 96px，14px 差 2px 就截断，
+   * 收到 4px 才有这 4px 余量。
    */
-  font-size: 10px;
-  line-height: 1.2;
-  color: var(--c-text-2);
+  font-size: 14px;
+  line-height: 1.15;
+  /**
+   * 用 --c-text 而不是 --c-text-2：组名是这排 9 格里**唯一的主信息**，
+   * 但原先和题量、和四周 chip 的灰调混在一起，整块看着像禁用态。
+   * 暗色下 --c-text-2 对卡片 7.3:1、--c-text 是 14.9:1。
+   */
+  color: var(--c-text);
 }
 .fbar__cell--on .fbar__cell-name {
   color: #fff;
@@ -1762,10 +1831,15 @@ const emptyDesc = computed(() => {
 
 .fbar__cell-count {
   flex-shrink: 0;
-  margin-left: 3px;
-  font-size: 9px;
+  margin-left: 0;
+  font-size: 12px;
   line-height: 1.1;
-  color: var(--c-text-3);
+  /**
+   * --fbar-weak：题量是读这排格子时第二重要的信息（「这个域有多少题」
+   * 直接决定点不点），配 --c-text-3 在亮色主题下对白卡片只有 2.63:1，
+   * 远低于 AA 的 4.5:1，看着像水印。
+   */
+  color: var(--fbar-weak);
   font-variant-numeric: tabular-nums;
 }
 .fbar__cell--on .fbar__cell-count {
@@ -1774,17 +1848,24 @@ const emptyDesc = computed(() => {
 }
 
 /**
- * 360px 安卓机：每格只剩 100px，10px 的 7 字组名差 2px 会出省略号。
+ * 组名字号按屏宽分三档，依据是「7 个汉字 = 7×font-size」这条硬约束：
  *
- * 只在这一档把组名收 1px（10 → 9），并同步收紧左右内边距换回 2px。
- * 不把 9px 写成全局值 —— 390/375 上 10px 更好读，没必要一起遭罪。
+ *   430/412/390 屏：可用 113.3 / 107.3 / 100px，14px 需 98px → 用 14px
+ *   389~375 屏    ：可用  99.3 ~ 95px，14px 放不下 → 收 13px（需 91px）
+ *   369 及以下    ：可用   90px 以下，13px 放不下 → 收 12px（需 84px）
+ *
+ * 只把最大档做到 14px，是为了让绝大多数手机拿到最大字号，
+ * 同时不给窄屏留省略号 —— 截断的组名（「可观测与稳…」）比小一号难看得多。
  */
-@media (max-width: 369px) {
-  .app-shell .page .fbar__cell {
-    padding: 0 5px;
-  }
+@media (max-width: 389px) {
   .app-shell .page .fbar__cell-name {
-    font-size: 9px;
+    font-size: 13px;
+  }
+}
+
+@media (max-width: 369px) {
+  .app-shell .page .fbar__cell-name {
+    font-size: 12px;
   }
 }
 
@@ -1797,6 +1878,16 @@ const emptyDesc = computed(() => {
   gap: 6px;
 }
 
+/**
+ * 未选中的 chip（「单选 / 原理 / 中等」这些）在面板里占绝大多数，
+ * 全局 `.chip` 用的是 --c-text-2，亮色下 5.8:1 虽然过 AA，
+ * 但和旁边白底细边框叠起来整体发灰。这一块统一提到 --fbar-mid。
+ * 选中态是主色实底白字，不受影响。
+ */
+.fbar__wrap .chip:not(.chip--active) {
+  color: var(--fbar-mid);
+}
+
 .chip__label {
   min-width: 0;
   overflow: hidden;
@@ -1805,9 +1896,31 @@ const emptyDesc = computed(() => {
 }
 .chip__count {
   flex-shrink: 0;
-  margin-left: 3px;
+  /**
+   * 5px（原 3px）：3px 在 10px 的数字上几乎看不出是间隔，
+   * 截图里「自动化与配置管理133」糊成一串。5px 才让人一眼分出
+   * 「名称」和「题量」是两个字段。
+   */
+  margin-left: 5px;
   font-size: 10px;
-  opacity: 0.65;
+  /**
+   * 原来的 `opacity: 0.65` 是把已经偏淡的 --c-text-2 再乘一次透明度：
+   * 暗色下实际对比度掉到约 4:1，亮色下不到 3:1 —— 数字基本看不清。
+   * 改用 --fbar-weak 显式给色，不再叠透明度，档位关系仍在
+   * （比 chip 标签浅一档，但都过 AA）。
+   */
+  color: var(--fbar-weak);
+}
+/**
+ * 选中态（主色实底）上，数字不能再用浅灰 —— 在蓝底上只有 1.29:1，
+ * 「本组全部 394」的 394 糊成一片。
+ *
+ * 也不用半透明白：实测 82%/85%/90% 分别只有 2.93 / 3.05 / 3.24，
+ * 反而比纯白更差（半透明白会和蓝底向中间靠）。直接用纯白 3.65:1，
+ * 和标签同色 —— 反正字号小一档，层级靠字号就够了，不靠颜色。
+ */
+.chip--active .chip__count {
+  color: #fff;
 }
 .chip--sm {
   height: 27px;

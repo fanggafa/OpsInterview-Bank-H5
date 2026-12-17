@@ -377,12 +377,19 @@ describe('分类 + 四项筛选 · 合成一行（v8）', () => {
     await wrapper.vm.$nextTick()
 
     const chips = wrapper.findAll('.fbar__group--sub .chip')
-    // 「←」返回键 + 本组全部 + 该组 6 个分类
+    // 本组全部 + 该组 6 个分类 + 末尾的「←」返回键
     expect(chips).toHaveLength(group.categories.length + 2)
-    expect(chips[0].classes()).toContain('chip--back')
-    expect(chips[1].text()).toContain('本组全部')
+    /**
+     * 「←」在**最后一个**（2026-12 改，用户要求）。
+     *
+     * 原先断言它是 chips[0]：箭头排在行首、紧跟「分类」标签，
+     * 看起来像这一行的第一个筛选项，实际是「退出这一级」的动作，
+     * 和满屏的「选条件」chip 混排容易误点。挪到行尾后它单独构成出口。
+     */
+    expect(chips[chips.length - 1].classes()).toContain('chip--back')
+    expect(chips[0].text()).toContain('本组全部')
     // 夹具每类 1 题 → 组内按题量排序后退化为声明顺序
-    const labels = chips.slice(2).map((c) => c.find('.chip__label').text())
+    const labels = chips.slice(1, -1).map((c) => c.find('.chip__label').text())
     expect(labels).toEqual(group.categories)
   })
 
@@ -862,7 +869,12 @@ describe('已选条件路径（v9）', () => {
       /\.fbar__group--sub\s+\.fbar__label\s*\{[^}]*font-weight:\s*600/
     )
     // 五个标签都走同一条基础规则
-    expect(BANK).toMatch(/\.fbar__label\s*\{[^}]*color:\s*var\(--c-text-3\)/)
+    //
+    // 2026-12：变量从 --c-text-3 换成面板局部的 --fbar-weak，因为
+    // --c-text-3 在亮色主题下对白卡片只有 2.63:1（AA 要 4.5:1），
+    // 用户反馈「字体颜色太淡」。这里仍必须是**同一条基础规则**，
+    // 上面两条 not.toMatch 守的就是「不许给分类行单独上色/加粗」。
+    expect(BANK).toMatch(/\.fbar__label\s*\{[^}]*color:\s*var\(--fbar-weak\)/)
   })
 
   it('搜索行上下间距对称（别只有 margin-top）', () => {
@@ -997,7 +1009,7 @@ describe('筛选布局 · 视觉规范（v8）', () => {
      * 同一块面板里两套材质，看着就像两拨人做的。
      *
      * 现在格子直接抄 `.chip--sm` 的 border / radius / background，
-     * 只在**排布**上不同：格子要单行放「名称 + 题量」，所以两端对齐。
+     * 只在**排布**上不同：格子是竖排两行（名称在上、题量在下）。
      */
     const cell = SRC.match(/\.fbar__cell\s*\{([^}]*)\}/)
     expect(cell).toBeTruthy()
@@ -1006,9 +1018,37 @@ describe('筛选布局 · 视觉规范（v8）', () => {
     expect(cell[1], '格子要用药丸圆角').toMatch(/border-radius:\s*14px/)
     expect(cell[1], '格子不该再有灰底').not.toContain('var(--c-code-bg)')
 
-    // 名称在左、数字在右 —— 单行，省掉竖排的那一层高度
-    expect(cell[1]).toMatch(/flex-direction:\s*row/)
-    expect(cell[1]).toMatch(/justify-content:\s*space-between/)
+    // 名称在上、题量在下 —— 竖排两行、居中（2026-12 改）
+    //
+    // 原先是 `row` + `space-between` 单行两端对齐：组名和 3 位题量抢同一行
+    // 宽度，7 个汉字的组名只能给到 10px（几何推导见 BankView.vue 里
+    // `.fbar__grid` 的注释），手机上明显偏小。题量挪到第二行后组名独占整格，
+    // 字号才能上到 14px。
+    expect(cell[1]).toMatch(/flex-direction:\s*column/)
+    expect(cell[1]).toMatch(/align-items:\s*center/)
+    expect(cell[1]).toMatch(/text-align:\s*center/)
+
+    // 组名 14px、题量 12px —— 这才是「字太小」被修好的判据
+    const name = SRC.match(/\.fbar__cell-name\s*\{([^}]*)\}/)
+    expect(name, '找不到 .fbar__cell-name').toBeTruthy()
+    expect(name[1], '组名字号应放大到 14px').toMatch(/font-size:\s*14px/)
+    const count = SRC.match(/\.fbar__cell-count\s*\{([^}]*)\}/)
+    expect(count, '找不到 .fbar__cell-count').toBeTruthy()
+    expect(count[1], '题量字号应到 12px').toMatch(/font-size:\s*12px/)
+    expect(count[1], '题量已独占一行，不该再留 margin-left').toMatch(/margin-left:\s*0/)
+
+    /**
+     * 14px 不是全区通用：7 个汉字的组名需 98px，而 375 屏只有 95px、
+     * 360 屏只有 90px —— 必须按屏宽降档，否则窄屏上组名会被截成
+     * 「可观测与稳…」。这里锁住三档都存在，防止有人把媒体查询删掉、
+     * 让窄屏直接吃 14px。
+     */
+    expect(SRC, '缺少 375 档降字号').toMatch(
+      /@media \(max-width: 389px\)\s*\{[^@]*?\.fbar__cell-name\s*\{[^}]*font-size:\s*13px/,
+    )
+    expect(SRC, '缺少 360 档降字号').toMatch(
+      /@media \(max-width: 369px\)\s*\{[^@]*?\.fbar__cell-name\s*\{[^}]*font-size:\s*12px/,
+    )
 
     // 选中态与 .chip--active 完全一致：主色实底 + 白字
     const on = SRC.match(/\.fbar__cell--on\s*\{([^}]*)\}/)
