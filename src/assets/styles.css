@@ -777,7 +777,16 @@ ul {
   min-height: 0;
 }
 .answer__body {
-  margin-top: 10px;
+  /**
+   * 16px 而不是 10px（2026-12 修「太挤」）。
+   *
+   * 这块上面紧挨着的是「✓ 回答正确 / ✕ 回答错误」那条**带底色的横幅**。
+   * 两个色块上下贴着、中间只留 10px，视觉上会连成一片，
+   * 看起来像同一条信息被切成了两半。用户原话：「这个回答错误和下面答案卡片太近了」。
+   *
+   * 16px 让两块各自成立：上面是「本次判定」，下面是「答案与解析」。
+   */
+  margin-top: 16px;
   padding: 11px 12px;
   background: var(--c-answer-bg);
   border: 1px solid var(--c-answer-border);

@@ -678,7 +678,11 @@ const statusText = computed(() => {
 
 /* 解析 */
 .explain {
-  margin-top: 10px;
+  /**
+   * 16px：上面紧挨着「✕ 回答错误」那条带底色的横幅，10px 太挤（2026-12 修）。
+   * 两个色块贴太近会连成一片，看起来像同一条信息被切成两半。
+   */
+  margin-top: 16px;
   padding: 10px 12px;
   background: var(--c-bg);
   border-radius: var(--radius-sm);
