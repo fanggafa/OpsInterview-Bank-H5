@@ -71,13 +71,18 @@ async function mountPractice() {
   return { wrapper, router }
 }
 
-/** 点正确选项（A）再提交，答对本题（单选现在也走两步） */
+/**
+ * 点正确选项（A）即答对本题。
+ *
+ * 单选是**点选即判定**，点完就已经出结果了，不需要再点「提交答案」。
+ * 早先这里多点了一次 `.actions__submit` —— 那是 `6e1837e` 把单选
+ * 改成「先选后提交」时留下的。单选判定恢复即时后，那一下会点到
+ * 已经变成「下一题 →」的按钮上，直接把题翻走。
+ */
 async function answerCorrect(wrapper) {
   const opts = wrapper.findAll('.option')
   const a = opts.find((o) => o.text().includes('A')) || opts[0]
   await a.trigger('click')
-  await flushPromises()
-  await wrapper.find('.actions__submit').trigger('click')
   await flushPromises()
   await wrapper.vm.$nextTick()
 }
@@ -139,11 +144,9 @@ describe('错题毕业提示 · 真实渲染', () => {
     }
 
     const { wrapper } = await mountPractice()
-    // 点错误选项 B 再提交
+    // 点错误选项 B 即判定（单选点选即作答，无需再点提交）
     const b = wrapper.findAll('.option').find((o) => o.text().includes('B'))
     await b.trigger('click')
-    await flushPromises()
-    await wrapper.find('.actions__submit').trigger('click')
     await flushPromises()
     await wrapper.vm.$nextTick()
 
