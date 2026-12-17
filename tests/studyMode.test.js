@@ -197,40 +197,57 @@ describe('describeProgress · 带上练习模式', () => {
 describe('刷题页练习方式（源码级约束）', () => {
   const view = readFileSync(resolve(process.cwd(), 'src/views/PracticeView.vue'), 'utf8')
 
+  /**
+   * ## 断言类名必须**先剥掉 `<style>` 块**（2026-12 排查修）
+   *
+   * 上面那几条类名断言原先直接扫整个 SFC。但 `.vue` 文件里同一个类名
+   * 会出现两次：模板 `<button class="picker__btn">` 和样式 `.picker__btn { }`。
+   * 于是 `expect(view).toMatch(/picker__btn/)` 在**把模板里三个按钮的类名全删掉**
+   * 之后依然命中 —— 命中的是样式块。实测：删干净模板后 42 个用例仍然全绿。
+   *
+   * 这类断言守的是「模板里有这个结构」，样式块在不在不影响结论，
+   * 所以必须只看模板 + 脚本区。
+   */
+  const markup = view.replace(/<style[^>]*>[\s\S]*?<\/style>/g, '')
+
   it('进入时用两个居中按钮选择练习方式（不再是弹出面板）', () => {
-    expect(view).toMatch(/studyModeOptions/)
-    expect(view).toMatch(/class="picker"/)
-    expect(view).toMatch(/picker__btn/)
+    expect(markup).toMatch(/studyModeOptions/)
+    expect(markup).toMatch(/class="picker"/)
+    /**
+     * 用 `class="..."` 里出现的形式，而不是裸类名 ——
+     * 裸类名还可能命中文档注释、动态拼接的 `:class`。
+     */
+    expect(markup).toMatch(/class="picker__btn[^"]*"/)
     // 旧的面板类名应当已经不存在
-    expect(view).not.toMatch(/setup__mode/)
+    expect(markup).not.toMatch(/setup__mode/)
   })
 
   it('两个模式名来自 constants，不硬编码在模板里', () => {
-    expect(view).toMatch(/STUDY_MODE_LABEL\.practice/)
-    expect(view).toMatch(/STUDY_MODE_LABEL\.memorize/)
+    expect(markup).toMatch(/STUDY_MODE_LABEL\.practice/)
+    expect(markup).toMatch(/STUDY_MODE_LABEL\.memorize/)
   })
 
   it('刷题中练习方式收进右上角一个切换按钮（不再占一行）', () => {
-    expect(view).toMatch(/practice__mode-btn/)
+    expect(markup).toMatch(/practice__mode-btn/)
     // 题卡页不再有整行的练习方式 radiogroup
-    expect(view).not.toMatch(/aria-label="练习方式"/)
+    expect(markup).not.toMatch(/aria-label="练习方式"/)
   })
 
   it('背题模式默认展开答案', () => {
     // build 与 goTo 都按 studyMode 决定 expanded 初值
-    expect(view).toMatch(/expanded\.value = studyMode\.value === 'memorize'/)
+    expect(markup).toMatch(/expanded\.value = studyMode\.value === 'memorize'/)
   })
 
   it('复习赛也按练习模式收窄题型', () => {
     // 否则从做题页进复习会抽到简答题，节奏完全不同。
     // 每日一刷例外：它强制做题模式（只有选择题才可能算出客观分数）。
-    expect(view).toMatch(/byStudyMode\(source, effectiveStudyMode\)/)
+    expect(markup).toMatch(/byStudyMode\(source, effectiveStudyMode\)/)
   })
 
   it('不再有「继续上次」面板入口与「直接开始」（续刷改为自动恢复）', () => {
-    expect(view).not.toMatch(/setup__resume/)
-    expect(view).not.toMatch(/resumeLast/)
-    expect(view).not.toMatch(/startNow/)
+    expect(markup).not.toMatch(/setup__resume/)
+    expect(markup).not.toMatch(/resumeLast/)
+    expect(markup).not.toMatch(/startNow/)
   })
 
   it('首页不再有自己的 continueStudy，也没有刷题/面试快捷入口', () => {

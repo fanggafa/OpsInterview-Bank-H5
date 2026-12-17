@@ -110,4 +110,32 @@ describe('判定横幅与答案卡片的间距应与它上方保持一致', () =
     expect(px, `内层 .explain 是 ${px}px，应小于外层卡片间距 ${outer}px`)
       .toBeLessThan(outer)
   })
+
+  /**
+   * ## `.graduate` 夹在两条横幅中间（2026-12 自检发现）
+   *
+   * DOM 顺序：`.result`（回答正确/错误）→ `.graduate`（已移出错题本）→ `.answer`。
+   * 父容器 `.qcard-p__scroll` 是普通 block，相邻兄弟的 `margin-top` 会**合并**
+   * （取大者，不是相加）。
+   *
+   * 这条测试特别值得留：**用户从头到尾没报过这个 bug** ——
+   * 它只在「同一题连对 3 次、恰好移出错题本」那一瞬间出现，
+   * 平时看不到。是自检时顺着 DOM 顺序读出来的。
+   *
+   * 原来的值是 8px，比别处的 10px 小，`.graduate` 上下都偏紧。
+   * 而 `.answer__body` 的 10px **不参与**这里的合并 ——
+   * `.answer` 无 margin，`.answer__inner { overflow: hidden }` 形成 BFC，
+   * 卡片的 margin 被困在内部。
+   */
+  it('刷题页：毕业提示与其它横幅间距一致（原来 8px 偏紧）', () => {
+    const graduate = parseInt(declOf(PRACTICE, '.graduate', 'margin-top'), 10)
+    const banner = parseInt(declOf(PRACTICE, '.result', 'margin-top'), 10)
+
+    expect(graduate, '.graduate 应有 margin-top').not.toBeNaN()
+    expect(
+      graduate,
+      `.graduate 是 ${graduate}px，而 .result 是 ${banner}px —— ` +
+        '两者相邻且会合并，不相等就会显得一张紧一张松',
+    ).toBe(banner)
+  })
 })

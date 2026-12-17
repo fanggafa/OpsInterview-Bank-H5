@@ -4488,11 +4488,32 @@ const emptyDesc = computed(() => {
  * 比 `.result`（回答正确/错误）弱一档：那行是本次判定，这行是**附加的好消息**。
  * 所以不加底色块，改成左侧细描边 + 主色文字，避免两条同样醒目的横幅抢注意力。
  */
+/**
+ * 错题「毕业」提示。
+ *
+ * ## 它夹在两条横幅中间（2026-12 修）
+ *
+ * DOM 顺序是 `.result`（回答正确/错误）→ `.graduate`（已移出错题本）→
+ * `.answer`（正确答案卡片）。父容器 `.qcard-p__scroll` 是**普通 block**，
+ * 相邻兄弟的 `margin-top` 会**合并**（取大者，不是相加）：
+ *
+ * | 相邻对 | 各自 margin-top | 实际间距 |
+ * |---|---|---|
+ * | `.result` → `.graduate` | 10 / 8 | **8px** |
+ * | `.graduate` → `.answer` | 8 / 0 | **8px** |
+ *
+ * 别处都是 10px，只有这一段是 8px，`.graduate` 上下都偏紧。
+ * 取 10px 与其它间距对齐。
+ *
+ * ⚠️ `.answer__body` 的 10px **不参与**这里的计算：`.answer` 自身没有 margin，
+ * 且 `.answer__inner { overflow: hidden }` 形成 BFC，卡片的 `margin-top`
+ * 被困在内部，所以 `.graduate` 到卡片的间距由 `.graduate` 自己决定。
+ */
 .graduate {
   display: flex;
   align-items: center;
   gap: 6px;
-  margin-top: 8px;
+  margin-top: 10px;
   padding: 7px 10px;
   border-left: 3px solid var(--c-primary);
   border-radius: var(--radius-sm);

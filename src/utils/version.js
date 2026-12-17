@@ -76,14 +76,6 @@ export const REPO_LINKS = {
 }
 
 /**
- * 版本短标识，用于「关于」里一行展示。
- *
- * 形如 `v0.1.0 · 1a910fb`；拿不到 sha 时退化为纯版本号。
- */
-export const VERSION_LABEL =
-  APP_SHA && APP_SHA !== 'unknown' ? `v${APP_VERSION} · ${APP_SHA}` : `v${APP_VERSION}`
-
-/**
  * 构建时间的人性化展示（本地时区，`YYYY-MM-DD HH:mm`）。
  *
  * 用本地时区是因为用户看的是「我手机上这是什么时候的版本」，
