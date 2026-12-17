@@ -242,7 +242,12 @@ onMounted(async () => {
   try {
     await bank.loadIndex()
     const cat = bank.getById(id.value)?.category
-    await bank.hydrateCategory(cat || '')
+    /**
+     * 早先这里是 `hydrateCategory(cat || '')` —— 而空串的语义是「补齐全部
+     * 28 个分片（6.29 MB）」。分类为空说明这道题连索引里都没有，
+     * 拉全库也补不到它，所以直接不发请求。
+     */
+    if (cat) await bank.hydrateCategory(cat)
   } catch {
     // 错误态由 bankStore 的 error 渲染
   }
@@ -256,7 +261,7 @@ async function retryLoad() {
   try {
     await bank.retryIndex()
     const cat = bank.getById(id.value)?.category
-    await bank.hydrateCategory(cat || '')
+    if (cat) await bank.hydrateCategory(cat)
   } catch {
     // 失败仍由 bankStore 的 error 呈现
   }

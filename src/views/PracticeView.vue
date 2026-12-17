@@ -613,11 +613,17 @@ async function hydrateAnswersProgressively() {
   const first = queue.value[cursor.value] || queue.value[0]
   const cat = (first && first.category) || category.value || ''
 
-  // 拿不到分类（脏数据）→ 只能整库兜底，否则这题永远没有选项
+  /**
+   * 拿不到分类（脏数据）→ 只能整库兜底，否则这题永远没有选项。
+   *
+   * 这是全库下载的**唯一**兜底路径，所以必须显式 `{ force: true }`：
+   * `hydrateAll()` 默认拒绝执行，就是为了让每一处 6.29 MB 的下载都在代码里
+   * 看得见，而不是靠某个 `|| ''` 悄悄发生。
+   */
   if (!cat) {
     if (!bank.questions.some((q) => q.answer !== undefined)) {
       try {
-        await bank.hydrateCategory('')
+        await bank.hydrateAll({ force: true })
       } catch {
         // 补答案失败不该挡着答题
       }
@@ -694,9 +700,12 @@ onMounted(() => {
          * 复习赛必须先有答案：它的题池是按「题型 + 来源」筛出来的，
          * 而且一进来就是答题态，没有题干之外的缓冲余地。
          * 普通刷题则允许先出题卡再补答案。
+         *
+         * 题池本身**跨分类**（错题本 / 薄弱项 / 每日一刷都可能横跨全库），
+         * 所以这里是少数几处确实需要整库答案的地方之一 —— 显式 `force`。
          */
         if (isReview.value) {
-          await bank.hydrateCategory(category.value || '')
+          await bank.hydrateAll({ force: true })
           build()
           return
         }
