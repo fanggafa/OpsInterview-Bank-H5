@@ -1,4 +1,4 @@
-﻿<script setup>
+<script setup>
 /**
  * TCP 状态转换图（题 9633）：11 个状态，但运维真正要盯的只有 5 个。
  *

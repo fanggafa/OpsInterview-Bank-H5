@@ -1,4 +1,4 @@
-﻿<script setup>
+<script setup>
 /**
  * CMS 与 G1 的区别（题 1806）。
  *

@@ -261,7 +261,7 @@ feat/薄弱项抽题考试              ✗ 有中文
 ### 2.3 分支生命周期
 
 ```
-main ──┬── feat/xxx ──► PR ──► squash merge ──► 删除分支
+main ──┬── feat/xxx ──► PR ──► merge commit ──► 删除分支
        │
        └── （永远只有 main 这一条长期分支）
 ```
@@ -270,13 +270,22 @@ main ──┬── feat/xxx ──► PR ──► squash merge ──► 删�
 没有 `develop`、没有长期 `release/`、没有环境分支。
 
 - `main` 是受保护分支，**不能直接 push**（会报 `GH006`），只能走 PR
-- 合并方式固定 **squash**：一个 PR 在 `main` 上留下**一个**普通提交，
-  标题就是 PR 标题（因此 PR 标题必须符合 Conventional Commits，见第三节）
-- 合并后自动删除远端分支（仓库设置已开），本地记得 `git branch -d` 并 `git remote prune origin`
+- 合并方式 **merge commit**：一个 PR 在 `main` 上留下
+  `Merge pull request #N from owner/branch` 这条提交，分支上的原始提交
+  全部保留（标题必须符合 Conventional Commits，见第三节）
+- **分支不会自动删除**：合并后远端分支仍在，必须手动删（见 2.5）
 
-> ⚠️ **历史例外**：早期 PR 用的是 merge commit（`Merge pull request #N from ...`），
-> 所以 `git log` 里能看到 204 个 merge 提交。从规范确立起新 PR 一律 squash。
-> 版本脚本对两者都兼容（它排除 merge 提交，也排除改过 version 的提交）。
+> ⚠️ **2026-12 修正**：这里原先写的是「合并方式固定 squash、一个 PR 留一个
+> 普通提交」，与事实不符 —— 实测 `main` 上 **252 个 merge commit、0 个 squash**，
+> 全历史**从未**用过 squash。文档写的是一套，250 多个 PR 走的是另一套。
+> 现按实际行为改写。
+>
+> 之前那版还写着「早期是 merge，规范确立起一律 squash」，这个「分界点」
+> 同样不存在：编号 1–254 的 PR 全都是 merge commit。
+
+> 版本脚本必须能处理 merge commit：它用 `git log --no-merges` 过滤，
+> 因为 `Merge pull request #N` 是**发布产物、不是改动**，
+> 算进去会让「分支上待发布的提交」多出一条假的。见 `next-version.mjs`。
 
 ### 2.4 为什么不设 `release/` 和 `hotfix/`
 
@@ -302,9 +311,19 @@ main ──┬── feat/xxx ──► PR ──► squash merge ──► 删�
 
 ```bash
 git branch -d feat/xxx                 # 本地
-git push origin --delete feat/xxx      # 远端（仓库已开自动删除，通常已没了）
+git push origin --delete feat/xxx      # 远端
 git remote prune origin                # 清掉本地的远端跟踪引用
 ```
+
+> ⚠️ **远端分支不会自动删。** 这里原先写着「仓库已开自动删除，通常已没了」，
+> 但 2026-12 实测：PR #254 合并后 `fix/selfcheck-spacing-and-deadcode`
+> 仍然在远端，是手动删掉的。那条仓库设置并不存在或未生效，别指望它。
+>
+> **顺序**：先确认合并真的进了 `main`（`git log --oneline -1 origin/main`
+> 能看到那个 merge commit），**再**删分支。分支删早了，PR 的提交还在，
+> 但重新推送会是很麻烦的收拾工作。
+>
+> 删完核对：`git ls-remote --heads origin` 应该只剩 `main`。
 
 ---
 
@@ -372,8 +391,9 @@ ops-progress-v2，老用户需迁移。
 2. `npm run next-version -- --write` → 写回 `package.json`
 3. 把 `package.json` 的版本变更**一并提交**（同一个 PR，不单独开 PR）
 4. `npm run verify` 全绿 → 提 PR
-5. 合并（squash）→ 在 `main` 上 `git tag -a vX.Y.Z -m "..."` 并推送
-6. 清理分支（见 2.5）
+5. 合并（**merge commit**）→ 确认 `git log --oneline -1 origin/main` 已是那个
+   merge 提交，再在 `main` 上 `git tag -a vX.Y.Z -m "..."` 并推送
+6. 清理分支（见 2.5，**远端要手动删**）
 
 ### 发布前检查清单
 

@@ -183,14 +183,16 @@ git add package.json 你的改动文件
 git commit -m "feat: 一句话说明改了什么"
 git push -u origin feat/你的改动
 
-# 6. 提 PR，等两个 check 变绿后 Squash and merge
+# 6. 提 PR，等两个 check 变绿后 Create a merge commit
 
-# 7. 同步本地、打 tag、清分支
+# 7. 同步本地、确认合并、打 tag、清分支
 git checkout main
 git pull
+git log --oneline -1                    # 确认 merge commit 已进 main，再删分支
 git tag -a v1.0.0 -m "v1.0.0：一句话说明"
 git push origin v1.0.0
 git branch -d feat/你的改动
+git push origin --delete feat/你的改动   # 远端不会自动删
 ```
 
 > **版本号必须跟着改动一起提交，不要单独提一条 `chore: 版本号 vX.Y.Z`。**
