@@ -253,10 +253,36 @@ studyStore（records / favorites / progress）→ localStorage
 | 首页 / 题库列表 / 收藏 / 错题 / 统计 | `loadIndex()` | 只有索引 |
 | 题目详情 | `loadIndex()` + `hydrateCategory(该题分类)` | 索引 + 1 个分片 |
 | 刷题 / 复习（指定分类） | 同上 | 索引 + 1 个分片 |
-| 刷题（全部分类） | `hydrateCategory('')` | 索引 + 全部分片 |
+| 刷题（全部分类，**按需**） | `loadIndex()` → `build()` → `hydrateCategory(当前题分类)` | 索引 + 1 个分片（+下一题预热） |
+| 复习赛（错题/薄弱/每日一刷） | `loadIndex()` + `hydrateCategory(题池分类)` | 索引 + 相关分片 |
 
 `hydrateCategory` 有守卫：题目已带 `answer` 字段时不再请求分片
 （这让测试直接注入 fixture 的模式继续有效）。
+
+**「全部分类」不再等于「拉全部分片」（2026-12）**
+
+早先全库刷题走 `hydrateCategory('')`，语义是补齐全部分类 ——
+也就是进答题就要下完 **28 个分片、6.29 MB**，期间题卡被骨架屏挡住。
+用户反馈的「进入刷题模式会出现白屏加载，要过一会才显示」就是这个。
+
+现在改为**渐进式补答案**（`PracticeView.hydrateAnswersProgressively`）：
+
+1. 索引（0.61 MB）到手就 `build()` → 题卡立刻渲染（题干/分类/题型/难度都在索引里）
+2. 只补**当前题所属分类**的那一个分片（平均约 220 KB）→ 选项与解析随后填上
+3. 顺手预热**下一题**的分类，避免「点下一题又等一下」
+4. 翻到其他分类的题时，`watch(current)` 按需补那一个分类
+
+配套的界面约束（都写在 `PracticeView` 的注释里）：
+
+- 选项未到 → 显示「正在加载选项…」占位，且**禁用提交按钮**
+  （否则可能用空选择判错）
+- 答案数据未到 → **不渲染**「正确答案」区
+  （否则显示一个空的答案框，比白屏更像坏了）
+- `refreshQueueFromBank()` 只按 id 就地替换 queue 里的对象，
+  **不重跑 `build()`** —— 补答案常发生在用户已作答之后，
+  重跑会把刚答的题清掉
+
+回归测试见 `tests/practiceProgressive.test.js`。
 
 ## 数据分片
 

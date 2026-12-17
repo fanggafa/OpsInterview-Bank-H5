@@ -41,9 +41,31 @@ describe('限时自测答题中不给看答案', () => {
   })
 
   it('答案与解析区也用同一个条件（两处不能分叉）', () => {
-    // 解析区必须出现 canRevealAnswer；数一下至少有 2 处 v-if 用它
-    const uses = src.match(/v-if="canRevealAnswer"/g) || []
+    /**
+     * 解析区必须出现 canRevealAnswer，且至少有 2 处 v-if 用它
+     * （选择题一份、简答题一份）。
+     *
+     * 2026-12：条件后面追加了 `&& hasAnswerData`（渐进式补答案：
+     * 分片还没到时不要渲染一个空的「正确答案」框）。所以这里匹配
+     * **前缀**而不是等号闭合 —— 允许追加 `&& xxx`，但绝不允许
+     * 把它换成别的条件（那样两处就又分叉了）。
+     */
+    const uses = src.match(/v-if="canRevealAnswer\b/g) || []
     expect(uses.length).toBeGreaterThanOrEqual(2)
+  })
+
+  /**
+   * 渐进式补答案引入的新风险：答案区多了一个 `hasAnswerData` 条件，
+   * 若哪天有人把它写成**独立**的另一个 v-if（`v-if="hasAnswerData"`），
+   * 限时自测就能绕过 canRevealAnswer 看到答案。
+   * 所以守住：任何出现 hasAnswerData 的 v-if 必须同时带 canRevealAnswer。
+   */
+  it('hasAnswerData 只能作为 canRevealAnswer 的附加条件，不能单独放行', () => {
+    const withAnswer = src.match(/v-if="[^"]*hasAnswerData[^"]*"/g) || []
+    expect(withAnswer.length).toBeGreaterThan(0)
+    for (const cond of withAnswer) {
+      expect(cond, `${cond} 必须同时判 canRevealAnswer`).toMatch(/canRevealAnswer/)
+    }
   })
 
   /**

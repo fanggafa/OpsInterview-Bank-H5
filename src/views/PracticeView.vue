@@ -206,6 +206,47 @@ const short = computed(() => (current.value ? isShort(current.value) : true))
 const multiple = computed(() => (current.value ? isMultiple(current.value) : false))
 
 /**
+ * 选择题的选项还没补齐（渐进式加载的中间态）。
+ *
+ * ## 为什么需要这个状态
+ *
+ * 题卡现在优先渲染题干（题干在索引里，0.61 MB 那份），选项/答案来自
+ * 分类分片，要晚几百毫秒。中间这几百毫秒若照常渲染，用户看到的是一张
+ * 「有题干、没有选项」的卡片 —— 而且底部「提交答案」还是可点的，
+ * 点下去等于用空选择判错，比等一会儿糟得多。
+ *
+ * 所以模板据此显示「正在加载选项…」，并把提交按钮一起禁掉。
+ *
+ * ## 为什么用 `options !== undefined` 而不是 `length`
+ *
+ * 简答题没有 `options` 字段，选择题一定会有（索引里不存，分片里必有）。
+ * 以「字段是否存在」判断「分片到没到」，比判断数组长度更准：
+ * 万一某道题真的一个选项都没有，也不会被误判成「还在加载」而永久卡住。
+ */
+const optionsPending = computed(() => {
+  const q = current.value
+  if (!q || short.value) return false
+  return q.options === undefined
+})
+
+/**
+ * 这道题的答案数据到了没有（决定「正确答案 / 解析」区要不要渲染）。
+ *
+ * 选择题看 `options`（选项和答案键同一个分片一起到）；
+ * 简答题看 `answer`。两个都缺时**不渲染答案区**，
+ * 否则会显示一个空的「正确答案」框 —— 比不显示更像坏了。
+ *
+ * 这与 `optionsPending` 是两个用途：那个管「选项区占位 + 禁用提交」，
+ * 这个管「答案区要不要出现」。简答题没有选项区，但仍需要答案判据。
+ */
+const hasAnswerData = computed(() => {
+  const q = current.value
+  if (!q) return false
+  if (short.value) return q.answer !== undefined
+  return q.options !== undefined
+})
+
+/**
  * 选择题的「正确答案」文本：只给选项键（如 `B`，多选为 `A、C`）。
  *
  * 为什么不再拼选项原文：选项本身就在上面（做题模式刚选过，屏幕上就是原文），
@@ -525,6 +566,92 @@ function resetChoice() {
   passed.value = false
 }
 
+/**
+ * 把队列里的题对象换成题库里的最新版本（补完答案后调用）。
+ *
+ * ## 为什么不能直接再跑一次 build()
+ *
+ * `build()` 会重抽队列、清空 `roundAnswers`、复位作答态。补答案往往发生在
+ * 用户**已经点过选项之后**（后台分片还在陆续到达），重跑 build 会把刚答的
+ * 那题悄悄清掉 —— 用户的选择消失、计数回退，比加载慢更难解释。
+ *
+ * 所以这里只做一件事：按 id 把 queue 里的旧对象换成带 answer/options 的新对象。
+ * 游标、作答记录、提交态一概不动。
+ */
+function refreshQueueFromBank() {
+  const map = bank.questionMap
+  if (!map || !queue.value.length) return
+  const next = queue.value.map((q) => map.get(q.id) || q)
+  // 没有实际变化就不换数组，省掉一次无谓的重渲染
+  if (next.every((q, i) => q === queue.value[i])) return
+  queue.value = next
+}
+
+/**
+ * 渐进式补答案：**只先补当前这一题所属的分类**，其余后台再说。
+ *
+ * ## 为什么需要（2026-12 用户反馈「进入刷题模式白屏一会才显示」）
+ *
+ * 分片方案把答案切成 28 个分片（共 6.29 MB）。全库刷题走
+ * `hydrateCategory('')`，语义是「补齐全部分类」→ 必须等 28 个分片全部
+ * 下载完，题卡才允许出现。可首屏只用得到**第 1 题那一个分类**
+ * （平均约 220 KB，最大 gzip 60 KB）。
+ *
+ * 更糟的是上一版为了修「选择页加载很久」，把这段等待从选择页挪到了
+ * 点「做题模式」之后 —— 选择页是快了，但那 6.29 MB 一秒没少，
+ * 只是变成了用户点完按钮后盯着的白屏。这次把等待本身削掉：
+ *
+ * 1. 索引里已有题干/分类/题型/难度 → 立刻 build()，题卡马上出来；
+ * 2. 只补当前题所属的那一个分片 → 选项和解析随即填上；
+ * 3. 剩下的分片在后台慢慢补，切到别的分类的题时自然就有了。
+ *
+ * 拿不到分类时退回整库（宁可慢一次也不能显示一张没有选项的题卡）。
+ */
+async function hydrateAnswersProgressively() {
+  if (!queue.value.length) return
+
+  const first = queue.value[cursor.value] || queue.value[0]
+  const cat = (first && first.category) || category.value || ''
+
+  // 拿不到分类（脏数据）→ 只能整库兜底，否则这题永远没有选项
+  if (!cat) {
+    if (!bank.questions.some((q) => q.answer !== undefined)) {
+      try {
+        await bank.hydrateCategory('')
+      } catch {
+        // 补答案失败不该挡着答题
+      }
+      refreshQueueFromBank()
+    }
+    return
+  }
+
+  try {
+    await bank.hydrateCategory(cat)
+    refreshQueueFromBank()
+  } catch {
+    // 补答案失败不该挡着答题：题干已经能看，答案等切题或重试时再补
+  }
+
+  /**
+   * 顺手预热**下一题**的分类。
+   *
+   * 为什么只预热一道而不是「整库」：一轮刷题的队列虽然可能覆盖几十个分类，
+   * 但用户实际会走到哪儿是未知的。后台拉 6.29 MB 换来的只是「翻到很远的地方
+   * 也立刻有答案」，代价是移动端流量和与当前分片抢带宽。
+   *
+   * 预热一题足够抹掉「点下一题 → 又等一下」的顿挫感，
+   * 其余的交给切题时的按需补齐（`watch(current)`）。
+   */
+  const nextQ = queue.value[cursor.value + 1]
+  if (nextQ && nextQ.category && nextQ.category !== cat && nextQ.options === undefined) {
+    bank
+      .hydrateCategory(nextQ.category)
+      .then(() => refreshQueueFromBank())
+      .catch(() => {})
+  }
+}
+
 onMounted(() => {
   /**
    * 刷新时 URL 里带着 started=1 → 直接回到答题态，不停在「选择练习方式」。
@@ -552,10 +679,31 @@ onMounted(() => {
    *
    * 从点「做题模式」到看见题卡之间仍要下这批答案 —— 那是必要的；
    * 但「还没决定练什么就先把整库答案拖下来」完全是不必要的等待。
+   *
+   * ## 2026-12 第二轮：不能等「整库」答案
+   *
+   * 上一版只做了上面这一步，结果用户点完「做题模式」开始白屏 ——
+   * 等待没有消失，只是换了个位置。现在改成**渐进式**：拿到索引就建队列
+   * 立刻出题卡，再补当前题所属的那一个分片（见 `hydrateAnswersProgressively`）。
+   * 所以这里不再 `await` 整库，`build()` 先行。
    */
   const needAnswers = wantStarted || isReview.value
   const afterIndex = needAnswers
-    ? () => bank.hydrateCategory(category.value || '').then(() => build())
+    ? async () => {
+        /**
+         * 复习赛必须先有答案：它的题池是按「题型 + 来源」筛出来的，
+         * 而且一进来就是答题态，没有题干之外的缓冲余地。
+         * 普通刷题则允许先出题卡再补答案。
+         */
+        if (isReview.value) {
+          await bank.hydrateCategory(category.value || '')
+          build()
+          return
+        }
+        // 先建队列（题库此时只有索引行，但题干/分类/题型齐全）→ 题卡立刻可渲染
+        build()
+        await hydrateAnswersProgressively()
+      }
     : () => build()
 
   bank
@@ -570,12 +718,17 @@ onMounted(() => {
  * 错误态里的「重试」：必须走索引 + 分片路径。
  * 不能再调 bank.retry() —— 那是全量加载，会请求已从部署产物里剔除的
  * questions.json，结果只会 404。
+ *
+ * 重试也要**先出界面再补答案**：用户点重试是因为「刚才什么都没看到」，
+ * 这一次必须优先让他看到题卡。
  */
 function retryLoad() {
   return bank
     .retryIndex()
-    .then(() => bank.hydrateCategory(category.value || ''))
-    .then(() => build())
+    .then(() => {
+      build()
+      return hydrateAnswersProgressively()
+    })
     .catch(() => {})
 }
 
@@ -599,11 +752,46 @@ watch([mode, studyMode, category, reviewKind], (next, prev) => {
     exited.value = false
     clearPracticeSession()
   }
-  // 换分类时要补该分类的答案，否则新队列里的题没有 answer/explanation
+  /**
+   * 换分类/换模式后重建队列。
+   *
+   * **先 build 再补答案**，理由同 startStudy：队列本身不依赖答案字段
+   * （题型由 `type` 定、分类由 `category` 定，都在索引里），
+   * 所以没有理由为「补齐答案」把整张题卡按在骨架屏后面。
+   *
+   * 早先这里是 `hydrateCategory('').then(build).catch(build)` ——
+   * 切一次分类要等 6.29 MB，用户感知就是「点了没反应」。
+   */
+  build()
+  hydrateAnswersProgressively()
+})
+
+/**
+ * 翻到别的分类的题时按需补答案（渐进式加载的第三块）。
+ *
+ * ## 为什么需要
+ *
+ * 进入答题时只补了「当前题那一个分类」的分片，队列里其他分类的题还是
+ * 索引行（有题干、没选项）。用户滑到第 5 题，那题属于别的分类 ——
+ * 若不在这里补，他会看到一张只有题干的卡，`optionsPending` 一直为真。
+ *
+ * ## 为什么监听 `current` 而不是 `cursor`
+ *
+ * 点题号跳题、交卷回顾、恢复快照都会改 `cursor`，但只有 `current` 真正
+ * 换了对象才需要补数据。用 `current` 更贴近「这道题要不要下载」这个语义。
+ *
+ * 已经有 `options`/`answer` 的题直接跳过 —— 因此大多数情况这里什么都不做。
+ */
+watch(current, (q) => {
+  if (!q || !started.value) return
+  // 已经有答案数据（选项或简答答案）→ 不用再拉
+  if (q.options !== undefined || q.answer !== undefined) return
+  const cat = q.category || category.value || ''
+  if (!cat) return
   bank
-    .hydrateCategory(category.value || '')
-    .then(() => build())
-    .catch(() => build())
+    .hydrateCategory(cat)
+    .then(() => refreshQueueFromBank())
+    .catch(() => {})
 })
 
 /**
@@ -2172,7 +2360,7 @@ function startStudy(next) {
   if (modeChanged) {
     /**
      * 模式变了 → 交给 `watch([mode, studyMode, category, reviewKind])`：
-     * 它会 `hydrateCategory` 补答案再 `build()` 重建队列。
+     * 它会补答案再 `build()` 重建队列。
      *
      * 这里不能自己再 build 一次 —— 会和 watcher 撞在一起，
      * 同一个 tick 里建两遍队列，随机模式还会洗出不同结果。
@@ -2181,17 +2369,18 @@ function startStudy(next) {
   }
 
   /**
-   * 模式没变 → 没有 watcher 会跑，必须自己补答案。
+   * 模式没变 → 没有 watcher 会跑，必须自己出队列 + 补答案。
    *
-   * 选择页现在只加载索引（省下 6 MB，见 onMounted），所以这里必须显式
-   * `hydrateCategory` —— 否则进答题态后 `current` 上没有 answer/options，
-   * 选择题判不了对错、解析也是空的。
+   * **先 build 再补答案**（2026-12 用户反馈「进入刷题模式白屏一会才显示」）：
+   * 索引里已经有题干/分类/题型/难度，足够渲染第一张卡；
+   * 答案/选项/解析随后补进来即可，`refreshQueueFromBank` 会就地替换对象。
+   *
+   * 早先这里是 `hydrateCategory('').then(build)` —— 即「等 28 个分片
+   * 共 6.29 MB 全部到齐才允许出现题卡」，移动端就是一段白屏。
    */
-  bank
-    .hydrateCategory(category.value || '')
-    .then(() => build())
-    .catch(() => build())
-    .then(() => persistProgress())
+  build()
+  persistProgress()
+  hydrateAnswersProgressively()
 }
 
 /**
@@ -3064,7 +3253,20 @@ const emptyDesc = computed(() => {
           <div class="qcard-p__scroll">
             <!-- 选择题 -->
             <template v-if="!short">
+              <!--
+                选项还没补上时的占位（2026-12 渐进式加载配套）。
+
+                题卡现在**先渲染题干**（索引里就有），选项随后由当前分类的
+                分片补进来。这中间有几百毫秒：若什么都不画，用户会看到一张
+                题干下面空荡荡、却又能点「提交答案」的卡片，比骨架屏更像坏了。
+                所以这里明确说一句「正在加载选项」，而不是留白。
+              -->
+              <div v-if="optionsPending" class="options-loading" role="status" aria-live="polite">
+                <span class="options-loading__dot" aria-hidden="true" />
+                <span>正在加载选项…</span>
+              </div>
               <ChoiceOptions
+                v-else
                 :question="current"
                 :selected="selected"
                 :states="optionStates"
@@ -3119,8 +3321,17 @@ const emptyDesc = computed(() => {
                 看答案展开区：正确答案 + 解析。
                 每日一刷答题中**整块不渲染**（不是仅收起）——
                 否则 devtools / 无障碍树里仍能读到答案，等于没藏住。
+
+                另外：答案还没补到时也不渲染（`hasAnswerData`）。
+                用户截图里的空框「正确答案 ␣」就是因为这里照常渲染，
+                而 `choiceAnswerText` 拿不到 options，只能给空字符串 ——
+                看起来像一个加载失败的缺陷。宁可不显示，也不显示空的。
               -->
-              <div v-if="canRevealAnswer" class="answer" :class="{ 'answer--open': expanded }">
+              <div
+                v-if="canRevealAnswer && hasAnswerData"
+                class="answer"
+                :class="{ 'answer--open': expanded }"
+              >
                 <div class="answer__inner">
                   <div class="answer__body">
                     <!-- 标签与答案同行：答案只是一个字母，单独占一行太浪费 -->
@@ -3139,7 +3350,11 @@ const emptyDesc = computed(() => {
 
             <!-- 简答题：答案（同样遵守「每日一刷答题中不看答案」） -->
             <template v-else>
-              <div v-if="canRevealAnswer" class="answer" :class="{ 'answer--open': expanded }">
+              <div
+                v-if="canRevealAnswer && hasAnswerData"
+                class="answer"
+                :class="{ 'answer--open': expanded }"
+              >
                 <div class="answer__inner">
                   <div class="answer__body">
                     <AnswerText :answer="current.answer" />
@@ -3216,10 +3431,11 @@ const emptyDesc = computed(() => {
           <button
             v-if="!submitted"
             class="btn btn--primary actions__submit"
-            :disabled="!selected.length"
+            :disabled="!selected.length || optionsPending"
             @click="submitAnswer"
           >
-            提交答案{{ selected.length ? `（已选 ${selected.length}）` : '' }}
+            <template v-if="optionsPending">正在加载选项…</template>
+            <template v-else>提交答案{{ selected.length ? `（已选 ${selected.length}）` : '' }}</template>
           </button>
           <button v-else class="btn btn--primary actions__submit" @click="continueNext">
             {{ cursor >= total - 1 ? '完成本轮' : '下一题 →' }}
@@ -4048,6 +4264,56 @@ const emptyDesc = computed(() => {
 
 .qcard-p__options {
   margin-top: 12px;
+}
+
+/**
+ * 「正在加载选项…」占位（渐进式加载用）。
+ *
+ * 高度**刻意贴近真实的四个选项区**（约 4 × 52px + 间距）：
+ * 若只放一行小字，选项到齐的瞬间卡片会突然长高一大截，正文被顶得跳一下。
+ * 留出接近的高度，换来的是一次几乎看不见的切换。
+ *
+ * 不用骨架条（`.skeleton`）：那会让这一屏看起来「整页还在加载」，
+ * 而实际上题干、题号条、标签都已经可读可点了 —— 只差选项。
+ */
+.options-loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 196px;
+  margin-top: 12px;
+  color: var(--c-text-3);
+  font-size: 13px;
+  letter-spacing: 0.02em;
+}
+
+.options-loading__dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--c-primary);
+  animation: options-loading-pulse 1.1s ease-in-out infinite;
+}
+
+@keyframes options-loading-pulse {
+  0%,
+  100% {
+    opacity: 0.25;
+    transform: scale(0.8);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+/* 尊重「减少动态效果」：只留静态圆点，不做脉冲 */
+@media (prefers-reduced-motion: reduce) {
+  .options-loading__dot {
+    animation: none;
+    opacity: 0.6;
+  }
 }
 
 /**
