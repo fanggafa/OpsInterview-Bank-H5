@@ -60,6 +60,7 @@ import {
 import { truncate } from '@/utils/format'
 import { APP_SHA } from '@/utils/version'
 import { resolveBackAction } from '@/utils/backNavigation'
+import { pickPrewarmTargets } from '@/utils/prewarm'
 import {
   readSessionJSON,
   writeSessionJSON,
@@ -111,6 +112,15 @@ const studyMode = computed(() => normalizeStudyMode(route.query.studyMode || DEF
 const category = computed(() =>
   CATEGORIES.includes(route.query.category) ? route.query.category : ''
 )
+
+/**
+ * 预热窗口：往后看几道题来决定提前下载哪些分片。
+ *
+ * 取 8 的依据：分片平均 gzip 44 KB，8 道题在随机分布下通常落在 5–7 个
+ * 不同分类上（实测随机洗牌后前 30 题跨 18 个分类），约 250–300 KB。
+ * 这个量级移动端可以接受；再往上加收益递减，还会跟当前题抢带宽。
+ */
+const PREWARM_WINDOW = 8
 
 
 /**
@@ -639,20 +649,46 @@ async function hydrateAnswersProgressively() {
     // 补答案失败不该挡着答题：题干已经能看，答案等切题或重试时再补
   }
 
+  prewarmUpcomingShards(cat)
+}
+
+/**
+ * 预热即将用到的那几道题的分类分片。
+ *
+ * ## 为什么不是「只预热下一题」
+ *
+ * 顺序模式下索引按分类连续排列，一整个分类共用 1–3 个分片，滑十几题
+ * 往往还是同一个分类，预热一道完全够用。
+ *
+ * 但**随机模式**把 33 个分类打散混在一起：实测随机洗牌后前 30 题横跨
+ * **18 个分类**。此时「预热一道」等于什么都没做 —— 用户手一快连滑三题，
+ * 每一题都要现场等一次 44 KB 的下载（线上实测单次 700–900 ms），
+ * 于是反复看到「正在加载选项…」。这就是 2026-12 用户反馈的
+ * 「感觉没问题，就是加载有点慢」的成因。
+ *
+ * ## 为什么是「前 8 题的不同分类」而不是更多
+ *
+ * 分片平均 gzip 44 KB。8 道题在随机分布下通常落在 5–7 个不同分类上，
+ * 约 250–300 KB —— 移动端可以接受，而且**并发**发出去。
+ * 再往上加，收益递减：用户滑得没那么快，而并发抢带宽反而拖慢当前题。
+ *
+ * ## 为什么必须并发、且不 await
+ *
+ * 早先是 `hydrateCategory(下一题分类)` 挂在 await 之后 —— 当前题下完
+ * 才开始下一题，等于把并行下载做成了串行。现在一次性并发发出，
+ * 且**不等待**：题卡已经能看，预热纯粹是给「下一滑」铺路。
+ */
+function prewarmUpcomingShards(currentCat) {
+  const targets = pickPrewarmTargets(queue.value, cursor.value, currentCat, PREWARM_WINDOW)
+  if (!targets.length) return
+
   /**
-   * 顺手预热**下一题**的分类。
-   *
-   * 为什么只预热一道而不是「整库」：一轮刷题的队列虽然可能覆盖几十个分类，
-   * 但用户实际会走到哪儿是未知的。后台拉 6.29 MB 换来的只是「翻到很远的地方
-   * 也立刻有答案」，代价是移动端流量和与当前分片抢带宽。
-   *
-   * 预热一题足够抹掉「点下一题 → 又等一下」的顿挫感，
-   * 其余的交给切题时的按需补齐（`watch(current)`）。
+   * 全部并发发出，每个回来就刷新一次队列（让已到位的选项立刻可点）。
+   * 失败一律吞掉：预热是锦上添花，绝不该冒泡成错误提示。
    */
-  const nextQ = queue.value[cursor.value + 1]
-  if (nextQ && nextQ.category && nextQ.category !== cat && nextQ.options === undefined) {
+  for (const c of targets) {
     bank
-      .hydrateCategory(nextQ.category)
+      .hydrateCategory(c)
       .then(() => refreshQueueFromBank())
       .catch(() => {})
   }
