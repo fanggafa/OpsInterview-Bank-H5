@@ -154,12 +154,12 @@ describe('题库页 · 渲染', () => {
     // 未选组时二级分类区不渲染
     expect(wrapper.find('.fbar__group--sub').exists()).toBe(false)
 
-    // 点开「基础与网络」后，二级分类 = 本组全部 + Linux 基础 + 「←」返回键（行尾）
+    // 点开「基础与网络」后，二级分类 = 全部 + Linux 基础 + 「←」返回键（行尾）
     await categoryTab(wrapper, 'Linux 基础')
     const chips = wrapper.findAll('.fbar__group--sub .chip')
     expect(chips).toHaveLength(3)
     expect(chips[chips.length - 1].classes()).toContain('chip--back')
-    expect(chips[0].text()).toContain('本组全部')
+    expect(chips[0].text()).toContain('全部')
     expect(chips[1].text()).toContain('Linux 基础')
   })
 
@@ -217,18 +217,18 @@ describe('题库页 · URL 筛选态', () => {
     expect(router.currentRoute.value.query.category).toBeUndefined()
   })
 
-  it('点击「本组全部」清空分类但保留关键词', async () => {
+  it('点击「全部」清空分类但保留关键词', async () => {
     const { wrapper, router } = await mountBank({ category: 'MySQL', q: 'mysql' })
     /**
-     * 「本组全部」= 二级分类第一项，作用等同于原来的「全部」：
+     * 「全部」= 二级分类第一项：
      * 清掉具体分类、但保留组（以及其它筛选条件）。
      */
     await openCats(wrapper)
     // 按内容找，不按位置 —— 首位现在是「←」返回键
     const allChip = wrapper
       .findAll('.fbar__group--sub .chip')
-      .find((c) => c.text().includes('本组全部'))
-    expect(allChip, '找不到「本组全部」').toBeTruthy()
+      .find((c) => c.text().includes('全部'))
+    expect(allChip, '找不到「全部」').toBeTruthy()
     await allChip.trigger('click')
     await new Promise((r) => setTimeout(r, 10))
     expect(router.currentRoute.value.query.category).toBeUndefined()
