@@ -1109,23 +1109,51 @@ const emptyDesc = computed(() => {
         </nav>
 
         <!--
-          第二级：该组的分类，单独一行（同一个 chip 样式）。
+          第二级：该组的分类。**首行只有「全部分类 + ←」，选项从第二行起。**
 
-          **这一行没有左侧标签**（其余四行有）。原因见下方 CSS 里
-          `.fbar__group--sub` 的注释：42px 标签列 + 8px 间距会吃掉 50px，
-          留给分类的只剩 260px，两颗等宽 chip 就放不下了。
-          下钻关系由这条虚线上边框表达，标签是冗余的。
+          2026-12-18 改（用户要求），三点：
+            1. 不加左侧标签 —— 首行第一格就是「全部分类」，它自己说明了这层在选什么；
+            2. 「全部分类」和「←」都做成和分类选项**等宽**的一整格；
+            3. 「←」贴右边缘，与下面每一行选项的右边缘同线。
+
+          因为首行要独占，这里分成两块：`.fbar__subhead`（首行）和
+          `.fbar__wrap`（选项网格）。两块**共用同一套网格轨道**（--sub-cols），
+          所以首行的两颗和下面每一颗选项严格等宽、右边缘同线。
         -->
         <nav v-else class="fbar__group fbar__group--sub" aria-label="分类筛选">
-          <div class="fbar__wrap">
+          <div class="fbar__subhead">
             <button
               class="chip chip--sm"
               :class="{ 'chip--active': !state.category }"
+              :title="`全部分类（${groupTotal(activeGroupObj)} 题）`"
               @click="selectCategory('')"
             >
-              <span class="chip__label">全部</span>
+              <span class="chip__label">全部分类</span>
               <span class="chip__count">{{ groupTotal(activeGroupObj) }}</span>
             </button>
+            <!--
+              「←」在首行最右一格（2026-12-18 改，用户要求）。
+
+              上一版它在分类区的最后一行末尾、只有 31px 宽 —— 用户嫌
+              「箭头按钮太小了」。现在它和「全部分类」一样占满一个
+              分类格的宽度，右边缘与下面所有 chip 的右边缘同线。
+
+              它和分类选项隔开一整行，不会被误读成这一行的第一个筛选项
+              （这正是最早把它挪到行尾的原因，换到首行右端后同样成立）。
+
+              Tab 顺序 = 视觉顺序：全部分类 → ← → 各分类。
+            -->
+            <button
+              class="chip chip--sm chip--back"
+              title="重置筛选，返回全部知识域"
+              aria-label="重置筛选，返回全部知识域"
+              @click="backToGroups"
+            >
+              <span class="chip__back-arrow" aria-hidden="true">←</span>
+              <span class="fbar__sr">重置筛选，返回全部知识域</span>
+            </button>
+          </div>
+          <div class="fbar__wrap">
             <button
               v-for="cat in groupCategoriesList"
               :key="cat"
@@ -1136,26 +1164,6 @@ const emptyDesc = computed(() => {
             >
               <span class="chip__label">{{ cat }}</span>
               <span class="chip__count">{{ categoryCounts[cat] }}</span>
-            </button>
-            <!--
-              「←」放在最后一个（2026-12 改，用户要求）。
-
-              原先在行首：它出现在「分类」标签右边，读起来像是这一行的
-              第一个筛选项，而它其实是「退出这一级」的动作 ——
-              和同排全是「选条件」的 chip 混在一起，容易误点。
-              挪到行尾后，它和右侧空白一起构成出口，视觉上不再冒充选项。
-
-              仍然是 `<button>` + 原 aria-label，键盘 Tab 顺序最后一个到达，
-              读屏用户听到的动词也不会变。
-            -->
-            <button
-              class="chip chip--sm chip--back"
-              title="重置筛选，返回全部知识域"
-              aria-label="重置筛选，返回全部知识域"
-              @click="backToGroups"
-            >
-              <span class="chip__back-arrow" aria-hidden="true">←</span>
-              <span class="fbar__sr">重置筛选，返回全部知识域</span>
             </button>
           </div>
         </nav>
@@ -1676,51 +1684,93 @@ const emptyDesc = computed(() => {
   margin-top: 8px;
   padding-top: 8px;
   border-top: 1px dashed var(--c-border);
+  /*
+   * 不再是 flex 一行 —— 首行（.fbar__subhead）和选项网格（.fbar__wrap）
+   * 是上下两块，但**共用下面这一套轨道定义**。
+   */
+  display: block;
+  /*
+   * 分类区唯一的轨道定义，首行和选项区都引用它 —— 于是「全部分类」、
+   * 「←」和每一颗分类选项宽度恒等，右边缘也自动同线，不用任何手算。
+   * 列数仍由 136px 决定（不是写死的两列/三列）。
+   */
+  --sub-cols: repeat(auto-fill, minmax(min(136px, calc(50% - 3px)), 1fr));
 }
 
 /**
- * 分类区：按 136px 等宽自动排布，文字靠左题量靠右（2026-12 三次返工）。
+ * 分类区（2026-12-18 第四次返工）：**首行固定，选项从第二行起**。
  *
- * ## 列数由 136px 决定，不是写死的
+ *      ┌─ 首行（.fbar__subhead）──────────────────────┐
+ *      │ (全部分类)                              ( ← ) │
+ *      └──────────────────────────────────────────────┘
+ *      ┌─ 选项区（.fbar__wrap，网格）──────────────────┐
+ *      │ (MySQL 150)(Redis 125)(消息队列 125)          │
+ *      │ (存储与备份 117)(MongoDB 107)(数据库综合 80)   │
+ *      └──────────────────────────────────────────────┘
  *
- * 用户要求「3 列，箭头不够放就默认去下一行」—— 也就是说列数应该由
- * 「136px 等宽能塞下几颗」决定，而不是把布局锁成固定两列：
+ * ## 首行为什么单独一层
  *
- *     面板 270 / 310 / 325 / 340 / 362 / 380 / 430
- *     列数   2  /  2  /  2  /  2  /  2  /  2  /  3
+ * 用户要求「全部分类和箭头固定在第一行，所有分类选项都从第二行开始」，
+ * 且两者都要**和选项等宽**。若和选项共用一张网格，「全部分类」占掉
+ * 第 1 格、「←」占掉最后一格，中间那些格子空着 —— 观感是行中间两个洞
+ * （全部分类 ｜ 空 ｜ ←）。分成两块后，各自是一张网格、共用同一套轨道，
+ * 首行只放两颗、`←` 用 `grid-column: -2 / -1` 钉进最后一列：
  *
- * `repeat(auto-fill, minmax(min(136px, calc(50% - 3px)), 1fr))` 干的就是
- * 这件事：
- *   - 内层 `min(136px, calc(50% - 3px))` 是「一行最少几颗」——136px 是
- *     最长分类名「自动化与配置管理」实测 133.69px 取整（详见 git 历史）；
- *     320px 档面板只有 270px，两颗 136 需要 278，所以那档收到 132px。
- *   - 外层 `1fr` 让轨道铺满：列数一旦确定，宽度均分整行，于是
- *     **每颗 chip 的右边缘 = 面板右边缘 = 上方 9 域网格的右边缘**。
- *   - `auto-fill`（不是 auto-fit）：空轨道也保留，列线稳定，箭头才对得上。
+ *      (全部分类)  [空]  ( ← )
  *
- * ## 箭头为什么用 grid-column: -2 / -1
+ * 这一个空格是**有意留的**：它把「选条件」和「退出一级」分开，
+ * 又不破坏等宽与右边缘对齐。
  *
- * 上一版用 flex + `margin-left: auto`，箭头贴的是**面板**右边缘，而
- * 136×3 = 420 在 430 的面板里还差 10px 没填满（360 屏更差，差 32px），
- * 于是箭头比上面每行 chip 的右边缘多探出一截 —— 就是用户截到的
- * 「箭头没对齐上面的边」。放进最后一列并按列右边缘对齐，这一截就没了。
+ * ## 右边缘为什么自然对齐
  *
- * 换行是 grid 自动完成的：该行最后一列还空着就落进去，排满了就换行独占，
- * 两种情况都在「分类区最后一行的最右边」，且仍是最后一个子节点，
- * Tab 顺序与最末元素断言都不受影响。
- *
- * ## 文字在左、数字在右
- *
- * `.chip` 全局是 `justify-content: center`。等宽之后居中会让每颗的题量
- * 停在参差的横向位置，扫读对不上列；两端对齐后「等宽 + 左名右数」就是
- * 一张表格。只在二级分类行覆盖，其余四行（维度/题型/难度/频率）不受影响。
+ * 两块都用 `--sub-cols`，`1fr` 让轨道铺满整行，两块宽度又都是
+ * `.fbar__group--sub` 的宽度 —— 列宽、列位、右边缘三样全由同一套
+ * 轨道算出，不需要补偿任何像素。
  */
-.fbar__group--sub .fbar__wrap {
+.fbar__group--sub .fbar__subhead {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(136px, calc(50% - 3px)), 1fr));
+  grid-template-columns: var(--sub-cols);
   gap: 6px;
 }
 
+/**
+ * 「←」钉在首行最后一列（`-2 / -1`），宽度由轨道给。
+ *
+ * 为什么不自然排：自然排只会落在第 2 列。3 列面板下它的右边缘就停在
+ * 第 2 列右边界（284.7），而下面每颗 chip 的右边缘是 430 ——
+ * 就是用户截图里的「箭头没对齐上面的边」。
+ */
+.fbar__group--sub .chip--back {
+  grid-column: -2 / -1;
+}
+
+/**
+ * 分类选项区：整行铺满的网格，从第二行起。
+ *
+ * 轨道定义在 `.fbar__group--sub` 的 `--sub-cols` 上，与首行同源 ——
+ * 见上方说明。这里只补上两行之间的间距。
+ */
+.fbar__group--sub .fbar__wrap {
+  display: grid;
+  grid-template-columns: var(--sub-cols);
+  gap: 6px;
+  /* 首行独占，选项区从第二行起 */
+  margin-top: 6px;
+}
+
+/**
+ * 分类 chip：文字靠左、数字靠右。
+ *
+ * `.chip` 全局是 `justify-content: center`。等宽之后居中会让每颗的题量
+ * 停在参差的横向位置，扫读对不上列；两端对齐后「等宽 + 左名右数」就是
+ * 一张表格。
+ *
+ * 首行的「全部分类」和选项区里每一颗分类**用同一条规则** —— 它们本来
+ * 就是同一类东西（一个筛选项：左边名字、右边题量），只是位置不同。
+ * 「←」除外：它中心只有一个箭头，居中才是对的。
+ *
+ * 其余四行（维度/题型/难度/频率）不受影响，它们仍是自适应宽度 + 居中。
+ */
 .fbar__group--sub .chip--sm:not(.chip--back) {
   /* 宽高由网格轨道给，这里只保证长名字能省略而不是撑破单元格 */
   min-width: 0;
@@ -1728,41 +1778,16 @@ const emptyDesc = computed(() => {
 }
 
 /**
- * 「←」落在最后一行的最右边，右边缘与上方每一列 chip 的右边缘对齐。
+ * 返回按钮：一颗只放箭头的 chip，和同排选项等高。
  *
- * 用 `grid-column: auto / -1`：起点交给自动排布（顺着上一颗 chip 走），
- * 终点锁死最后一列的右边界，中间被它跨满，再由 `justify-self: end`
- * 把 31px 的箭头推到这个跨区的右端。
- *
- * 为什么要跨到 -1，而不是只写 `justify-self: end` 自然排：
- *   4 颗 chip 进 3 列网格时，游标停在第 2 行第 2 列，自然排的箭头
- *   右边缘 = 第 2 列右边缘 = 284.7，而上面 chip 的右边缘是 430 ——
- *   这就是用户截到的「箭头没对齐上面的边」。跨到 -1 后才回到 430。
- *
- * 为什么不用 `grid-column: -2 / -1` 直接钉最后一列：
- *   那样箭头固定占第 3 列，第 2 列空出来变成行中间一个洞
- *   （Git/GitLab ｜ 空 ｜ ←）。跨区版本从箭头真实位置一直铺到末尾，
- *   没有洞，观感连续。
- *
- * 换行仍是浏览器自动决定的 —— 用户说的「不够放就默认去下一行」。
- */
-.fbar__group--sub .chip--back {
-  grid-column: auto / -1;
-  justify-self: end;
-}
-
-/**
- * 返回按钮：把「←」做成和普通 chip 等高的小方块。
- *
- * 只放箭头、不放文字 —— 分类行本来就挤（「全部 636」+ 4 个分类），
- * 写「返回」两个字要再占 30px，会挤掉一个分类。
+ * 只放箭头、不放文字 —— 写「返回」两个字会占掉一个分类格的宽度。
  * 文字版留给读屏（视觉隐藏），所以这个按钮对两种用户都说得清。
  */
 .chip--back {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  /* 和其它 chip 一样高（chip--sm 是 26px），但只占一个箭头的宽度 */
+  /* 和其它 chip 一样高（chip--sm 是 27px） */
   padding: 0 8px;
   /* --fbar-weak：--c-text-3 在亮色下仅 2.63:1，箭头会淡到看不出可点 */
   color: var(--fbar-weak);
