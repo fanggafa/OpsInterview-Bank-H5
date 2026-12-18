@@ -377,37 +377,49 @@ describe('分类 + 四项筛选 · 合成一行（v8）', () => {
     await wrapper.vm.$nextTick()
 
     const chips = wrapper.findAll('.fbar__group--sub .chip')
-    // 全部 + 该组 6 个分类 + 末尾的「←」返回键
+    // 首行「全部 + ←」，第二行起才是该组 6 个分类
     expect(chips).toHaveLength(group.categories.length + 2)
     /**
-     * 「←」在**最后一个**（2026-12 改，用户要求）。
+     * 顺序（2026-12-18 改，用户要求）：首行 = 全部 ｜ ←，选项从第二行起。
      *
-     * 原先断言它是 chips[0]：箭头排在行首、紧跟「分类」标签，
-     * 看起来像这一行的第一个筛选项，实际是「退出这一级」的动作，
-     * 和满屏的「选条件」chip 混排容易误点。挪到行尾后它单独构成出口。
+     * 上一版「←」在整行最后（分类选项之后）；这一版它提到首行最右，
+     * 与「全部」同排、和分类选项隔开一行 —— 既解决了用户嫌它「太小」
+     * 的问题（现在和选项等宽），也不会像最早那样被误读成第一个筛选项。
      */
-    expect(chips[chips.length - 1].classes()).toContain('chip--back')
     expect(chips[0].text()).toContain('全部')
+    expect(chips[1].classes()).toContain('chip--back')
+    // 首行的两颗在 .fbar__subhead 里，分类选项在 .fbar__wrap 里
+    const headChips = wrapper.findAll('.fbar__group--sub .fbar__subhead .chip')
+    expect(headChips).toHaveLength(2)
+    const wrapChips = wrapper.findAll('.fbar__group--sub .fbar__wrap .chip')
+    expect(wrapChips).toHaveLength(group.categories.length)
     // 夹具每类 1 题 → 组内按题量排序后退化为声明顺序
-    const labels = chips.slice(1, -1).map((c) => c.find('.chip__label').text())
+    const labels = wrapChips.map((c) => c.find('.chip__label').text())
     expect(labels).toEqual(group.categories)
   })
 
-  it('二级分类行没有左侧标签（省下的 50px 拿去做等宽）', async () => {
+  it('二级分类行不挂标签，首行第一格是「全部分类」，选项在第二行', async () => {
     const { wrapper } = await mountBank()
     await openPanel(wrapper)
     await groupCell(wrapper, '数据库与存储').trigger('click')
     await wrapper.vm.$nextTick()
     /**
-     * 2026-12 改：这一行原本有「分类」标签，用户要求 chip 等宽后删掉了。
+     * 2026-12-18 改：这一行仍然**没有**左侧标签。
      *
-     * 面板横向只有 310px（360 屏）：42px 标签 + 8px 间距吃掉 50px，
-     * 剩下 260px 放不下两颗按最长分类名取的 136px chip。
-     * 下钻关系本来就由这条虚线上边框表达，标签是冗余的。
+     * 中途试过把「分类」标签加回来，但用户最后定的是不挂标签 ——
+     * 首行第一格直接写「全部分类」，四个字自己说明了这一层在选什么，
+     * 比占掉 42+8=50px 的标签列更省地方。
      *
-     * 其余四行（维度/题型/难度/频率）的标签原样保留，见下一条用例。
+     * 首行两颗（「全部分类」+「←」）都做成和选项等宽的一整格，
+     * 由 `.fbar__subhead` 那一层网格承载，与选项区共用轨道。
      */
     expect(wrapper.find('.fbar__group--sub .fbar__label').exists()).toBe(false)
+    // 首行第一格是「全部分类 + 题量」，结构和分类选项完全一致
+    const headChips = wrapper.findAll('.fbar__group--sub .fbar__subhead .chip')
+    expect(headChips).toHaveLength(2)
+    expect(headChips[0].find('.chip__label').text()).toBe('全部分类')
+    expect(Number(headChips[0].find('.chip__count').text())).toBeGreaterThan(0)
+    expect(headChips[1].classes()).toContain('chip--back')
   })
 
   it('「←」= 重置：退回网格并清空全部四组筛选', async () => {
@@ -487,9 +499,11 @@ describe('分类 + 四项筛选 · 合成一行（v8）', () => {
     // 第二级：网格整体消失，高亮态自然也就不存在了
     expect(wrapper.find('.fbar__grid').exists()).toBe(false)
     expect(wrapper.findAll('.fbar__cell--on')).toHaveLength(0)
-    // 当前在哪一组由分类行的**内容**说明（这一行没有左侧标签）
+    // 当前在哪一组由分类行的**内容**说明 —— 首行不挂标签（2026-12-18），
+    // 组名靠下面那些分类名体现，首行第一格固定是「全部分类」
     expect(wrapper.find('.fbar__group--sub .fbar__label').exists()).toBe(false)
-    expect(wrapper.find('.fbar__group--sub .chip__label').text()).toBe('全部')
+    expect(wrapper.find('.fbar__group--sub .fbar__subhead .chip__label').text()).toBe('全部分类')
+    expect(wrapper.find('.fbar__group--sub .fbar__wrap .chip__label').text()).toBe('MySQL')
   })
 
   it('点具体分类写入 URL 并过滤列表', async () => {
@@ -623,13 +637,9 @@ describe('分类 + 四项筛选 · 合成一行（v8）', () => {
 
     // 面板里除了分类，四组筛选依然在，且可直接叠加
     const labels = wrapper.findAll('.fbar__label').map((n) => n.text())
-    // 分类网格这一行**不挂标签**：42px 标签列会让每格只剩 93px，
-    // 「可观测与稳定性 + 528」单行放不下。分类是浏览入口，通栏反而更清楚。
-    //
-    // 2026-12：二级分类行也把「分类」标签删了 —— chip 改成等宽后，
-    // 42px 标签 + 8px 间距会让两颗 136px 放不进 310px 面板。
-    // 它本来就和维度/题型/难度/频率四行的标签行为一致（都只有四行有标签），
-    // 现在只剩这四个。
+    // 二级分类行**不挂标签**（2026-12-18 定稿）：首行第一格直接写
+    // 「全部分类」，文字自己说明了这一层在选什么，不必再占 42+8=50px
+    // 的标签列。所以只有四组精调有自己的标签。
     expect(labels).toEqual(['维度', '题型', '难度', '频率'])
   })
 
@@ -639,18 +649,20 @@ describe('分类 + 四项筛选 · 合成一行（v8）', () => {
     await groupCell(wrapper, '数据库与存储').trigger('click')
     await wrapper.vm.$nextTick()
 
-    // 「←」是导航键、不是筛选项，不参与这条断言
-    const chips = wrapper
-      .findAll('.fbar__group--sub .chip')
-      .filter((c) => !c.classes().includes('chip--back'))
+    /**
+     * 只查选项区里的分类 chip。
+     *
+     * 首行那两颗不算：`←` 是导航键不是筛选项；首行的「全部」按用户要求
+     * 做成了和「维度」那行「全部」一样的纯文字（2026-12-18 改，
+     * 不再是 `.chip__label` + `.chip__count` 的两端对齐结构）。
+     */
+    const chips = wrapper.findAll('.fbar__group--sub .fbar__wrap .chip')
     expect(chips.length).toBeGreaterThan(0)
     chips.forEach((chip) => {
       expect(chip.find('.chip__label').exists()).toBe(true)
       expect(chip.find('.chip__count').exists()).toBe(true)
       // 分类名可能被省略（等宽 136px 装不下最长的那几个），必须有 title 给全名
-      if (chip.find('.chip__label').text() !== '全部') {
-        expect(chip.attributes('title')).toBeTruthy()
-      }
+      expect(chip.attributes('title')).toBeTruthy()
     })
   })
 
@@ -665,13 +677,24 @@ describe('分类 + 四项筛选 · 合成一行（v8）', () => {
 
     await cell.trigger('click')
     await wrapper.vm.$nextTick()
-    // 网格已让位，题量的连续性由「全部」承接 —— 两处必须一致，
-    // 否则用户点了「数据库与存储 704」却看到「全部 236」
+    /**
+     * 网格已让位，题量的连续性由首行的「全部分类」承接 —— 两处必须
+     * 一致，否则用户点了「数据库与存储 704」却看到「全部分类 236」。
+     *
+     * 2026-12-18：用户要求「全部分类可以也一样，左边文字右边数字」，
+     * 所以它现在和分类选项结构相同（`.chip__label` + `.chip__count`），
+     * 可以**直接**拿它和域格子上的数对比，不必再绕道求和。
+     */
     const allChip = wrapper
-      .findAll('.fbar__group--sub .chip')
-      .find((c) => c.text().includes('全部'))
-    expect(allChip, '找不到「全部」').toBeTruthy()
+      .findAll('.fbar__group--sub .fbar__subhead .chip')
+      .find((c) => c.find('.chip__label').text() === '全部分类')
+    expect(allChip, '找不到「全部分类」').toBeTruthy()
     expect(Number(allChip.find('.chip__count').text())).toBe(shown)
+    // 各分类题量之和也必须等于同一个数（同一件事的另一种算法）
+    const catSum = wrapper
+      .findAll('.fbar__group--sub .fbar__wrap .chip__count')
+      .reduce((sum, n) => sum + Number(n.text()), 0)
+    expect(catSum).toBe(shown)
   })
 
   it('一级只有 9 域网格，四组精调都还没出现', async () => {
@@ -692,7 +715,7 @@ describe('分类 + 四项筛选 · 合成一行（v8）', () => {
     await wrapper.vm.$nextTick()
 
     const labels = wrapper.findAll('.fbar__label').map((n) => n.text())
-    // 分类行没有标签（2026-12 改，省下的 50px 用于 chip 等宽）
+    // 首行不挂标签（2026-12-18），只有四组精调有
     expect(labels).toEqual(['维度', '题型', '难度', '频率'])
     // 网格已让位，分类行是展开体的第一段
     expect(wrapper.find('.fbar__grid').exists()).toBe(false)
