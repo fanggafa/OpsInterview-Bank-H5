@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { DIMENSIONS } from '@/utils/constants'
+import { decodeIndex } from '@/api/dataService'
 import { dimensionOf, dimensionStats, rankDimensions, MIN_SAMPLE } from '@/utils/dimensions'
 
 /**
@@ -32,7 +33,11 @@ describe('维度 · 数据前提', () => {
    * 实测 3800/3800 完全一致，这里把它钉住。
    */
   it('索引的 dimension 与全量 tags 里的维度逐题一致', () => {
-    const index = JSON.parse(readFileSync('public/data/questions-index.json', 'utf8'))
+    // 索引是列式 v2，用生产端同一个解码函数还原，
+    // 保证「测试怎么读索引」与「页面怎么读索引」是同一条路径
+    const index = decodeIndex(
+      JSON.parse(readFileSync('public/data/questions-index.json', 'utf8')),
+    )
     const fullById = new Map(questions.map((q) => [q.id, q]))
 
     const mismatched = []
@@ -40,22 +45,21 @@ describe('维度 · 数据前提', () => {
 
     index.forEach((row) => {
       /**
-       * 注意：这里读的是**磁盘上的原始索引**，字段是 `m`（压缩过的键）。
-       * `dimension` 这个名字是 `fetchIndex()` 在运行时映射出来的
-       * （`m → dimension`），原始 JSON 里没有。用 `dimensionOf(row)` 会
-       * 读不到东西 —— 这也正是本次 bug 的形态：读取层与数据层对不上。
+       * 解码后字段名已还原成 `dimension`（与运行时一致），
+       * 不再直接读磁盘上的压缩键 —— 那种写法正是 2026-12 维度卡空白
+       * 那次 bug 的形态：读取层与数据层对不上。
        */
-      const dim = DIMENSION_VALUES.includes(row.m) ? row.m : null
+      const dim = DIMENSION_VALUES.includes(row.dimension) ? row.dimension : null
       if (!dim) {
-        missingInIndex.push(row.i)
+        missingInIndex.push(row.id)
         return
       }
-      const q = fullById.get(row.i)
+      const q = fullById.get(row.id)
       if (!q) return
       // 全量题按 tags 读出的维度（单独算，绕开 dimension 优先逻辑）
       const fromTags = (q.tags || []).find((t) => DIMENSION_VALUES.includes(t)) || null
       if (fromTags !== dim) {
-        mismatched.push(`id=${row.i} 索引=${dim} tags=${fromTags}`)
+        mismatched.push(`id=${row.id} 索引=${dim} tags=${fromTags}`)
       }
     })
 

@@ -3,6 +3,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { useBankStore } from '@/stores/bankStore'
+import { decodeIndex } from '@/api/dataService'
 
 /**
  * 分片加载的 store 行为。
@@ -62,9 +63,21 @@ describe('bankStore · 分片加载', () => {
   })
 
   it('索引行不含答案字段（这是它体积只有 8% 的原因）', () => {
-    const idx = JSON.parse(read('public/data/questions-index.json'))
-    const withAnswer = idx.filter((r) => 'a' in r || 'answer' in r)
+    const payload = JSON.parse(read('public/data/questions-index.json'))
+    /**
+     * 索引现在是列式 v2：{v, k, dict}，`v` 是 7 个并列数组
+     * （id / 题干 / t / c / d / f / m）。断言方式是
+     * 「解码后每一行都没有答案字段」，而不是只看原始行的键 ——
+     * 列式下原始行根本不存在，只看键会让这条守卫静默失效。
+     */
+    const rows = decodeIndex(payload)
+    expect(rows.length).toBeGreaterThan(0)
+    const withAnswer = rows.filter(
+      (r) => 'a' in r || 'answer' in r || 'e' in r || 'explanation' in r,
+    )
     expect(withAnswer).toEqual([])
+    // 列式结构本身也要钉住：只有 7 列，多一列就可能是答案漏进来了
+    expect(payload.v.length).toBe(7)
   })
 
   it('分片里的答案字段命名与源码一致（a/e/o 短名映射）', () => {

@@ -576,11 +576,16 @@ describe('recommend · 真实题库集成', () => {
   it('用真实 questions-index 跑一遍，不应抛错且字段合法', async () => {
     const { readFileSync } = await import('node:fs')
     const { resolve } = await import('node:path')
+    const { decodeIndex } = await import('@/api/dataService')
     const raw = JSON.parse(
       readFileSync(resolve(process.cwd(), 'public/data/questions-index.json'), 'utf8'),
     )
-    // 索引是压缩字段名：i=id, t=type, c=category
-    const questions = raw.map((q) => ({ id: q.i, type: q.t, category: q.c }))
+    // 索引是列式 v2，用生产端解码函数还原成规范字段名
+    const questions = decodeIndex(raw).map((q) => ({
+      id: q.id,
+      type: q.type,
+      category: q.category,
+    }))
 
     // 模拟「刷过 200 题」的记录
     const rec = {}
