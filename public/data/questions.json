@@ -111634,42 +111634,6 @@
   },
   {
     "id": 17012,
-    "type": "single",
-    "category": "数据库综合",
-    "difficulty": "中等",
-    "question": "PostgreSQL 在高并发短连接场景下容易被压垮，而 MySQL 相对从容。最主要的原因是什么？",
-    "options": [
-      {
-        "key": "A",
-        "text": "PostgreSQL 的单条 SQL 执行速度比 MySQL 慢一个数量级，因此连接数一多就撑不住"
-      },
-      {
-        "key": "B",
-        "text": "PostgreSQL 是多进程模型，每连接一个后端进程，进程创建与上下文切换开销大"
-      },
-      {
-        "key": "C",
-        "text": "PostgreSQL 的锁粒度比 MySQL 粗，任何查询都会锁住整张表导致连接堆积"
-      },
-      {
-        "key": "D",
-        "text": "PostgreSQL 不支持连接复用，每条新连接都必须重新加载全部数据到内存中"
-      }
-    ],
-    "answer": [
-      "B"
-    ],
-    "explanation": "**PostgreSQL 是多进程架构（每连接一个 backend 进程），MySQL 是多线程 —— 这是两者在连接数上的根本差异。**\n\n## 为什么多进程更吃连接数\n\n```\nPostgreSQL：1 个连接 = 1 个 OS 进程\n  → 每个进程独立地址空间，内存开销按连接线性增长\n  → 进程切换（context switch）成本高于线程\n  → 默认 max_connections = 100（保守是有原因的）\n\nMySQL：1 个连接 = 1 个线程（线程池模式下复用）\n  → 共享地址空间，内存开销小得多\n  → 线程切换更轻\n```\n\n在连接数 1000+、且连接生命周期很短的场景（典型的 PHP/短轮询服务），PostgreSQL 会明显吃力。\n\n## 正确解法：连接池，不是调大 max_connections\n\n```\n应用 → PgBouncer（连接池）→ PostgreSQL\n```\n\n| 模式 | 说明 | 适用 |\n|---|---|---|\n| session | 一个客户端连接独占一个后端 | 兼容性最好，池化收益小 |\n| transaction | 事务结束即归还连接 | **推荐**，池化收益大 |\n| statement | 每条语句归还 | 限制多，少用 |\n\n**`transaction` 模式是绝大多数场景的正确选择**，它能把 1000 个客户端连接压到几十个真实后端连接。\n\n## 其余三项错在哪\n\n| 说法 | 实际情况 |\n|---|---|\n| 单条 SQL 慢一个数量级 | 不成立。简单查询两者相当，复杂查询 PostgreSQL 通常更快 |\n| 不支持连接复用、每次加载全量数据 | 无此机制。**共享缓冲区是实例级共享的**，与连接无关 |\n| 锁粒度更粗、查询锁全表 | PostgreSQL 支持行级锁（MVCC 下读写不阻塞），锁粒度并不比 InnoDB 粗 |\n\n## 实践要点\n\n1. **必须上连接池** —— PgBouncer 是标准答案，云上通常用托管连接池；\n2. **`max_connections` 不要盲目调大** —— 每连接约占几 MB 到十几 MB（取决 `work_mem` 等），调大会 OOM；\n3. **注意 `transaction` 模式的限制** —— 不能用 `SET` 会话级参数、不能依赖 prepared statement 的会话状态（部分版本已支持）；\n4. **监控连接数** —— `pg_stat_activity` 里 `idle` 与 `idle in transaction` 是重点。\n\n> ⚠️ 一句话：**「数据库扛不住连接数」的正确反应是加连接池，不是调大上限。** 调大只是把崩溃点往后推，同时让内存更紧张。",
-    "tags": [
-      "原理",
-      "PostgreSQL",
-      "连接池",
-      "性能"
-    ],
-    "frequency": "高频"
-  },
-  {
-    "id": 17013,
     "type": "multiple",
     "category": "数据库综合",
     "difficulty": "中等",
@@ -111706,58 +111670,7 @@
     "frequency": "中频"
   },
   {
-    "id": 17014,
-    "type": "short",
-    "category": "数据库综合",
-    "difficulty": "中等",
-    "question": "PostgreSQL 的 VACUUM 为什么必须存在？autovacuum 调不好会出什么问题？",
-    "answer": "**一句话：PostgreSQL 的 UPDATE 是「插入新版本 + 保留旧版本」，旧版本只能靠 VACUUM 回收 —— 不做或做得不及时，表会无限膨胀直到磁盘打满。**\n\n## 为什么需要 VACUUM\n\n```\nUPDATE users SET name='x' WHERE id=1;\n\n物理上：\n  旧行（dead tuple）留在数据页里，仅标记 xmax\n  新行追加写入\n\n→ 表文件持续增长，哪怕行数不变\n```\n\nVACUUM 做三件事：\n\n| 作用 | 说明 |\n|---|---|\n| 回收 dead tuple 占用的空间 | 空间标记为可复用（**不还给操作系统**） |\n| 更新统计信息 | 供优化器生成执行计划 |\n| 防止事务 ID 回卷（wraparound） | 最关键、最不能拖 |\n\n## 事务 ID 回卷：最危险的后果\n\nPostgreSQL 的事务 ID 是 32 位，约 42 亿。VACUUM 会把足够老的元组「冻结」（frozen），使其对所有人可见，从而绕开比较。\n\n```\n如果长期不 VACUUM：\n  → 数据库为避免数据损坏，会直接拒绝写入\n  → 报错：database is not accepting commands to avoid wraparound data loss\n  → 这时的挽救操作极其痛苦（可能需要长时间停机）\n```\n\n**这不是理论风险**，社区每年都有因 autovacuum 被关掉导致的生产事故。\n\n## autovacuum 调不好的典型后果\n\n| 问题 | 表现 | 原因 |\n|---|---|---|\n| 表膨胀 | 磁盘持续增长、全表扫描变慢 | autovacuum 跟不上更新速度 |\n| 索引膨胀 | 索引扫描变慢 | 索引同样需要回收 |\n| 长事务阻塞回收 | dead tuple 数量只增不减 | 有长事务持有老快照 |\n| 复制槽阻塞 | WAL 堆积、磁盘打满 | 未使用的复制槽阻止 WAL 清理 |\n| 性能抖动 | 周期性变慢 | autovacuum 触发时 IO 抢占 |\n\n## 关键参数\n\n```ini\n# 触发阈值：dead tuple 超过阈值才触发\n# 实际阈值 = autovacuum_vacuum_threshold + autovacuum_vacuum_scale_factor * 表行数\nautovacuum_vacuum_scale_factor = 0.05   # 大表要调小，如 0.01\nautovacuum_vacuum_cost_delay = 2ms      # 调小让 vacuum 更快，但更吃 IO\n\n# 最关键的防线\nautovacuum = on                          # 永远不要关\n```\n\n**大表要单独设参数**（表级 storage parameter），因为全局的 5% 比例在大表上等于「几十万行才触发一次」。\n\n## 运维建议\n\n1. **监控膨胀率** —— 用 `pgstattuple` 或查询 `pg_stat_user_tables` 的 `n_dead_tup`；\n2. **监控长事务** —— `SELECT * FROM pg_stat_activity WHERE state = 'idle in transaction'`；\n3. **监控复制槽** —— `pg_replication_slots` 里 `active = false` 且 `restart_lsn` 落后要立刻处理；\n4. **`VACUUM FULL` 慎用** —— 会锁表且重建整表，只在严重膨胀时择机执行，优先用 `pg_repack`（在线）。\n\n> ⚠️ 一句话：**「把 autovacuum 关掉以免影响性能」是 PostgreSQL 最危险的操作之一。** 短期换来平滑，长期换来停机。",
-    "tags": [
-      "原理",
-      "PostgreSQL",
-      "膨胀",
-      "存储"
-    ],
-    "frequency": "高频"
-  },
-  {
-    "id": 17015,
-    "type": "single",
-    "category": "数据库综合",
-    "difficulty": "困难",
-    "question": "某系统从 MySQL 迁到 PostgreSQL 后，同样的分页查询 `LIMIT 20 OFFSET 100000` 明显变慢。最可能的原因与对策是？",
-    "options": [
-      {
-        "key": "A",
-        "text": "PostgreSQL 的 OFFSET 在并发环境下会强制加锁，导致每次分页都要等待其他事务释放锁"
-      },
-      {
-        "key": "B",
-        "text": "深分页要扫描并丢弃前 10 万行，应改用游标分页（记录上一页最后的主键或排序键）"
-      },
-      {
-        "key": "C",
-        "text": "PostgreSQL 的 LIMIT 不支持大偏移量，超过一万行后必须改写为子查询嵌套"
-      },
-      {
-        "key": "D",
-        "text": "PostgreSQL 缺少 MyISAM 那样的表级缓存，任何分页查询都要重新读取全部数据页"
-      }
-    ],
-    "answer": [
-      "B"
-    ],
-    "explanation": "**深分页的代价与数据库种类无关，是 OFFSET 语义本身的必然结果：跳过的行也要被扫描和丢弃。**\n\n## 为什么深分页必然慢\n\n```sql\nSELECT * FROM orders ORDER BY id LIMIT 20 OFFSET 100000;\n```\n\n执行过程：\n\n```\n扫描索引/表 → 得到有序结果 → 丢弃前 100000 行 → 返回 20 行\n```\n\n**无论 MySQL 还是 PostgreSQL，都要走完前 10 万行。** 而且如果排序字段没有合适索引，还要先排序全部数据再丢弃。\n\n## 正确解法：游标分页（Keyset Pagination）\n\n```sql\n-- 第一页\nSELECT * FROM orders ORDER BY id LIMIT 20;\n\n-- 后续页：用上一页最后一个 id\nSELECT * FROM orders WHERE id > 100000 ORDER BY id LIMIT 20;\n```\n\n**关键差别**：\n\n| | OFFSET | Keyset |\n|---|---|---|\n| 复杂度 | O(offset + limit) | O(limit)，走索引定位 |\n| 10 万页 | 极慢 | 稳定 |\n| 限制 | 无 | 不能跳页，只能前后翻 |\n| 数据变动 | 会漏行/重复 | 稳定 |\n\n**「不能跳页」是它唯一的代价**，而绝大多数列表页根本不需要跳页。\n\n## 其他缓解手段\n\n| 场景 | 方案 |\n|---|---|\n| 必须支持跳页 | 限制最大页数（如只允许前 100 页） |\n| 可以接受近似 | 用「延迟关联」：先只查 id 再回表 |\n| 报表类 | 预计算/物化视图，或导出离线处理 |\n\n延迟关联写法（仍用 OFFSET 但减少回表）：\n\n```sql\nSELECT o.* FROM orders o\nJOIN (SELECT id FROM orders ORDER BY id LIMIT 20 OFFSET 100000) t\n  ON o.id = t.id;\n```\n\n## 其余三项错在哪\n\n| 说法 | 实际情况 |\n|---|---|\n| LIMIT 不支持大偏移 | 支持，只是慢。没有「超过一万行必须嵌套」的规则 |\n| 缺表级缓存所以全读 | PostgreSQL 有共享缓冲区（shared_buffers），并非每次重读全部数据页 |\n| OFFSET 会加锁 | 普通 SELECT 不加锁（MVCC 下读不阻塞写）。**这是把 MVCC 理解反了** |\n\n## 一个容易忽略的点\n\n**排序字段必须有索引且顺序匹配**，否则 `ORDER BY` 会把全部数据排序一遍 —— 那才是真正的性能杀手，比 OFFSET 本身更严重。用 `EXPLAIN` 确认走的是 Index Scan 而不是 Seq Scan + Sort。\n\n> ⚠️ 一句话：**「迁库后变慢」很多时候不是库的问题，而是原来就没优化、只是数据量还没到临界点。** 迁移只是让旧问题暴露了。",
-    "tags": [
-      "优化",
-      "分页",
-      "PostgreSQL",
-      "索引"
-    ],
-    "frequency": "高频"
-  },
-  {
-    "id": 17016,
+    "id": 17013,
     "type": "multiple",
     "category": "数据库综合",
     "difficulty": "中等",
@@ -111795,43 +111708,7 @@
     "frequency": "中频"
   },
   {
-    "id": 17017,
-    "type": "single",
-    "category": "数据库综合",
-    "difficulty": "中等",
-    "question": "MySQL 的 DDL（如 ALTER TABLE 加字段）与 PostgreSQL 相比，最关键的行为差异是？",
-    "options": [
-      {
-        "key": "A",
-        "text": "MySQL 的 DDL 会隐式提交当前事务且不可回滚，PostgreSQL 的 DDL 可放进事务内回滚"
-      },
-      {
-        "key": "B",
-        "text": "MySQL 的 DDL 可以在事务中回滚，PostgreSQL 的 DDL 一旦执行就无法撤销"
-      },
-      {
-        "key": "C",
-        "text": "MySQL 的 ALTER TABLE 一定会锁表直到完成，PostgreSQL 的 ALTER 永远不产生任何锁"
-      },
-      {
-        "key": "D",
-        "text": "MySQL 不支持在线加字段，PostgreSQL 从最初版本就支持无损在线变更"
-      }
-    ],
-    "answer": [
-      "A"
-    ],
-    "explanation": "**MySQL 的 DDL 是「隐式提交 + 不可回滚」，PostgreSQL 的 DDL 是事务性的 —— 这直接影响变更失败后的处理方式。**\n\n## 行为对比\n\n```sql\n-- MySQL\nBEGIN;\nALTER TABLE t ADD COLUMN c INT;  -- 隐式提交！前面的 DML 也被提交了\nROLLBACK;                         -- 无效，DDL 已生效\n\n-- PostgreSQL\nBEGIN;\nALTER TABLE t ADD COLUMN c INT;\nROLLBACK;                         -- 完全回滚，表结构恢复\n```\n\n## 为什么这个差异重要\n\n**① 变更失败的处理**\n\nMySQL 上一个多步变更（加字段 → 建索引 → 改数据）中途失败，**前面已执行的步骤留在库里**，只能手工回退。PostgreSQL 可以整体回滚。\n\n**② 迁移脚本的组织方式**\n\n| | 建议 |\n|---|---|\n| MySQL | 每个 DDL 单独评估，准备对应的回滚脚本（如加字段的回滚是删字段） |\n| PostgreSQL | 可以放在一个事务里，但要**注意锁持有时间** |\n\n**③ PostgreSQL 的隐藏代价**\n\nDDL 在事务里意味着**锁会持有到事务结束**：\n\n```sql\nBEGIN;\nALTER TABLE big_table ADD COLUMN c INT;  -- 拿到 ACCESS EXCLUSIVE 锁\n-- ... 中间做了别的事，几分钟后才 COMMIT\n-- 这几分钟内所有对该表的访问全部阻塞！\n```\n\n**这是 PostgreSQL 做 DDL 最常见的生产事故。** 正确做法是 DDL 单独一个事务、立刻提交，并设置 `lock_timeout`。\n\n## 其余三项错在哪\n\n| 说法 | 实际情况 |\n|---|---|\n| MySQL DDL 可回滚、PG 不可 | 完全反了 |\n| MySQL 一定锁表、PG 永不锁 | MySQL 8.0 有 instant add column / online DDL；PostgreSQL 的 ALTER 需要 ACCESS EXCLUSIVE 锁（虽短暂） |\n| MySQL 不支持在线加字段 | 8.0.12+ 支持 INSTANT 算法，多数加字段是毫秒级元数据操作 |\n\n## 实践建议\n\n1. **MySQL**：用 `ALGORITHM=INSTANT` 或 `INPLACE`，大表变更用 gh-ost / pt-online-schema-change；\n2. **PostgreSQL**：DDL 单独事务 + `SET lock_timeout = '3s'`，避免长时间持锁；\n3. **两边都要有回滚预案** —— DDL 的回滚往往比 DML 更难。\n\n> ⚠️ 一句话：**PostgreSQL 的 DDL 能回滚，但它持有的锁也更「诚实」地暴露了风险。** 别因为「能回滚」就在事务里塞一堆 DDL。",
-    "tags": [
-      "原理",
-      "DDL",
-      "MySQL",
-      "PostgreSQL"
-    ],
-    "frequency": "中频"
-  },
-  {
-    "id": 17018,
+    "id": 17014,
     "type": "short",
     "category": "数据库综合",
     "difficulty": "中等",
@@ -111846,7 +111723,7 @@
     "frequency": "高频"
   },
   {
-    "id": 17019,
+    "id": 17015,
     "type": "single",
     "category": "数据库综合",
     "difficulty": "中等",
@@ -111882,7 +111759,7 @@
     "frequency": "高频"
   },
   {
-    "id": 17020,
+    "id": 17016,
     "type": "single",
     "category": "数据库综合",
     "difficulty": "中等",
@@ -111918,7 +111795,7 @@
     "frequency": "中频"
   },
   {
-    "id": 17021,
+    "id": 17017,
     "type": "multiple",
     "category": "数据库综合",
     "difficulty": "中等",
@@ -111955,7 +111832,7 @@
     "frequency": "高频"
   },
   {
-    "id": 17022,
+    "id": 17018,
     "type": "single",
     "category": "数据库综合",
     "difficulty": "中等",
@@ -111991,7 +111868,7 @@
     "frequency": "中频"
   },
   {
-    "id": 17023,
+    "id": 17019,
     "type": "short",
     "category": "数据库综合",
     "difficulty": "中等",
@@ -112006,7 +111883,7 @@
     "frequency": "高频"
   },
   {
-    "id": 17024,
+    "id": 17020,
     "type": "single",
     "category": "数据库综合",
     "difficulty": "困难",
@@ -112042,7 +111919,7 @@
     "frequency": "高频"
   },
   {
-    "id": 17025,
+    "id": 17021,
     "type": "multiple",
     "category": "数据库综合",
     "difficulty": "中等",
@@ -112080,7 +111957,7 @@
     "frequency": "中频"
   },
   {
-    "id": 17026,
+    "id": 17022,
     "type": "single",
     "category": "数据库综合",
     "difficulty": "中等",
@@ -112116,7 +111993,7 @@
     "frequency": "中频"
   },
   {
-    "id": 17027,
+    "id": 17023,
     "type": "short",
     "category": "数据库综合",
     "difficulty": "中等",
@@ -112131,7 +112008,7 @@
     "frequency": "中频"
   },
   {
-    "id": 17028,
+    "id": 17024,
     "type": "single",
     "category": "数据库综合",
     "difficulty": "中等",
@@ -112167,7 +112044,7 @@
     "frequency": "高频"
   },
   {
-    "id": 17029,
+    "id": 17025,
     "type": "multiple",
     "category": "数据库综合",
     "difficulty": "困难",
@@ -112205,7 +112082,7 @@
     "frequency": "高频"
   },
   {
-    "id": 17030,
+    "id": 17026,
     "type": "short",
     "category": "数据库综合",
     "difficulty": "中等",
@@ -112220,7 +112097,7 @@
     "frequency": "高频"
   },
   {
-    "id": 17031,
+    "id": 17027,
     "type": "single",
     "category": "数据库综合",
     "difficulty": "中等",
@@ -112256,7 +112133,7 @@
     "frequency": "高频"
   },
   {
-    "id": 17032,
+    "id": 17028,
     "type": "single",
     "category": "数据库综合",
     "difficulty": "中等",
@@ -112292,7 +112169,7 @@
     "frequency": "高频"
   },
   {
-    "id": 17033,
+    "id": 17029,
     "type": "multiple",
     "category": "数据库综合",
     "difficulty": "中等",
@@ -112330,7 +112207,7 @@
     "frequency": "中频"
   },
   {
-    "id": 17034,
+    "id": 17030,
     "type": "short",
     "category": "数据库综合",
     "difficulty": "困难",
@@ -112345,7 +112222,7 @@
     "frequency": "高频"
   },
   {
-    "id": 17035,
+    "id": 17031,
     "type": "single",
     "category": "数据库综合",
     "difficulty": "中等",
@@ -112381,7 +112258,7 @@
     "frequency": "高频"
   },
   {
-    "id": 17036,
+    "id": 17032,
     "type": "single",
     "category": "数据库综合",
     "difficulty": "困难",
@@ -112417,7 +112294,7 @@
     "frequency": "中频"
   },
   {
-    "id": 17037,
+    "id": 17033,
     "type": "multiple",
     "category": "数据库综合",
     "difficulty": "中等",
@@ -112455,7 +112332,7 @@
     "frequency": "高频"
   },
   {
-    "id": 17038,
+    "id": 17034,
     "type": "single",
     "category": "数据库综合",
     "difficulty": "中等",
@@ -112491,7 +112368,7 @@
     "frequency": "中频"
   },
   {
-    "id": 17039,
+    "id": 17035,
     "type": "short",
     "category": "数据库综合",
     "difficulty": "中等",
@@ -112506,7 +112383,7 @@
     "frequency": "中频"
   },
   {
-    "id": 17040,
+    "id": 17036,
     "type": "single",
     "category": "数据库综合",
     "difficulty": "中等",
@@ -112542,7 +112419,7 @@
     "frequency": "高频"
   },
   {
-    "id": 17041,
+    "id": 17037,
     "type": "multiple",
     "category": "数据库综合",
     "difficulty": "中等",
@@ -112580,7 +112457,7 @@
     "frequency": "中频"
   },
   {
-    "id": 17042,
+    "id": 17038,
     "type": "short",
     "category": "数据库综合",
     "difficulty": "中等",
@@ -112595,7 +112472,7 @@
     "frequency": "高频"
   },
   {
-    "id": 17043,
+    "id": 17039,
     "type": "single",
     "category": "数据库综合",
     "difficulty": "中等",
@@ -112631,7 +112508,7 @@
     "frequency": "高频"
   },
   {
-    "id": 17044,
+    "id": 17040,
     "type": "single",
     "category": "数据库综合",
     "difficulty": "困难",
@@ -112667,7 +112544,7 @@
     "frequency": "中频"
   },
   {
-    "id": 17045,
+    "id": 17041,
     "type": "multiple",
     "category": "数据库综合",
     "difficulty": "中等",
@@ -112705,7 +112582,7 @@
     "frequency": "中频"
   },
   {
-    "id": 17046,
+    "id": 17042,
     "type": "short",
     "category": "数据库综合",
     "difficulty": "中等",
@@ -112720,7 +112597,7 @@
     "frequency": "中频"
   },
   {
-    "id": 17047,
+    "id": 17043,
     "type": "single",
     "category": "数据库综合",
     "difficulty": "中等",
@@ -112756,7 +112633,7 @@
     "frequency": "高频"
   },
   {
-    "id": 17048,
+    "id": 17044,
     "type": "multiple",
     "category": "数据库综合",
     "difficulty": "中等",
@@ -112794,7 +112671,7 @@
     "frequency": "中频"
   },
   {
-    "id": 17049,
+    "id": 17045,
     "type": "single",
     "category": "数据库综合",
     "difficulty": "中等",
@@ -112830,7 +112707,7 @@
     "frequency": "中频"
   },
   {
-    "id": 17050,
+    "id": 17046,
     "type": "short",
     "category": "数据库综合",
     "difficulty": "中等",
@@ -112845,7 +112722,7 @@
     "frequency": "高频"
   },
   {
-    "id": 17051,
+    "id": 17047,
     "type": "single",
     "category": "数据库综合",
     "difficulty": "中等",
@@ -112881,7 +112758,7 @@
     "frequency": "中频"
   },
   {
-    "id": 17052,
+    "id": 17048,
     "type": "multiple",
     "category": "数据库综合",
     "difficulty": "中等",
@@ -112919,7 +112796,7 @@
     "frequency": "中频"
   },
   {
-    "id": 17053,
+    "id": 17049,
     "type": "short",
     "category": "数据库综合",
     "difficulty": "困难",
@@ -112934,7 +112811,7 @@
     "frequency": "中频"
   },
   {
-    "id": 17054,
+    "id": 17050,
     "type": "single",
     "category": "数据库综合",
     "difficulty": "中等",
@@ -112970,7 +112847,7 @@
     "frequency": "高频"
   },
   {
-    "id": 17055,
+    "id": 17051,
     "type": "multiple",
     "category": "数据库综合",
     "difficulty": "中等",
@@ -113008,7 +112885,7 @@
     "frequency": "中频"
   },
   {
-    "id": 17056,
+    "id": 17052,
     "type": "single",
     "category": "数据库综合",
     "difficulty": "困难",
@@ -113044,7 +112921,7 @@
     "frequency": "高频"
   },
   {
-    "id": 17057,
+    "id": 17053,
     "type": "single",
     "category": "数据库综合",
     "difficulty": "中等",
@@ -113080,7 +112957,7 @@
     "frequency": "中频"
   },
   {
-    "id": 17058,
+    "id": 17054,
     "type": "multiple",
     "category": "数据库综合",
     "difficulty": "中等",
@@ -113118,7 +112995,7 @@
     "frequency": "中频"
   },
   {
-    "id": 17059,
+    "id": 17055,
     "type": "short",
     "category": "数据库综合",
     "difficulty": "中等",
@@ -113133,7 +113010,7 @@
     "frequency": "高频"
   },
   {
-    "id": 17060,
+    "id": 17056,
     "type": "short",
     "category": "数据库综合",
     "difficulty": "中等",
@@ -113148,7 +113025,7 @@
     "frequency": "高频"
   },
   {
-    "id": 17061,
+    "id": 17057,
     "type": "single",
     "category": "数据库综合",
     "difficulty": "中等",
@@ -113184,7 +113061,7 @@
     "frequency": "高频"
   },
   {
-    "id": 17062,
+    "id": 17058,
     "type": "multiple",
     "category": "数据库综合",
     "difficulty": "中等",
@@ -113222,7 +113099,7 @@
     "frequency": "高频"
   },
   {
-    "id": 17063,
+    "id": 17059,
     "type": "single",
     "category": "数据库综合",
     "difficulty": "困难",
@@ -113258,7 +113135,7 @@
     "frequency": "中频"
   },
   {
-    "id": 17064,
+    "id": 17060,
     "type": "short",
     "category": "数据库综合",
     "difficulty": "中等",
@@ -113273,7 +113150,7 @@
     "frequency": "中频"
   },
   {
-    "id": 17065,
+    "id": 17061,
     "type": "single",
     "category": "数据库综合",
     "difficulty": "中等",
@@ -113309,7 +113186,7 @@
     "frequency": "中频"
   },
   {
-    "id": 17066,
+    "id": 17062,
     "type": "multiple",
     "category": "数据库综合",
     "difficulty": "中等",
@@ -113347,7 +113224,7 @@
     "frequency": "高频"
   },
   {
-    "id": 17067,
+    "id": 17063,
     "type": "single",
     "category": "数据库综合",
     "difficulty": "中等",
@@ -113383,7 +113260,7 @@
     "frequency": "中频"
   },
   {
-    "id": 17068,
+    "id": 17064,
     "type": "single",
     "category": "数据库综合",
     "difficulty": "困难",
@@ -113419,7 +113296,7 @@
     "frequency": "高频"
   },
   {
-    "id": 17069,
+    "id": 17065,
     "type": "short",
     "category": "数据库综合",
     "difficulty": "中等",
@@ -113434,7 +113311,7 @@
     "frequency": "中频"
   },
   {
-    "id": 17070,
+    "id": 17066,
     "type": "short",
     "category": "数据库综合",
     "difficulty": "中等",
@@ -113449,7 +113326,7 @@
     "frequency": "高频"
   },
   {
-    "id": 17071,
+    "id": 17067,
     "type": "multiple",
     "category": "数据库综合",
     "difficulty": "中等",
@@ -113487,7 +113364,7 @@
     "frequency": "高频"
   },
   {
-    "id": 17072,
+    "id": 17068,
     "type": "single",
     "category": "数据库综合",
     "difficulty": "中等",
@@ -113523,7 +113400,7 @@
     "frequency": "高频"
   },
   {
-    "id": 17073,
+    "id": 17069,
     "type": "single",
     "category": "数据库综合",
     "difficulty": "中等",
@@ -113559,7 +113436,7 @@
     "frequency": "高频"
   },
   {
-    "id": 17074,
+    "id": 17070,
     "type": "multiple",
     "category": "数据库综合",
     "difficulty": "中等",
@@ -113597,7 +113474,7 @@
     "frequency": "高频"
   },
   {
-    "id": 17075,
+    "id": 17071,
     "type": "short",
     "category": "数据库综合",
     "difficulty": "困难",
@@ -113612,7 +113489,7 @@
     "frequency": "高频"
   },
   {
-    "id": 17076,
+    "id": 17072,
     "type": "single",
     "category": "数据库综合",
     "difficulty": "中等",
@@ -113648,7 +113525,7 @@
     "frequency": "中频"
   },
   {
-    "id": 17077,
+    "id": 17073,
     "type": "multiple",
     "category": "数据库综合",
     "difficulty": "中等",
@@ -113686,7 +113563,7 @@
     "frequency": "高频"
   },
   {
-    "id": 17078,
+    "id": 17074,
     "type": "single",
     "category": "数据库综合",
     "difficulty": "困难",
@@ -113722,7 +113599,7 @@
     "frequency": "高频"
   },
   {
-    "id": 17079,
+    "id": 17075,
     "type": "short",
     "category": "数据库综合",
     "difficulty": "中等",
@@ -115134,5 +115011,128 @@
       "磁盘",
       "WAL"
     ]
+  },
+  {
+    "id": 17540,
+    "type": "single",
+    "category": "PostgreSQL",
+    "difficulty": "中等",
+    "question": "PostgreSQL 在高并发短连接场景下容易被压垮，而 MySQL 相对从容。最主要的原因是什么？",
+    "options": [
+      {
+        "key": "A",
+        "text": "PostgreSQL 的单条 SQL 执行速度比 MySQL 慢一个数量级，因此连接数一多就撑不住"
+      },
+      {
+        "key": "B",
+        "text": "PostgreSQL 是多进程模型，每连接一个后端进程，进程创建与上下文切换开销大"
+      },
+      {
+        "key": "C",
+        "text": "PostgreSQL 的锁粒度比 MySQL 粗，任何查询都会锁住整张表导致连接堆积"
+      },
+      {
+        "key": "D",
+        "text": "PostgreSQL 不支持连接复用，每条新连接都必须重新加载全部数据到内存中"
+      }
+    ],
+    "answer": [
+      "B"
+    ],
+    "explanation": "**PostgreSQL 是多进程架构（每连接一个 backend 进程），MySQL 是多线程 —— 这是两者在连接数上的根本差异。**\n\n## 为什么多进程更吃连接数\n\n```\nPostgreSQL：1 个连接 = 1 个 OS 进程\n  → 每个进程独立地址空间，内存开销按连接线性增长\n  → 进程切换（context switch）成本高于线程\n  → 默认 max_connections = 100（保守是有原因的）\n\nMySQL：1 个连接 = 1 个线程（线程池模式下复用）\n  → 共享地址空间，内存开销小得多\n  → 线程切换更轻\n```\n\n在连接数 1000+、且连接生命周期很短的场景（典型的 PHP/短轮询服务），PostgreSQL 会明显吃力。\n\n## 正确解法：连接池，不是调大 max_connections\n\n```\n应用 → PgBouncer（连接池）→ PostgreSQL\n```\n\n| 模式 | 说明 | 适用 |\n|---|---|---|\n| session | 一个客户端连接独占一个后端 | 兼容性最好，池化收益小 |\n| transaction | 事务结束即归还连接 | **推荐**，池化收益大 |\n| statement | 每条语句归还 | 限制多，少用 |\n\n**`transaction` 模式是绝大多数场景的正确选择**，它能把 1000 个客户端连接压到几十个真实后端连接。\n\n## 其余三项错在哪\n\n| 说法 | 实际情况 |\n|---|---|\n| 单条 SQL 慢一个数量级 | 不成立。简单查询两者相当，复杂查询 PostgreSQL 通常更快 |\n| 不支持连接复用、每次加载全量数据 | 无此机制。**共享缓冲区是实例级共享的**，与连接无关 |\n| 锁粒度更粗、查询锁全表 | PostgreSQL 支持行级锁（MVCC 下读写不阻塞），锁粒度并不比 InnoDB 粗 |\n\n## 实践要点\n\n1. **必须上连接池** —— PgBouncer 是标准答案，云上通常用托管连接池；\n2. **`max_connections` 不要盲目调大** —— 每连接约占几 MB 到十几 MB（取决 `work_mem` 等），调大会 OOM；\n3. **注意 `transaction` 模式的限制** —— 不能用 `SET` 会话级参数、不能依赖 prepared statement 的会话状态（部分版本已支持）；\n4. **监控连接数** —— `pg_stat_activity` 里 `idle` 与 `idle in transaction` 是重点。\n\n> ⚠️ 一句话：**「数据库扛不住连接数」的正确反应是加连接池，不是调大上限。** 调大只是把崩溃点往后推，同时让内存更紧张。",
+    "tags": [
+      "原理",
+      "PostgreSQL",
+      "连接池",
+      "性能"
+    ],
+    "frequency": "高频"
+  },
+  {
+    "id": 17541,
+    "type": "short",
+    "category": "PostgreSQL",
+    "difficulty": "中等",
+    "question": "PostgreSQL 的 VACUUM 为什么必须存在？autovacuum 调不好会出什么问题？",
+    "answer": "**一句话：PostgreSQL 的 UPDATE 是「插入新版本 + 保留旧版本」，旧版本只能靠 VACUUM 回收 —— 不做或做得不及时，表会无限膨胀直到磁盘打满。**\n\n## 为什么需要 VACUUM\n\n```\nUPDATE users SET name='x' WHERE id=1;\n\n物理上：\n  旧行（dead tuple）留在数据页里，仅标记 xmax\n  新行追加写入\n\n→ 表文件持续增长，哪怕行数不变\n```\n\nVACUUM 做三件事：\n\n| 作用 | 说明 |\n|---|---|\n| 回收 dead tuple 占用的空间 | 空间标记为可复用（**不还给操作系统**） |\n| 更新统计信息 | 供优化器生成执行计划 |\n| 防止事务 ID 回卷（wraparound） | 最关键、最不能拖 |\n\n## 事务 ID 回卷：最危险的后果\n\nPostgreSQL 的事务 ID 是 32 位，约 42 亿。VACUUM 会把足够老的元组「冻结」（frozen），使其对所有人可见，从而绕开比较。\n\n```\n如果长期不 VACUUM：\n  → 数据库为避免数据损坏，会直接拒绝写入\n  → 报错：database is not accepting commands to avoid wraparound data loss\n  → 这时的挽救操作极其痛苦（可能需要长时间停机）\n```\n\n**这不是理论风险**，社区每年都有因 autovacuum 被关掉导致的生产事故。\n\n## autovacuum 调不好的典型后果\n\n| 问题 | 表现 | 原因 |\n|---|---|---|\n| 表膨胀 | 磁盘持续增长、全表扫描变慢 | autovacuum 跟不上更新速度 |\n| 索引膨胀 | 索引扫描变慢 | 索引同样需要回收 |\n| 长事务阻塞回收 | dead tuple 数量只增不减 | 有长事务持有老快照 |\n| 复制槽阻塞 | WAL 堆积、磁盘打满 | 未使用的复制槽阻止 WAL 清理 |\n| 性能抖动 | 周期性变慢 | autovacuum 触发时 IO 抢占 |\n\n## 关键参数\n\n```ini\n# 触发阈值：dead tuple 超过阈值才触发\n# 实际阈值 = autovacuum_vacuum_threshold + autovacuum_vacuum_scale_factor * 表行数\nautovacuum_vacuum_scale_factor = 0.05   # 大表要调小，如 0.01\nautovacuum_vacuum_cost_delay = 2ms      # 调小让 vacuum 更快，但更吃 IO\n\n# 最关键的防线\nautovacuum = on                          # 永远不要关\n```\n\n**大表要单独设参数**（表级 storage parameter），因为全局的 5% 比例在大表上等于「几十万行才触发一次」。\n\n## 运维建议\n\n1. **监控膨胀率** —— 用 `pgstattuple` 或查询 `pg_stat_user_tables` 的 `n_dead_tup`；\n2. **监控长事务** —— `SELECT * FROM pg_stat_activity WHERE state = 'idle in transaction'`；\n3. **监控复制槽** —— `pg_replication_slots` 里 `active = false` 且 `restart_lsn` 落后要立刻处理；\n4. **`VACUUM FULL` 慎用** —— 会锁表且重建整表，只在严重膨胀时择机执行，优先用 `pg_repack`（在线）。\n\n> ⚠️ 一句话：**「把 autovacuum 关掉以免影响性能」是 PostgreSQL 最危险的操作之一。** 短期换来平滑，长期换来停机。",
+    "tags": [
+      "原理",
+      "PostgreSQL",
+      "膨胀",
+      "存储"
+    ],
+    "frequency": "高频"
+  },
+  {
+    "id": 17542,
+    "type": "single",
+    "category": "PostgreSQL",
+    "difficulty": "困难",
+    "question": "某系统从 MySQL 迁到 PostgreSQL 后，同样的分页查询 `LIMIT 20 OFFSET 100000` 明显变慢。最可能的原因与对策是？",
+    "options": [
+      {
+        "key": "A",
+        "text": "PostgreSQL 的 OFFSET 在并发环境下会强制加锁，导致每次分页都要等待其他事务释放锁"
+      },
+      {
+        "key": "B",
+        "text": "深分页要扫描并丢弃前 10 万行，应改用游标分页（记录上一页最后的主键或排序键）"
+      },
+      {
+        "key": "C",
+        "text": "PostgreSQL 的 LIMIT 不支持大偏移量，超过一万行后必须改写为子查询嵌套"
+      },
+      {
+        "key": "D",
+        "text": "PostgreSQL 缺少 MyISAM 那样的表级缓存，任何分页查询都要重新读取全部数据页"
+      }
+    ],
+    "answer": [
+      "B"
+    ],
+    "explanation": "**深分页的代价与数据库种类无关，是 OFFSET 语义本身的必然结果：跳过的行也要被扫描和丢弃。**\n\n## 为什么深分页必然慢\n\n```sql\nSELECT * FROM orders ORDER BY id LIMIT 20 OFFSET 100000;\n```\n\n执行过程：\n\n```\n扫描索引/表 → 得到有序结果 → 丢弃前 100000 行 → 返回 20 行\n```\n\n**无论 MySQL 还是 PostgreSQL，都要走完前 10 万行。** 而且如果排序字段没有合适索引，还要先排序全部数据再丢弃。\n\n## 正确解法：游标分页（Keyset Pagination）\n\n```sql\n-- 第一页\nSELECT * FROM orders ORDER BY id LIMIT 20;\n\n-- 后续页：用上一页最后一个 id\nSELECT * FROM orders WHERE id > 100000 ORDER BY id LIMIT 20;\n```\n\n**关键差别**：\n\n| | OFFSET | Keyset |\n|---|---|---|\n| 复杂度 | O(offset + limit) | O(limit)，走索引定位 |\n| 10 万页 | 极慢 | 稳定 |\n| 限制 | 无 | 不能跳页，只能前后翻 |\n| 数据变动 | 会漏行/重复 | 稳定 |\n\n**「不能跳页」是它唯一的代价**，而绝大多数列表页根本不需要跳页。\n\n## 其他缓解手段\n\n| 场景 | 方案 |\n|---|---|\n| 必须支持跳页 | 限制最大页数（如只允许前 100 页） |\n| 可以接受近似 | 用「延迟关联」：先只查 id 再回表 |\n| 报表类 | 预计算/物化视图，或导出离线处理 |\n\n延迟关联写法（仍用 OFFSET 但减少回表）：\n\n```sql\nSELECT o.* FROM orders o\nJOIN (SELECT id FROM orders ORDER BY id LIMIT 20 OFFSET 100000) t\n  ON o.id = t.id;\n```\n\n## 其余三项错在哪\n\n| 说法 | 实际情况 |\n|---|---|\n| LIMIT 不支持大偏移 | 支持，只是慢。没有「超过一万行必须嵌套」的规则 |\n| 缺表级缓存所以全读 | PostgreSQL 有共享缓冲区（shared_buffers），并非每次重读全部数据页 |\n| OFFSET 会加锁 | 普通 SELECT 不加锁（MVCC 下读不阻塞写）。**这是把 MVCC 理解反了** |\n\n## 一个容易忽略的点\n\n**排序字段必须有索引且顺序匹配**，否则 `ORDER BY` 会把全部数据排序一遍 —— 那才是真正的性能杀手，比 OFFSET 本身更严重。用 `EXPLAIN` 确认走的是 Index Scan 而不是 Seq Scan + Sort。\n\n> ⚠️ 一句话：**「迁库后变慢」很多时候不是库的问题，而是原来就没优化、只是数据量还没到临界点。** 迁移只是让旧问题暴露了。",
+    "tags": [
+      "优化",
+      "分页",
+      "PostgreSQL",
+      "索引"
+    ],
+    "frequency": "高频"
+  },
+  {
+    "id": 17543,
+    "type": "single",
+    "category": "PostgreSQL",
+    "difficulty": "中等",
+    "question": "MySQL 的 DDL（如 ALTER TABLE 加字段）与 PostgreSQL 相比，最关键的行为差异是？",
+    "options": [
+      {
+        "key": "A",
+        "text": "MySQL 的 DDL 会隐式提交当前事务且不可回滚，PostgreSQL 的 DDL 可放进事务内回滚"
+      },
+      {
+        "key": "B",
+        "text": "MySQL 的 DDL 可以在事务中回滚，PostgreSQL 的 DDL 一旦执行就无法撤销"
+      },
+      {
+        "key": "C",
+        "text": "MySQL 的 ALTER TABLE 一定会锁表直到完成，PostgreSQL 的 ALTER 永远不产生任何锁"
+      },
+      {
+        "key": "D",
+        "text": "MySQL 不支持在线加字段，PostgreSQL 从最初版本就支持无损在线变更"
+      }
+    ],
+    "answer": [
+      "A"
+    ],
+    "explanation": "**MySQL 的 DDL 是「隐式提交 + 不可回滚」，PostgreSQL 的 DDL 是事务性的 —— 这直接影响变更失败后的处理方式。**\n\n## 行为对比\n\n```sql\n-- MySQL\nBEGIN;\nALTER TABLE t ADD COLUMN c INT;  -- 隐式提交！前面的 DML 也被提交了\nROLLBACK;                         -- 无效，DDL 已生效\n\n-- PostgreSQL\nBEGIN;\nALTER TABLE t ADD COLUMN c INT;\nROLLBACK;                         -- 完全回滚，表结构恢复\n```\n\n## 为什么这个差异重要\n\n**① 变更失败的处理**\n\nMySQL 上一个多步变更（加字段 → 建索引 → 改数据）中途失败，**前面已执行的步骤留在库里**，只能手工回退。PostgreSQL 可以整体回滚。\n\n**② 迁移脚本的组织方式**\n\n| | 建议 |\n|---|---|\n| MySQL | 每个 DDL 单独评估，准备对应的回滚脚本（如加字段的回滚是删字段） |\n| PostgreSQL | 可以放在一个事务里，但要**注意锁持有时间** |\n\n**③ PostgreSQL 的隐藏代价**\n\nDDL 在事务里意味着**锁会持有到事务结束**：\n\n```sql\nBEGIN;\nALTER TABLE big_table ADD COLUMN c INT;  -- 拿到 ACCESS EXCLUSIVE 锁\n-- ... 中间做了别的事，几分钟后才 COMMIT\n-- 这几分钟内所有对该表的访问全部阻塞！\n```\n\n**这是 PostgreSQL 做 DDL 最常见的生产事故。** 正确做法是 DDL 单独一个事务、立刻提交，并设置 `lock_timeout`。\n\n## 其余三项错在哪\n\n| 说法 | 实际情况 |\n|---|---|\n| MySQL DDL 可回滚、PG 不可 | 完全反了 |\n| MySQL 一定锁表、PG 永不锁 | MySQL 8.0 有 instant add column / online DDL；PostgreSQL 的 ALTER 需要 ACCESS EXCLUSIVE 锁（虽短暂） |\n| MySQL 不支持在线加字段 | 8.0.12+ 支持 INSTANT 算法，多数加字段是毫秒级元数据操作 |\n\n## 实践建议\n\n1. **MySQL**：用 `ALGORITHM=INSTANT` 或 `INPLACE`，大表变更用 gh-ost / pt-online-schema-change；\n2. **PostgreSQL**：DDL 单独事务 + `SET lock_timeout = '3s'`，避免长时间持锁；\n3. **两边都要有回滚预案** —— DDL 的回滚往往比 DML 更难。\n\n> ⚠️ 一句话：**PostgreSQL 的 DDL 能回滚，但它持有的锁也更「诚实」地暴露了风险。** 别因为「能回滚」就在事务里塞一堆 DDL。",
+    "tags": [
+      "原理",
+      "DDL",
+      "MySQL",
+      "PostgreSQL"
+    ],
+    "frequency": "中频"
   }
 ]
