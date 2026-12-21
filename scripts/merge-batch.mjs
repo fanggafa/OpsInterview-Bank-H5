@@ -72,6 +72,12 @@ export const ID_RANGES = {
   平台工程: [16500, 16999],
   /** 2026-12 新增分类：数据库综合。接上一个分类的上界 +1。 */
   数据库综合: [17000, 17499],
+  /** 2026-12 新增分类：PostgreSQL（单库纵深，与数据库综合的横比题分工）。 */
+  PostgreSQL: [17500, 17999],
+  /** 2026-12 新增分类：Oracle（RAC / ASM / AWR / UNDO，本库独有机制）。 */
+  Oracle: [18000, 18499],
+  /** 2026-12 新增分类：SQL Server（AlwaysOn / tempdb / 计划缓存）。 */
+  'SQL Server': [18500, 18999],
 }
 
 const files = process.argv.slice(2)

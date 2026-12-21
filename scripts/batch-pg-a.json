@@ -1,0 +1,701 @@
+[
+  {
+    "id": 17500,
+    "type": "short",
+    "category": "PostgreSQL",
+    "difficulty": "中等",
+    "frequency": "高频",
+    "question": "PostgreSQL 和 MySQL 的差异，从根上说只有两条底层设计不同。是哪两条，它们各自引出了哪些运维上的不同？",
+    "answer": "**多进程模型**（每连接一后端进程）和**追加式 MVCC**（旧版本留在堆表里）。PG 上几乎所有的运维差异，都能从这两条推出来。\n\n## 根因一：多进程模型\n\n```\nMySQL：单进程 + 多线程，线程共享内存，连接开销小\nPG   ：postmaster 派生，每连接一个独立后端进程\n```\n\n**引出什么：**\n\n| 现象 | 原因 |\n|---|---|\n| 连接数一高就崩 | 每连接是独立进程，吃独立内存（`work_mem` 按进程分配）|\n| **必须**上连接池 | 不是「优化项」而是「生存必需」，PgBouncer 几乎是标准配置 |\n| 崩溃影响隔离 | 单个进程崩溃由 postmaster 回收，不会带走整个库（这是进程模型的收益）|\n| 内存参数好估 | 最坏内存 ≈ `max_connections × (work_mem + 其他)`，很直观 |\n\n> ⚠️ 一个常见误判：`work_mem` 不是全局共享的，而是**每个排序/哈希操作**单独占用。`max_connections=500` 且 `work_mem=64MB` 时，理论上限能到几十 GB。\n\n## 根因二：追加式 MVCC\n\n```\nMySQL InnoDB：原地更新，旧版本写到 UNDO 表空间\nPG          ：新旧版本都留在堆表里，靠 xmin/xmax 判断可见性\n```\n\n**引出什么：**\n\n| 现象 | 原因 |\n|---|---|\n| **VACUUM 必须存在** | 死元组不会自动消失，必须有人回收 |\n| 表会「膨胀」 | 死元组占着页不还，UPDATE 频繁的表涨得比数据快 |\n| autovacuum 要调 | 默认阈值太保守，大表往往还没触发就已经胀了 |\n| **长事务是万恶之源** | 长事务挡住 VACUUM 回收其后的死元组，膨胀失控 |\n| 需要关注事务 ID 回卷 | 老版本有 XID wraparound 风险，现代版本会提前告警 |\n\n## 为什么「追加式」不是设计缺陷\n\n它换来的是什么：**回滚几乎瞬时**（不需要撤销，只是把元组标记为不可见）、**MVCC 与日志解耦**（读不阻塞写、写不阻塞读，且不需要回滚段）。代价就是必须有人清理。\n\n这是一个**把成本从写入路径挪到后台维护**的交换。理解了这个交换，就不会问「为什么 PG 需要 VACUUM 而 MySQL 不需要」——MySQL 的清理成本在 UNDO 表空间和 purge 线程里，只是换了个名字。\n\n## 落到运维的三条硬建议\n\n1. **连接池优先级最高的那一项** —— PgBouncer 上 transaction 模式，比调任何参数都有效；\n2. **监控死元组率与表膨胀** —— 不是监控 VACUUM 有没有跑，而是监控「跑了但追不上」；\n3. **事务必须短** —— 任何一个跑几分钟的事务，都是全库膨胀的共同责任人。",
+    "tags": [
+      "原理",
+      "体系结构",
+      "MVCC",
+      "进程模型"
+    ]
+  },
+  {
+    "id": 17501,
+    "type": "single",
+    "category": "PostgreSQL",
+    "difficulty": "中等",
+    "frequency": "高频",
+    "question": "某 PostgreSQL 库的 `max_connections` 设为 500，`work_mem` 设为 64MB。业务高峰时操作系统开始 OOM。最可能的原因是什么？",
+    "options": [
+      {
+        "key": "A",
+        "text": "`work_mem` 是全局共享缓冲区，500 × 64MB 被一次性预分配"
+      },
+      {
+        "key": "B",
+        "text": "`work_mem` 是每个排序或哈希操作单独分配的上限，同一连接上并发多个操作会成倍放大，实际峰值远超 500 × 64MB 的粗算"
+      },
+      {
+        "key": "C",
+        "text": "PostgreSQL 每连接固定占用 64MB 共享内存，与查询无关"
+      },
+      {
+        "key": "D",
+        "text": "必须把 `work_mem` 调到 1GB 以上才能避免 OOM"
+      }
+    ],
+    "answer": [
+      "B"
+    ],
+    "explanation": "**`work_mem` 不是「每连接 64MB」，而是「每个排序/哈希节点 64MB」。**\n\n## 为什么会成倍放大\n\n一条稍复杂的查询可能同时有多个需要内存的节点：\n\n```\nSELECT ... FROM big\n  JOIN other USING (k)        ← Hash Join 的哈希表\n  WHERE x IN (SELECT ...)     ← 子查询的哈希\n  ORDER BY y                  ← 排序\n  GROUP BY z                  ← 分组哈希\n```\n\n这四个节点**每个都可以用到 64MB**。所以一个连接峰值不是 64MB，而是 256MB。再乘上并发连接数，OOM 就来了。\n\n## 第 1、3 项错在哪\n\n`work_mem` **不是**共享缓冲区（那是 `shared_buffers`），也不预分配。它是 `malloc` 时用的**上限**，实际按需分配 —— 这也是为什么「配得很大但平时没事，一到大查询就爆」。\n\n## 正确的估算与调法\n\n```\n最坏内存 ≈ max_connections\n          × 单连接并发内存节点数(通常 2~4)\n          × work_mem\n          + shared_buffers\n          + 其他开销\n```\n\n实操建议：\n\n1. **`work_mem` 按「最坏情况」配，不是按「单条查询爽」配** —— 全局 4~16MB 是常见区间；\n2. **个别大查询用会话级提高**：`SET LOCAL work_mem = '256MB'` 只作用于该事务；\n3. **优先降连接数** —— 上 PgBouncer，把 500 个直连压到几十个后端连接，比调 `work_mem` 有效得多。\n\n> ⚠️ 记住这个组合拳：**PG 的内存问题，九成是「连接数 × work_mem × 并发节点」三者没有一起算。**",
+    "tags": [
+      "排查",
+      "内存",
+      "参数",
+      "work_mem"
+    ]
+  },
+  {
+    "id": 17502,
+    "type": "single",
+    "category": "PostgreSQL",
+    "difficulty": "中等",
+    "frequency": "高频",
+    "question": "一个长事务（跑了两小时）会导致 PostgreSQL 出现什么问题，且**即使 autovacuum 正常运行**也无法缓解？",
+    "options": [
+      {
+        "key": "A",
+        "text": "autovacuum 无法回收该事务可见范围内的死元组，表持续膨胀"
+      },
+      {
+        "key": "B",
+        "text": "长事务会锁住整张表，所有读写都被阻塞"
+      },
+      {
+        "key": "C",
+        "text": "长事务会让 `shared_buffers` 被持续占满"
+      },
+      {
+        "key": "D",
+        "text": "长事务会导致事务 ID 立即回卷"
+      }
+    ],
+    "answer": [
+      "A"
+    ],
+    "explanation": "**VACUUM 只能回收「对所有活跃事务都不可见」的死元组。长事务存在时，它之后的死元组一律不能回收。**\n\n## 机制\n\n```\nVACUUM 的判断：这个死元组的 xmax 事务\n                是否还可能被某个活跃事务看到？\n\n长事务 X 开始于 T0\n  → T0 之后产生的所有死元组，X 都「可能看到」\n  → VACUUM 一律跳过\n  → 表只涨不缩\n```\n\n这就是为什么**长事务和 autovacuum 运行与否无关** —— 不是 autovacuum 没跑，是它跑了也没用。\n\n## 其余三项错在哪\n\n| 选项 | 实际情况 |\n|---|---|\n| 锁住整张表 | 普通长事务（`SELECT`、普通 `UPDATE`）**不锁整表**；只有 `ALTER TABLE`、`LOCK TABLE` 这类才锁 |\n| 占满 `shared_buffers` | 长事务本身不占共享缓冲区；缓冲区是按页访问的，由所有连接共享 |\n| 立即回卷 | 回卷需要**数亿**个事务的积累（默认约 20 亿），两小时的事务离得极远 |\n\n## 怎么发现和处理\n\n```sql\n-- 找超过 5 分钟的活跃事务\nSELECT pid, now() - xact_start AS duration, state, query\nFROM pg_stat_activity\nWHERE xact_start IS NOT NULL\n  AND now() - xact_start > interval '5 minutes'\nORDER BY duration DESC;\n```\n\n处理原则：\n\n1. **先分清是「空闲事务」还是「在跑」** —— `state = 'idle in transaction'` 最危险（连接池借出后忘了提交），直接 `pg_terminate_backend` 往往是对的；\n2. **在跑的长事务**要谨慎，可能是备份或大报表，先沟通；\n3. **根治**：应用层加事务超时 `idle_in_transaction_session_timeout`、`statement_timeout`。\n\n> ⚠️ 最常见的元凶不是「有人写了个慢 SQL」，而是**连接池借出连接后没有提交/回滚**，留下 `idle in transaction`。这类事务不消耗 CPU，监控上看起来一片平静，却在持续制造膨胀。",
+    "tags": [
+      "原理",
+      "MVCC",
+      "膨胀",
+      "长事务"
+    ]
+  },
+  {
+    "id": 17503,
+    "type": "single",
+    "category": "PostgreSQL",
+    "difficulty": "中等",
+    "frequency": "高频",
+    "question": "PostgreSQL 的 VACUUM 与 VACUUM FULL，最关键的区别是什么？",
+    "options": [
+      {
+        "key": "A",
+        "text": "VACUUM FULL 只是跑得更快，效果与 VACUUM 相同"
+      },
+      {
+        "key": "B",
+        "text": "VACUUM 把空间标记为可复用（不还给操作系统），VACUUM FULL 重写整表并归还磁盘，但期间持有排他锁"
+      },
+      {
+        "key": "C",
+        "text": "VACUUM 会重建所有索引，VACUUM FULL 不会"
+      },
+      {
+        "key": "D",
+        "text": "VACUUM FULL 可以在线执行，不阻塞任何读写"
+      }
+    ],
+    "answer": [
+      "B"
+    ],
+    "explanation": "**VACUUM 是「腾出位置给新数据用」，VACUUM FULL 是「真的把文件缩小」。**\n\n## 对比\n\n| | VACUUM | VACUUM FULL |\n|---|---|---|\n| 空间去向 | 标记为可复用，**文件不变小** | 重写新文件，**旧文件删除** |\n| 锁 | `SHARE UPDATE EXCLUSIVE`，不阻塞读写 | `ACCESS EXCLUSIVE`，**全程阻塞读写** |\n| 耗时 | 与死元组量相关 | 与**整表大小**相关 |\n| 需要额外空间 | 否 | 是，约等于表大小（要建新文件） |\n| 索引 | 顺带清理 | 完全重建 |\n\n## 为什么「文件不变小」不是缺陷\n\nVACUUM 之后表文件大小不变，但空出来的页会被**后续 INSERT/UPDATE 复用**。如果一张表的数据量稳定（比如总量 10GB，每天更新 10%），VACUUM 之后它能长期稳定在 10GB —— 不需要缩。\n\n只有当表**曾经很大、现在真的不需要那么大**（比如删了 80% 历史数据），才需要 VACUUM FULL 把空间还回去。\n\n## 生产上的正确做法\n\n**几乎永远不要用 VACUUM FULL。** 用 `pg_repack` 替代：\n\n```\nVACUUM FULL：ACCESS EXCLUSIVE 锁，10GB 表可能锁几十分钟\npg_repack  ：在线重写，只在最后切换时短暂加锁\n```\n\n其他选项：\n\n1. **建新表 + 迁移** —— `CREATE TABLE new AS SELECT ...` 然后改名，可控性最好；\n2. **分区表 DROP 分区** —— 如果是删历史数据，分区表 `DROP PARTITION` 是 O(1) 的，这才是根治；\n3. **接受现状** —— 空间会被复用，只要不继续涨就不用管。\n\n> ⚠️ 判断是否需要 VACUUM FULL 的实用指标：看 `pg_stat_user_tables` 的 `n_dead_tup` 和表实际大小。如果死元组占比高但**数据量稳定**，VACUUM 就够；如果表比实际数据大好几倍且不再增长，考虑 pg_repack。",
+    "tags": [
+      "运维",
+      "VACUUM",
+      "膨胀",
+      "锁"
+    ]
+  },
+  {
+    "id": 17504,
+    "type": "single",
+    "category": "PostgreSQL",
+    "difficulty": "中等",
+    "frequency": "高频",
+    "question": "PostgreSQL 的分页查询 `SELECT * FROM t ORDER BY id LIMIT 20 OFFSET 100000` 越翻越慢。根本原因与最有效的对策是？",
+    "options": [
+      {
+        "key": "A",
+        "text": "OFFSET 会让数据库先生成并丢弃前 100000 行，代价与偏移量成正比；改用游标分页（`WHERE id > 上次最后值`）"
+      },
+      {
+        "key": "B",
+        "text": "OFFSET 值太大导致整数溢出；改用 BIGINT"
+      },
+      {
+        "key": "C",
+        "text": "索引失效了；给 `id` 加索引即可解决"
+      },
+      {
+        "key": "D",
+        "text": "OFFSET 会锁住前 100000 行；改用只读事务"
+      }
+    ],
+    "answer": [
+      "A"
+    ],
+    "explanation": "**`OFFSET n` 不是「跳到第 n 行」，而是「读出 n 行然后扔掉」。**\n\n## 代价从哪来\n\n```sql\nLIMIT 20 OFFSET 100000\n\n数据库实际做的事：\n  1. 按 ORDER BY 扫出前 100020 行\n  2. 丢弃前 100000 行\n  3. 返回剩下 20 行\n```\n\n所以第 1 页扫 20 行，第 5000 页扫 100020 行 —— **耗时随页码线性增长**。而且即使在索引上扫，也要访问 100020 个索引项 + 回表取数据。\n\n## 为什么「加索引」不能解决\n\n第 3 项错在这里。索引本来就存在于 `id` 上（主键），问题不是「找不到」，而是「必须走过那 100000 行」。索引只能让「定位」变快，不能让「跳过」变免费。\n\n## 正确对策：游标（Keyset）分页\n\n```sql\n-- 记住上一页最后一行的 id\nSELECT * FROM t WHERE id > 100000 ORDER BY id LIMIT 20;\n```\n\n代价变成**索引定位 + 扫 20 行**，与页码无关。这是唯一能真正做到 O(1) 分页的方式。\n\n**约束：**\n\n1. 只能「上一页/下一页」，不能随机跳页 —— 大多数 App 的下拉加载天然符合；\n2. 排序键必须**唯一且有索引**（不唯一时加 `id` 做 tie-breaker：`WHERE (score, id) > (95, 12345)`）；\n3. 不支持 `ORDER BY` 任意切换。\n\n## 如果必须支持跳页\n\n退而求其次：\n\n| 方案 | 说明 |\n|---|---|\n| 限制最大页数 | 只允许翻到前 100 页，超出引导用搜索 |\n| 延迟关联 | `SELECT * FROM t JOIN (SELECT id FROM t ORDER BY id LIMIT 20 OFFSET 100000) x USING(id)` —— 只对索引做 OFFSET，减少回表 |\n| 预计算边界 | 定期物化「每页起始 id」，跳页时直接定位 |\n\n> ⚠️ 这是所有关系型数据库的通病（MySQL 同样），不是 PG 特有。区别只在 PG 上更容易被观察到，因为它的优化器往往**不愿意**为深 OFFSET 做特殊优化。",
+    "tags": [
+      "优化",
+      "分页",
+      "索引",
+      "SQL"
+    ]
+  },
+  {
+    "id": 17505,
+    "type": "single",
+    "category": "PostgreSQL",
+    "difficulty": "中等",
+    "frequency": "高频",
+    "question": "PostgreSQL 的 `autovacuum` 默认配置在大表上经常「跟不上」，最直接的原因是什么？",
+    "options": [
+      {
+        "key": "A",
+        "text": "触发阈值按死元组比例算，大表要积累很多死元组才触发，而清理速度又受 `autovacuum_vacuum_cost_limit` 限速"
+      },
+      {
+        "key": "B",
+        "text": "autovacuum 默认是关闭的，需要手动开启"
+      },
+      {
+        "key": "C",
+        "text": "autovacuum 只能清理小于 1GB 的表"
+      },
+      {
+        "key": "D",
+        "text": "autovacuum 与手动 VACUUM 冲突，会互相阻塞"
+      }
+    ],
+    "answer": [
+      "A"
+    ],
+    "explanation": "**两个原因叠加：触发太晚，清理太慢。**\n\n## 原因一：触发阈值不线性\n\n```\n触发条件：死元组数 > autovacuum_vacuum_threshold\n                     + autovacuum_vacuum_scale_factor × 表行数\n默认：     50 + 0.2 × 行数\n```\n\n`scale_factor = 0.2` 意味着要积累 **20%** 的死元组才触发。\n\n| 表行数 | 触发的死元组数 |\n|---|---|\n| 10 万 | 2 万 |\n| 1000 万 | 200 万 |\n| 1 亿 | 2000 万 |\n\n一张 1 亿行的表，要等到 2000 万死元组才动手 —— 那时表已经胀得很厉害了。\n\n## 原因二：限速保护\n\n`autovacuum` 受 `autovacuum_vacuum_cost_limit`（默认 200）与 `cost_delay`（默认 2ms）限制，**主动放慢**以免冲击 IO。大表清理本来就慢，再限速就更追不上。\n\n这个设计是对的（防止 autovacuum 把生产 IO 打满），但默认值对大表太保守。\n\n## 怎么调\n\n**按表单独设，不要改全局：**\n\n```sql\nALTER TABLE big_table SET (\n  autovacuum_vacuum_scale_factor = 0.01,     -- 1% 就触发\n  autovacuum_vacuum_threshold = 10000,\n  autovacuum_vacuum_cost_limit = 2000        -- 放宽限速\n);\n```\n\n**关键原则：**\n\n1. **只对大表、高频更新的表调** —— 全局调低 `scale_factor` 会让小表被频繁触发，白耗资源；\n2. **`cost_limit` 提高要观察 IO** —— 从 200 提到 2000 通常安全，再高要压测；\n3. **`autovacuum_max_workers` 也要看** —— 默认 3 个，表多时排队；\n4. **监控 `n_dead_tup` 趋势**，而不是只看「有没有跑」。\n\n## 其余三项\n\nB：autovacuum 默认**开启**（`autovacuum = on`）。\nC：没有大小限制，只受资源和限速影响。\nD：两者不会互相阻塞；autovacuum 发现表已被手动 VACUUM 锁定会**跳过**并稍后再试。\n\n> ⚠️ 判断标准不是「autovacuum 有没有运行」，而是「**死元组数量是否在持续上涨**」。跑了但追不上，和没跑是一样的问题。",
+    "tags": [
+      "运维",
+      "VACUUM",
+      "autovacuum",
+      "参数"
+    ]
+  },
+  {
+    "id": 17506,
+    "type": "single",
+    "category": "PostgreSQL",
+    "difficulty": "中等",
+    "frequency": "中频",
+    "question": "PostgreSQL 的 WAL 与 MySQL 的 redo log，核心相似点与关键差异是？",
+    "options": [
+      {
+        "key": "A",
+        "text": "两者都只用于崩溃恢复，与复制无关"
+      },
+      {
+        "key": "B",
+        "text": "两者都是「先写日志再写数据文件」的预写日志；PG 的 WAL 还直接作为物理复制的数据源，从库重放 WAL 而非执行 SQL"
+      },
+      {
+        "key": "C",
+        "text": "WAL 是逻辑日志，redo log 是物理日志"
+      },
+      {
+        "key": "D",
+        "text": "PG 的 WAL 只在事务提交时写，InnoDB 的 redo log 实时写"
+      }
+    ],
+    "answer": [
+      "B"
+    ],
+    "explanation": "**都是 WAL（预写日志），但 PG 把它复用成了复制的传输格式。**\n\n## 共同点：预写日志\n\n```\n改数据前，先写日志（并 fsync）\n   ↓\n日志落盘 = 事务已持久化\n   ↓\n数据文件可以延后（异步刷脏页）\n```\n\n这换来：**提交只需一次顺序 IO**（写日志），而不是随机写多个数据页。两者都靠这个提速。\n\n## 关键差异：WAL 的角色更重\n\n| | PostgreSQL | MySQL InnoDB |\n|---|---|---|\n| 崩溃恢复 | ✓ | ✓ |\n| **物理复制** | ✓ 流复制直接传 WAL | binlog（**逻辑**格式为主） |\n| 复制粒度 | 页级/块级（物理） | 行/语句级（逻辑） |\n| 跨版本复制 | 受版本与架构限制 | 相对宽松 |\n| 跨平台复制 | 受限（块格式可能不同） | 天然支持 |\n\nPG 的流复制是**物理复制**：从库收到的是「哪个数据页的哪个字节改成什么」，直接重放。优点是快、主从数据页完全一致；缺点是**主从必须二进制兼容**（同版本、同架构）。\n\nPG 也有**逻辑复制**（`CREATE PUBLICATION` / `SUBSCRIPTION`），走逻辑解码（`pgoutput`），用于跨版本、部分表复制、异构同步。\n\n## 第 3、4 项错在哪\n\nC：WAL 是**物理**日志（记录页面级变更），不是逻辑日志。\nD：两者都在事务提交时刷盘，也都有后台异步刷脏页机制；没有「实时 vs 提交时」的对立。\n\n## 运维意义\n\n1. **`wal_level` 决定复制能力** —— `replica` 支持流复制，`logical` 才能做逻辑复制（增加 WAL 量）；\n2. **WAL 会堆积** —— 从库断开、归档失败、长事务都会让 WAL 累积，磁盘可能被吃满；`max_wal_size` 和归档配置是关键；\n3. **`archive_command` 失败 = WAL 永不清除** —— 这是最常见的「磁盘突然满了」原因之一。\n\n> ⚠️ 排查 PG 磁盘暴涨，先看 `pg_wal` 目录大小。如果它在涨，问题几乎总是「归档卡住了」或「有复制槽（replication slot）没人消费」。",
+    "tags": [
+      "原理",
+      "WAL",
+      "复制"
+    ]
+  },
+  {
+    "id": 17507,
+    "type": "single",
+    "category": "PostgreSQL",
+    "difficulty": "中等",
+    "frequency": "高频",
+    "question": "PostgreSQL 的流复制中，一个「复制槽（replication slot）」没被消费会导致什么后果？",
+    "options": [
+      {
+        "key": "A",
+        "text": "主库会自动丢弃对应 WAL，无任何影响"
+      },
+      {
+        "key": "B",
+        "text": "主库会保留该槽位之后的所有 WAL，`pg_wal` 持续增长直到磁盘写满"
+      },
+      {
+        "key": "C",
+        "text": "复制槽只影响从库，主库的 WAL 循环不受影响"
+      },
+      {
+        "key": "D",
+        "text": "复制槽会自动删除长时间不用的从库"
+      }
+    ],
+    "answer": [
+      "B"
+    ],
+    "explanation": "**复制槽的语义是「我保证不删除你还没消费的 WAL」—— 这句话的另一面是「你不动，我就不删」。**\n\n## 机制\n\n```\n普通流复制：\n  从库断开 → 主库继续循环写 WAL → 从库回来后从新位置开始\n  代价：断太久就得重建（WAL 已覆盖）\n\n复制槽：\n  创建槽 → 主库记下槽位 → 从库消费到哪，槽位推进到哪\n  保证：WAL 不被删除，直到被消费\n  风险：从库不动，WAL 无限堆积\n```\n\n这就是**磁盘被 pg_wal 吃满**最常见的原因之一。\n\n## 怎么发现\n\n```sql\n-- 查看所有复制槽与积压量\nSELECT slot_name, slot_type, active,\n       pg_size_pretty(pg_wal_lsn_diff(pg_current_wal_lsn(), restart_lsn)) AS retained_wal\nFROM pg_replication_slots;\n```\n\n`active = false` 且 `retained_wal` 很大 → 就是这个槽在扣着 WAL。\n\n## 怎么处理\n\n| 情况 | 处理 |\n|---|---|\n| 从库临时下线，还会回来 | **保留**，但要监控积压量，必要时临时扩容磁盘 |\n| 从库已废弃，槽忘了删 | `SELECT pg_drop_replication_slot('slot_name');` |\n| 逻辑复制槽锁住 | 同样处理，注意逻辑槽可能还有 `confirmed_flush_lsn` |\n| 长期不消费的 CDC 下游 | 这是**设计问题**，要么加监控告警，要么改用其他机制 |\n\n## 预防\n\n1. **给 `pg_wal` 单独分区或留足空间**，不要和数据文件抢一块盘；\n2. **监控 `pg_replication_slots` 的积压量**，设阈值告警（比如超过 10GB）；\n3. **`max_slot_wal_keep_size`**（PG 13+）—— 这个参数能给 WAL 保留量设上限，超了会把槽标记为失效，**用「复制中断」换「磁盘不炸」**。这是唯一能自动兜底的机制；\n4. 创建槽时就想清楚「这个槽挂了谁负责清理」。\n\n> ⚠️ `max_slot_wal_keep_size` 默认是 `-1`（无限制）—— 意味着默认配置下，一个挂掉的从库确实能把主库磁盘写满。这个默认值值得每个 DBA 主动改。",
+    "tags": [
+      "排查",
+      "复制",
+      "WAL",
+      "复制槽",
+      "磁盘"
+    ]
+  },
+  {
+    "id": 17508,
+    "type": "single",
+    "category": "PostgreSQL",
+    "difficulty": "中等",
+    "frequency": "中频",
+    "question": "PostgreSQL 的 `pg_dump` 与 `pg_basebackup`，分别适用于什么场景？",
+    "options": [
+      {
+        "key": "A",
+        "text": "`pg_dump` 做逻辑备份（SQL 或自定义格式，可选择性恢复单表、可跨版本/跨架构），`pg_basebackup` 做物理备份（整个数据目录，用于搭建从库或整库恢复）"
+      },
+      {
+        "key": "B",
+        "text": "两者完全等价，`pg_basebackup` 只是更快"
+      },
+      {
+        "key": "C",
+        "text": "`pg_dump` 是物理备份，`pg_basebackup` 是逻辑备份"
+      },
+      {
+        "key": "D",
+        "text": "`pg_dump` 会锁住整个库，`pg_basebackup` 不会"
+      }
+    ],
+    "answer": [
+      "A"
+    ],
+    "explanation": "**逻辑备份 vs 物理备份的分野，决定了它们能做的事完全不同。**\n\n## 对比\n\n| | `pg_dump` | `pg_basebackup` |\n|---|---|---|\n| 类型 | 逻辑（SQL 文本 / 自定义归档） | 物理（数据文件 + WAL 拷贝） |\n| 一致性 | 快照，**不阻塞读写** | 依赖 WAL，低影响 |\n| 恢复粒度 | **单库、单表、单 schema** | 只能整实例 |\n| 跨版本 | ✓ 可以（新版恢复到旧版较难，但总体宽松） | ✗ 必须同主版本、同架构 |\n| 速度 | 慢（要解析、导出、重建索引） | 快（文件级拷贝） |\n| 用途 | 迁移、逻辑导出、单表恢复 | 搭从库、PITR 基线、整库灾备 |\n\n## 关键认识：它们不是替代关系\n\n```\n完整备份策略通常是：\n  pg_basebackup（基线，每周）\n    + WAL 归档（持续）\n    → 组成 PITR，可恢复到任意时间点\n\n  pg_dump（逻辑，按需）\n    → 用于单表恢复、跨版本迁移、开发环境取样\n```\n\n## 常见误用\n\n1. **只用 pg_dump 做灾难恢复** —— 恢复时间长（要重建索引），RTO 会很难看；且没有 PITR 能力，只能恢复到备份时刻；\n2. **以为 pg_basebackup 能恢复单表** —— 不能，它是整实例的；\n3. **`pg_dump` 用 `--format=plain`（默认）做大数据量备份** —— 建议用 `-Fc`（自定义格式），支持并行恢复（`pg_restore -j`）和选择性恢复。\n\n## 第 4 项错在哪\n\n`pg_dump` **不锁整库**。它用 `REPEATABLE READ` 快照保证一致性，全程不阻塞读写。唯一要注意的是它会**持有该快照**，期间会阻碍 VACUUM 回收 —— 所以超大库的长时间 `pg_dump` 会制造膨胀（和长事务同理）。\n\n> ⚠️ 一句话记法：**`pg_dump` 回答「这些表的数据长什么样」，`pg_basebackup` 回答「这个实例怎么原样站起来」。**",
+    "tags": [
+      "运维",
+      "备份恢复",
+      "pg_dump",
+      "PITR"
+    ]
+  },
+  {
+    "id": 17509,
+    "type": "single",
+    "category": "PostgreSQL",
+    "difficulty": "困难",
+    "frequency": "中频",
+    "question": "PostgreSQL 的 JSONB 与 JSON 两种类型，最关键的差异是什么？",
+    "options": [
+      {
+        "key": "A",
+        "text": "JSONB 存储为二进制解析后的格式，写入稍慢、读取更快、支持 GIN 索引与包含查询；JSON 存原始文本，保留空格与键序"
+      },
+      {
+        "key": "B",
+        "text": "两者完全等价，只是命名不同"
+      },
+      {
+        "key": "C",
+        "text": "JSON 支持索引，JSONB 不支持"
+      },
+      {
+        "key": "D",
+        "text": "JSONB 只能是数组，JSON 只能是对象"
+      }
+    ],
+    "answer": [
+      "A"
+    ],
+    "explanation": "**JSONB 是「解析后再存」，JSON 是「原样存文本」。**\n\n## 对比\n\n| | `json` | `jsonb` |\n|---|---|---|\n| 存储 | 原始文本 | 二进制（解析后）|\n| 写入 | 快（不解析） | 慢（要解析 + 去重键）|\n| 读取/查询 | 慢（每次要解析）| 快 |\n| 索引 | ✗ 不支持 GIN | ✓ 支持 GIN |\n| 键顺序 | 保留 | **不保留** |\n| 重复键 | 保留 | 只留最后一个 |\n| 空格 | 保留 | 归一化 |\n\n## 为什么 JSONB 能走索引\n\n因为它是结构化的，可以建 GIN 索引加速包含查询：\n\n```sql\nCREATE INDEX idx ON t USING GIN (data);\n\n-- 这些能用索引\nSELECT * FROM t WHERE data @> '{\"status\": \"active\"}';\nSELECT * FROM t WHERE data ? 'email';\n```\n\n而 `json` 类型每次查询都要重新解析文本，无法建通用索引。\n\n## 怎么选\n\n**几乎永远选 `jsonb`。** `json` 的适用场景极窄：\n\n- 只做「原样存取」，从不用内部字段做查询条件；\n- 需要严格保留键顺序和格式（比如存第三方的原始报文做审计）；\n- 写入量极大且完全不查询（极少见的场景）。\n\n## 进阶：表达式索引\n\n如果只按**某个固定路径**查询，表达式索引比 GIN 更省：\n\n```sql\nCREATE INDEX idx_status ON t ((data ->> 'status'));\n\nSELECT * FROM t WHERE data ->> 'status' = 'active';\n```\n\n**选择原则：**\n\n| 查询模式 | 索引类型 |\n|---|---|\n| 任意键/多种组合 | GIN（`@>`、`?`）|\n| 固定几个路径、等值/范围 | 表达式 B-tree（更小更快）|\n| 需要排序 | 表达式 B-tree |\n\n> ⚠️ GIN 索引的写放大明显（每次更新要维护倒排）。**JSONB 上建了 GIN 的列，更新频繁时会明显变慢** —— 这是它主要的隐性成本。",
+    "tags": [
+      "原理",
+      "JSONB",
+      "索引",
+      "数据类型"
+    ]
+  },
+  {
+    "id": 17510,
+    "type": "single",
+    "category": "PostgreSQL",
+    "difficulty": "中等",
+    "frequency": "高频",
+    "question": "PostgreSQL 上做全文检索，`tsvector` + GIN 索引与 `LIKE '%关键词%'` 的本质区别是什么？",
+    "options": [
+      {
+        "key": "A",
+        "text": "`tsvector` 做分词 + 词元索引（可走 GIN，代价与命中数相关），`LIKE '%x%'` 前缀通配无法走普通 B-tree 索引，必然全表扫描"
+      },
+      {
+        "key": "B",
+        "text": "两者性能相同，只是语法不同"
+      },
+      {
+        "key": "C",
+        "text": "`LIKE '%x%'` 能用 B-tree 索引，`tsvector` 不能"
+      },
+      {
+        "key": "D",
+        "text": "`tsvector` 只能做英文，中文必须用 `LIKE`"
+      }
+    ],
+    "answer": [
+      "A"
+    ],
+    "explanation": "**核心差异是「索引能不能用」—— 而这取决于查询模式是否可索引。**\n\n## 为什么 `LIKE '%x%'` 必然全表扫\n\nB-tree 索引是**按前缀排序**的。它能加速：\n\n```sql\nLIKE 'abc%'    ✓ 有确定前缀，可以二分定位\nLIKE '%abc'    ✗ 前缀未知，只能从第一个字符开始扫\nLIKE '%abc%'   ✗ 同上，且更糟\n```\n\n`%` 开头的模式无法用 B-tree。PG 有 `pg_trgm` 扩展可以给 `%x%` 建 GIN/GiST 索引，但那是三元组近似匹配，索引体积大、精度有限。\n\n## tsvector 的做法\n\n```sql\n-- 存储时预先分词\nALTER TABLE doc ADD COLUMN tsv tsvector\n  GENERATED ALWAYS AS (to_tsvector('simple', title || ' ' || body)) STORED;\n\nCREATE INDEX idx_tsv ON doc USING GIN (tsv);\n\n-- 查询走词元匹配\nSELECT * FROM doc WHERE tsv @@ to_tsquery('simple', '数据库');\n```\n\n关键：**索引里存的是「词元 → 文档」的倒排表**，查询时定位词元，代价与命中数相关，而不是与表行数相关。\n\n## 中文怎么办\n\n第 4 项错在「中文必须用 LIKE」。PG 内置分词器对中文支持弱（`simple` 按空格切，中文整句变一个词元）。方案：\n\n| 方案 | 说明 |\n|---|---|\n| `zhparser` / `pg_jieba` 扩展 | 真正的中文分词，推荐 |\n| `pg_trgm` + GIN | 三元组匹配，无需分词，适合模糊搜索 |\n| 应用层分词后写入 | 自己算好 `tsvector` 再存 |\n| 外置搜索引擎 | 数据量大时用 ES / Meilisearch |\n\n## 什么时候不该用 PG 全文检索\n\n1. 数据量超大（千万级文档以上）+ 复杂相关性排序 → 用 ES；\n2. 需要同义词、拼写纠错、多语言 → 专业搜索引擎；\n3. **只是简单前缀匹配** → 普通 B-tree 就够，别上全文索引。\n\n> ⚠️ 判断是否该上全文索引的实用问题：**你的查询是「包含某个词」还是「包含某个子串」？** 前者用全文索引，后者用 `pg_trgm` —— 两者不能混用，选错会白建索引。",
+    "tags": [
+      "优化",
+      "全文检索",
+      "索引",
+      "tsvector"
+    ]
+  },
+  {
+    "id": 17511,
+    "type": "single",
+    "category": "PostgreSQL",
+    "difficulty": "中等",
+    "frequency": "高频",
+    "question": "PostgreSQL 的连接池工具 PgBouncer 有三种模式（session / transaction / statement）。生产上通常选哪种，为什么？",
+    "options": [
+      {
+        "key": "A",
+        "text": "session 模式，因为它兼容性最好"
+      },
+      {
+        "key": "B",
+        "text": "transaction 模式 —— 事务结束即归还连接，后端连接数大幅下降，代价是不支持会话级状态（如 `SET`、临时表、预处理语句需注意）"
+      },
+      {
+        "key": "C",
+        "text": "statement 模式，因为它池化粒度最细"
+      },
+      {
+        "key": "D",
+        "text": "三种模式性能相同，选哪个都行"
+      }
+    ],
+    "answer": [
+      "B"
+    ],
+    "explanation": "**transaction 模式是绝大多数生产环境的默认选择 —— 它在「连接复用率」和「兼容性」之间取了正确的平衡。**\n\n## 三种模式的区别\n\n```\nsession 模式：客户端连上 → 分配一个后端连接 → 断开才归还\n             复用率最低（等于没池化），兼容性最好\n\ntransaction 模式：事务开始 → 分配后端连接 → 事务结束就归还\n                 复用率高，是主力模式\n\nstatement 模式：每条语句结束就归还\n               复用率最高，但连事务内的多语句都会被拆散\n```\n\n## 为什么 transaction 是主力\n\n假设 500 个客户端连接，每个每秒做 10 个短事务：\n\n| 模式 | 所需后端连接数 |\n|---|---|\n| session | 500（一一对应）|\n| transaction | 可能只需 20~50 |\n\n这就是 PG 上「连接数打不下来」的标准解法 —— 把 500 个**直连**压缩成几十个**真正干活**的进程。\n\n## transaction 模式的代价（必须知道）\n\n因为是「事务结束就换人」，**会话级状态会失效**：\n\n| 特性 | 是否可用 | 说明 |\n|---|---|---|\n| `SET` 会话变量 | ⚠️ 可能丢失 | 用 `SET LOCAL`（事务内有效）或 `?options=` |\n| 临时表 | ✗ | 下个事务可能落到别的后端 |\n| `LISTEN/NOTIFY` | ✗ | 需要长连接 |\n| 预处理语句（协议级） | ⚠️ | 需 `max_prepared_statements`（PgBouncer 1.21+）|\n| advisory lock 会话级 | ✗ | 会跨后端混乱 |\n\n## statement 模式为什么少用\n\n它连**同一事务内的多条语句**都可能分到不同后端，这会让事务语义完全失效。除了极端场景（纯单语句查询）几乎不用。\n\n## 实操建议\n\n1. **先上 transaction 模式**，遇到兼容问题再针对性改应用；\n2. **`pool_size` 按后端实际并发能力定**，不是按客户端数；经验公式：`CPU 核数 × 2~4`；\n3. **`pool_mode` 可在数据库级别覆盖** —— 少数需要长连接的库单独设 session；\n4. **应用层连接数仍要控制** —— 池化不等于可以无限建连接，PgBouncer 自己也会被压垮。\n\n> ⚠️ 最常见的坑：应用用了 ORM 的「会话级」特性（临时表、`SET` 变量），切到 transaction 模式后**偶发**出错 —— 因为只有部分请求落到新后端。这类问题极难排查，上线前要专门测。",
+    "tags": [
+      "运维",
+      "连接池",
+      "PgBouncer",
+      "性能"
+    ]
+  },
+  {
+    "id": 17512,
+    "type": "single",
+    "category": "PostgreSQL",
+    "difficulty": "中等",
+    "frequency": "中频",
+    "question": "PostgreSQL 的 `shared_buffers` 应该设多大？它与操作系统页缓存的关系是什么？",
+    "options": [
+      {
+        "key": "A",
+        "text": "设成物理内存的 80%，因为数据库需要缓存所有数据"
+      },
+      {
+        "key": "B",
+        "text": "通常设为物理内存的 25% 左右 —— PG 依赖操作系统页缓存做二级缓存（双缓冲），设太大反而挤占 OS 缓存且增加检查点压力"
+      },
+      {
+        "key": "C",
+        "text": "设成 1GB 固定值，与内存大小无关"
+      },
+      {
+        "key": "D",
+        "text": "设为 0，完全依赖操作系统缓存"
+      }
+    ],
+    "answer": [
+      "B"
+    ],
+    "explanation": "**PG 是「双缓冲」架构 —— 数据既在 `shared_buffers` 里，也在 OS 页缓存里。这是它和 MySQL 的一个关键差异。**\n\n## 为什么推荐 25%\n\n```\nPG 读数据：磁盘 → OS 页缓存 → shared_buffers → 进程\nPG 写数据：进程 → shared_buffers → （检查点）→ OS 页缓存 → 磁盘\n```\n\n数据会被缓存**两次**。所以：\n\n- `shared_buffers` 太大 → 挤占 OS 页缓存，而 OS 缓存本来也很有用（还能缓存 WAL、索引文件）；\n- 检查点时要刷的脏页更多 → 检查点期间 IO 尖峰更明显；\n- 经验值 **25%** 是大量实践后的平衡点，超过 8~16GB 后收益递减明显。\n\n## 与 MySQL 的对比\n\n| | PostgreSQL | MySQL InnoDB |\n|---|---|---|\n| 缓冲池 | `shared_buffers` + OS 页缓存（双缓冲）| `innodb_buffer_pool_size`（通常设 70~80%）|\n| 推荐比例 | **25%** | **70~80%** |\n| 原因 | 依赖 OS 缓存 | 自己管缓存，绕过 OS |\n\n这就是为什么「把 MySQL 的调参经验直接搬到 PG」会出问题 —— 两者对 OS 缓存的依赖程度完全不同。\n\n## 其余参数\n\n`shared_buffers` 只是内存配置的一块，完整的一套：\n\n| 参数 | 建议 |\n|---|---|\n| `shared_buffers` | 25% 物理内存 |\n| `effective_cache_size` | **50~75%** 物理内存 —— 这不是分配，是**告诉优化器**「总共能有多少缓存可用」，影响它选索引还是全表扫 |\n| `work_mem` | 按最坏并发算，通常 4~16MB |\n| `maintenance_work_mem` | 256MB~2GB，影响 VACUUM 和建索引速度 |\n\n> ⚠️ `effective_cache_size` 最容易被忽略：它**不分配内存**，只影响代价估算。设得太小，优化器会误以为缓存不够，从而错误地放弃索引走全表扫 —— 这是个「不改内存却影响性能」的参数。",
+    "tags": [
+      "优化",
+      "参数",
+      "内存",
+      "shared_buffers"
+    ]
+  },
+  {
+    "id": 17513,
+    "type": "single",
+    "category": "PostgreSQL",
+    "difficulty": "中等",
+    "frequency": "高频",
+    "question": "PostgreSQL 的主从流复制默认是异步的。如果要求「主库宕机不丢数据」，需要什么配置，代价是什么？",
+    "options": [
+      {
+        "key": "A",
+        "text": "设置 `synchronous_commit = on` 并用 `synchronous_standby_names` 指定同步从库 —— 代价是每次提交要等从库确认，写延迟增加"
+      },
+      {
+        "key": "B",
+        "text": "流复制天生是同步的，不需要配置"
+      },
+      {
+        "key": "C",
+        "text": "把 `wal_level` 设为 `logical` 即可"
+      },
+      {
+        "key": "D",
+        "text": "只要从库数量大于 1，就自动变成同步复制"
+      }
+    ],
+    "answer": [
+      "A"
+    ],
+    "explanation": "**默认的流复制是异步的 —— 主库提交成功就返回，不等从库。要「不丢」就必须换同步，代价是写延迟。**\n\n## 异步 vs 同步\n\n```\n异步（默认）：\n  主库写 WAL → 提交返回给客户端 → 后台传给从库\n  主库宕机：从库可能缺最后一段 WAL → 丢数据\n\n同步：\n  主库写 WAL → 传给从库 → 等从库确认收到 → 才返回客户端\n  主库宕机：从库有全部已提交数据 → 不丢\n```\n\n## 配置\n\n```conf\n# 主库\nsynchronous_commit = on              # 默认就是 on，但要配合下一项\nsynchronous_standby_names = 'standby1'\n```\n\n`synchronous_commit` 有多个档位：\n\n| 值 | 含义 |\n|---|---|\n| `off` | 不等本地 WAL 刷盘（性能最好，可能丢）|\n| `local` | 等本地刷盘，不等从库 |\n| `on` | 等**同步从库**确认（配合 `synchronous_standby_names`）|\n| `remote_write` | 从库收到并写入 OS 缓存即返回（不要求刷盘）|\n| `remote_apply` | 从库**已应用**才返回（最强，延迟最大）|\n\n## 代价\n\n1. **写延迟增加** —— 每次提交多一个网络往返 + 从库刷盘时间；\n2. **可用性风险** —— 同步从库挂了，主库会**阻塞**写入（除非配置 `ANY 1 (...)` 多个候选）；\n3. **吞吐下降** —— 长距离跨机房同步复制延迟可能到几十毫秒。\n\n## 生产上的推荐配置\n\n```conf\n# 三个从库中，只要 1 个确认即可（避免单点阻塞）\nsynchronous_standby_names = 'ANY 1 (standby1, standby2, standby3)'\n```\n\n这样任何一个从库确认就返回，单个从库故障不会阻塞主库。\n\n## 其余选项\n\nB：流复制默认**异步**（`synchronous_standby_names` 为空时）。\nC：`wal_level` 决定 WAL 详细程度，与同步无关（`logical` 是为了逻辑复制）。\nD：从库数量与是否同步无关。\n\n> ⚠️ 一个反直觉的点：**同步复制不保证从库「数据一致」到可以立即读**。要读一致性，还得看复制是 `remote_write` 还是 `remote_apply`。RPO=0（不丢）和「从库立即可读最新数据」是两个不同的要求。",
+    "tags": [
+      "设计",
+      "复制",
+      "高可用",
+      "参数",
+      "RPO"
+    ]
+  },
+  {
+    "id": 17514,
+    "type": "single",
+    "category": "PostgreSQL",
+    "difficulty": "中等",
+    "frequency": "中频",
+    "question": "PostgreSQL 的逻辑复制与流复制（物理复制），分别适合什么场景？",
+    "options": [
+      {
+        "key": "A",
+        "text": "逻辑复制可以跨版本、跨架构、按表选择，适合大版本升级和部分数据同步；流复制要求二进制兼容，但更轻量、支持全部 DDL"
+      },
+      {
+        "key": "B",
+        "text": "逻辑复制性能总是优于流复制"
+      },
+      {
+        "key": "C",
+        "text": "流复制只能用于同一台机器"
+      },
+      {
+        "key": "D",
+        "text": "逻辑复制会自动同步 DDL，无需额外操作"
+      }
+    ],
+    "answer": [
+      "A"
+    ],
+    "explanation": "**两者的分野在「传什么」：物理复制传数据块，逻辑复制传行变更。**\n\n## 对比\n\n| | 流复制（物理）| 逻辑复制 |\n|---|---|---|\n| 传输内容 | WAL（页级变更）| 行级变更（INSERT/UPDATE/DELETE）|\n| 版本要求 | **必须同主版本** | 可跨版本（一般新→旧受限，旧→新可用）|\n| 架构要求 | 必须相同（x86/ARM 不通用）| 无关 |\n| 表选择 | 整实例 | **可以只复制部分表** |\n| DDL 同步 | ✓ 自动 | ✗ **不同步**，要手动执行 |\n| 序列（sequence）| ✓ 同步 | ✗ 不同步，需单独处理 |\n| 开销 | 低 | 较高（需逻辑解码）|\n| 大对象（large object）| ✓ | ✗ 不支持 |\n\n## 典型场景\n\n**用流复制：**\n\n- 搭只读从库分担查询；\n- 同版本灾备；\n- 需要主从**完全一致**（包括 DDL）。\n\n**用逻辑复制：**\n\n- **大版本升级**（PG 14 → 16，物理复制做不到）；\n- 只同步几张表到另一个库（比如把订单表同步给分析库）；\n- 多主/双向同步（有冲突风险）；\n- 异构环境（不同架构、不同云）。\n\n## 逻辑复制最常见的坑\n\n第 4 项错在这里 —— **DDL 完全不会同步**。\n\n```\n主库：ALTER TABLE orders ADD COLUMN note text;\n从库：纹丝不动 → 后续 INSERT 报文里带了 note 字段 → 复制报错中断\n```\n\n所以逻辑复制的运维纪律是：**任何 DDL 必须先在订阅端执行，再在主库执行**（或至少同时）。这需要流程保证，不能靠工具。\n\n其他注意点：\n\n1. **主键必须存在** —— 逻辑复制靠主键定位行，无主键的表 UPDATE/DELETE 会报错；\n2. **序列不同步** —— 切换后可能主键冲突，要手动 `setval`；\n3. **`wal_level = logical`** —— 会增加 WAL 体积。\n\n> ⚠️ 大版本升级用逻辑复制是标准做法，但要预留「切流前的一致性校验」时间 —— 两边数据是否真的一致，只能靠校验工具（如 `pg_checksums`、逐表 `EXCEPT` 对比），不能假设同步成功就等于一致。",
+    "tags": [
+      "设计",
+      "复制",
+      "逻辑复制",
+      "升级"
+    ]
+  },
+  {
+    "id": 17515,
+    "type": "single",
+    "category": "PostgreSQL",
+    "difficulty": "中等",
+    "frequency": "高频",
+    "question": "PostgreSQL 的扩展机制（如 pgvector、PostGIS、pg_stat_statements）在生产上有什么独特的运维考量？",
+    "options": [
+      {
+        "key": "A",
+        "text": "扩展装在数据库实例里，升级 PG 主版本时所有扩展都要重新编译并用 `pg_upgrade` 处理兼容性；且扩展的共享库必须在每台机器上就位"
+      },
+      {
+        "key": "B",
+        "text": "扩展是纯 SQL 的，不需要安装任何二进制文件"
+      },
+      {
+        "key": "C",
+        "text": "扩展只能由云厂商安装，自建环境无法使用"
+      },
+      {
+        "key": "D",
+        "text": "扩展一旦安装就无法卸载"
+      }
+    ],
+    "answer": [
+      "A"
+    ],
+    "explanation": "**扩展是 PG 生态最大的优势，也是升级时最大的麻烦。**\n\n## 扩展的两部分\n\n```\nPostgreSQL 扩展 = 控制文件（.control，元数据）\n                + SQL 脚本（建函数、类型）\n                + 共享库（.so，真正的 C 代码）  ← 关键\n```\n\n共享库是**编译产物**，与 PG 主版本、系统 ABI 绑定。所以升级 PG 15 → 16 时：\n\n1. 扩展必须针对 PG 16 重新编译（或用对应版本包）；\n2. `pg_upgrade` 会检查每个扩展的兼容性；\n3. 某些扩展（如 PostGIS）有严格的版本对应要求。\n\n## 运维影响\n\n| 场景 | 影响 |\n|---|---|\n| 大版本升级 | 扩展必须逐一对齐，跨版本停机时间拉长 |\n| 主从架构 | 从库也必须有**相同的扩展二进制**，否则无法启动 |\n| 备份恢复 | 恢复到新机器要先装扩展，否则 `CREATE EXTENSION` 失败 |\n| 云托管 | 只支持白名单内的扩展，冷门扩展可能无法使用 |\n\n## 常见扩展与用途\n\n| 扩展 | 用途 |\n|---|---|\n| `pg_stat_statements` | SQL 性能统计（**几乎必装**）|\n| `pgvector` | 向量检索（AI 应用）|\n| `PostGIS` | 地理空间 |\n| `pg_trgm` | 模糊搜索 |\n| `pg_repack` | 在线整理表膨胀 |\n| `pg_cron` | 定时任务 |\n| `pg_partman` | 分区自动管理 |\n\n## 升级时的正确姿势\n\n1. **提前列清单** —— `SELECT * FROM pg_extension;` 记录所有已装扩展；\n2. **查兼容性** —— 每个扩展的目标版本是否支持新 PG 主版本；\n3. **在从库/测试环境先演练** —— 特别是 PostGIS、pgvector 这类带二进制数据的；\n4. **准备回退方案** —— 扩展不兼容时，要么放弃该扩展，要么延后升级。\n\n## 其余选项\n\nB：扩展有共享库，这是关键部分。\nC：自建环境完全可以装扩展，只是要自己编译或装包。\nD：可以 `DROP EXTENSION` 卸载（但依赖它的对象会阻止卸载，需 `CASCADE`）。\n\n> ⚠️ 云托管 PG 的扩展白名单是个真实约束 —— 选云厂商前先确认你要用的扩展在不在列表里。这在 AI 类应用上尤其重要（`pgvector` 的支持情况各家不同）。",
+    "tags": [
+      "运维",
+      "扩展",
+      "升级",
+      "pgvector"
+    ]
+  },
+  {
+    "id": 17516,
+    "type": "single",
+    "category": "PostgreSQL",
+    "difficulty": "中等",
+    "frequency": "高频",
+    "question": "用 `pg_stat_statements` 定位慢 SQL，应该优先看哪几个指标，为什么不能只看平均耗时？",
+    "options": [
+      {
+        "key": "A",
+        "text": "只看 `mean_time` 排序即可"
+      },
+      {
+        "key": "B",
+        "text": "应综合 `total_exec_time`（真实开销）、`calls`（调用频次）与 `mean_time` —— 高频低耗的 SQL 总开销可能远超低频慢 SQL"
+      },
+      {
+        "key": "C",
+        "text": "只看 `max_time`，因为它代表最坏情况"
+      },
+      {
+        "key": "D",
+        "text": "`pg_stat_statements` 只能看执行次数，不能看耗时"
+      }
+    ],
+    "answer": [
+      "B"
+    ],
+    "explanation": "**优化要按「总开销」排序，而不是「单次耗时」—— 这是最常被搞反的一件事。**\n\n## 三种排序各自暴露什么\n\n| 排序依据 | 找到的问题 | 局限 |\n|---|---|---|\n| `total_exec_time` | **对数据库总压力最大的 SQL** | 可能被巨量调用的小查询占据 |\n| `calls` | 调用最频繁的 SQL | 不反映开销 |\n| `mean_time` | 单次最慢的 SQL | **低频慢 SQL 可能根本不影响整体** |\n\n## 为什么 `mean_time` 会误导\n\n```\nSQL A：mean_time = 5000ms，calls = 1      → 总耗时 5 秒\nSQL B：mean_time = 5ms，calls = 500000    → 总耗时 2500 秒\n```\n\n按 `mean_time` 排序，A 排第一，但它对系统的实际压力只有 B 的 1/500。真正常态化的性能问题，几乎总是 B 这类 **「高频微慢」** 的 SQL。\n\n## 实操查询\n\n```sql\n-- 按总耗时排序（找真正的压力源）\nSELECT calls, round(total_exec_time::numeric, 1) AS total_ms,\n       round(mean_exec_time::numeric, 2) AS mean_ms,\n       round((100 * total_exec_time / sum(total_exec_time) OVER ())::numeric, 1) AS pct,\n       left(query, 100) AS query\nFROM pg_stat_statements\nORDER BY total_exec_time DESC\nLIMIT 20;\n```\n\n`pct` 这一列很关键 —— 它告诉你「这条 SQL 占了多少总耗时」。通常前 5 条就能占到 60~80%。\n\n## 其他有用的维度\n\n| 指标 | 用途 |\n|---|---|\n| `rows` / `calls` | 平均返回行数，异常大说明缺 LIMIT 或缺过滤条件 |\n| `shared_blks_read` | 物理读，高说明缓存命中差 |\n| `shared_blks_hit` | 缓存命中数，与上者算命中率 |\n| `stddev_exec_time` | 波动大说明执行计划不稳定（可能参数嗅探问题）|\n\n## 注意事项\n\n1. **`pg_stat_statements` 有开销** —— 每条 SQL 都要做归一化和统计，通常 1~3%，可接受；\n2. **`max` 有上限** —— 默认只跟踪 5000 条不同 SQL，超了会淘汰；\n3. **归一化会掩盖差异** —— 参数不同被归为同一条，所以要看 `mean` 和 `stddev` 一起判断。\n\n> ⚠️ 一个实用经验：**先按 `total_exec_time` 找前 20，再逐个看 `rows/calls` 比例是否合理。** 大量「返回行数远大于最终需要的行数」的 SQL，往往是缺索引或过滤没下推的信号。",
+    "tags": [
+      "优化",
+      "性能",
+      "pg_stat_statements"
+    ]
+  },
+  {
+    "id": 17517,
+    "type": "single",
+    "category": "PostgreSQL",
+    "difficulty": "困难",
+    "frequency": "中频",
+    "question": "PostgreSQL 的 `EXPLAIN` 与 `EXPLAIN ANALYZE` 有什么关键区别，生产上什么时候不该用后者？",
+    "options": [
+      {
+        "key": "A",
+        "text": "`EXPLAIN` 只显示估算计划（不执行），`EXPLAIN ANALYZE` 真正执行并返回实际耗时 —— 所以对写操作或有副作用的查询（如带 `nextval()`、触发器）要谨慎"
+      },
+      {
+        "key": "B",
+        "text": "两者完全相同，`ANALYZE` 只是多打印几行"
+      },
+      {
+        "key": "C",
+        "text": "`EXPLAIN ANALYZE` 不执行查询，只是估算更精确"
+      },
+      {
+        "key": "D",
+        "text": "`EXPLAIN` 会执行查询，`EXPLAIN ANALYZE` 不会"
+      }
+    ],
+    "answer": [
+      "A"
+    ],
+    "explanation": "**`EXPLAIN ANALYZE` 会真的把查询跑一遍 —— 这就是它的价值和风险所在。**\n\n## 核心区别\n\n| | `EXPLAIN` | `EXPLAIN ANALYZE` |\n|---|---|---|\n| 是否执行 | ✗ 只规划 | ✓ **真执行** |\n| 输出 | 估算行数、估算代价 | 加实际行数、实际耗时、循环次数 |\n| 风险 | 无 | 有副作用、可能很慢 |\n\n## 什么时候不能直接用 `EXPLAIN ANALYZE`\n\n1. **写操作** —— `UPDATE`/`DELETE`/`INSERT` 会被真的执行。用事务包起来回滚：\n\n```sql\nBEGIN;\nEXPLAIN ANALYZE DELETE FROM t WHERE ...;\nROLLBACK;\n```\n\n2. **有副作用的函数** —— `nextval()`（消耗序列）、`now()` 之外的 volatile 函数，即使回滚，**序列的消耗不会回滚**；\n3. **触发器和级联** —— 会真的触发；\n4. **极慢的查询** —— 可能跑几十分钟，先在从库或小数据集上试。\n\n## 怎么看输出\n\n关键是**估算 vs 实际**的偏差：\n\n```\nSeq Scan on t  (cost=0.00..18334.00 rows=1000 width=8)\n                      (actual time=0.015..120.5 rows=500000 loops=1)\n                                ↑ 估算 1000      ↑ 实际 500000\n```\n\n**估算行数偏离实际 100 倍以上，就是统计信息有问题** —— 通常是表刚大批量写入没跑 `ANALYZE`，或者列之间有关联性（多列相关性，PG 默认只做单列统计）。\n\n## 更有用的选项\n\n| 选项 | 用途 |\n|---|---|\n| `BUFFERS` | 显示缓存命中/物理读，**判断 IO 瓶颈的关键** |\n| `VERBOSE` | 展开表达式和输出列 |\n| `FORMAT JSON` | 便于工具解析（如 explain.depesz.com）|\n| `SETTINGS` | 显示影响计划的非默认参数 |\n| `WAL` | 显示产生的 WAL 量（PG 13+）|\n\n> ⚠️ 推荐习惯：**`EXPLAIN (ANALYZE, BUFFERS)`** —— 只有 `BUFFERS` 才能告诉你「这一步是真读了磁盘还是命中缓存」，而这是区分「计划不好」和「缓存没热」的关键。",
+    "tags": [
+      "排查",
+      "EXPLAIN",
+      "统计信息"
+    ]
+  },
+  {
+    "id": 17518,
+    "type": "single",
+    "category": "PostgreSQL",
+    "difficulty": "中等",
+    "frequency": "中频",
+    "question": "PostgreSQL 的表膨胀（bloat）如何检测和治理？",
+    "options": [
+      {
+        "key": "A",
+        "text": "只能靠 `VACUUM FULL` 定期全库执行"
+      },
+      {
+        "key": "B",
+        "text": "用 `pgstattuple` 扩展或查询 `pg_stat_user_tables` 估算死元组比例，轻度膨胀靠调 autovacuum，重度用 `pg_repack` 在线整理"
+      },
+      {
+        "key": "C",
+        "text": "膨胀不需要处理，PG 会自动回收磁盘"
+      },
+      {
+        "key": "D",
+        "text": "只能重建数据库"
+      }
+    ],
+    "answer": [
+      "B"
+    ],
+    "explanation": "**先测量，再分级处理 —— 不要一上来就 VACUUM FULL。**\n\n## 检测\n\n**方法一：`pgstattuple` 扩展（最准确）**\n\n```sql\nCREATE EXTENSION IF NOT EXISTS pgstattuple;\nSELECT * FROM pgstattuple('orders');\n-- 关注 dead_tuple_percent 和 free_percent\n```\n\n**方法二：`pg_stat_user_tables`（快速估算）**\n\n```sql\nSELECT relname, n_live_tup, n_dead_tup,\n       round(100.0 * n_dead_tup / nullif(n_live_tup + n_dead_tup, 0), 2) AS dead_pct,\n       pg_size_pretty(pg_total_relation_size(relid)) AS total_size\nFROM pg_stat_user_tables\nWHERE n_dead_tup > 10000\nORDER BY n_dead_tup DESC;\n```\n\n**方法三：`pg_stat_statements` + 表大小趋势** —— 建基线，看「表大小增长 vs 行数增长」是否脱节。\n\n## 分级治理\n\n| 膨胀程度 | 处理 |\n|---|---|\n| 死元组 < 10% | 什么都不做，观察趋势 |\n| 10~30%，且有周期性 | 调该表的 autovacuum 参数（`scale_factor` 降到 0.01） |\n| > 30% 且持续 | `pg_repack` 在线整理 |\n| 表曾经巨大，现在数据真不需要 | 建新表迁移 / 分区表 DROP 分区 |\n\n## 为什么不用 VACUUM FULL\n\n```\nVACUUM FULL：ACCESS EXCLUSIVE 锁\n10GB 表 → 可能锁 30 分钟以上\n业务全程不可读写\n```\n\n`pg_repack` 的做法：建影子表 → 触发器同步增量 → 最后短暂加锁切换。锁时间通常**秒级**。\n\n## 针对性的 autovacuum 配置\n\n```sql\nALTER TABLE orders SET (\n  autovacuum_vacuum_scale_factor = 0.01,\n  autovacuum_vacuum_cost_limit = 2000,\n  autovacuum_analyze_scale_factor = 0.005\n);\n```\n\n## 根治：从设计上避免\n\n1. **分区表** —— 删历史数据用 `DROP PARTITION`，O(1)，无膨胀；\n2. **控制事务长度** —— 长事务是膨胀的第一大来源；\n3. **避免大范围 UPDATE** —— 比如「给全表某列加默认值」，PG 11+ 支持 `ADD COLUMN DEFAULT` 不重写表，但 `UPDATE` 全表会；\n4. **`fillfactor`** —— 对频繁更新的表设低一些（如 70），给 HOT update 留空间。\n\n> ⚠️ 一个常见误区：**「膨胀了就必须整理」是错的。** 如果表总量稳定、VACUUM 后空间能被复用，膨胀率长期维持在 20~30% 完全不必处理 —— 整理本身有代价。判断标准是「**是否持续恶化**」，不是「是否非零」。",
+    "tags": [
+      "排查",
+      "膨胀",
+      "VACUUM",
+      "pg_repack"
+    ]
+  },
+  {
+    "id": 17519,
+    "type": "single",
+    "category": "PostgreSQL",
+    "difficulty": "中等",
+    "frequency": "中频",
+    "question": "PostgreSQL 的 `pgvector` 扩展做向量检索，`ivfflat` 与 `hnsw` 两种索引怎么选？",
+    "options": [
+      {
+        "key": "A",
+        "text": "`ivfflat` 建索引快、占用小，但需要数据先存在（建索引时要有数据训练聚类中心），且召回率依赖 `lists`/`probes` 调参；`hnsw` 查询更快、召回更好，但建索引慢、内存占用大"
+      },
+      {
+        "key": "B",
+        "text": "两者完全相同，只是名字不同"
+      },
+      {
+        "key": "C",
+        "text": "`hnsw` 只能在 GPU 上运行"
+      },
+      {
+        "key": "D",
+        "text": "`ivfflat` 适合大数据量，`hnsw` 只适合小数据量"
+      }
+    ],
+    "answer": [
+      "A"
+    ],
+    "explanation": "**核心区别在「索引结构」：`ivfflat` 是聚类分桶，`hnsw` 是图结构。**\n\n## 原理与特性\n\n| | ivfflat | hnsw |\n|---|---|---|\n| 结构 | 聚类（k-means 分桶）| 分层可导航小世界图 |\n| 建索引速度 | 快 | **慢**（大量距离计算）|\n| 索引大小 | 小 | 大（存图边）|\n| 查询速度 | 中 | **快** |\n| 召回率 | 依赖 `probes` | **更好** |\n| 空表建索引 | ✗ **需要先有数据** | ✓ 可以 |\n| 内存需求 | 低 | 高（`maintenance_work_mem` 要够）|\n| 增量插入 | 需要重建才能优化 | 支持增量 |\n\n## ivfflat 的关键陷阱\n\n**必须在有数据之后建索引**：\n\n```sql\n-- ✗ 空表建 ivfflat：聚类中心是随机/空的，索引基本无效\nCREATE INDEX ON items USING ivfflat (embedding vector_cosine_ops);\n\n-- ✓ 先灌数据，再建索引\nINSERT INTO items ...;\nCREATE INDEX ON items USING ivfflat (embedding vector_cosine_ops) WITH (lists = 100);\n```\n\n而且**数据大幅变化后要重建**，否则聚类中心失配、召回率下降。这是它最主要的运维负担。\n\n## 参数调优\n\n**ivfflat：**\n\n```sql\nlists  = 行数 / 1000（100 万行 → 1000 个桶）\nSET ivfflat.probes = 10;   -- 查询时探几个桶（越大越准越慢）\n```\n\n**hnsw：**\n\n```sql\nWITH (m = 16, ef_construction = 64)\nSET hnsw.ef_search = 40;   -- 查询时的候选队列大小\n```\n\n## 怎么选\n\n| 场景 | 推荐 |\n|---|---|\n| 数据量 < 100 万，追求召回 | **hnsw** |\n| 数据量大、内存有限 | **ivfflat** |\n| 数据频繁增删 | **hnsw**（ivfflat 要重建）|\n| 需要边写边建索引 | **hnsw** |\n| 首次部署、想快速验证 | 先不建索引（精确搜索），数据够了再建 |\n\n## 重要提醒\n\n1. **索引不是必须的** —— 数据量小（< 10 万）时，暴力扫描反而更快更准；\n2. **向量维度影响很大** —— 1536 维（OpenAI）的索引比 384 维大 4 倍；\n3. **`pgvector` 不是专业向量库** —— 千万级以上、高并发场景，Milvus/Qdrant 这类专用库更合适。\n\n> ⚠️ 判断是否需要专用向量库的问题：**你的向量数据是否超过单机内存的 50%？** 超过就该考虑外置 —— 因为 HNSW 索引需要驻留内存才能发挥性能。",
+    "tags": [
+      "选型",
+      "pgvector",
+      "向量检索",
+      "索引",
+      "扩展"
+    ]
+  }
+]
