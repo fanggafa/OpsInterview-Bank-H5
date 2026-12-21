@@ -113614,6 +113614,960 @@
     "frequency": "中频"
   },
   {
+    "id": 17076,
+    "type": "short",
+    "category": "数据库综合",
+    "difficulty": "中等",
+    "frequency": "高频",
+    "question": "关系型数据库用 JOIN 也能做多跳关联，为什么图数据库在深链查询上明显更快？",
+    "answer": "**因为两者的「关联」代价模型完全不同：JOIN 是运行时用索引现算，图库是入库时就把关系存成了物理指针（无索引邻接）。**\n\n## JOIN 的多跳为什么越走越慢\n\n```sql\n-- 查「A 的朋友的朋友的朋友」\nSELECT f3.name FROM user u\nJOIN friend f1 ON f1.uid = u.id\nJOIN friend f2 ON f2.uid = f1.fid\nJOIN friend f3 ON f3.uid = f2.fid\nWHERE u.name = 'A';\n```\n\n每一跳都是一次 **B+ 树查找**：\n\n| 跳数 | 大致代价 |\n|---|---|\n| 1 跳 | 1 次索引查找 |\n| 3 跳 | 3 次索引查找 × 中间结果行数 |\n| 5~6 跳 | 中间结果爆炸，优化器开始选错计划 |\n\n关键问题是**中间结果会放大**：第 2 跳有 200 行，第 3 跳就要做 200 次索引查找。深度每加一层，代价近似乘性增长。这就是常说的「关系库到 3~4 跳就写不动」。\n\n## 图库的「无索引邻接」\n\nNeo4j 这类原生图库，每个节点**直接持有指向相邻节点的物理地址**：\n\n```\n节点 A 的记录里存着：关系 #101 → 节点 B\n节点 B 的记录里存着：关系 #102 → 节点 C\n```\n\n沿一条关系走到下一个节点，本质是**一次指针跳转（O(1)）**，不是索引查找（O(log n)）。\n\n所以查「A 的 5 跳内好友」的代价只与**实际遍历到的节点数**相关，与**全库总节点数**无关。100 万节点和 1 亿节点，同一个局部子图的遍历时间几乎一样。\n\n## 但这不等于「图库全面更快」\n\n| 场景 | 更合适的 |\n|---|---|\n| 深链遍历（3 跳以上）、路径查找 | 图数据库 |\n| 全表聚合（SUM / COUNT / GROUP BY） | 关系库 |\n| 两表简单 JOIN | 关系库（优化器已很成熟） |\n| 写多读少的流水数据 | 关系库或 KV |\n\n图库的弱项恰恰是关系库的强项：**大范围扫描与聚合**。图库按关系存储，做「统计全表订单总额」反而低效。\n\n## 一个务实的判断线\n\n> 如果你的查询里 **JOIN 层数固定且 ≤ 2**，关系库通常更快也更省心；\n> 一旦出现「层数不确定」「要递归」「要最短路径」，图库的优势才真正显现。\n\n这也解释了为什么图库在社交关系、反欺诈资金链路、知识图谱、权限继承这些**关系本身就是查询目标**的场景里站得住。\n\n> ⚠️ 一句话：**JOIN 是「用索引现算关系」，图库是「关系本来就存着」。深度上去之后，前者是指数级的中间结果，后者是局部指针游走。**",
+    "tags": [
+      "原理",
+      "图数据库",
+      "Neo4j",
+      "多跳查询"
+    ]
+  },
+  {
+    "id": 17077,
+    "type": "single",
+    "category": "数据库综合",
+    "difficulty": "中等",
+    "frequency": "高频",
+    "question": "Cypher 里 `MATCH (a:Person)-[:KNOWS*1..3]->(b)` 的 `*1..3` 表示什么？",
+    "options": [
+      {
+        "key": "A",
+        "text": "KNOWS 关系的属性值在 1 到 3 之间"
+      },
+      {
+        "key": "B",
+        "text": "匹配 1 到 3 个 KNOWS 关系类型的并集"
+      },
+      {
+        "key": "C",
+        "text": "沿 KNOWS 关系走 1 到 3 跳的可变长度路径"
+      },
+      {
+        "key": "D",
+        "text": "返回结果限制在 1 到 3 条记录"
+      }
+    ],
+    "answer": [
+      "C"
+    ],
+    "explanation": "**`*1..3` 是「可变长度路径」（variable-length path）语法，表示沿该关系类型遍历 1 到 3 跳。**\n\n## 语法拆解\n\n```cypher\nMATCH (a:Person)-[:KNOWS*1..3]->(b)\n//                  ^^^^  ^  ^\n//                  关系  下界 上界（跳数）\n```\n\n常见写法：\n\n| 写法 | 含义 |\n|---|---|\n| `*` | 任意跳数（危险，容易爆） |\n| `*2` | 恰好 2 跳 |\n| `*1..3` | 1 到 3 跳 |\n| `*..3` | 最多 3 跳 |\n| `*2..` | 至少 2 跳 |\n\n## 为什么必须写上界\n\n```cypher\n-- 危险：无上界\nMATCH (a:Person {name:'A'})-[:KNOWS*]->(b) RETURN b\n-- 如果图里有环，或 A 处于稠密子图中心，这个查询可能跑不完\n```\n\n无上界的可变长度路径在**有环图**上会组合爆炸 —— 路径可以无限绕圈。这是 Cypher 最常见的生产事故之一。\n\n**实践纪律**：\n\n1. 永远写上界，且尽量小；\n2. 用 `LIMIT` 兜底；\n3. 稠密图考虑用 `shortestPath()` / `allShortestPaths()` 代替穷举路径。\n\n## 另外三个选项为什么错\n\n- **A** —— 关系属性过滤要写 `-[r:KNOWS {since: 2020}]->`，`*` 与属性无关。\n- **B** —— 一个 `[:KNOWS]` 只能是一种关系类型；多类型用 `[:KNOWS|:LIKES]`。\n- **D** —— 限制记录数是用 `LIMIT 3`，不是 `*1..3`。\n\n## 顺带一提：绑定路径变量\n\n```cypher\nMATCH p = (a:Person {name:'A'})-[:KNOWS*1..3]->(b)\nRETURN p, length(p) AS hops\nORDER BY hops DESC LIMIT 10\n```\n\n`p =` 把整条路径绑定成变量，之后可以用 `length(p)`、`nodes(p)`、`relationships(p)` 分析。这是做「关系链溯源」时的常用形态。\n\n> ⚠️ 一句话：**`*1..3` 是跳数范围，不是数量限制，也不是属性条件。无上界写法在有环图上会爆炸。**",
+    "tags": [
+      "原理",
+      "图数据库",
+      "Cypher",
+      "可变长度路径"
+    ]
+  },
+  {
+    "id": 17078,
+    "type": "single",
+    "category": "数据库综合",
+    "difficulty": "中等",
+    "frequency": "中频",
+    "question": "在 Neo4j 里为 `(:Person {email})` 建索引，正确的语句是？",
+    "options": [
+      {
+        "key": "A",
+        "text": "CREATE INDEX ON :Person(email)"
+      },
+      {
+        "key": "B",
+        "text": "ALTER TABLE Person ADD INDEX (email)"
+      },
+      {
+        "key": "C",
+        "text": "CREATE INDEX FOR (p:Person) ON (p.email)"
+      },
+      {
+        "key": "D",
+        "text": "CREATE INDEX ON Person USING btree (email)"
+      }
+    ],
+    "answer": [
+      "C"
+    ],
+    "explanation": "**Neo4j 4.x 起改用标准 Cypher 的 `CREATE INDEX FOR ... ON ...` 语法，旧的 `CREATE INDEX ON :Label(prop)` 已在 4.x 废弃、5.x 移除。**\n\n## 当前正确写法\n\n```cypher\n// 单属性索引\nCREATE INDEX idx_person_email FOR (p:Person) ON (p.email);\n\n// 复合索引（多个属性）\nCREATE INDEX idx_person_name FOR (p:Person) ON (p.firstName, p.lastName);\n\n// 唯一约束（会隐式创建索引）\nCREATE CONSTRAINT uniq_person_email\nFOR (p:Person) REQUIRE p.email IS UNIQUE;\n```\n\n注意：**唯一性要用 CONSTRAINT 表达，不是 INDEX**。\n\n## 旧写法为什么不能用了\n\n| 版本 | 语法 |\n|---|---|\n| Neo4j 3.x | `CREATE INDEX ON :Person(email)` |\n| Neo4j 4.x | 新语法，旧语法告警但仍可用 |\n| Neo4j 5.x | 旧语法**已移除**，执行即报错 |\n\n升级到 5.x 时必须批量改写，这是升级检查项之一。\n\n## 其余选项为什么错\n\n- **A** —— 3.x 旧语法，5.x 已删除。\n- **B** —— `ALTER TABLE` 是关系库语法，Neo4j 没有表的概念。\n- **D** —— 混了 PostgreSQL 的 `USING btree` 写法。Neo4j 索引类型用 `FOR ... ON`，全文/向量等特殊索引另有语法。\n\n## 索引建好之后要确认「真的用上了」\n\n建索引不等于查询会走它。**查询写法决定能否命中索引**：\n\n```cypher\n-- 能命中：属性直接写在节点模式里\nMATCH (p:Person {email: 'a@b.com'}) RETURN p\n\n-- 能命中：显式 WHERE 等值\nMATCH (p:Person) WHERE p.email = 'a@b.com' RETURN p\n\n-- 不能命中：属性被函数包裹（索引失效）\nMATCH (p:Person) WHERE toLower(p.email) = 'a@b.com' RETURN p\n```\n\n第三种要走索引，得建**函数索引**或在写入时就统一大小写。\n\n## 验证手段\n\n```cypher\nEXPLAIN MATCH (p:Person {email:'a@b.com'}) RETURN p;\n-- 看执行计划里是否有 NodeIndexSeek\n-- 若是 AllNodesScan 或 NodeByLabelScan，说明索引没用上\n```\n\n> ⚠️ 一句话：**4.x+ 用 `FOR ... ON`，唯一性用 `CONSTRAINT ... IS UNIQUE`。索引建了不代表命中 —— 属性被函数包裹就会失效。**",
+    "tags": [
+      "运维",
+      "图数据库",
+      "Neo4j",
+      "索引"
+    ]
+  },
+  {
+    "id": 17079,
+    "type": "short",
+    "category": "数据库综合",
+    "difficulty": "中等",
+    "frequency": "中频",
+    "question": "什么是「超级节点」（supernode）？它为什么会拖垮图查询，怎么缓解？",
+    "answer": "**超级节点是连接数极多的节点（几万到几百万条边），遍历它等于把「局部游走」变成「全表扫描」，是图库最常见的性能陷阱。**\n\n## 什么会造成超级节点\n\n| 场景 | 超级节点 |\n|---|---|\n| 社交 | 明星账号、官方号（千万粉丝） |\n| 电商 | 「默认分类」「全国」这类兜底维度 |\n| 风控 | 公共 IP、公共设备号、公司注册地址 |\n| 权限 | `admin` 角色、根组织节点 |\n\n这些在**关系库**里完全正常（一张维度表而已），迁到图库就成了炸弹。\n\n## 为什么它会拖垮查询\n\n图库的性能承诺是「遍历代价只与命中子图相关」。但碰到超级节点：\n\n```cypher\n-- 想查「A 和 B 有没有共同好友」\nMATCH (a:Person {id:'A'})-[:KNOWS]->(f)<-[:KNOWS]-(b:Person {id:'B'})\nRETURN f\n```\n\n如果中间经过一个 500 万粉丝的账号，这一跳要**展开 500 万条边**。原本 O(局部) 的查询变成 O(全局)。\n\n更隐蔽的问题是**它污染统计与计划**：\n\n- 基数估算失真，优化器选错遍历方向；\n- 缓存被单一节点的邻接表占满，挤掉其他热点；\n- 并发查询都撞在同一个节点上，形成锁/闩竞争。\n\n## 缓解手段（按优先级）\n\n**① 建模阶段就拆掉它 —— 最有效**\n\n把「高基数维度」从节点降级为**属性**：\n\n```cypher\n-- 差：国家建成节点，所有人都连它 → 超级节点\n(:Person)-[:LIVES_IN]->(:Country {name:'中国'})\n\n-- 好：国家作为属性（本来就不需要遍历它）\n(:Person {country:'中国'})\n```\n\n判据是那句建模原则：**只有当「关系本身是查询目标」时才建边**。\n\n**② 分桶/打散**\n\n确实需要遍历时，把超级节点拆成多个中间节点：\n\n```cypher\n-- 按时间分桶\n(:User)-[:POSTED]->(:Bucket {month:'2026-01'})-[:HAS]->(:Post)\n```\n\n遍历时先定位桶，避免展开全部边。\n\n**③ 查询侧规避**\n\n```cypher\n-- 先限制起点范围，再遍历\nMATCH (a:Person {id:'A'})-[:KNOWS]->(f)\nWHERE f.followers < 10000   // 主动排除超级节点\nRETURN f\n```\n\n或用 `LIMIT` + 分页，避免一次拉完。\n\n**④ 预计算**\n\n对固定模式的查询（共同好友数、二度人脉数）离线算好写回属性，查询时只读属性。这是「用存储换遍历」。\n\n## 监控上怎么发现\n\n```cypher\n-- 找出连接数 Top N 的节点\nMATCH (n)-[r]-()\nRETURN labels(n) AS labels, n.id AS id, count(r) AS degree\nORDER BY degree DESC LIMIT 20;\n```\n\n上线前就该跑一次这个查询做体检 —— 比出事后再查便宜得多。\n\n> ⚠️ 一句话：**超级节点不是「数据脏」，而是「建模把不该建边的东西建成了边」。最有效的解法在建模阶段，不在查询调优。**",
+    "tags": [
+      "优化",
+      "图数据库",
+      "超级节点",
+      "图建模"
+    ]
+  },
+  {
+    "id": 17080,
+    "type": "single",
+    "category": "数据库综合",
+    "difficulty": "简单",
+    "frequency": "高频",
+    "question": "Cypher 中 `MATCH` 与 `OPTIONAL MATCH` 的区别，最准确的描述是？",
+    "options": [
+      {
+        "key": "A",
+        "text": "OPTIONAL MATCH 更快，因为它会跳过索引"
+      },
+      {
+        "key": "B",
+        "text": "OPTIONAL MATCH 只能用于匹配单个节点，不能匹配关系"
+      },
+      {
+        "key": "C",
+        "text": "MATCH 要求模式必须存在，OPTIONAL MATCH 允许不存在（等价于 SQL 的 LEFT JOIN）"
+      },
+      {
+        "key": "D",
+        "text": "两者完全等价，OPTIONAL MATCH 只是旧版本兼容写法"
+      }
+    ],
+    "answer": [
+      "C"
+    ],
+    "explanation": "**`OPTIONAL MATCH` 就是 Cypher 里的 LEFT JOIN：匹配不到时保留左侧行，右侧补 null；`MATCH` 匹配不到则整行消失。**\n\n## 差异用例子看最清楚\n\n```cypher\n// 数据：Alice 有手机，Bob 没有任何设备\n\n// MATCH：Bob 直接消失\nMATCH (p:Person)-[:OWNS]->(d:Device)\nRETURN p.name, d.model\n// → Alice, iPhone        （Bob 不见了）\n\n// OPTIONAL MATCH：Bob 还在，设备为 null\nMATCH (p:Person)\nOPTIONAL MATCH (p)-[:OWNS]->(d:Device)\nRETURN p.name, d.model\n// → Alice, iPhone\n// → Bob, null            （Bob 保留了）\n```\n\n## 为什么这个区别很致命\n\n用 `MATCH` 做「统计每个人有几个设备」：\n\n```cypher\n// 错：没设备的人被过滤掉，统计结果少人\nMATCH (p:Person)-[:OWNS]->(d:Device)\nRETURN p.name, count(d)\n// Bob 不出现 → 你以为只有 Alice 一个人\n\n// 对：保留所有人，没设备的显示 0\nMATCH (p:Person)\nOPTIONAL MATCH (p)-[:OWNS]->(d:Device)\nRETURN p.name, count(d)\n// Alice 1, Bob 0\n```\n\n注意 `count(d)` 而不是 `count(*)` —— `count(d)` 不数 null，`count(*)` 会数成 1。\n\n## 和 NEAREST / 其他易混点\n\n| 概念 | 作用 |\n|---|---|\n| `OPTIONAL MATCH` | 左连接语义 |\n| `WHERE` 在 OPTIONAL 之后 | 会**过滤掉 null 行**，退化成 MATCH |\n| `WHERE` 写在 OPTIONAL 内部 | 只影响匹配，不影响保留 |\n\n这个坑很常见：\n\n```cypher\nMATCH (p:Person)\nOPTIONAL MATCH (p)-[:OWNS]->(d:Device)\nWHERE d.model = 'iPhone'   -- ← 这一句会把 Bob 的 null 行滤掉！\nRETURN p.name, d.model\n```\n\n正确写法是把条件并进 OPTIONAL：\n\n```cypher\nMATCH (p:Person)\nOPTIONAL MATCH (p)-[:OWNS]->(d:Device WHERE d.model = 'iPhone')\nRETURN p.name, d.model\n```\n\n## 其余选项为什么错\n\n- **A** —— 性能与「是否跳过索引」无关，两者走同一套匹配机制。\n- **B** —— 完全可以匹配关系和路径。\n- **D** —— 语义有实质差异，不是兼容写法。\n\n> ⚠️ 一句话：**OPTIONAL MATCH = LEFT JOIN。但要小心：WHERE 写在它后面会把 null 行滤掉，等于白写。**",
+    "tags": [
+      "原理",
+      "图数据库",
+      "Cypher",
+      "OPTIONAL MATCH"
+    ]
+  },
+  {
+    "id": 17081,
+    "type": "short",
+    "category": "数据库综合",
+    "difficulty": "困难",
+    "frequency": "中频",
+    "question": "一个反欺诈场景要从「同一设备登录的多个账号」追出资金链路，图建模时节点和边该怎么设计？",
+    "answer": "**核心是「把查询要遍历的东西建成边，把只用于过滤的东西建成属性」—— 并明确区分实体节点与事件节点。**\n\n## 先分两类节点\n\n| 类型 | 例子 | 特点 |\n|---|---|---|\n| **实体节点** | 用户、设备、银行卡、IP、手机号 | 长期存在，会被反复引用 |\n| **事件节点** | 登录、转账、提现 | 一次性，带时间戳与金额 |\n\n把「转账」建成边还是节点，是建模的第一个岔路口。\n\n## 转账：建边还是建节点\n\n**建边（轻量场景）**\n\n```cypher\n(:Account)-[:TRANSFER {amount: 500, ts: ...}]->(:Account)\n```\n\n优点：一次跳转就到，路径查询快。\n缺点：**边不能挂太多语义**，一笔转账若还有「渠道/摘要/流水号/多级审批」，全塞边属性会失控；而且同一对账户多次转账会变成多条平行边，聚合不便。\n\n**建节点（推荐用于反欺诈）**\n\n```cypher\n(:Account)-[:FROM]->(:Transfer {amount:500, ts:..., channel:'APP'})-[:TO]->(:Account)\n```\n\n优点：事件可挂任意属性、可被多条边引用、便于按时间过滤。\n代价：路径变长（一跳变两跳）。\n\n> 经验：**当「事件」本身需要被查询、过滤、统计时，把它建成节点。**反欺诈几乎总是如此。\n\n## 反欺诈的关键：共用标识边\n\n```cypher\n// 用户 -[USED]-> 设备\n(:User {uid})-[:USED {firstSeen, lastSeen, count}]->(:Device {imei})\n\n// 用户 -[BOUND]-> 银行卡\n(:User)-[:BOUND]->(:Card {no})\n\n// 用户 -[LOGIN_FROM]-> IP\n(:User)-[:LOGIN_FROM]->(:IP {addr})\n```\n\n这些「共用资源」边是团伙发现的入口 —— 同一设备登录多个账号，就是典型信号。\n\n## 完整查询：从设备追到资金链路\n\n```cypher\n// 1) 找共用该设备的所有账号\nMATCH (d:Device {imei: $imei})<-[:USED]-(u:User)\n// 2) 沿转账事件往外走 2 跳\nMATCH p = (u)-[:FROM|:TO*1..2]-(t:Transfer)\n// 3) 只保留近期、大额\nWHERE t.ts > $since AND t.amount > 10000\nRETURN p LIMIT 200\n```\n\n这里的 `*1..2` **必须写上界** —— 资金链路图稠密且有环，无上界会爆炸。\n\n## 必须提前处理的三个坑\n\n**① 超级节点**\n\n公共 WiFi、公司出口 IP、测试设备会挂上万个账号。建模时给这类节点打标，查询里主动排除：\n\n```cypher\nWHERE NOT d.is_public\n```\n\n**② 时间过滤要前置**\n\n先按时间缩小边集再遍历，而不是遍历完再筛。图库没有关系库那种「联合索引」，边上的属性过滤发生在**遍历展开时**，越早限制越省。\n\n**③ 写入不要过深**\n\n单条转账建 2 个节点 + 2 条边。高峰期用批量 `UNWIND` 写入，不要逐条 `CREATE`：\n\n```cypher\nUNWIND $rows AS row\nMATCH (a:Account {id: row.from}), (b:Account {id: row.to})\nCREATE (t:Transfer {amount: row.amount, ts: row.ts})\nCREATE (a)-[:FROM]->(t), (t)-[:TO]->(b)\n```\n\n## 与关系库的分工\n\n反欺诈系统通常是**混合**的：\n\n| 职责 | 存储 |\n|---|---|\n| 明细流水、对账、报表 | 关系库/数仓 |\n| 关系发现、团伙挖掘、路径溯源 | 图库 |\n\n图库存的是**关系的投影**，不是全量流水。把明细也塞进图库，通常是被超级节点和写入压力拖垮的开始。\n\n> ⚠️ 一句话：**事件该建成节点而不是边；共用标识边是团伙发现的入口；超级节点和时间过滤必须在建模与查询两侧同时防。**",
+    "tags": [
+      "设计",
+      "图数据库",
+      "反欺诈",
+      "图建模"
+    ]
+  },
+  {
+    "id": 17082,
+    "type": "single",
+    "category": "数据库综合",
+    "difficulty": "中等",
+    "frequency": "中频",
+    "question": "Neo4j 中「标签」（Label）与「关系类型」（Relationship Type）的关系，正确的说法是？",
+    "options": [
+      {
+        "key": "A",
+        "text": "一个节点可以有多个标签，但一条关系只有一种类型"
+      },
+      {
+        "key": "B",
+        "text": "一个节点只能有一个标签，关系可以有多种类型"
+      },
+      {
+        "key": "C",
+        "text": "节点标签和关系类型是同一套机制，可以互相转换"
+      },
+      {
+        "key": "D",
+        "text": "标签和关系类型都必须预先在 schema 中声明才能使用"
+      }
+    ],
+    "answer": [
+      "A"
+    ],
+    "explanation": "**节点可以挂多个标签（多态），关系类型在一条关系上只能有一个 —— 这是 Neo4j 属性图模型的基本约束。**\n\n## 节点标签：可多个\n\n```cypher\nCREATE (p:Person:Employee:Manager {name:'张三'})\n//        ^^^^^^ ^^^^^^^^ ^^^^^^^ 三个标签\n```\n\n标签相当于**运行时类型标记**，用于：\n\n- 索引/约束的绑定对象：`CREATE INDEX FOR (p:Person) ON (p.email)`\n- 查询时的类型过滤：`MATCH (p:Person)` 只扫带该标签的节点\n- 语义分类：把「员工」和「管理者」两个身份叠加在一个节点上\n\n**为什么允许多个**：现实中一个实体常有多重身份。一个人既是 `Person` 又是 `Employee` 还是 `VIP`，如果只能一个标签，就只能靠属性表达，会失去索引能力。\n\n## 关系类型：只能一个\n\n```cypher\n// 合法\nCREATE (a)-[:KNOWS {since: 2020}]->(b)\n\n// 非法：不能给一条关系挂两个类型\nCREATE (a)-[:KNOWS:LIKES]->(b)   // ✗ 语法错误\n```\n\n**为什么限制为一个**：关系类型决定了**遍历语义**。`KNOWS` 和 `LIKES` 是两条不同的边，即使连接同一对节点，也应该是**两条关系**而不是一条带两个类型的边。\n\n```cypher\n-- 正确做法：两条独立关系\nCREATE (a)-[:KNOWS {since:2020}]->(b)\nCREATE (a)-[:LIKES {weight:0.8}]->(b)\n```\n\n## 查询中的多类型匹配\n\n虽然一条边只有一个类型，但**模式里可以匹配多种类型**：\n\n```cypher\nMATCH (a)-[:KNOWS|:LIKES]->(b) RETURN b\n//          ^^^^^^^^^^^ 匹配任一类型\n```\n\n这只是「或」的简写，不代表边有多个类型。\n\n## 其余选项为什么错\n\n- **B** —— 说反了。\n- **C** —— 两者职责不同：标签标识**节点是什么**，类型标识**关系是什么语义**，不能互换。\n- **D** —— Neo4j 是 schema-optional（无模式），标签和类型可以随时新增，不需要预声明。只有**约束**需要显式创建。\n\n## 建模上的一条实用建议\n\n标签不要滥用。给每个节点挂 5 个以上标签，会让「按标签扫描」的选择变复杂，也容易语义重叠。**通常 1~2 个标签 + 属性**就够；标签留给「会被索引或会被整体筛选」的维度。\n\n> ⚠️ 一句话：**节点多标签（多重身份），关系单类型（一种语义）。要表达两种语义就建两条边。**",
+    "tags": [
+      "原理",
+      "图数据库",
+      "Neo4j",
+      "数据模型"
+    ]
+  },
+  {
+    "id": 17083,
+    "type": "single",
+    "category": "数据库综合",
+    "difficulty": "中等",
+    "frequency": "中频",
+    "question": "把 MySQL 的关系表直接「一张表一个标签、外键一条边」搬到 Neo4j，最常见的后果是？",
+    "options": [
+      {
+        "key": "A",
+        "text": "性能一定比 MySQL 好，因为图库遍历快"
+      },
+      {
+        "key": "B",
+        "text": "关系表的主外键在图上变成大量低价值边，且缺少业务语义，查询反而难写"
+      },
+      {
+        "key": "C",
+        "text": "Neo4j 会自动优化表结构，无需关心建模"
+      },
+      {
+        "key": "D",
+        "text": "数据量会显著减少，因为图库压缩率高"
+      }
+    ],
+    "answer": [
+      "B"
+    ],
+    "explanation": "**「表→标签、外键→边」是机械映射，会把关系库的规范化结构原样搬过来 —— 但图库的价值在「业务关系」，不在于复刻外键。**\n\n## 机械映射会得到什么\n\n假设有这些表：\n\n```sql\nusers(id, name, dept_id)\ndepts(id, name)\norders(id, user_id, product_id)\nproducts(id, name, category_id)\n```\n\n机械映射成图：\n\n```cypher\n(:users)-[:FK_dept_id]->(:depts)\n(:orders)-[:FK_user_id]->(:users)\n(:orders)-[:FK_product_id]->(:products)\n(:products)-[:FK_category_id]->(:categories)\n```\n\n问题立刻出现：\n\n| 问题 | 后果 |\n|---|---|\n| 边名是 `FK_user_id` | 没有业务语义，写查询时无法自解释 |\n| `orders` 成了节点 | 订单在两个用户/商品之间只是「中转」，路径变长 |\n| 属性全平铺 | 大量本可作为属性的字段变成了独立节点 |\n| 没有业务关系 | 「谁推荐了谁」「谁是实际控制人」这类真正想查的关系根本没有 |\n\n## 更根本的问题：为什么用图库\n\n图库的强项是**「关系本身就是查询目标」**：\n\n```cypher\n// 真正体现价值的查询：推荐链溯源\nMATCH p = (u:User {id:$id})-[:REFERRED*1..5]->(down)\nRETURN p\n\n// 或者是：资金经过了几层账户\nMATCH p = (a:Account)-[:TRANSFER*1..4]->(b:Account {id:$to})\nRETURN p\n```\n\n外键映射**一条这样的查询都写不出来** —— 因为外键只表达「归属」，不表达「流转」。\n\n## 正确的迁移思路\n\n**① 先问「要查什么」再建模**\n\n把目标查询列出来（通常是 3~5 个），再反推需要哪些节点和边。这与关系库「先规范化」的顺序相反。\n\n**② 区分「实体」与「关系」**\n\n| 关系库对象 | 图上应该是 |\n|---|---|\n| 维度表（部门、分类） | 通常是**属性**，不是节点 |\n| 明细表（订单） | 看情况：会被遍历就建节点，否则留外部 |\n| 多对多中间表 | 往往是**真正的边** |\n| 层级表（上下级） | 自指边 `[:REPORTS_TO]` |\n\n**③ 命名带业务语义**\n\n```cypher\n-- 差\n(:User)-[:FK_user_id]->(:Order)\n-- 好\n(:User)-[:PLACED {ts}]->(:Order)\n```\n\n**④ 不要全量搬**\n\n图库通常只存**关系的投影**，明细留在关系库/数仓。全量搬进来会撞上超级节点和写入压力。\n\n## 其余选项为什么错\n\n- **A** —— 机械映射后查询模式没变，反而可能更慢（多跳替代 JOIN 且没有语义优化）。\n- **C** —— Neo4j 不做自动建模优化，schema-optional 不等于自动设计。\n- **D** —— 图库不保证存储压缩率更高；节点/边都有独立记录开销。\n\n> ⚠️ 一句话：**外键不是边。图建模要从「要查什么关系」出发，而不是从「表长什么样」出发。**",
+    "tags": [
+      "设计",
+      "图数据库",
+      "图建模",
+      "迁移"
+    ]
+  },
+  {
+    "id": 17084,
+    "type": "short",
+    "category": "数据库综合",
+    "difficulty": "中等",
+    "frequency": "中频",
+    "question": "Neo4j 的 `MERGE` 和 `CREATE` 有什么区别？用 MERGE 时要注意什么？",
+    "answer": "**`CREATE` 无条件新建；`MERGE` 是「匹配则复用、不匹配则创建」（类似 upsert）。但 MERGE 的匹配是整段模式的匹配，用错会产生重复数据或全表扫描。**\n\n## 基本差异\n\n```cypher\n// CREATE：每次都新建\nCREATE (p:Person {email:'a@b.com'})\nCREATE (p:Person {email:'a@b.com'})\n// → 两条重复节点\n\n// MERGE：存在就复用\nMERGE (p:Person {email:'a@b.com'})\nMERGE (p:Person {email:'a@b.com'})\n// → 只有一个节点\n```\n\n## 第一个坑：MERGE 匹配的是「整个模式」\n\n这是最常踩的坑：\n\n```cypher\n// 想：找到 user 后，确保有一部 iPhone\nMERGE (u:User {id:1})-[:OWNS]->(d:Device {model:'iPhone'})\n```\n\n问题：**如果 `u` 存在但还没有任何 Device 关系，整个模式不匹配，MERGE 会连 `u` 一起新建一份** —— 结果出现重复的 User 节点。\n\n正确做法是**分开写**：\n\n```cypher\nMERGE (u:User {id:1})          // 先确保 u 存在\nMERGE (u)-[:OWNS]->(d:Device {model:'iPhone'})  // 再确保关系存在\n```\n\n## 第二个坑：MERGE 依赖索引，否则全表扫描\n\n```cypher\nMERGE (p:Person {email:'a@b.com'})\n```\n\n如果没有 `Person(email)` 索引，Neo4j 只能**扫描全部 Person 节点**做比对。批量导入时这会变成灾难：10 万行 × 10 万节点 = 天文数字。\n\n**纪律**：任何用于 MERGE 的属性，必须建索引或唯一约束。\n\n```cypher\nCREATE CONSTRAINT uniq_person_email\nFOR (p:Person) REQUIRE p.email IS UNIQUE;\n```\n\n有了唯一约束，MERGE 走索引查找，且能防并发下的重复插入。\n\n## 第三个坑：MERGE 的 ON CREATE / ON MATCH\n\n需要「新建时设一个值、已存在时设另一个值」时：\n\n```cypher\nMERGE (p:Person {email:'a@b.com'})\nON CREATE SET p.createdAt = timestamp(), p.loginCount = 1\nON MATCH  SET p.lastLogin = timestamp(), p.loginCount = p.loginCount + 1\n```\n\n注意 `ON MATCH` 里不要用 `SET p = {...}` 整对象赋值 —— 那会**覆盖掉节点上其他已有属性**。用逐属性 `SET p.x = ...`。\n\n## 第四个坑：MERGE 的并发行为\n\n两个并发事务同时 MERGE 同一个键：\n\n- **有唯一约束** → 一个成功，另一个报约束冲突（需在客户端重试）；\n- **无唯一约束** → 可能两个都插入，产生重复。\n\n所以「MERGE + 唯一约束 + 冲突重试」才是完整方案，单靠 MERGE 不能保证唯一性。\n\n## 什么时候该用哪个\n\n| 场景 | 用法 |\n|---|---|\n| 日志/事件/流水，天然唯一 | `CREATE`（更快） |\n| 实体去重（用户、设备、标签） | `MERGE` + 索引 |\n| 边是幂等事实（关注、归属） | `MERGE` 关系 |\n| 边可重复发生（登录、转账） | `CREATE`（每次都是新事件） |\n\n最后一行很关键：**「用户登录了 5 次」应该是 5 条事件，不该 MERGE 成 1 条**。\n\n> ⚠️ 一句话：**MERGE 匹配整段模式（要拆开写）、必须配索引（否则全表扫）、唯一性靠约束不靠 MERGE 本身。**",
+    "tags": [
+      "原理",
+      "图数据库",
+      "Neo4j",
+      "MERGE"
+    ]
+  },
+  {
+    "id": 17085,
+    "type": "single",
+    "category": "数据库综合",
+    "difficulty": "中等",
+    "frequency": "中频",
+    "question": "图数据库在「统计全库某个属性的总和」这类聚合查询上通常表现如何？",
+    "options": [
+      {
+        "key": "A",
+        "text": "比关系库快，因为图库专为大数据设计"
+      },
+      {
+        "key": "B",
+        "text": "两者完全一样，聚合走的是同一套执行引擎"
+      },
+      {
+        "key": "C",
+        "text": "通常更慢，因为聚合需要扫描全部节点/边，用不上邻接遍历的优势"
+      },
+      {
+        "key": "D",
+        "text": "图库不支持聚合，必须导出后计算"
+      }
+    ],
+    "answer": [
+      "C"
+    ],
+    "explanation": "**图库的优势在「从已知点沿关系游走」，全库聚合恰恰用不上这个优势 —— 它要扫全部节点，等价于关系库的全表扫描，但存储布局对列式聚合并不友好。**\n\n## 两种查询的代价来源完全不同\n\n| 查询类型 | 代价取决于 | 图库表现 |\n|---|---|---|\n| 深链遍历（找 A 的 5 跳好友） | 命中子图大小 | **强** |\n| 全库聚合（SUM/COUNT/GROUP BY） | 全库数据量 | **弱** |\n\n图库按「节点 + 邻接表」存储，聚合时要：\n\n1. 扫过每一个节点（或每一种标签的全部节点）；\n2. 逐个读出属性；\n3. 在内存里累加。\n\n这是纯顺序扫描，没有索引能帮忙 —— 因为你要的是**全部**数据，不是**部分**数据。\n\n## 关系库/列存为什么更适合\n\n**关系库**：虽然有行存开销，但优化器可以选择走覆盖索引（只读一列），I/O 量小得多。\n\n**列式存储**（ClickHouse / DuckDB / 数仓）：同一列物理连续存放，聚合只需读那一列，且压缩率高、可向量化执行。这类查询能快一到两个数量级。\n\n## 一个具体的数量级感受\n\n「统计 1000 万条边的 amount 总和」：\n\n| 方案 | 大致表现 |\n|---|---|\n| 列存（ClickHouse） | 亚秒级到秒级 |\n| 关系库 + 覆盖索引 | 秒级 |\n| 图库逐节点读属性 | 十秒级或更久，且内存压力大 |\n\n具体倍数随数据与环境变化，但**方向是确定的**：图库不擅长这个。\n\n## 实践上的做法\n\n**① 混合架构**\n\n```\n明细 + 聚合  →  关系库 / 数仓\n关系遍历     →  图库\n```\n\n这是主流形态。图库存关系的投影，不是全量明细。\n\n**② 预计算**\n\n把常用聚合结果算好写回节点属性：\n\n```cypher\n// 离线算出每个用户的转账总额，写回属性\nMATCH (u:User)\nSET u.totalTransferred = ...\n\n// 查询时只读属性，O(1)\nMATCH (u:User {id:$id}) RETURN u.totalTransferred\n```\n\n**③ 用图库的聚合做「局部」而非「全局」**\n\n```cypher\n// 可以接受：只统计某个子图\nMATCH (u:User {id:$id})-[:TRANSFER*1..2]->(t:Transfer)\nRETURN sum(t.amount)\n```\n\n命中范围小，代价可控。真正的问题是「全库 GROUP BY」。\n\n## 其余选项为什么错\n\n- **A** —— 「为大数据设计」不等于「任何查询都快」，代价模型不同。\n- **B** —— 执行引擎和存储布局都不一样。\n- **D** —— 图库完全支持 `count` / `sum` / `avg` / `collect` 等聚合，只是不擅长全局聚合。\n\n> ⚠️ 一句话：**图库快在「沿着关系走局部」，慢在「扫全库做聚合」。聚合交给列存，别指望图库。**",
+    "tags": [
+      "选型",
+      "图数据库",
+      "聚合查询",
+      "性能"
+    ]
+  },
+  {
+    "id": 17086,
+    "type": "single",
+    "category": "数据库综合",
+    "difficulty": "困难",
+    "frequency": "中频",
+    "question": "在 Cypher 中查找两节点间的最短路径，推荐用哪个？",
+    "options": [
+      {
+        "key": "A",
+        "text": "MATCH (a)-[*]-(b) 后按 length() 排序取第一条"
+      },
+      {
+        "key": "B",
+        "text": "shortestPath((a)-[*]-(b))"
+      },
+      {
+        "key": "C",
+        "text": "MATCH (a)-[*1..100]-(b) 并加 LIMIT 1"
+      },
+      {
+        "key": "D",
+        "text": "先用 MATCH 查出全部路径，再在应用层算最短"
+      }
+    ],
+    "answer": [
+      "B"
+    ],
+    "explanation": "**`shortestPath()` 是内置的 BFS 实现，找到即停；手写 `MATCH ... [*]` 会枚举路径再排序，在稠密图上直接爆炸。**\n\n## 正确写法\n\n```cypher\nMATCH (a:Person {id:'A'}), (b:Person {id:'B'})\nMATCH p = shortestPath((a)-[*]-(b))\nRETURN p, length(p) AS hops\n```\n\n`shortestPath` 内部是**双向广度优先搜索**，命中目标就返回，不会枚举所有路径。\n\n## 另外两个有用的变体\n\n```cypher\n// 所有等长最短路径\nMATCH p = allShortestPaths((a)-[*]-(b)) RETURN p\n\n// 带跳数上限（推荐：给 BFS 一个边界）\nMATCH p = shortestPath((a)-[*..6]-(b)) RETURN p\n\n// 带权重的最短路径（Dijkstra）\nMATCH (a:City {name:'北京'}), (b:City {name:'上海'})\nCALL gds.shortestPath.dijkstra.stream('myGraph', {\n  sourceNode: a, targetNode: b, relationshipWeightProperty: 'distance'\n})\nYIELD path, totalCost\nRETURN path, totalCost\n```\n\n注意最后一个是 **GDS 库**（图数据科学）的函数，不是核心 Cypher —— 加权最短路需要它。\n\n## 其余选项为什么错\n\n**A** —— `[*]` 无上界，在**有环图**上会枚举无穷多条路径（绕圈），然后还要全排序。生产环境基本跑不完。\n\n**C** —— `*1..100` 比 `*` 好一点（有上界），但仍会**枚举 100 跳内所有路径**再取第一条。边上如果有 `LIMIT 1`，Neo4j 不一定能提前终止 —— 它可能已经展开了大量路径。而且「第一条」不保证是最短，除非显式 `ORDER BY length(p)`，那样又必须全枚举。\n\n**D** —— 传输量和内存都会爆。10 万条路径序列化到应用层，比数据库里算贵几个数量级。**能在库里算的不要在应用层算。**\n\n## 一定要给 upper bound\n\n即使是 `shortestPath`，在超大图上也可能跑很久。加跳数上界让它可控：\n\n```cypher\nMATCH p = shortestPath((a)-[*..6]-(b)) RETURN p\n// 超过 6 跳就放弃 → 语义变成「6 跳内可达吗」\n```\n\n这在风控、社交推荐里通常够用 —— 「6 度分隔」本身就是业务上可接受的边界。\n\n## 性能提示\n\n- 起点和终点**都带标签或索引属性**，避免全表扫；\n- 关系类型尽量写具体（`-[:KNOWS*..6]-`），不要裸 `[*]`；\n- 稠密图考虑 `apoc.path.expandConfig` 做带剪枝的搜索。\n\n> ⚠️ 一句话：**最短路径用 `shortestPath()`，它找到就停；手写 `[*]` + 排序是在枚举所有路径，图一稠密就跑不完。**",
+    "tags": [
+      "优化",
+      "图数据库",
+      "Cypher",
+      "最短路径"
+    ]
+  },
+  {
+    "id": 17087,
+    "type": "short",
+    "category": "数据库综合",
+    "difficulty": "中等",
+    "frequency": "低频",
+    "question": "Neo4j 集群里「读扩展」和「写扩展」分别是怎么做的？为什么写不能像读一样线性扩？",
+    "answer": "**Neo4j 集群是「单主多从」：读可以水平扩展（加从节点），写只能落在主节点上垂直扩展 —— 因为写要走全局事务顺序，多主会破坏一致性。**\n\n## 集群角色\n\n| 角色 | 职责 |\n|---|---|\n| **Leader（主）** | 唯一接受写事务，写入前需多数派确认 |\n| **Follower（从）** | 同步复制事务日志，可分担读 |\n| **Read Replica（只读副本）** | 异步复制，只读，可跨区域部署 |\n\n## 读扩展：加从节点\n\n```\n应用 → 负载均衡 → [Follower1, Follower2, ReadReplica1, ...]\n```\n\n要点：\n\n- **Follower 是同步复制的**，数据强一致，可以放心读；\n- **Read Replica 是异步的**，有复制延迟，适合报表/分析类容忍陈旧的读；\n- 加从节点只增加存储和网络同步开销，不改变写路径。\n\nNeo4j 驱动支持**读路由**：\n\n```javascript\n// 显式指定读会话\nconst session = driver.session({ defaultAccessMode: neo4j.session.READ })\n```\n\n这样驱动会把查询发到从节点。\n\n## 写扩展：只能靠加机器配置\n\n写不会因为加节点而变快，原因有三层：\n\n**① 事务顺序是全局的**\n\n图库要保证「边两端的节点同时可见」。多主同时写相邻节点，就要跨主协调，本质是分布式事务 —— 代价远高于单主。\n\n**② 复制链路是串行的**\n\n```\n写请求 → Leader → 多数派确认 → 异步推给其他从\n```\n\n每个从节点都要重放这份日志。写吞吐上限由**最慢的那一环**决定，加节点只会让它更慢（更多副本要确认）。\n\n**③ 索引与约束是全局结构**\n\n唯一约束、标签索引需要全库一致。多主各自维护会立刻冲突。\n\n## 那写不够用怎么办\n\n| 手段 | 说明 |\n|---|---|\n| **垂直扩展** | 加 CPU / 内存 / 更快的 SSD，这是最直接的 |\n| **拆库（分片）** | 按业务域拆成多个独立集群，各自有主 |\n| **减少写放大** | 批量 `UNWIND` 写入，别逐条 CREATE |\n| **冷热分离** | 历史数据移到只读副本或归档库 |\n| **改用分片型图库** | 如 NebulaGraph / JanusGraph 这类原生分布式图库 |\n\n**关键认知**：单主架构的写入天花板是**架构决定的**，不是配置问题。写到顶了就得上分片，没有别的路。\n\n## 选型时的判断线\n\n```\n读多写少（知识图谱、权限、推荐）→ 单主多从足够\n写密集（实时风控、IoT 关系）   → 需要原生分布式图库\n```\n\n这也是 Neo4j 与 NebulaGraph / JanusGraph 的核心差异之一：后者从设计上就是分片多主，能横向扩写，代价是运维复杂度和跨片查询的开销。\n\n## 一个常见误解\n\n> 「Neo4j 支持集群，所以能无限扩展」—— **不对。集群解决的是可用性和读吞吐，不解决写吞吐。**\n\n给集群加 5 个从节点，写性能不会提升，反而因为要多确认几个副本而略降。\n\n> ⚠️ 一句话：**读靠加从节点，写靠加配置或拆库。多主写会破坏图的一致性，这就是单主架构的硬边界。**",
+    "tags": [
+      "运维",
+      "图数据库",
+      "Neo4j",
+      "集群"
+    ]
+  },
+  {
+    "id": 17088,
+    "type": "single",
+    "category": "数据库综合",
+    "difficulty": "中等",
+    "frequency": "中频",
+    "question": "以下哪种需求最适合用图数据库，而不是关系型数据库？",
+    "options": [
+      {
+        "key": "A",
+        "text": "按月份统计全站订单金额的同比环比"
+      },
+      {
+        "key": "B",
+        "text": "查询「A 通过推荐关系能影响到哪些 5 层以内的用户」"
+      },
+      {
+        "key": "C",
+        "text": "存储用户的基本信息并支持按姓名模糊搜索"
+      },
+      {
+        "key": "D",
+        "text": "记录日志并按时间范围做全文检索"
+      }
+    ],
+    "answer": [
+      "B"
+    ],
+    "explanation": "**判据是「关系本身是不是查询目标」。B 的答案取决于「推荐链怎么走」，这是图库的原生场景；其余三项都是单表或聚合查询，关系库/搜索库更合适。**\n\n## 逐项分析\n\n**A —— 按月份统计订单金额（同比环比）**\n\n这是**聚合查询**，需要扫大量行做 GROUP BY。图库在这类查询上反而更慢（要逐节点读属性），列存或关系库才是正解。\n\n**B —— 推荐关系 5 层以内的影响范围** ✅\n\n```cypher\nMATCH p = (a:User {id:$id})-[:REFERRED*1..5]->(down:User)\nRETURN down, length(p) AS level\n```\n\n特征：\n\n- 跳数**事先不确定**（1~5 层）；\n- 关系是**查询的主体**，不是筛选条件；\n- 关系库要写 5 层自 JOIN，且中间结果会爆炸。\n\n这是图库最典型的甜点区。\n\n**C —— 用户信息 + 姓名模糊搜索**\n\n单表 + 模糊匹配。用关系库（配 `LIKE` 或全文索引）或 Elasticsearch 都更直接。**图库的索引不支持「模糊」这类复杂检索**，强行用会很别扭。\n\n**D —— 日志 + 时间范围全文检索**\n\n这是日志系统的标准形态：ES / Loki / ClickHouse。图库完全不擅长 —— 没有倒排索引，时间范围扫描也低效。\n\n## 判断流程图（选型时可以直接套）\n\n```\n查询的核心是什么？\n├─ 关系的形态/路径（几跳、最短、环路）  → 图数据库\n├─ 大规模聚合统计                      → 列存 / 数仓\n├─ 精确点查（按主键/唯一键）            → KV / 关系库\n├─ 全文/模糊检索                       → ES / 搜索引擎\n└─ 事务性增删改 + 简单关联              → 关系库\n```\n\n## 一个反向的提醒\n\n即使是 B 这种需求，也要先确认**关系规模**：\n\n- 如果每个用户推荐人固定为 1 个（纯树形），5 层就是 5 次自 JOIN，关系库用递归 CTE 也能写，未必需要上图库；\n- 如果存在**多路径、环路、需要找最短/所有路径**，图库的优势才明显。\n\n换句话说：**「有层级」不等于「需要图库」，「关系是查询目标」才是。**\n\n## 其余选项为什么错\n\n- **A** —— 全局聚合，图库弱项。\n- **C** —— 模糊检索不是图库能力范围。\n- **D** —— 日志检索是搜索引擎/时序库的领域。\n\n> ⚠️ 一句话：**图库的甜点区是「关系本身就是查询目标」；聚合、点查、全文检索都该交给别的存储。**",
+    "tags": [
+      "选型",
+      "图数据库",
+      "场景判断",
+      "架构"
+    ]
+  },
+  {
+    "id": 17089,
+    "type": "single",
+    "category": "数据库综合",
+    "difficulty": "中等",
+    "frequency": "中频",
+    "question": "Cypher 中 `MATCH (a)-[r]->(b) RETURN r` 返回的 `r` 是什么？",
+    "options": [
+      {
+        "key": "A",
+        "text": "关系类型的字符串名称"
+      },
+      {
+        "key": "B",
+        "text": "一个关系对象，含类型、属性、起止节点"
+      },
+      {
+        "key": "C",
+        "text": "目标节点 b 的 id"
+      },
+      {
+        "key": "D",
+        "text": "关系在数据库中的物理行号"
+      }
+    ],
+    "answer": [
+      "B"
+    ],
+    "explanation": "**绑定到变量上的 `r` 是一个完整的关系对象（Relationship），包含类型、属性以及首尾节点。**\n\n## 关系对象能取什么\n\n```cypher\nMATCH (a)-[r]->(b)\nRETURN\n  type(r)        AS relType,     // 'KNOWS'\n  properties(r)  AS props,       // {since: 2020, weight: 0.8}\n  r.since        AS since,       // 直接取属性\n  startNode(r)   AS from,        // 起点节点\n  endNode(r)     AS to,          // 终点节点\n  id(r)          AS relId,       // 内部 id（不推荐业务用）\n  elementId(r)   AS eid          // 4.x+ 推荐的外部 id\n```\n\n## 关键区分：类型 vs 属性\n\n```cypher\nMATCH (a)-[r:KNOWS]->(b)\n//           ^^^^^ 这是「类型」，写在方括号里\nRETURN type(r)          // → 'KNOWS'（字符串）\nRETURN r.since          // → 属性值\n```\n\n**关系类型是 schema 层面的「这一跳是什么语义」，属性是这一条边的具体数据。** 两者不能混用：`r.KNOWS` 是错的，`type(r) = 'KNOWS'` 才对。\n\n## 为什么不用 `id(r)`\n\nNeo4j 4.x 起，`id()` 返回的是**内部存储 id**，节点被删除后 id 可能被复用。跨重启/迁移也不稳定。\n\n**业务上要唯一标识请用 `elementId()` 或自己存一个业务 id 属性**：\n\n```cypher\n// 推荐\nCREATE (a)-[:KNOWS {relId: apoc.create.uuid(), since: 2020}]->(b)\n\n// 或 4.x+\nMATCH (a)-[r]->(b) RETURN elementId(r)\n```\n\n## 关系变量的另一个用途：绑定路径\n\n```cypher\nMATCH p = (a)-[r]->(b)-[r2]->(c)\nRETURN p, [x IN relationships(p) | type(x)] AS types\n// → ['KNOWS', 'WORKS_AT']\n```\n\n`relationships(p)` 取出路径上所有关系，可用来分析链路类型 —— 这是反欺诈/权限溯源里的常见写法。\n\n## 其余选项为什么错\n\n- **A** —— 类型是 `type(r)` 的返回结果，`r` 本身是对象。\n- **C** —— `b` 的标识要用 `id(b)` 或 `elementId(b)`，与 `r` 无关。\n- **D** —— 图库不暴露物理行号，`id(r)` 也不是物理地址。\n\n## 一个实用提示\n\n只取属性时**不必绑定变量**，能省一点开销：\n\n```cypher\n-- 更省：不需要 r 这个变量\nMATCH (a)-[:KNOWS {since:2020}]->(b) RETURN b\n\n-- 需要引用关系时再绑定\nMATCH (a)-[r:KNOWS]->(b) RETURN type(r), properties(r)\n```\n\n> ⚠️ 一句话：**`r` 是关系对象，`type(r)` 取类型、`r.xxx` 取属性。业务标识用 `elementId()`，别用 `id()`。**",
+    "tags": [
+      "原理",
+      "图数据库",
+      "Cypher",
+      "关系对象"
+    ]
+  },
+  {
+    "id": 17090,
+    "type": "short",
+    "category": "数据库综合",
+    "difficulty": "困难",
+    "frequency": "低频",
+    "question": "用图数据库做「权限继承」（组织树 + 角色 + 资源授权）相比关系库的递归查询，优势和风险各是什么？",
+    "answer": "**优势是「深度不定的继承链」用一次遍历代替递归 CTE；风险是缓存失效、超级节点和「否定授权」难以表达。**\n\n## 建模\n\n```cypher\n// 组织树\n(:Org)-[:PARENT_OF]->(:Org)\n// 人在组织\n(:User)-[:MEMBER_OF]->(:Org)\n// 角色授权\n(:Role)-[:GRANTS {actions:['read','write']}]->(:Resource)\n// 组织继承角色\n(:Org)-[:HAS_ROLE]->(:Role)\n```\n\n## 优势一：深度不定的继承链\n\n关系库要用递归 CTE：\n\n```sql\nWITH RECURSIVE ancestors AS (\n  SELECT id, parent_id FROM org WHERE id = ?\n  UNION ALL\n  SELECT o.id, o.parent_id FROM org o\n  JOIN ancestors a ON o.id = a.parent_id\n)\nSELECT ... FROM ancestors;\n```\n\n问题：\n\n- 每层都产生中间结果，深度大时慢；\n- 递归 CTE 在多数数据库里有深度/行数限制；\n- 无法「剪枝」—— 通常要把整棵树走完。\n\n图上就是：\n\n```cypher\nMATCH (u:User {id:$uid})-[:MEMBER_OF]->(:Org)-[:PARENT_OF*1..10]->(:Org)\n      -[:HAS_ROLE]->(:Role)-[:GRANTS]->(res:Resource)\nRETURN DISTINCT res\n```\n\n一次遍历拿到「这个人通过所有上级组织能访问的资源」。**深度写在 `*1..10` 里，不用改 SQL。**\n\n## 优势二：可解释性\n\n「为什么这个用户能访问这个资源？」直接返回路径：\n\n```cypher\nMATCH p = (u:User {id:$uid})-[:MEMBER_OF|:PARENT_OF|:HAS_ROLE|:GRANTS*1..12]->(res:Resource {id:$rid})\nRETURN p LIMIT 1\n```\n\n得到的是完整授权链，可以直接展示给审计。关系库里要靠多次拼装才能还原。\n\n## 风险一：否定授权几乎表达不了\n\n「继承所有上级权限，但某个资源明确拒绝」—— 图遍历的语义是**并集**，要在结果上再做一次差集：\n\n```cypher\nMATCH (u:User {id:$uid})-[:MEMBER_OF|:PARENT_OF*1..10]->(:Org)-[:HAS_ROLE]->(:Role)-[:GRANTS]->(res:Resource)\nWHERE NOT EXISTS {\n  MATCH (u)-[:DENIED_ON]->(res)\n}\nRETURN DISTINCT res\n```\n\n多级 deny、deny 优先于 grant、时间窗口内的临时授权 —— 这些规则会让查询迅速复杂化。**关系库用显式策略表反而更清晰。**\n\n## 风险二：超级节点\n\n`admin` 角色、根组织节点会连接全库用户。遍历一碰到它，就等于全表扫。\n\n缓解：\n\n- 根节点不建边，用属性标记 `is_root: true`，查询里特判；\n- 高频角色做**物化**（预先算出「拥有该角色的用户集合」）；\n- 限制遍历上界 `*1..10`，别用 `*`。\n\n## 风险三：缓存与失效\n\n权限是**高频读、低频写**的典型。几乎一定要缓存，而图上的失效比关系库难：\n\n| 变更 | 要失效的缓存 |\n|---|---|\n| 用户换部门 | 该用户的所有资源权限 |\n| 组织调整层级 | **该组织下所有用户** |\n| 角色权限变更 | **拥有该角色的所有用户，含继承者** |\n\n第二、三行的爆炸半径极大。常见做法：\n\n- 给组织/角色打**版本号**，缓存 key 带上版本；\n- 变更时只递增版本号，让旧缓存自然过期；\n- 权限判断保留「读时校验 + 短 TTL」兜底。\n\n## 什么时候不该上图库\n\n| 情况 | 建议 |\n|---|---|\n| 层级固定（如最多 3 级） | 关系库自 JOIN 更简单 |\n| 授权规则复杂且有大量 deny | 策略引擎（OPA 等）+ 关系库 |\n| 只判定「有无权限」不需解释链 | 关系库 + 缓存通常够 |\n\n**图库的价值在「链路本身要被查询或解释」时**；只做布尔判定，它带来的运维复杂度可能不划算。\n\n> ⚠️ 一句话：**图库把「递归 CTE」换成一次遍历，可解释性也更好；但 deny 规则、超级节点、级联缓存失效是它的三个真风险。**",
+    "tags": [
+      "设计",
+      "图数据库",
+      "权限模型",
+      "授权链路"
+    ]
+  },
+  {
+    "id": 17091,
+    "type": "single",
+    "category": "数据库综合",
+    "difficulty": "中等",
+    "frequency": "中频",
+    "question": "Cypher 里 `RETURN DISTINCT` 与 `WITH DISTINCT` 的用途差异，正确的说法是？",
+    "options": [
+      {
+        "key": "A",
+        "text": "两者完全等价，只是位置不同"
+      },
+      {
+        "key": "B",
+        "text": "RETURN DISTINCT 去重最终结果，WITH DISTINCT 在中间管道阶段去重"
+      },
+      {
+        "key": "C",
+        "text": "WITH DISTINCT 只能对节点去重，不能对关系去重"
+      },
+      {
+        "key": "D",
+        "text": "RETURN DISTINCT 会隐式加 LIMIT 1"
+      }
+    ],
+    "answer": [
+      "B"
+    ],
+    "explanation": "**`WITH` 是 Cypher 的「管道接线员」—— 它把上一阶段的变量传给下一阶段，`DISTINCT` 就作用在那个交接点上；`RETURN` 是查询出口。**\n\n## WITH 的作用不止去重\n\n```cypher\nMATCH (u:User)-[:PLACED]->(o:Order)\nWITH u, count(o) AS orderCount      // 阶段一：按用户聚合\nWHERE orderCount > 10                // 过滤聚合结果（HAVING）\nMATCH (u)-[:MEMBER_OF]->(org:Org)   // 阶段二：继续遍历\nRETURN org.name, avg(orderCount)\n```\n\n关键点：**`WHERE` 不能直接跟在 `MATCH` 后过滤聚合值**，必须先 `WITH` 把聚合结果变成变量。这就是 SQL 里 `HAVING` 的对应物。\n\n## DISTINCT 放在 WITH 上\n\n多路径到达同一节点时，结果会重复：\n\n```cypher\n// 一个用户通过多条推荐链都能到达同一下线 → 重复行\nMATCH p = (a:User {id:$id})-[:REFERRED*1..5]->(down:User)\nRETURN down\n\n// 去重（在出口）\nRETURN DISTINCT down\n\n// 或先去重再继续算（在中间）\nWITH DISTINCT down\nMATCH (down)-[:PLACED]->(o:Order)\nRETURN down.name, count(o)\n```\n\n**顺序很重要**：先去重再聚合，和先聚合再去重，结果可能不同。\n\n## 其余选项为什么错\n\n- **A** —— 等价性只在「单阶段查询」里成立。多阶段时位置决定语义。\n- **C** —— `DISTINCT` 对任何返回列都生效，包括关系、属性、路径。\n- **D** —— 完全无关。`DISTINCT` 不改变行数上限，只去重。\n\n## 一个易被忽略的规则\n\n`WITH` 之后的变量作用域**只包含 WITH 里列出的**：\n\n```cypher\nMATCH (u:User)-[:PLACED]->(o:Order)\nWITH u, count(o) AS cnt\nRETURN o            // ✗ 报错：o 已经不在作用域里\n```\n\n这点和 SQL 的子查询/CTE 类似，写多阶段查询时必须显式带上要往下传的变量。\n\n> ⚠️ 一句话：**WITH 是管道阶段边界，DISTINCT 挂在哪就在哪去重。WITH 还会裁掉未列出的变量。**",
+    "tags": [
+      "原理",
+      "图数据库",
+      "Cypher",
+      "WITH"
+    ]
+  },
+  {
+    "id": 17092,
+    "type": "single",
+    "category": "数据库综合",
+    "difficulty": "中等",
+    "frequency": "中频",
+    "question": "关于 Neo4j 的「无索引邻接」（index-free adjacency），理解正确的是？",
+    "options": [
+      {
+        "key": "A",
+        "text": "所有节点的属性都常驻内存，因此不需要索引"
+      },
+      {
+        "key": "B",
+        "text": "每个节点直接持有相邻节点的物理引用，沿关系遍历无需查索引"
+      },
+      {
+        "key": "C",
+        "text": "关系上的属性不需要存储，查询时实时计算"
+      },
+      {
+        "key": "D",
+        "text": "图库完全不需要任何索引，建索引是多余操作"
+      }
+    ],
+    "answer": [
+      "B"
+    ],
+    "explanation": "**无索引邻接指的是「节点记录里直接存着它有哪些关系、关系指向哪个节点」，所以一次跳转是一次指针跟随，不是一次 B+ 树查找。**\n\n## 具体长什么样\n\nNeo4j 的存储文件是固定的几个：\n\n| 文件 | 内容 |\n|---|---|\n| `neostore.nodestore.db` | 节点记录：第一个关系 id、第一个属性 id、标签 |\n| `neostore.relationshipstore.db` | 关系记录：起点、终点、类型、下一个关系 id |\n| `neostore.propertystore.db` | 属性键值 |\n\n每个节点记录里有 `firstRelId`，每条关系记录里有 `nextRelId`（同一起点的下一条关系）—— **构成一条链表**。\n\n```\nNode(A) → firstRel → Rel#101 → Rel#102 → Rel#103\n                       ↓\n                  指向 Node(B)\n```\n\n遍历「A 的所有邻居」= 沿这条链表走一遍，**代价只与 A 的度数相关**，与全库节点数无关。\n\n## 为什么这不等于「不需要索引」\n\n这是最常见的误解。**无索引邻接只解决「已知起点后怎么走」，不解决「怎么找到起点」。**\n\n```cypher\n// 起点靠索引：找 email = 'a@b.com' 的节点\nMATCH (p:Person {email:'a@b.com'})   // ← 这里必须有索引\nMATCH (p)-[:KNOWS*1..3]->(f)         // ← 这一段才是无索引邻接\nRETURN f\n```\n\n没有索引，第一句会变成 `AllNodesScan`（扫全表）。所以 **Neo4j 仍然需要索引，而且索引至关重要**。\n\n## 官方定位的变化\n\n值得一提的是，Neo4j 4.x 之后内部实现已从「纯物理指针」转向更接近「固定大小记录 + 关系链表」的混合方式，官方文档也弱化了 `index-free adjacency` 这个措辞。**但性能特征不变**：局部遍历的代价仍与子图规模相关，而非全库规模。\n\n## 其余选项为什么错\n\n- **A** —— 属性不保证常驻内存（有 page cache，但会淘汰）。\n- **C** —— 关系属性是正常存储的，可以过滤 `-[r:KNOWS {since:2020}]->`。\n- **D** —— 见上文，起点查找完全依赖索引。\n\n> ⚠️ 一句话：**无索引邻接优化的是「已知起点后的遍历」，不是「找起点」。索引照样必须有，否则第一跳就是全表扫。**",
+    "tags": [
+      "原理",
+      "图数据库",
+      "Neo4j",
+      "存储结构"
+    ]
+  },
+  {
+    "id": 17093,
+    "type": "single",
+    "category": "数据库综合",
+    "difficulty": "简单",
+    "frequency": "高频",
+    "question": "属性图模型（Property Graph）中，一条关系（relationship）必须具备的是？",
+    "options": [
+      {
+        "key": "A",
+        "text": "起点节点、终点节点、一个类型，且方向固定"
+      },
+      {
+        "key": "B",
+        "text": "只能有一个属性，且类型必须为字符串"
+      },
+      {
+        "key": "C",
+        "text": "必须连接到至少两个以上节点"
+      },
+      {
+        "key": "D",
+        "text": "必须有唯一的主键约束"
+      }
+    ],
+    "answer": [
+      "A"
+    ],
+    "explanation": "**属性图里的一条关系 = 有向边，天然带「起点、终点、类型」，属性可选且数量不限。**\n\n## 关系的基本结构\n\n```cypher\n(a:Person)-[r:KNOWS {since: 2020}]->(b:Person)\n//^起点       ^类型  ^属性（可选）      ^终点\n```\n\n| 组成 | 是否必需 |\n|---|---|\n| 起点节点 | **必需** |\n| 终点节点 | **必需** |\n| 关系类型 | **必需**（且只能一个） |\n| 属性 | 可选，任意多个 |\n| 方向 | **必需**（创建时必须指定） |\n\n## 关于「方向」的一个重要细节\n\nCypher 里**创建时必须写方向**，但**查询时可以忽略方向**：\n\n```cypher\n// 创建：必须有方向\nCREATE (a)-[:KNOWS]->(b)\n\n// 查询：忽略方向（匹配两个方向）\nMATCH (a)-[:KNOWS]-(b) RETURN b\n\n// 或显式任一方向\nMATCH (a)-[:KNOWS]-(b)       // 无箭头 = 双向\nMATCH (a)<-[:KNOWS]-(b)      // 反向\n```\n\n注意：**存储上关系仍然是单向的**，`-[]-` 只是查询语义上的双向匹配。这点常被误解为「Neo4j 支持无向边」—— 它不支持，只是查询时允许方向不敏感。\n\n## 自环与多重边\n\n```cypher\n// 自环：起点终点是同一节点\nCREATE (a)-[:SELF_REF]->(a)\n\n// 多重边：同一对节点之间可以有多条同类型关系\nCREATE (a)-[:KNOWS {since:2018}]->(b)\nCREATE (a)-[:KNOWS {since:2023}]->(b)\n// 两条独立关系，都合法\n```\n\n多重边在「事件型关系」（每次登录一条）里非常有用；但如果表达的是**当前状态**（如「关注」），就该用 MERGE 保证唯一。\n\n## 其余选项为什么错\n\n- **B** —— 属性数量和类型都不受限，可以是数字、布尔、字符串、数组。\n- **C** —— 一条关系恰好连两个节点（起点 + 终点），不是「两个以上」。自环时两端是同一个。\n- **D** —— 关系不需要主键，Neo4j 内部有 id 但不是业务约束。\n\n> ⚠️ 一句话：**关系 = 有向 + 有类型 + 两端节点；创建必须写方向，查询可以方向不敏感。**",
+    "tags": [
+      "原理",
+      "图数据库",
+      "属性图",
+      "数据模型"
+    ]
+  },
+  {
+    "id": 17094,
+    "type": "single",
+    "category": "数据库综合",
+    "difficulty": "中等",
+    "frequency": "中频",
+    "question": "用 `UNWIND` 做批量写入相比逐条 `CREATE`，主要优势是？",
+    "options": [
+      {
+        "key": "A",
+        "text": "UNWIND 会把数据压缩后再写入磁盘"
+      },
+      {
+        "key": "B",
+        "text": "UNWIND 可以绕过唯一约束检查"
+      },
+      {
+        "key": "C",
+        "text": "UNWIND 能自动创建缺失的索引"
+      },
+      {
+        "key": "D",
+        "text": "一次事务批量处理，减少事务开销与网络往返"
+      }
+    ],
+    "answer": [
+      "D"
+    ],
+    "explanation": "**`UNWIND` 把数组展开成行，让一批数据在**同一个事务**里处理 —— 省的是事务提交开销和网络往返，不是磁盘压缩。**\n\n## 对比\n\n```cypher\n// 差：10000 次独立事务\nCREATE (:User {id:1, name:'a'})\nCREATE (:User {id:2, name:'b'})\n...\n// 每次都要：网络往返 + 事务开启/提交 + 日志 fsync\n\n// 好：一次事务\nUNWIND $rows AS row\nCREATE (u:User {id: row.id, name: row.name})\n```\n\n驱动侧只需传一个参数数组：\n\n```javascript\nawait session.run(\n  'UNWIND $rows AS row CREATE (u:User {id: row.id, name: row.name})',\n  { rows: [{ id: 1, name: 'a' }, { id: 2, name: 'b' }] }\n)\n```\n\n## 收益来自哪里\n\n| 开销 | 逐条 CREATE | UNWIND 批量 |\n|---|---|---|\n| 网络往返 | N 次 | 1 次 |\n| 事务提交 / 日志刷盘 | N 次 | 1 次 |\n| 计划编译 | N 次 | 1 次 |\n| 锁管理 | 反复加放 | 一次性 |\n\n实测里差距常在**数十倍**量级，批量导入时尤其明显。\n\n## 但要注意批次大小\n\n一次 `UNWIND` 塞 100 万行会：\n\n- 单事务内存占用过高；\n- 事务日志暴涨；\n- 失败时要整体回滚，代价大。\n\n**实践建议每批 1000~10000 行**，外层循环分页提交。\n\n## 配合 MERGE 做幂等导入\n\n```cypher\nUNWIND $rows AS row\nMERGE (u:User {id: row.id})\nSET u.name = row.name, u.updatedAt = timestamp()\n```\n\n这时 **`id` 上必须有索引或唯一约束**，否则每行都要全表扫。批量 + 无索引 = 灾难。\n\n## 其余选项为什么错\n\n- **A** —— `UNWIND` 是查询层面的展开，不做压缩。\n- **B** —— 唯一约束照常生效，冲突会抛错（需在应用层处理重试）。\n- **C** —— 索引必须显式创建，不会自动产生。\n\n> ⚠️ 一句话：**UNWIND 省的是事务与网络开销，不是存储。配合 MERGE 时索引是前提，且每批别太大。**",
+    "tags": [
+      "优化",
+      "图数据库",
+      "Cypher",
+      "批量写入"
+    ]
+  },
+  {
+    "id": 17095,
+    "type": "single",
+    "category": "数据库综合",
+    "difficulty": "困难",
+    "frequency": "低频",
+    "question": "Neo4j 的 `PROFILE` 与 `EXPLAIN` 的关键差异是？",
+    "options": [
+      {
+        "key": "A",
+        "text": "PROFILE 实际执行查询并给出真实行数，EXPLAIN 只生成计划不执行"
+      },
+      {
+        "key": "B",
+        "text": "EXPLAIN 会修改数据，PROFILE 只读"
+      },
+      {
+        "key": "C",
+        "text": "两者完全等价，只是命令名不同"
+      },
+      {
+        "key": "D",
+        "text": "PROFILE 只能用于写查询，EXPLAIN 只能用于读查询"
+      }
+    ],
+    "answer": [
+      "A"
+    ],
+    "explanation": "**`EXPLAIN` 只看计划（估算），`PROFILE` 真跑一遍并统计每步的实际行数（db hits）—— 调优要看 PROFILE，因为估算经常偏差很大。**\n\n## 用法\n\n```cypher\nEXPLAIN MATCH (p:Person {email:'a@b.com'}) RETURN p;\n-- 返回计划树，不执行\n\nPROFILE MATCH (p:Person {email:'a@b.com'}) RETURN p;\n-- 执行查询，返回结果 + 每步的 db hits / rows\n```\n\n## PROFILE 输出里该看什么\n\n| 指标 | 含义 |\n|---|---|\n| **db hits** | 该算子触碰存储的次数，最核心 |\n| **rows** | 实际产生的行数 |\n| **EstimatedRows** | 优化器的估算，与实际差太多说明统计失真 |\n\n典型的坏计划长这样：\n\n```\n+AllNodesScan (Person)         db hits: 100000   rows: 100000\n+Filter  p.email = 'a@b.com'   db hits: 0        rows: 1\n```\n\n`AllNodesScan` 就是全表扫 —— 说明索引没建或没用上。\n\n好的计划是：\n\n```\n+NodeIndexSeek (Person, email) db hits: 2   rows: 1\n```\n\n## ⚠️ PROFILE 的副作用\n\n`PROFILE` **真的会执行**。对写查询用它是危险的：\n\n```cypher\nPROFILE CREATE (:Test {x:1})\n// 数据真的被创建了！\n```\n\n所以：\n\n- **写查询先用 EXPLAIN 看计划**，确认无误再真正执行；\n- 需要 profile 写查询时，包在会回滚的事务里：\n\n```cypher\n:BEGIN\nPROFILE CREATE (:Test {x:1})\n:ROLLBACK\n```\n\n## 调优的实际流程\n\n1. `EXPLAIN` 粗看有没有 `AllNodesScan` / `CartesianProduct`；\n2. `PROFILE` 看 db hits 最大的算子；\n3. 优化该算子 —— 通常是**补索引**或**调整遍历方向**；\n4. 再看 `EstimatedRows` 与 `rows` 是否接近，差距大就调整查询结构。\n\n最常见的两个问题算子：\n\n| 算子 | 含义 | 解法 |\n|---|---|---|\n| `AllNodesScan` | 没走索引 | 建索引 |\n| `CartesianProduct` | 两个模式无关联，笛卡尔积 | 补上关联条件或拆查询 |\n\n## 其余选项为什么错\n\n- **B** —— 说反了，`PROFILE` 才执行。\n- **C** —— 一个执行一个不执行，差异关键。\n- **D** —— 两者都可用于读写查询（但写查询用 PROFILE 要小心）。\n\n> ⚠️ 一句话：**EXPLAIN 看计划，PROFILE 看真实代价。但 PROFILE 会真执行 —— 写查询别直接 PROFILE。**",
+    "tags": [
+      "优化",
+      "图数据库",
+      "Neo4j",
+      "执行计划"
+    ]
+  },
+  {
+    "id": 17096,
+    "type": "single",
+    "category": "数据库综合",
+    "difficulty": "中等",
+    "frequency": "中频",
+    "question": "NebulaGraph 与 Neo4j 在架构上的核心区别是？",
+    "options": [
+      {
+        "key": "A",
+        "text": "NebulaGraph 是原生分布式（存算分离 + 分片），Neo4j 单机/单主集群"
+      },
+      {
+        "key": "B",
+        "text": "NebulaGraph 不支持图查询语言，只能用 REST API"
+      },
+      {
+        "key": "C",
+        "text": "Neo4j 不支持属性图，只支持 RDF 三元组"
+      },
+      {
+        "key": "D",
+        "text": "两者架构完全相同，只是许可证不同"
+      }
+    ],
+    "answer": [
+      "A"
+    ],
+    "explanation": "**核心区别是分布式能力：NebulaGraph 从设计上就是分片多副本（存算分离），Neo4j 是单主架构靠加从节点扩读。**\n\n## 架构对比\n\n| 维度 | Neo4j | NebulaGraph |\n|---|---|---|\n| **架构** | 单机 / 单主集群 | 原生分布式，存算分离 |\n| **写扩展** | 只能垂直扩展或拆库 | 水平分片，加节点即扩 |\n| **存储** | 自研固定大小记录 | KV 存储（RocksDB）之上 |\n| **查询语言** | Cypher | nGQL（类 SQL） |\n| **分片** | 无（企业版有 Fabric） | 按 hash / 范围分片 |\n| **典型规模** | 千万级节点 | 千亿级边 |\n\n## NebulaGraph 的组件\n\n```\ngraphd  → 查询解析与执行（无状态，可扩）\nmetad   → 元数据与分片调度（Raft）\nstoraged → 实际存储（分片 + 多副本，Raft）\n```\n\n存算分离的直接好处：**查询节点和存储节点各自独立扩缩** —— 读压力大加 `graphd`，数据量大加 `storaged`。\n\n## 代价：跨片查询\n\n分片带来一个新问题：一次遍历可能跨多个 `storaged`。\n\n```ngql\n-- 查询如果起点落在分片 A，邻居在分片 B\n-- 就需要跨节点 RPC 拼接结果\n```\n\n所以**分片键的选择直接决定性能**：选得不好，热点和跨片查询会抵消分布式带来的好处。这是分布式图库的主要运维难点。\n\n## 怎么选\n\n```\n数据量 < 千万节点、需要 Cypher 生态、团队小  → Neo4j\n数据量上亿边、写吞吐要求高、能接受自运维    → NebulaGraph\n需要成熟可视化与图算法库                    → Neo4j（生态更全）\n预算敏感（NebulaGraph 开源 Apache 2.0）     → NebulaGraph\n```\n\n## 其余选项为什么错\n\n- **B** —— nGQL 是完整的图查询语言，支持 `MATCH`、`GO`、`LOOKUP` 等。\n- **C** —— Neo4j 是典型属性图，不是 RDF 三元组（RDF 库如 Jena、Virtuoso）。\n- **D** —— 架构差异是本质性的，不是许可证差别。\n\n## 补充：还有个 JanusGraph\n\nJanusGraph 走的是另一条路：**把自己架在外部存储之上**（HBase / Cassandra / BerkeleyDB），索引交给 Elasticsearch。优点是存储层可自由选型、天然分布式；缺点是**运维组件多**（至少 3 套系统）、延迟比原生图库高。\n\n> ⚠️ 一句话：**NebulaGraph 是分片分布式（能扩写，代价是跨片查询），Neo4j 是单主（写有天花板，胜在生态与易用）。**",
+    "tags": [
+      "选型",
+      "图数据库",
+      "NebulaGraph",
+      "架构"
+    ]
+  },
+  {
+    "id": 17097,
+    "type": "single",
+    "category": "数据库综合",
+    "difficulty": "中等",
+    "frequency": "中频",
+    "question": "图库中「路径查询」返回结果过多时，最有效的首要手段是？",
+    "options": [
+      {
+        "key": "A",
+        "text": "加大 JVM 堆内存"
+      },
+      {
+        "key": "B",
+        "text": "限制遍历深度 + 在起点/边上加过滤条件，缩小搜索空间"
+      },
+      {
+        "key": "C",
+        "text": "把所有路径结果先缓存到 Redis"
+      },
+      {
+        "key": "D",
+        "text": "把关系类型全部去掉，只用裸 [] 匹配"
+      }
+    ],
+    "answer": [
+      "B"
+    ],
+    "explanation": "**路径爆炸的解药是「少走」，不是「走得快」—— 先缩小搜索空间（深度上界 + 起点/边过滤），其余手段都是次要的。**\n\n## 先理解为什么会爆炸\n\n路径数量随深度**指数增长**：\n\n```\n度数 10 的图，3 跳 → 10³ = 1000 条路径\n度数 10 的图，5 跳 → 10⁵ = 10 万条路径\n度数 100 的图，3 跳 → 10⁶ = 100 万条路径\n```\n\n而且如果图里有环，同一节点会被反复经过。\n\n## 三层手段，按优先级\n\n**① 深度上界（最高优先）**\n\n```cypher\n-- 危险：无上界\nMATCH p = (a:User {id:$id})-[:REFERRED*]->(b) RETURN p\n\n-- 安全\nMATCH p = (a:User {id:$id})-[:REFERRED*1..4]->(b) RETURN p\n```\n\n**② 起点精确 + 边属性过滤（越早越好）**\n\n```cypher\nMATCH p = (a:User {id:$id})-[:TRANSFER*1..3]->(b)\nWHERE ALL(r IN relationships(p) WHERE r.ts > $since)\nRETURN p\n```\n\n注意：过滤写在**展开时**比写在 `RETURN` 后便宜得多。\n\n**③ 用最短路径代替穷举**\n\n```cypher\n-- 只要最短，不要全部\nMATCH p = shortestPath((a)-[*..6]-(b)) RETURN p\n```\n\n**④ 关系类型写具体**\n\n```cypher\nMATCH (a)-[:KNOWS*1..3]->(b)    // 只走一种类型，搜索空间小\nMATCH (a)-[*1..3]->(b)          // 所有类型都走，空间大得多\n```\n\n**⑤ LIMIT 兜底**\n\n```cypher\nRETURN p LIMIT 100\n```\n\n⚠️ 但注意：`LIMIT` 是在路径**已经枚举出来之后**才截断的（除非优化器能提前终止），所以它是兜底而不是解法。\n\n## 其余选项为什么错\n\n- **A** —— 加大内存只推迟 OOM，不减少路径数。\n- **C** —— 缓存的是「已经算完的结果」，第一次查询本身就过不去；而且路径结果通常带用户上下文，命中率低。\n- **D** —— 去掉类型限制会让搜索空间**变大**，正好相反。\n\n## 一个诊断技巧\n\n先用 `PROFILE` 看哪一步的 `rows` 突然放大：\n\n```\n+VarLengthExpand  rows: 1 → 100 → 10000 → 1000000\n```\n\n放大的那一跳就是该动手的地方 —— 通常是因为那里碰到了**超级节点**。\n\n> ⚠️ 一句话：**路径爆炸靠「限制深度 + 提前过滤 + 指定类型」解决；LIMIT 只兜底，不是解法。**",
+    "tags": [
+      "优化",
+      "图数据库",
+      "路径查询",
+      "性能"
+    ]
+  },
+  {
+    "id": 17098,
+    "type": "single",
+    "category": "数据库综合",
+    "difficulty": "中等",
+    "frequency": "低频",
+    "question": "同一对节点之间允许存在多条同类型的关系吗？",
+    "options": [
+      {
+        "key": "A",
+        "text": "不允许，同类型关系必须唯一"
+      },
+      {
+        "key": "B",
+        "text": "是否允许取决于是否建了唯一约束，默认不允许"
+      },
+      {
+        "key": "C",
+        "text": "允许，但只能一条带属性"
+      },
+      {
+        "key": "D",
+        "text": "允许，这在表达「事件型关系」（每次登录一条）时很有用"
+      }
+    ],
+    "answer": [
+      "D"
+    ],
+    "explanation": "**允许 —— 属性图不禁止平行边，这是表达「多次发生的事件」的自然方式；只有建了唯一约束才会被拦。**\n\n## 平行边的两种语义\n\n**① 事件型（多次发生 → 多条边）**\n\n```cypher\nCREATE (u:User {id:1})-[:LOGIN {ts:'2026-01-01', ip:'1.1.1.1'}]->(d:Device)\nCREATE (u)-[:LOGIN {ts:'2026-01-02', ip:'1.1.1.1'}]->(d)\n// 两次登录 = 两条边，各自带时间戳\n```\n\n这正是它该有的样子。如果 MERGE 成一条，就丢失了历史。\n\n**② 状态型（只应存在一条 → 需要约束）**\n\n```cypher\n// 「当前是否关注」只应有一条边\n// 但属性图不会自动阻止重复，需要应用侧保证或后续清理\nMERGE (u)-[:FOLLOWS]->(x)   // 用 MERGE 而非 CREATE\n```\n\n注意：**Neo4j 不支持在「关系」上建唯一约束**（约束只针对节点属性）。所以状态型关系只能靠 `MERGE` + 应用侧纪律来保证唯一，这是个真实的限制。\n\n## 平行边带来的查询细节\n\n`count` 会数出多条：\n\n```cypher\nMATCH (u:User {id:1})-[r:LOGIN]->(d) RETURN count(r)\n// → 2（两次登录）\n\nMATCH (u:User {id:1})-[r:LOGIN]->(d) RETURN count(DISTINCT d)\n// → 1（一个设备）\n```\n\n做「登录过的设备数」时必须 `DISTINCT`，否则会高估。这是统计类查询里的常见 bug。\n\n## 性能影响\n\n平行边会让**度数虚高**：一对节点之间 1000 条边，节点度数就是 1000。遍历时展开成本随之上升。\n\n**缓解**：\n\n- 高频事件改建成**事件节点**（`:Login` 节点 + `[:BY]` / `[:ON]`），而不是平行边；\n- 或给事件加时间索引，按时间窗口聚合；\n- 定期归档历史边。\n\n## 其余选项为什么错\n\n- **A** —— 不禁止。\n- **B** —— 默认就是允许的；而且关系上根本建不了唯一约束。\n- **C** —— 属性有无与平行边无关。\n\n> ⚠️ 一句话：**平行边合法且有用（事件型），但要注意它抬高度数、让 count 虚高。状态型关系要靠 MERGE 保证唯一。**",
+    "tags": [
+      "原理",
+      "图数据库",
+      "数据模型",
+      "平行边"
+    ]
+  },
+  {
+    "id": 17099,
+    "type": "single",
+    "category": "数据库综合",
+    "difficulty": "中等",
+    "frequency": "中频",
+    "question": "在 Cypher 中 `OPTIONAL MATCH` 之后写 `WHERE d.x = 1`，会造成什么后果？",
+    "options": [
+      {
+        "key": "A",
+        "text": "没有影响，WHERE 只作用于已匹配的行"
+      },
+      {
+        "key": "B",
+        "text": "会把右侧为 null 的行滤掉，退化成普通 MATCH，丢失左表数据"
+      },
+      {
+        "key": "C",
+        "text": "会报语法错误，WHERE 不能跟在 OPTIONAL MATCH 后"
+      },
+      {
+        "key": "D",
+        "text": "会自动把条件转成 LEFT JOIN 的 ON 条件"
+      }
+    ],
+    "answer": [
+      "B"
+    ],
+    "explanation": "**`OPTIONAL MATCH` 后面的 `WHERE` 是「行过滤」而不是「匹配条件」—— 它会把右侧为 null 的行整个删掉，等于把左连接退化成了内连接。**\n\n## 错误写法与后果\n\n```cypher\n// 数据：Alice 有 iPhone，Bob 没设备\nMATCH (p:Person)\nOPTIONAL MATCH (p)-[:OWNS]->(d:Device)\nWHERE d.model = 'iPhone'\nRETURN p.name, d.model\n\n// 期望：Alice, iPhone / Bob, null\n// 实际：Alice, iPhone        （Bob 消失了！）\n```\n\n原因：Bob 那行的 `d` 是 `null`，`null.model = 'iPhone'` 求值为 `null`（不是 `true`），而 WHERE 只保留 `true` 的行 —— Bob 被滤掉。\n\n## 正确写法：条件写进 OPTIONAL 内部\n\n```cypher\nMATCH (p:Person)\nOPTIONAL MATCH (p)-[:OWNS]->(d:Device WHERE d.model = 'iPhone')\nRETURN p.name, d.model\n// → Alice, iPhone\n// → Bob, null          ✅ Bob 保留了\n```\n\n## 另一种正确写法：用 EXISTS 子查询\n\n```cypher\nMATCH (p:Person)\nRETURN p.name,\n  EXISTS { MATCH (p)-[:OWNS]->(d:Device) WHERE d.model = 'iPhone' } AS hasIPhone\n```\n\n这在「只需要判断有没有、不需要带出详情」时更清晰。\n\n## 与 SQL 的对照\n\n这个坑在 SQL 里同样存在：\n\n```sql\n-- 错：条件放 WHERE，left join 退化成 inner join\nSELECT * FROM person p LEFT JOIN device d ON d.pid = p.id\nWHERE d.model = 'iPhone';\n\n-- 对：条件放 ON\nSELECT * FROM person p LEFT JOIN device d\n  ON d.pid = p.id AND d.model = 'iPhone';\n```\n\nCypher 的 `WHERE` 在 `OPTIONAL MATCH` 之后的语义，**等价于 SQL 的 WHERE 而不是 ON** —— 记住这个对应关系就不会写错。\n\n## 其余选项为什么错\n\n- **A** —— 有实质影响，会把左表数据丢掉。\n- **C** —— 语法合法，只是语义不是想要的。\n- **D** —— 不会自动转换，这正是问题所在。\n\n## 怎么快速自查\n\n看到「`OPTIONAL MATCH` 后面紧跟 `WHERE`」，就停下来问一句：**这个条件是在筛「关系存在时要不要它」，还是筛「这一行要不要」？** 前者必须放进 OPTIONAL 内部。\n\n> ⚠️ 一句话：**OPTIONAL MATCH 后的 WHERE 等价于 SQL 的 WHERE，不是 ON。条件要生效必须写进 OPTIONAL 内部。**",
+    "tags": [
+      "设计",
+      "图数据库",
+      "Cypher",
+      "OPTIONAL MATCH"
+    ]
+  },
+  {
+    "id": 17100,
+    "type": "single",
+    "category": "数据库综合",
+    "difficulty": "困难",
+    "frequency": "低频",
+    "question": "把图库的数据量从 1000 万节点扩到 10 亿节点，最先成为瓶颈的通常是？",
+    "options": [
+      {
+        "key": "A",
+        "text": "Cypher 语法表达能力"
+      },
+      {
+        "key": "B",
+        "text": "关系类型数量会指数增长"
+      },
+      {
+        "key": "C",
+        "text": "节点数量超过图库的硬上限，无法存储"
+      },
+      {
+        "key": "D",
+        "text": "内存中能缓存的图子集比例下降，导致遍历出现大量随机磁盘 IO"
+      }
+    ],
+    "answer": [
+      "D"
+    ],
+    "explanation": "**图遍历的性能模型假设「邻接数据在内存里」；当图大到内存装不下时，每次指针跳转都可能变成一次随机磁盘读，性能断崖式下跌。**\n\n## 为什么是内存而不是别的\n\n无索引邻接的代价模型是「一次跳转 = 一次内存访问」。这个假设成立时，遍历极快。但当工作集超过 page cache：\n\n```\n一次跳转 = 读一条关系记录（随机 IO）\n3 跳路径 = 3 次随机 IO\n深度优先遍历 10 万节点 = 几十万次随机 IO\n```\n\n机械盘随机 IO 约 100μs，SSD 约 100μs→50μs 量级。几十万次就是**秒级到分钟级**。原本毫秒级的查询直接崩。\n\n## 这个现象的通用名字\n\n**工作集 > 内存墙**。它在所有图库里都存在：\n\n| 规模 | 典型表现 |\n|---|---|\n| 千万节点 | 常用子图基本能进内存，表现良好 |\n| 亿级节点 | 只有热点子图在内存，冷数据遍历变慢 |\n| 十亿节点 | 单机内存完全装不下，必须分布式 |\n\n**这也正是「图库在千万级很爽，到十亿级必须换分布式架构」的原因** —— 不是软件不够好，是遍历的物理假设破了。\n\n## 应对手段\n\n**① 加大内存 + 快盘**\n最直接。图库对内存最敏感，SSD/NVMe 对随机读帮助明显。\n\n**② 分片（原生分布式图库）**\nNebulaGraph / JanusGraph 把图切到多台机器，让**每台机器的工作集重新变小**。代价是跨片查询。\n\n**③ 划分「热子图」**\n把高频访问的关系单独放到高性能存储，冷数据留在慢盘。\n\n**④ 预计算 / 物化**\n把常用深链查询结果离线算好，减少在线遍历深度。\n\n**⑤ 控制遍历深度**\n深度每加 1，触及的数据量成倍增长。业务上能接受 3 跳就不要做 5 跳。\n\n## 其余选项为什么错\n\n- **A** —— Cypher 的表达能力与数据量无关。\n- **B** —— 关系类型数量由建模决定，与数据量无关。\n- **C** —— 图库没有「10 亿节点存不下」这种硬上限，存得下只是慢。\n\n## 一个实用的容量估算\n\n规划时不要只看节点数，要看**关系数 × 每条关系的存储开销**：\n\n```\n10 亿节点 + 平均度数 10 → 100 亿条边\n每条边记录约 30~50 字节（Neo4j 固定记录 + 属性）\n→ 仅边就 300~500 GB 原始数据\n```\n\n再考虑索引和 page cache 的实际可用内存 —— 这时候「单机能撑吗」的答案通常就清楚了。\n\n> ⚠️ 一句话：**图库的性能命门是「工作集能否装进内存」。过了内存墙，单机必然崩，只能靠分片或预计算。**",
+    "tags": [
+      "运维",
+      "图数据库",
+      "容量规划",
+      "性能"
+    ]
+  },
+  {
+    "id": 17101,
+    "type": "single",
+    "category": "数据库综合",
+    "difficulty": "中等",
+    "frequency": "中频",
+    "question": "知识图谱场景中，把「三元组」映射到属性图，通常怎么处理？",
+    "options": [
+      {
+        "key": "A",
+        "text": "主谓宾直接映射为「起点-关系类型-终点」，但需处理多元关系与实体消歧"
+      },
+      {
+        "key": "B",
+        "text": "三元组无法映射到属性图，两者模型不兼容"
+      },
+      {
+        "key": "C",
+        "text": "必须把每个三元组建成一个独立节点"
+      },
+      {
+        "key": "D",
+        "text": "所有三元组都变成节点属性，不需要边"
+      }
+    ],
+    "answer": [
+      "A"
+    ],
+    "explanation": "**三元组（主语-谓语-宾语）天然对应属性图的「起点-关系类型-终点」，但真实知识图谱会遇到三元组装不下的情况，需要额外设计。**\n\n## 基础映射\n\n```\n(张三, 就职于, 阿里巴巴)\n  ↓\n(:Person {name:'张三'})-[:WORKS_AT]->(:Company {name:'阿里巴巴'})\n```\n\n| RDF 概念 | 属性图 |\n|---|---|\n| 主语 | 起点节点 |\n| 谓语 | 关系类型 |\n| 宾语（资源） | 终点节点 |\n| 宾语（字面量） | 节点属性 |\n\n最后一行是关键区分：`(张三, 年龄, 30)` 里 `30` 是字面量，应该建成属性 `{age: 30}`，而不是建一个 `:Age` 节点。\n\n## 三元组装不下的三种情况\n\n**① 多元关系（n 元谓词）**\n\n```\n(张三, 在, 阿里巴巴, 担任, 架构师, 从, 2020)\n-- 这不是三元组，是六元\n```\n\n解法一：把事件建成**节点**\n\n```cypher\n(:Person {name:'张三'})-[:HAS_ROLE]->(:Employment {title:'架构师', since:2020})-[:AT]->(:Company {name:'阿里巴巴'})\n```\n\n解法二：RDF 里的标准做法是**具体化**（reification），属性图里对应「事件节点」—— 本质相同。\n\n**② 关系的属性**\n\n```\n(张三, 认识, 李四, 置信度=0.8, 来源=微博)\n```\n\n属性图可以直接在边上挂属性：\n\n```cypher\n(:Person)-[:KNOWS {confidence:0.8, source:'微博'}]->(:Person)\n```\n\n这是属性图比 RDF 三元组**更自然**的地方 —— RDF 要给边加属性必须 reify。\n\n**③ 实体消歧（同一个实体多种写法）**\n\n```\n阿里巴巴 / 阿里 / Alibaba / 阿里巴巴集团\n```\n\n这是知识图谱工程的真正难点，与图模型无关：\n\n- 建**唯一标识**（如统一社会信用代码、Wikidata ID）；\n- 别名建成属性或 `:ALIAS` 边；\n- 合并策略要有明确的置信度规则和人工复核。\n\n## 其余选项为什么错\n\n- **B** —— 可以映射，而且是最常见的落地方式。\n- **C** —— 每个三元组建节点会得到一张「边表」，完全失去图的意义。\n- **D** —— 全变属性就没有关系了，无法遍历。\n\n## 一个反向的注意点\n\n属性图比 RDF 灵活（边可带属性、节点可多标签），但**灵活性也是陷阱**：\n\n> 同一个概念，不同批次的导入可能建成不同的关系类型（`WORKS_AT` / `WORK_AT` / `EMPLOYED_BY`），图就散了。\n\n**纪律**：维护一份受控的「关系类型词表」和「实体类型词表」，导入时校验。这在知识图谱项目里比技术选型更重要。\n\n> ⚠️ 一句话：**三元组直映属性图，字面量进属性；多元关系和边属性靠「事件节点」解决；真正的难点是实体消歧，不是模型转换。**",
+    "tags": [
+      "设计",
+      "图数据库",
+      "知识图谱",
+      "数据模型"
+    ]
+  },
+  {
+    "id": 17102,
+    "type": "single",
+    "category": "数据库综合",
+    "difficulty": "中等",
+    "frequency": "中频",
+    "question": "对图库做「冷热数据分离」时，最需要担心的是什么？",
+    "options": [
+      {
+        "key": "A",
+        "text": "冷数据迁移后，跨越冷热边界的遍历会变成跨库查询，延迟大增"
+      },
+      {
+        "key": "B",
+        "text": "冷数据不能压缩，会占用更多磁盘"
+      },
+      {
+        "key": "C",
+        "text": "图上不存在冷热之分，所有数据访问频率相同"
+      },
+      {
+        "key": "D",
+        "text": "分离后图库不再支持 Cypher 查询"
+      }
+    ],
+    "answer": [
+      "A"
+    ],
+    "explanation": "**关系库按行分离冷热很自然，图上却会切断裂缝 —— 一条路径可能一头在热库一头在冷库，跨库 JOIN 的开销远超收益。**\n\n## 为什么图上的冷热分离更难\n\n关系库的冷热分离通常按**时间**切（历史订单归档），单表内自洽。\n\n图的麻烦在于**关系会跨越边界**：\n\n```\n热库：近 90 天的转账关系\n冷库：90 天前的转账关系\n\n查询：「这笔资金从 2025 年一路转到现在，链路是什么？」\n→ 一半在冷，一半在热，横跨两个库\n```\n\n这类「跨时间链路」恰恰是图查询最典型的诉求。\n\n## 三种切分方式及其代价\n\n| 切分维度 | 做法 | 风险 |\n|---|---|---|\n| **按时间** | 老边归档 | 跨期链路查询断裂 |\n| **按业务实体** | 老用户/休眠账号分离 | 用户回流时数据在两处 |\n| **按子图** | 某些业务域整体分离 | 跨域关系（如共用设备）丢失 |\n\n**结论：图上的冷热分离没有免费的切法。**\n\n## 实践上的应对\n\n**① 只在「确定无跨域查询」的子图上做**\n\n例如：把「已注销用户的历史关系」整体归档，因为业务上不会再查 —— 这比按时间切安全。\n\n**② 保留「桥接」信息在热库**\n\n冷库归档明细，但把**桥接节点**（连接冷热的关键节点，如账户、设备）留在热库：\n\n```cypher\n// 热库只保留 node 骨架，属性精简\n(:Account {id:'A123', archived:true})  // 冷库有完整历史\n```\n\n这样跨期查询能在热库找到桥，明细节按需回查。\n\n**③ 用时间属性 + 分区而非物理分离**\n\n单库内用关系属性做逻辑分区，查询时加时间过滤 —— 虽然没省磁盘，但避免了跨库。**在数据量还没到内存墙之前，这通常比物理分离更划算。**\n\n**④ 只归档不删除**\n\n冷库以**离线可查**形式存在（如导出到对象存储 + 按需加载），而不是让在线业务去查。\n\n## 决策建议\n\n```\n数据量 < 内存墙 → 别做冷热分离，加内存更划算\n数据量 > 内存墙 → 优先考虑分片（分布式图库）而非冷热分离\n确实有「永不访问的子图」 → 按子图整体归档\n```\n\n关键判断：**冷热分离是为了「减少工作集」，而分片也是为了同一个目的但更彻底。** 如果已经到了需要分离的规模，通常说明该评估分布式方案了。\n\n## 其余选项为什么错\n\n- **B** —— 归档数据通常压缩率更高，不是问题。\n- **C** —— 访问频率差异是客观存在的（新数据更热）。\n- **D** —— 与查询语言无关。\n\n> ⚠️ 一句话：**图上的冷热分离难点是「跨边界的路径查询」，不是磁盘空间。规模到了这个量级，分片往往比冷热分离更对症。**",
+    "tags": [
+      "运维",
+      "图数据库",
+      "冷热分离",
+      "架构"
+    ]
+  },
+  {
+    "id": 17103,
+    "type": "single",
+    "category": "数据库综合",
+    "difficulty": "困难",
+    "frequency": "低频",
+    "question": "APOC 与 GDS 两个 Neo4j 扩展库，主要区别是？",
+    "options": [
+      {
+        "key": "A",
+        "text": "APOC 提供通用工具过程（导入导出、格式转换），GDS 提供图算法与图投影"
+      },
+      {
+        "key": "B",
+        "text": "APOC 是官方内置，GDS 是第三方插件"
+      },
+      {
+        "key": "C",
+        "text": "GDS 只支持 Cypher 1.0，APOC 支持新版"
+      },
+      {
+        "key": "D",
+        "text": "两者功能重叠，装一个就够"
+      }
+    ],
+    "answer": [
+      "A"
+    ],
+    "explanation": "**APOC 是「图库的瑞士军刀」（工具过程集），GDS 是「图算法计算引擎」（需要在投影图上跑算法）。两者职责不同，通常同时装。**\n\n## APOC：通用工具集合\n\n```cypher\n// 批量导入数据\nCALL apoc.load.json('https://example.com/data.json') YIELD value\nUNWIND value.rows AS row\nMERGE (u:User {id: row.id});\n\n// 图结构操作\nCALL apoc.path.expandConfig(startNode, {\n  relationshipFilter: 'KNOWS>',\n  maxLevel: 5,\n  uniqueness: 'NODE_PATH'\n}) YIELD path\nRETURN path;\n\n// 格式导出\nCALL apoc.export.graphml.all('/tmp/graph.graphml', {});\n\n// 定期执行（后台任务）\nCALL apoc.periodic.iterate(\n  'MATCH (u:User) RETURN u',\n  'SET u.processed = true',\n  {batchSize: 1000}\n);\n```\n\n**关键词：`apoc.load.*` / `apoc.path.*` / `apoc.export.*` / `apoc.periodic.*`**\n\n## GDS：图算法引擎\n\nGDS 的工作流是**两步**：\n\n```cypher\n// ① 建立「图投影」——把需要的节点/边加载成内存图\nCALL gds.graph.project(\n  'myGraph',\n  ['Person'],\n  { KNOWS: { orientation: 'UNDIRECTED' } }\n);\n\n// ② 在投影图上跑算法\nCALL gds.pageRank.stream('myGraph')\nYIELD nodeId, score\nRETURN gds.util.asNode(nodeId).name AS name, score\nORDER BY score DESC LIMIT 10;\n```\n\n**为什么要投影而不是直接跑？** 因为算法需要的是**紧凑的邻接矩阵**，而不是存储格式的图。投影把数据重排进内存，运行效率高得多 —— 但**投影图会占内存，用完要 `gds.graph.drop()`**。\n\n常用算法：\n\n| 类别 | 算法 |\n|---|---|\n| 中心性 | PageRank、Betweenness、Degree |\n| 社区发现 | Louvain、Label Propagation、WCC |\n| 路径 | Dijkstra、A*、Yen's K-Shortest |\n| 相似度 | Node Similarity、KNN |\n\n## 为什么容易混\n\n两者都能「沿关系遍历」，但语义不同：\n\n| 任务 | 工具 |\n|---|---|\n| 我要按条件走 5 跳找节点 | APOC `path.expandConfig` |\n| 我要算全图谁最重要 | GDS `pageRank` |\n| 我要导入 CSV | APOC |\n| 我要找社区划分 | GDS |\n| 我要按深度导出子图 | APOC |\n| 我要算加权最短路 | GDS `dijkstra` |\n\n**分界线：需要「全局计算」用 GDS，需要「局部操作」用 APOC。**\n\n## 其余选项为什么错\n\n- **B** —— 两者都是 Neo4j 官方出品（APOC 早期是社区项目，后转官方）。\n- **C** —— 无此限制，两者都跟随 Neo4j 版本。\n- **D** —— 功能不重叠，典型部署是两个都装。\n\n## 运维提示\n\nGDS 的内存占用要单独规划：`gds.graph.project` 之后投影图常驻内存，直到显式 drop。**生产环境务必在批量算完后就 drop，否则会和 page cache 抢内存。**\n\n> ⚠️ 一句话：**APOC 管「操作」（导入导出、路径控制、批处理），GDS 管「计算」（算法 + 内存投影图）。投影图记得 drop。**",
+    "tags": [
+      "原理",
+      "图数据库",
+      "Neo4j",
+      "APOC"
+    ]
+  },
+  {
+    "id": 17104,
+    "type": "single",
+    "category": "数据库综合",
+    "difficulty": "中等",
+    "frequency": "低频",
+    "question": "图库的备份恢复相比关系库，额外需要注意什么？",
+    "options": [
+      {
+        "key": "A",
+        "text": "图库不需要备份，因为可以从关系库重建"
+      },
+      {
+        "key": "B",
+        "text": "节点与边的引用一致性必须在恢复时校验，部分恢复会产生悬空边"
+      },
+      {
+        "key": "C",
+        "text": "图库备份文件一定比关系库小，恢复更快"
+      },
+      {
+        "key": "D",
+        "text": "备份时不能有并发写入，图形结构不支持一致性快照"
+      }
+    ],
+    "answer": [
+      "B"
+    ],
+    "explanation": "**关系库的完整性约束（外键）会帮你拦住不一致；图库没有外键，节点与边的引用一致性只能靠「整体备份 + 恢复后校验」来保证。**\n\n## 为什么这是个真问题\n\n图的存储是**多个文件分开放**的：\n\n```\nneostore.nodestore.db          ← 节点\nneostore.relationshipstore.db  ← 关系\nneostore.propertystore.db      ← 属性\nneostore.labeltokenstore.db    ← 标签/类型字典\n```\n\n如果这几份文件的**时间点不一致**，恢复后会出现：\n\n```\n边 #5001 指向 node #8000\n但 node #8000 在节点文件里不存在 → 悬空引用\n```\n\n关系库里外键约束会直接拒绝这种状态；图库不会 —— 它默认你给的是自洽的整体。\n\n## 正确做法\n\n**① 用官方在线备份工具，而不是拷贝文件**\n\n```bash\n# Neo4j 社区版：需停库后做 dump\nneo4j stop\nneo4j-admin database dump neo4j --to-path=/backup\n\n# 企业版：支持在线备份\nneo4j-admin database backup --from=localhost:6362 --to-path=/backup\n```\n\n**重点：不要热拷贝数据目录** —— 各文件写入进度不同，拷出来往往不自洽。\n\n**② 备份要与事务日志配套**\n\n```bash\n# 全量 + 增量事务日志\nneo4j-admin database dump neo4j --to-path=/backup\n# 事务日志默认在 data/transactions/，用于 PITR（企业版）\n```\n\n**③ 恢复后必须校验**\n\n```cypher\n// 抽样检查悬空边（Neo4j 本身不保证，但可以查）\nMATCH ()-[r]->()\nWHERE startNode(r) IS NULL OR endNode(r) IS NULL\nRETURN count(r);\n\n// 业务侧一致性：每个用户节点的关键属性是否齐全\nMATCH (u:User) WHERE u.id IS NULL RETURN count(u);\n```\n\n更实际的做法是**记录备份时的节点数/边数，恢复后比对**。\n\n## 恢复演练的建议\n\n| 检查项 | 方法 |\n|---|---|\n| 节点数、边数一致 | `MATCH (n) RETURN count(n)` / `MATCH ()-[r]->() RETURN count(r)` |\n| 索引存在 | `SHOW INDEXES` |\n| 约束存在 | `SHOW CONSTRAINTS` |\n| 抽样深链查询可跑通 | 跑一条 3~5 跳的代表性查询 |\n\n**索引和约束经常被忘** —— 恢复后的库如果没有索引，所有查询都会退化成全表扫，看起来像「恢复后性能崩了」。\n\n## 其余选项为什么错\n\n- **A** —— 图库往往存着关系库没有的「推导结果」，无法重建。\n- **C** —— 体积取决于数据，没有必然关系。\n- **D** —— 支持一致性快照（事务机制保证），只是**不要用文件拷贝代替备份工具**。\n\n> ⚠️ 一句话：**图库没有外键兜底，一致性靠「官方工具 + 整体备份 + 恢复后校验节点数与索引」。别热拷数据目录。**",
+    "tags": [
+      "运维",
+      "图数据库",
+      "备份恢复",
+      "一致性"
+    ]
+  },
+  {
+    "id": 17105,
+    "type": "single",
+    "category": "数据库综合",
+    "difficulty": "中等",
+    "frequency": "中频",
+    "question": "团队要引入图数据库，评估阶段最应该先做的一件事是？",
+    "options": [
+      {
+        "key": "A",
+        "text": "先把现有关系库的数据全量导入图库，看能不能跑通"
+      },
+      {
+        "key": "B",
+        "text": "先选一个图库产品，再考虑业务场景"
+      },
+      {
+        "key": "C",
+        "text": "直接采购最大规格的服务器，避免后期扩容"
+      },
+      {
+        "key": "D",
+        "text": "列出 3~5 个真实的目标查询，验证它们在图模型下是否自然、是否比现有方案快"
+      }
+    ],
+    "answer": [
+      "D"
+    ],
+    "explanation": "**图库评估的失败模式几乎都是「先上了再说」—— 正确的切入点是从「要查什么」反推，而不是从「有什么数据」正推。**\n\n## 为什么必须先列目标查询\n\n图库的价值是**特定形态的查询**，不是通用加速器。没有明确目标查询，就无法回答「值不值得」。\n\n好的目标查询长这样：\n\n```\n① 找出这笔资金经过 4 层以内账户的完整链路（含每跳时间）\n② 给定设备，找出共用它的账号，再追它们的转账网络\n③ 这个用户通过组织继承，能访问哪些资源（并解释为什么）\n```\n\n共同特征：**关系是查询主体、深度不确定、需要路径本身**。\n\n反例（这些不该上图库）：\n\n```\n① 按月份统计订单总额        → 聚合，列存更合适\n② 按姓名查用户            → 点查，关系库/ES 更合适\n③ 加个索引让列表页快一点    → 与图库无关\n```\n\n## 评估的三个验证点\n\n**① 表达力：图模型能不能自然表达？**\n\n如果建模时要写一堆 `FK_user_id` 这类边，说明关系本身没有业务语义 —— 那大概率不需要图库。\n\n**② 性能：比现有方案快多少？**\n\n必须拿**真实数据量**测，不能用 1000 条样本。图库在小数据上跑什么都快，看不出差别。\n\n**③ 运维成本：团队接得住吗？**\n\n| 成本项 | 说明 |\n|---|---|\n| 学习曲线 | Cypher 好上手，但建模思维要转 |\n| 新增组件 | 监控、备份、高可用都要重建 |\n| 数据同步 | 与关系库的双向同步是有状态服务 |\n| 人才 | 会图库的人比会 MySQL 的少得多 |\n\n## 其余选项为什么错\n\n- **A** —— 全量导入是最常见的坑：机械映射（表→标签、外键→边）得到的图没有业务语义，性能也未必好，容易得出「图库不行」的错误结论。**应该先小范围验证目标查询。**\n- **B** —— 先选产品再看场景，会被厂商 Demo 牵着走。\n- **C** —— 规格不是问题所在。图库瓶颈常在内存（工作集），但先买大机器不解决「该不该用」。\n\n## 一个务实的结论模板\n\n评估报告最后应该能回答：\n\n```\n这 3 个查询，用现有方案耗时 X，用图库耗时 Y。\n数据量增长到 Z 时，现有方案会怎样、图库会怎样。\n为此每年多付出 N 人日的运维成本。\n```\n\n**如果这个账算不清，就还不该上图库。**\n\n> ⚠️ 一句话：**从「要查什么」反推，用真实数据量验证 3~5 个目标查询，并算清运维成本 —— 顺序反了就容易白折腾。**",
+    "tags": [
+      "选型",
+      "图数据库",
+      "技术评估",
+      "架构"
+    ]
+  },
+  {
     "id": 17500,
     "type": "short",
     "category": "PostgreSQL",
