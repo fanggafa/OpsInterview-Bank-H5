@@ -116427,5 +116427,1298 @@
       "执行计划",
       "19c"
     ]
+  },
+  {
+    "id": 18500,
+    "type": "short",
+    "category": "SQL Server",
+    "difficulty": "中等",
+    "frequency": "高频",
+    "question": "为什么 SQL Server 的非聚集索引里存的是「聚集键」而不是 ROWID？这对宽聚集键有什么影响？",
+    "answer": "**因为 SQL Server 的表只有「聚集索引」一种物理排序，行没有固定地址 —— 行会随着页分裂而移动，所以只能用聚集键当逻辑指针。**\n\n## 两种表结构下的指针差异\n\n| 表形态 | 非聚集索引叶子存什么 | 回表操作名 |\n|---|---|---|\n| **堆表**（无聚集索引） | RID（文件号:页号:槽号） | RID Lookup |\n| **聚集表**（有聚集索引） | 聚集键的值 | Key Lookup |\n\n堆表的行地址是稳定的（除非转发记录），所以可以直接用 RID。聚集表的行会因页分裂、键值更新而移动，物理地址不稳定，只能用聚集键做「逻辑指针」。\n\n## 由此带来的两个直接后果\n\n**① 聚集键会被复制进每一个非聚集索引**\n\n```\n表：Orders，聚集键 OrderId (int, 4 字节)\n非聚集索引：5 个\n→ 聚集键被复制 5 次，每个索引叶子多 4 字节 + 对齐\n\n如果聚集键是 uniqueidentifier (16 字节) 或 varchar(50)\n→ 5 个索引各膨胀数倍\n```\n\n**② 聚集键更新 = 所有非聚集索引都要更新**\n\n```sql\n-- 如果聚集键是可变的（如订单号被改）\nUPDATE Orders SET OrderNo = 'NEW' WHERE OrderNo = 'OLD';\n-- 所有非聚集索引的叶子都要跟着改，代价极高\n```\n\n## 宽聚集键的四个具体危害\n\n| 危害 | 说明 |\n|---|---|\n| 索引体积膨胀 | 聚集键长度 × 非聚集索引数 × 行数 |\n| 页分裂更频繁 | 索引行变大，单页容纳行数减少 |\n| 缓冲池压力 | 同样数据占更多内存页，命中率下降 |\n| 更新代价 | 键值一改，全部索引重定位 |\n\n## 实践结论\n\n**聚集键应该「窄、稳定、递增」**：\n\n```sql\n-- 推荐：int / bigint 自增，或窄且不变的业务键\nCREATE TABLE Orders (\n  OrderId  BIGINT IDENTITY PRIMARY KEY,   -- 4 或 8 字节，只增不改\n  OrderNo  VARCHAR(32) NOT NULL\n);\nCREATE UNIQUE INDEX UX_Orders_OrderNo ON Orders(OrderNo);\n\n-- 不推荐：把 GUID 或长字符串当聚集键\n-- 尤其 NEWID() 生成的随机 GUID —— 既宽又乱序，页分裂灾难\n```\n\n如果业务必须用 GUID，用 `NEWSEQUENTIALID()` 而不是 `NEWID()`，至少保证递增，避免随机插入导致的页分裂。\n\n> ⚠️ 一句话：**聚集键不只是「主键」，它是整张表的物理排序，还会被复制进所有非聚集索引。** 选宽了，代价会渗透到每一个索引。",
+    "tags": [
+      "原理",
+      "索引",
+      "聚集索引",
+      "聚集键"
+    ]
+  },
+  {
+    "id": 18501,
+    "type": "single",
+    "category": "SQL Server",
+    "difficulty": "中等",
+    "frequency": "高频",
+    "question": "执行计划里出现大量 Key Lookup（或 RID Lookup）且占比很高，最直接有效的处理方向是什么？",
+    "options": [
+      {
+        "key": "A",
+        "text": "重建整个数据库的所有索引"
+      },
+      {
+        "key": "B",
+        "text": "加大 max server memory，让更多页缓存下来"
+      },
+      {
+        "key": "C",
+        "text": "把该查询用到的列都加到索引的 INCLUDE 里，做成覆盖索引，消除回表"
+      },
+      {
+        "key": "D",
+        "text": "把隔离级别改成 READ UNCOMMITTED，避免回表时加锁"
+      }
+    ],
+    "answer": [
+      "C"
+    ],
+    "explanation": "**Lookup 的本质是「索引里没有查询要的列，只能拿聚集键回表再取一次」。消除它的唯一直接手段是让索引自己带上那些列 —— 也就是覆盖索引。**\n\n## Lookup 为什么贵\n\n```\n索引 Seek → 拿到聚集键\n  → 用聚集键去聚集索引里再 Seek 一次（Key Lookup）\n  → 每行一次随机 IO\n```\n\n如果返回 10000 行，就是 **10000 次额外随机读**。执行计划里它常显示 40%~90% 的成本占比。\n\n## 覆盖索引的写法\n\n```sql\n-- 原索引：只有过滤列\nCREATE INDEX IX_Orders_Status ON Orders(Status);\n\n-- 查询：SELECT OrderId, Amount, CreatedAt FROM Orders WHERE Status='PAID'\n-- → 需要 Amount、CreatedAt，索引没有 → Key Lookup\n\n-- 改法：把 SELECT 需要的列放进 INCLUDE\nCREATE INDEX IX_Orders_Status ON Orders(Status)\n  INCLUDE (Amount, CreatedAt);\n-- OrderId 是聚集键，已在索引叶子里，不必 INCLUDE\n```\n\n关键区分：\n\n| 位置 | 用途 |\n|---|---|\n| 键列（KEY） | 用于 WHERE / JOIN / ORDER BY，决定索引排序 |\n| INCLUDE 列 | 只用于「随索引带出」，不进排序键，不占键长度限制 |\n\n## 为什么要用 INCLUDE 而不是都放键列\n\n- 键列有 **900 字节 / 16 列** 的限制，INCLUDE 没有（只受行最大 8060 字节限制）；\n- 键列越多，索引层级越高、维护越贵；\n- INCLUDE 列不参与排序，不影响 Seek 效率。\n\n## 其余三项为什么不是首选\n\n**加大内存** —— 能减少物理 IO，但 10000 次逻辑读照旧，CPU 和 latch 开销不变。治标。\n\n**改 READ UNCOMMITTED** —— Lookup 是**访问路径**问题，不是锁问题。改隔离级别不会减少回表次数。\n\n**重建所有索引** —— 重建只解决碎片，不改变「索引缺列」这个结构问题。而且全库重建代价巨大、期间还可能阻塞业务。\n\n## 但也要警惕「过度覆盖」\n\n覆盖索引不是越多越好：\n\n| 代价 | 说明 |\n|---|---|\n| 索引变宽 | 每个 INCLUDE 列都在每个叶子上存一份 |\n| 写放大 | 每次 INSERT/UPDATE 都要维护这些列 |\n| 更新热点 | 被 INCLUDE 的列一旦更新，索引也要改 |\n\n**正确做法**：只针对 Top N 高频、且确实因 Lookup 变慢的查询做覆盖，而不是给所有查询都建覆盖索引。先看 `sys.dm_exec_query_stats` 里按总 CPU / 总逻辑读排序，挑真正的大头。\n\n> ⚠️ 一句话：**Lookup 是「索引缺列」的信号，解法是 INCLUDE，不是加内存。**",
+    "tags": [
+      "优化",
+      "索引",
+      "覆盖索引",
+      "执行计划"
+    ]
+  },
+  {
+    "id": 18502,
+    "type": "single",
+    "category": "SQL Server",
+    "difficulty": "中等",
+    "frequency": "高频",
+    "question": "某列明明建了索引，但查询走的是全表扫描。排查发现参数是 nvarchar 而列是 varchar。原因是什么？",
+    "options": [
+      {
+        "key": "A",
+        "text": "索引对 nvarchar 列无效，必须改用全文索引"
+      },
+      {
+        "key": "B",
+        "text": "nvarchar 和 varchar 是同一类型，不会有任何影响"
+      },
+      {
+        "key": "C",
+        "text": "nvarchar 参数会被隐式转换为 varchar，转换发生在列上，导致索引无法用于查找，只能扫描"
+      },
+      {
+        "key": "D",
+        "text": "必须把索引删掉重建才能识别 nvarchar"
+      }
+    ],
+    "answer": [
+      "C"
+    ],
+    "explanation": "**隐式转换的方向决定了索引能不能用：转换发生在「列」这一侧，索引就废了；发生在「参数」这一侧，索引正常。**\n\n## 类型优先级决定转换方向\n\nSQL Server 的数据类型有优先级，`nvarchar` **高于** `varchar`。所以：\n\n```sql\n-- 列是 varchar，参数是 nvarchar\nWHERE Name = @p        -- @p 是 nvarchar(50)\n\n-- 优先级：nvarchar > varchar\n-- → 把列 Name 转成 nvarchar 再比较\n-- → 等价于 WHERE CONVERT(nvarchar, Name) = @p\n-- → 列上套了函数，索引失效，只能扫描\n```\n\n反过来：\n\n```sql\n-- 列是 nvarchar，参数是 varchar\nWHERE Name = @p        -- @p 是 varchar(50)\n-- → 把参数转成 nvarchar\n-- → 列保持原样，索引可用 ✓\n```\n\n## 怎么确认\n\n```sql\n-- 执行计划里会明确标出警告\n-- 图形计划：黄色感叹号 → 「Type Convert」\n-- 文本计划里找 CONVERT_IMPLICIT\nSET SHOWPLAN_TEXT ON;\nGO\nSELECT * FROM Users WHERE Name = @p;\nGO\n```\n\n看到 `CONVERT_IMPLICIT(nvarchar(50), [Name], 0)` 就确诊了 —— 转换套在**列**上。\n\n也可以用扩展事件或查询 `sys.dm_exec_query_plan` 里的 `Warnings` 字段。\n\n## 三种修法\n\n| 修法 | 说明 | 推荐度 |\n|---|---|---|\n| 应用侧参数类型改成 varchar | 从根上对齐类型 | ✅ 最彻底 |\n| 列改 nvarchar | 需要改表结构 + 索引重建 | 视业务 |\n| 显式 `CONVERT` 参数 | `WHERE Name = CONVERT(varchar(50), @p)` | 应急可用 |\n\n```sql\n-- 应急写法：把转换推到参数一侧\nSELECT * FROM Users WHERE Name = CONVERT(varchar(50), @p);\n-- 这样列保持原样，索引 Seek 可用\n```\n\n⚠️ 但注意：如果 `@p` 里含 nvarchar 才能表示的字符（如生僻字、emoji），转成 varchar 会丢字符。**长期还是应该统一类型。**\n\n## 其他同样会废索引的隐式转换\n\n这类问题不只出现在字符串：\n\n| 场景 | 例子 |\n|---|---|\n| 字符 vs 数字 | 列是 `varchar`，条件写 `WHERE Code = 123`（数字字面量） |\n| 日期 vs 字符串 | 列是 `datetime`，条件写 `WHERE Dt = '2026-01-01'` 有时可，格式不同则不可 |\n| `varchar` vs `nvarchar` | 本题主场景 |\n| `uniqueidentifier` vs 字符串 | 参数为字符串 |\n\n**通用判据**：只要执行计划里出现 `CONVERT_IMPLICIT` 且参数位置是**列**，索引就用不上。\n\n> ⚠️ 一句话：**隐式转换看方向 —— 转列则废索引，转参数则无所谓。**",
+    "tags": [
+      "排查",
+      "索引",
+      "隐式转换",
+      "执行计划"
+    ]
+  },
+  {
+    "id": 18503,
+    "type": "single",
+    "category": "SQL Server",
+    "difficulty": "困难",
+    "frequency": "高频",
+    "question": "同一存储过程，用不同参数调用时快时慢，执行计划明显不适合某些参数值。这是什么现象，怎么处理？",
+    "options": [
+      {
+        "key": "A",
+        "text": "索引碎片导致的，重建索引即可"
+      },
+      {
+        "key": "B",
+        "text": "必须把存储过程改成动态 SQL，没有别的办法"
+      },
+      {
+        "key": "C",
+        "text": "统计信息永远不会影响执行计划，这是网络抖动"
+      },
+      {
+        "key": "D",
+        "text": "参数嗅探（parameter sniffing）—— 首次编译时的参数值生成的计划被缓存并复用于所有后续调用；可用 OPTION(RECOMPILE)、OPTIMIZE FOR、或拆分逻辑处理"
+      }
+    ],
+    "answer": [
+      "D"
+    ],
+    "explanation": "**参数嗅探不是 bug，是优化器的正常行为 —— 它用「首次执行时的参数值」来估算行数并生成计划，然后把这个计划缓存复用。问题出在「参数分布极不均匀」时。**\n\n## 机理\n\n```sql\nCREATE PROC GetOrders @Status VARCHAR(20)\nAS SELECT * FROM Orders WHERE Status = @Status;\n\n-- 第一次：EXEC GetOrders 'PAID'   → 98% 的行（1000 万行）\n--   优化器想：返回这么多，全表扫描划算 → 缓存「全表扫描」计划\n\n-- 第二次：EXEC GetOrders 'REFUND' → 0.01% 的行（50 行）\n--   优化器复用缓存的「全表扫描」计划 → 扫 1000 万行拿 50 行，慢死\n```\n\n反过来也一样：首次用小参数编译出「索引 Seek」计划，之后大参数进来照样 Seek，那就是几十万次回表。\n\n## 四种处理手段\n\n**① `OPTION (RECOMPILE)` —— 每次执行重新编译**\n\n```sql\nSELECT * FROM Orders WHERE Status = @Status\nOPTION (RECOMPILE);\n```\n\n- ✅ 每条语句都拿到最优计划；\n- ❌ 每次编译消耗 CPU（高频短查询里代价明显）。\n\n适合：参数分布极不均匀、且执行频率不高的报表类查询。\n\n**② `OPTIMIZE FOR` —— 指定按某个值优化**\n\n```sql\nSELECT * FROM Orders WHERE Status = @Status\nOPTION (OPTIMIZE FOR (@Status = 'REFUND'));\n```\n\n适合：绝大多数调用都是「小结果集」，只有偶尔大参数。\n\n也可以 `OPTIMIZE FOR UNKNOWN`，让优化器用平均分布估算，不偏向任何具体值。\n\n**③ 拆分逻辑 —— 按参数走不同分支**\n\n```sql\nIF @Status = 'PAID'\n  SELECT ... OPTION (RECOMPILE);   -- 大结果集路径\nELSE\n  SELECT ...;                       -- 小结果集路径\n```\n\n适合：业务上本来就有明显分界。\n\n**④ 局部变量遮蔽（老办法，不推荐）**\n\n```sql\nDECLARE @Local VARCHAR(20) = @Status;\nSELECT * FROM Orders WHERE Status = @Local;\n-- 优化器不知道 @Local 的值 → 按平均估算\n```\n\n能用，但会丢掉「知道真实值」的估算优势，通常不如 `OPTIMIZE FOR UNKNOWN` 明确。\n\n## 怎么定位\n\n```sql\n-- 看同一语句的多个计划\nSELECT qs.plan_handle, qs.execution_count,\n       qs.total_logical_reads / qs.execution_count AS avg_reads,\n       qp.query_plan\nFROM sys.dm_exec_query_stats qs\nCROSS APPLY sys.dm_exec_query_plan(qs.plan_handle) qp\nWHERE qp.query_plan.exist('//StoredProc[@ProcName=\"GetOrders\"]') = 1;\n```\n\n如果同一个 proc 出现多个 plan_handle 且平均逻辑读差异巨大，基本确诊。\n\n真发现计划不适合时可用 `sp_recompile` 强制重编译观察。\n\n## 其余三项为什么不对\n\n**索引碎片** —— 碎片会让所有调用一起变慢，不会「同一 proc 时快时慢」。\n\n**统计信息不影响计划** —— 反了，统计信息是估算行数的核心依据，也是参数嗅探的根源。\n\n**必须改动态 SQL** —— 动态 SQL 能让优化器按实际值编译，但它是四种手段里代价最大的（SQL 注入风险、计划缓存膨胀），不是唯一办法。\n\n> ⚠️ 一句话：**参数嗅探 = 用一个人的身材给所有人做衣服。** 参数分布均匀时无所谓，不均匀时必须显式干预。",
+    "tags": [
+      "原理",
+      "参数嗅探",
+      "执行计划",
+      "计划缓存"
+    ]
+  },
+  {
+    "id": 18504,
+    "type": "single",
+    "category": "SQL Server",
+    "difficulty": "中等",
+    "frequency": "中频",
+    "question": "一张按自增 ID 持续插入的大表，统计信息刚更新过，但优化器仍严重低估新增数据的行数。最可能的原因是什么？",
+    "options": [
+      {
+        "key": "A",
+        "text": "统计信息被加密了，无法读取"
+      },
+      {
+        "key": "B",
+        "text": "自增列不能建统计信息"
+      },
+      {
+        "key": "C",
+        "text": "自增键的「升序键问题」（ascending key problem）—— 统计信息只在重建或采样时才更新，新增的高位值不在直方图里，优化器按旧分布估算"
+      },
+      {
+        "key": "D",
+        "text": "必须把自增改成 GUID 才能正确统计"
+      }
+    ],
+    "answer": [
+      "C"
+    ],
+    "explanation": "**直方图是有「上界」的 —— 超出最后一个直方图阶梯的值，优化器只能用平均密度猜，而自增列的新值全部落在那个盲区里。**\n\n## 直方图长什么样\n\n统计信息保存最多 **200 个阶梯（step）**，每个阶梯记录一个值的范围与行数。关键点：\n\n```\n表有 100 万行，ID 1 ~ 1000000，今天新增到 1200000\n但统计信息是昨天更新的，直方图最高只到 1000000\n\n查询 WHERE ID > 1100000  →  估算返回 1 行（猜的）\n实际返回 200000 行           →  优化器按「1 行」选嵌套循环\n                              →  实际跑成灾难\n```\n\n## 为什么叫「升序键问题」\n\n不只自增 ID，任何**单调递增**的列都有这个问题：\n\n| 列类型 | 是否受影响 |\n|---|---|\n| `IDENTITY` 自增整数 | ✅ 典型 |\n| `datetime` 创建时间（只增） | ✅ 典型 |\n| `sequence` 生成值 | ✅ |\n| 随机 GUID | ❌ 值散布在全范围，反而没这问题 |\n| 状态类低基数列 | ❌ |\n\n## 为什么「刚更新过」也不行\n\n因为 `UPDATE STATISTICS` 默认**按采样比例**更新，而且更新后直方图的上界就是「更新那一刻的最大值」。之后新插入的数据又跑到上界之外了。\n\n```sql\n-- 看统计信息的上界和最后更新时间\nDBCC SHOW_STATISTICS('Orders', 'PK_Orders');\n-- 输出里 RANGE_HI_KEY 的最后一行就是上界\n-- 对比 SELECT MAX(OrderId) FROM Orders\n```\n\n两者差距越大，估算越离谱。\n\n## 五种应对\n\n| 手段 | 说明 |\n|---|---|\n| 提高更新频率 | 对热点表用 `sp_updatestats` 或作业定时更新 |\n| 用 `FULLSCAN` | `UPDATE STATISTICS Orders PK_Orders WITH FULLSCAN` —— 但不解决「更新后又新增」的时间差 |\n| 开启 `AUTO_UPDATE_STATISTICS` | 默认开，但触发阈值是大表才动的（见下） |\n| 跟踪标志 2371 | 让大表的自动更新阈值按比例下降（旧版本需要，2016+ 已内置改进） |\n| 查询侧干预 | `OPTION (RECOMPILE)` 或 `OPTIMIZE FOR` 绕开错误估算 |\n\n**自动更新的阈值**（传统算法）：\n\n```\n行数 ≤ 500 的表：变动 500 行后触发\n行数 > 500 的表：变动 500 + 20% 的行后触发\n\n100 万行的表 → 要变动 20 万行才自动更新\n→ 白天插入 5 万行，估算早就偏了，但不会自动更新\n```\n\nSQL Server 2016+ 启用了新的动态阈值（按表大小递减），大表更新会更及时，但仍存在时间窗。\n\n## 其余三项为什么不对\n\n**统计信息被加密** —— 不存在这个机制，`DBCC SHOW_STATISTICS` 随时可读。\n\n**自增列不能建统计信息** —— 完全可以，而且自增列通常还是聚集键，统计信息恰恰最重要。\n\n**改成 GUID 才能统计** —— 反了。随机 GUID 会破坏聚集索引的插入顺序（页分裂），而统计信息问题依旧存在。\n\n> ⚠️ 一句话：**升序键的盲区在直方图上界之外。** 大表 + 单调递增列 + 高频插入，这三者凑齐就要主动加更新频率。",
+    "tags": [
+      "原理",
+      "统计信息",
+      "直方图",
+      "估算"
+    ]
+  },
+  {
+    "id": 18505,
+    "type": "short",
+    "category": "SQL Server",
+    "difficulty": "中等",
+    "frequency": "高频",
+    "question": "SQL Server 默认的 READ COMMITTED 和开启 RCSI（READ_COMMITTED_SNAPSHOT）后有什么本质区别？各有什么代价？",
+    "answer": "**默认 READ COMMITTED 靠「共享锁 + 读完就放」实现，读会阻塞写、写会阻塞读；RCSI 靠「行版本 + 读快照」实现，读写互不阻塞，代价是 tempdb 里要存版本链。**\n\n## 两种实现的对比\n\n| | 默认 READ COMMITTED | RCSI 开启后 |\n|---|---|---|\n| 读的实现 | 申请共享锁（S），读完立即释放 | 不加锁，读 tempdb 里的旧版本 |\n| 读会被写阻塞吗 | ✅ 会（遇到排他锁就等） | ❌ 不会 |\n| 写会被读阻塞吗 | ✅ 会（读持有 S 锁时） | ❌ 不会 |\n| 读到什么 | 当前已提交的数据 | **语句开始那一刻**已提交的数据 |\n| 额外开销 | 锁管理 | 版本存储 + 行头 14 字节 + 版本链遍历 |\n| 副作用 | 可能死锁 | 可能读到「旧」数据（语句级一致性） |\n\n## 关键：RCSI 的一致性范围是「语句级」\n\n```sql\n-- 同一事务里两条语句，RCSI 下可能看到不同的数据\nBEGIN TRAN;\nSELECT COUNT(*) FROM Orders;        -- 看到快照 A\n-- （此时别人插入了 100 行并提交）\nSELECT COUNT(*) FROM Orders;        -- 看到快照 B，包含那 100 行\nCOMMIT;\n```\n\n注意这和 SNAPSHOT ISOLATION 不同 —— 后者的一致性是**事务级**，整个事务看到同一个快照。\n\n| 隔离级别 | 一致性范围 | 更新冲突 |\n|---|---|---|\n| RCSI | 语句级 | 不检测（后写覆盖） |\n| SNAPSHOT | 事务级 | ✅ 检测，冲突报 3960 |\n\n## RCSI 的代价\n\n**① tempdb 压力**\n\n每次 UPDATE / DELETE 都要把旧版本写进 tempdb 的版本存储：\n\n```sql\n-- 看版本存储占用\nSELECT version_store_reserved_page_count_kb / 1024 AS mb,\n       active_elapsed_time_second,\n       current_elapsed_time_second\nFROM sys.dm_db_file_space_usage;\n```\n\n**② 需要处理「版本存储不释放」**\n\n长事务或长查询会阻止版本清理，tempdb 可能持续膨胀，甚至撑满磁盘。\n\n```sql\n-- 找最老的活动快照（它决定了版本能清到哪儿）\nSELECT transaction_id, elapsed_time_seconds, session_id\nFROM sys.dm_tran_active_snapshot_database_transactions\nORDER BY elapsed_time_seconds DESC;\n```\n\n**③ 行头开销**\n\n每行增加 14 字节的版本指针，宽表里这个比例不大，窄表（如只有几列的小表）就比较可观。\n\n## 怎么开启\n\n```sql\n-- 需要独占，会等待所有连接断开（或用 ROLLBACK IMMEDIATE）\nALTER DATABASE MyDB SET READ_COMMITTED_SNAPSHOT ON WITH ROLLBACK IMMEDIATE;\n\n-- 确认状态\nSELECT name, is_read_committed_snapshot_on FROM sys.databases WHERE name='MyDB';\n```\n\n## 该不该开\n\n| 场景 | 建议 |\n|---|---|\n| OLTP，读多写少，常被阻塞困扰 | ✅ 强烈建议开 |\n| 写极频繁、tempdb IO 已是瓶颈 | ⚠️ 先评估 tempdb |\n| 业务代码依赖「读到最新值」 | ⚠️ 需确认逻辑能否接受语句级快照 |\n| 报表库 / 只读库 | ✅ 开 |\n\n> ⚠️ 一句话：**RCSI 用「tempdb 空间 + 版本链遍历」换「读写不互阻」。** 它不是免费的，但通常是 OLTP 库里收益最高的一次开关。",
+    "tags": [
+      "原理",
+      "隔离级别",
+      "RCSI",
+      "并发"
+    ]
+  },
+  {
+    "id": 18506,
+    "type": "single",
+    "category": "SQL Server",
+    "difficulty": "中等",
+    "frequency": "高频",
+    "question": "为了「加快查询」在报表 SQL 里加了 WITH (NOLOCK)，可能带来什么后果？",
+    "options": [
+      {
+        "key": "A",
+        "text": "NOLOCK 会导致查询变慢，因为它要额外检查版本"
+      },
+      {
+        "key": "B",
+        "text": "NOLOCK 只影响 UPDATE，对 SELECT 无效"
+      },
+      {
+        "key": "C",
+        "text": "可能读到未提交的数据（脏读）、同一行被读两次或整行被跳过（缺失/重复行），甚至因读到页分裂中间态而报 824/605 错误"
+      },
+      {
+        "key": "D",
+        "text": "没有任何后果，NOLOCK 只是不加锁，数据一定正确"
+      }
+    ],
+    "answer": [
+      "C"
+    ],
+    "explanation": "**NOLOCK 等价于 READ UNCOMMITTED —— 它不加共享锁，代价是放弃一切一致性保证，包括「不读到半个页」这种底层保证。**\n\n## 三层风险，逐层加重\n\n**① 脏读（最轻）**\n\n```sql\n-- 事务 A 更新了 100 行但还没提交\nBEGIN TRAN;\nUPDATE Accounts SET Balance = Balance - 100 WHERE Id = 1;\n-- 事务 B 用 NOLOCK 读 → 读到了这个「已扣但可能回滚」的值\n```\n\n**② 缺失行 / 重复行（最容易被忽略）**\n\nNOLOCK 在读的过程中不阻止页分裂，于是：\n\n```\n扫描进行到页 P 的中途\n→ 有人往 P 插入数据导致页分裂成 P1、P2\n→ 扫描器已经过了 P1 的一部分位置\n→ 分裂出去的前半部分被跳过（缺失行）\n→ 或者回退重扫导致某行被读两次（重复行）\n```\n\n结果：**行数对不上**。报表里 `SUM` 金额偏小或偏大，且无法复现。\n\n**③ 824 / 605 错误（最严重）**\n\n读到页正在分裂的中间状态时，物理一致性检查会失败：\n\n```\n消息 824：SQL Server 检测到基于一致性的逻辑 I/O 错误\n消息 605：尝试从数据库获取逻辑页失败\n```\n\n这类错误会让查询**直接失败**，而报表系统常把它当「偶发网络问题」忽略掉。\n\n## 为什么它「看起来有效」\n\n因为 NOLOCK 确实消除了 `LCK_M_S` 等待，阻塞报表立刻变快。**但这是用正确性换速度，而且问题往往延后暴露**（报表数字错了，几个月后才发现）。\n\n## 正确替代方案\n\n| 方案 | 适用 |\n|---|---|\n| **RCSI / SNAPSHOT** | ✅ 首选 —— 读写不阻塞，且保证一致性 |\n| 只读副本 / AlwaysOn 只读路由 | ✅ 报表走备库，物理隔离 |\n| 索引优化减少扫描时间 | ✅ 治本 |\n| `WITH (READPAST)` | 特定场景（跳过锁定行），语义不同，不能替代 |\n\n```sql\n-- 正确做法：让数据库提供版本控制，而不是关掉一致性\nALTER DATABASE ReportDB SET READ_COMMITTED_SNAPSHOT ON;\n-- 然后查询正常写，不阻塞，也不脏读\n```\n\n## 一个务实判断\n\n如果确实只能用 NOLOCK，至少要做到：\n\n1. **只在「近似值可接受」的统计类查询用**（如大屏数字，错一点无所谓）；\n2. **绝不用于金额核对、对账、审计类查询**；\n3. **在代码里注明理由和前提**，避免后人照抄到关键路径。\n\n> ⚠️ 一句话：**NOLOCK 不是「不加锁」，是「放弃一致性」。** 真要高并发读，用 RCSI 而不是关掉正确性。",
+    "tags": [
+      "原理",
+      "NOLOCK",
+      "隔离级别",
+      "一致性"
+    ]
+  },
+  {
+    "id": 18507,
+    "type": "single",
+    "category": "SQL Server",
+    "difficulty": "困难",
+    "frequency": "中频",
+    "question": "高并发短事务系统里，大量会话在等 PAGELATCH_UP（等待资源 2:1:1 之类），CPU 不高但吞吐上不去。最可能的原因和应对是？",
+    "options": [
+      {
+        "key": "A",
+        "text": "内存不足，需要加大 max server memory"
+      },
+      {
+        "key": "B",
+        "text": "tempdb 的分配位图页（PFS/GAM/SGAM）成为热点 —— 大量并发创建临时对象都要更新同一批页；可增加 tempdb 数据文件数量（按 CPU 核数，≤8）并启用跟踪标志 1117/1118（新版本已内置）"
+      },
+      {
+        "key": "C",
+        "text": "磁盘 IO 太慢，需要换 SSD"
+      },
+      {
+        "key": "D",
+        "text": "必须重启实例清空 tempdb"
+      }
+    ],
+    "answer": [
+      "B"
+    ],
+    "explanation": "**PAGELATCH 是「内存页上的闩锁等待」，不是磁盘 IO 等待。它说明多个会话在抢同一个内存页 —— 典型的热点是 tempdb 的分配页。**\n\n## 先分清 PAGELATCH 和 PAGEIOLATCH\n\n| 等待类型 | 含义 | 指向 |\n|---|---|---|\n| **PAGELATCH_xx** | 等内存页的闩锁（页已在缓冲池） | **并发热点** |\n| **PAGEIOLATCH_xx** | 等页从磁盘读入缓冲池 | **磁盘 IO 慢** |\n\n名字只差三个字母，方向完全不同。题干里 CPU 不高、吞吐上不去、等的是 PAGELATCH —— 典型的闩锁热点。\n\n## 为什么是 tempdb 2:1:x\n\n`2:1:1` 的读法是「数据库 2（tempdb）: 文件 1 : 页 1」。tempdb 的前几页是全局分配位图：\n\n| 页 | 作用 |\n|---|---|\n| 2:1:1 | PFS（Page Free Space）—— 每页剩余空间 |\n| 2:1:2 | GAM（Global Allocation Map）—— 哪些区已被分配 |\n| 2:1:3 | SGAM（Shared GAM）—— 混合区 |\n\n**每次创建临时表、表变量、排序溢出、版本存储增长，都要更新这些页。** 高并发下所有会话都排队改同一页 → PAGELATCH_UP 堆积。\n\n```sql\n-- 定位具体是哪个页在争用\nSELECT session_id, wait_type, resource_description,\n       waiting_tasks_count, wait_time_ms\nFROM sys.dm_os_waiting_tasks\nWHERE wait_type LIKE 'PAGELATCH%';\n-- resource_description 形如 '2:1:1'\n```\n\n## 三级应对\n\n**① 增加 tempdb 数据文件数量**\n\n```sql\n-- 经验值：不超过 CPU 逻辑核数，且一般 ≤ 8\n-- 单文件大小一致，且开启自动增长（同样大小，避免比例填充）\nALTER DATABASE tempdb ADD FILE (\n  NAME = tempdev2, FILENAME = 'T:\\tempdb2.ndf', SIZE = 8GB, FILEGROWTH = 512MB);\n```\n\n多文件后分配页被分散到不同文件，热点自然缓解。\n\n**② 确认跟踪标志**\n\n```\nTF 1118：统一区分配（避免混合区争用 SGAM）\nTF 1117：所有文件等比例增长\n```\n\n⚠️ **SQL Server 2016+ 已内置 1118 的行为**，无需手动开；2016 之前需要。\n\n**③ 减少临时对象的创建频率**\n\n- 避免在存储过程里频繁 `CREATE TABLE #t`；\n- 表变量在大数据量下也会用 tempdb；\n- 排序/哈希溢出（`SORT WARNING`）会大量占用 —— 检查内存授予是否不足。\n\n## 其余三项为什么不对\n\n**内存不足** —— 内存不足会表现为 `PAGEIOLATCH`（页被挤出缓冲池，反复读盘）或 `RESOURCE_SEMAPHORE`（等内存授予），不是 PAGELATCH。\n\n**磁盘慢** —— 那是 `PAGEIOLATCH`。PAGELATCH 的页在内存里，跟磁盘速度无关。\n\n**重启清空 tempdb** —— 重启确实重建 tempdb，但热点是结构性问题，业务恢复后立刻复现。\n\n> ⚠️ 一句话：**PAGELATCH = 抢内存页，PAGEIOLATCH = 等磁盘页。** 前者加文件，后者加内存或换盘。",
+    "tags": [
+      "排查",
+      "tempdb",
+      "闩锁",
+      "并发"
+    ]
+  },
+  {
+    "id": 18508,
+    "type": "single",
+    "category": "SQL Server",
+    "difficulty": "中等",
+    "frequency": "高频",
+    "question": "业务报错「数据库的事务日志已满（错误 9002）」。正确的处置顺序是什么？",
+    "options": [
+      {
+        "key": "A",
+        "text": "直接收缩日志文件就能解决"
+      },
+      {
+        "key": "B",
+        "text": "删除日志文件重新创建"
+      },
+      {
+        "key": "C",
+        "text": "把恢复模式改成 SIMPLE 就一劳永逸了"
+      },
+      {
+        "key": "D",
+        "text": "先确认恢复模式与日志无法重用的原因（长事务、未做日志备份、复制/镜像未同步），再针对性处理；紧急时可扩容日志文件，最后补日志备份"
+      }
+    ],
+    "answer": [
+      "D"
+    ],
+    "explanation": "**9002 的本质是「日志无法截断重用」，而不是「日志文件太小」。只扩容不查原因，等于把问题往后推。**\n\n## 日志为什么不能重用\n\n日志是按「虚拟日志文件（VLF）」循环使用的，只有**日志备份完成**且**没有活动事务引用**的部分才能截断。所以卡住的原因通常是：\n\n| 原因 | 怎么查 |\n|---|---|\n| 完整恢复模式下**从不做日志备份** | 问运维 / 看备份历史 |\n| **长事务或未提交事务** | `sys.dm_tran_longest_transaction_running` |\n| **日志备份被阻塞** | 备份作业失败、磁盘满 |\n| 复制 / AlwaysOn / CDC 未同步 | `sys.dm_repl_articles`、AG 的 `log_send_queue_size` |\n| 数据库快照未释放 | `sys.databases` 的 `source_database_id` |\n\n```sql\n-- ① 恢复模式\nSELECT name, recovery_model_desc, log_reuse_wait_desc\nFROM sys.databases WHERE name = 'MyDB';\n\n-- log_reuse_wait_desc 直接告诉你为什么不能重用：\n--   NOTHING / CHECKPOINT / LOG_BACKUP / ACTIVE_TRANSACTION\n--   / REPLICATION / DATABASE_SNAPSHOT / AVAILABILITY_REPLICA ...\n```\n\n`log_reuse_wait_desc` 是这条排查链上最有价值的一个字段。\n\n```sql\n-- ② 最老的活动事务\nSELECT transaction_id, name, transaction_begin_time,\n       DATEDIFF(MINUTE, transaction_begin_time, GETDATE()) AS mins\nFROM sys.dm_tran_active_transactions at\nJOIN sys.dm_tran_session_transactions st ON st.transaction_id = at.transaction_id\nORDER BY transaction_begin_time;\n\n-- ③ 日志空间实际使用\nDBCC SQLPERF(LOGSPACE);\n```\n\n## 处置顺序\n\n**第一步：止血（让业务先能写）**\n\n```sql\n-- 紧急扩容（不是根治，但能立刻恢复写入）\nALTER DATABASE MyDB MODIFY FILE (\n  NAME = MyDB_log, SIZE = 32GB, FILEGROWTH = 1GB);\n```\n\n如果磁盘没空间：清理无关文件，或临时切到 SIMPLE（**仅当确认不需要时间点恢复**）。\n\n**第二步：解除阻塞**\n\n- 长事务 → 联系业务方提交或回滚；\n- 缺日志备份 → 立刻做一次日志备份；\n- 复制/AG 滞后 → 恢复链路。\n\n**第三步：确认可以收缩（可选）**\n\n```sql\n-- 先看日志里活动部分占多少，别盲目收缩\nDBCC LOGINFO;   -- Status=2 的是活动 VLF，不能截断\n\n-- 截断 + 收缩（会破坏 VLF 结构，之后要重新规划文件大小）\nBACKUP LOG MyDB TO DISK = 'NUL:';   -- 截断\nDBCC SHRINKFILE (MyDB_log, 8GB);\n```\n\n**第四步：防复发**\n\n- 日志文件按「够用一整天」预设大小，**不要依赖自动增长**；\n- 完整恢复模式必须有**定时日志备份**（通常 15~30 分钟一次）；\n- 监控日志使用率，80% 告警。\n\n## 其余三项的问题\n\n**直接收缩** —— 收缩只是把空闲空间还给操作系统，**不能解除「无法重用」的根因**。而且频繁收缩会产生大量小 VLF，反而拖慢日志操作。\n\n**改成 SIMPLE 一劳永逸** —— SIMPLE 模式下日志自动截断，确实不会再报 9002，但**代价是失去时间点恢复能力**。如果这是核心业务库，等于放弃了 PITR。\n\n**删除日志文件** —— 直接删除 `.ldf` 会让数据库变成「恢复挂起」状态，必须重建日志（且可能丢数据）。这是最危险的做法。\n\n> ⚠️ 一句话：**9002 先查 `log_reuse_wait_desc`，它直接告诉你日志卡在哪儿。** 扩容是止血，做备份和断长事务才是治本。",
+    "tags": [
+      "排查",
+      "事务日志",
+      "9002",
+      "恢复模式"
+    ]
+  },
+  {
+    "id": 18509,
+    "type": "single",
+    "category": "SQL Server",
+    "difficulty": "中等",
+    "frequency": "中频",
+    "question": "关于 SIMPLE 与 FULL 恢复模式下的备份链，下面哪个说法准确？",
+    "options": [
+      {
+        "key": "A",
+        "text": "SIMPLE 模式下可以随时做日志备份，只是恢复时选择少一些"
+      },
+      {
+        "key": "B",
+        "text": "SIMPLE 模式下日志自动截断、不支持日志备份，只能恢复到最近一次完整或差异备份；要支持时间点恢复必须切到 FULL，并从切换后做一次完整备份建立链"
+      },
+      {
+        "key": "C",
+        "text": "FULL 模式下日志会自动截断，不需要做日志备份"
+      },
+      {
+        "key": "D",
+        "text": "恢复模式只影响性能，不影响能恢复到哪个时间点"
+      }
+    ],
+    "answer": [
+      "B"
+    ],
+    "explanation": "**恢复模式决定的是「日志能不能用来做时间点恢复」，这是备份策略的地基。**\n\n## 三种模式对比\n\n| | SIMPLE | FULL | BULK_LOGGED |\n|---|---|---|---|\n| 日志自动截断 | ✅ 检查点后 | ❌ 需日志备份 | ❌ 需日志备份 |\n| 支持日志备份 | ❌ **不能** | ✅ | ✅ |\n| 时间点恢复 | ❌ | ✅ | ⚠️ 有限制 |\n| 日志空间增长 | 平稳 | 取决于备份频率 | 批量操作时较小 |\n| 适用 | 测试库、可从别处重建的库 | 生产核心库 | 大批量导入期间 |\n\n## SIMPLE 的边界\n\n```sql\n-- SIMPLE 下执行日志备份会直接报错\nBACKUP LOG MyDB TO DISK = 'D:\\b.trn';\n-- 消息 4208：当恢复模型为 SIMPLE 时，不支持 BACKUP LOG\n```\n\n所以 SIMPLE 库的恢复点 = **最近一次完整备份** 或 **最近一次差异备份**。中间的数据全靠重做业务补。\n\n## 从 SIMPLE 切到 FULL 的关键动作\n\n```sql\nALTER DATABASE MyDB SET RECOVERY FULL;\n-- ⚠️ 这一步之后日志会开始累积，但「日志链」还没建立\n\nBACKUP DATABASE MyDB TO DISK = 'D:\\MyDB_full.bak' WITH INIT;\n-- 必须做一次完整（或差异）备份，才能开始做日志备份\n\nBACKUP LOG MyDB TO DISK = 'D:\\MyDB_log.trn';\n```\n\n**顺序错了会怎样**：切 FULL 后直接做日志备份，会因为「没有完整备份作为日志链起点」而失败（错误 4214：不允许对尚不存在的文件进行日志备份）。\n\n## 一个常见的运维陷阱\n\n**做完大批量导入后切到 SIMPLE 再切回 FULL，但忘了补完整备份** → 日志链断了 → 之后所有日志备份都用不上 → 真出事时发现只能恢复到切换前。\n\n## FULL 模式必须配套的措施\n\n| 措施 | 原因 |\n|---|---|\n| 定时日志备份（15~30 分钟）| 不备就无限增长，早晚 9002 |\n| 定期完整备份 | 日志链的锚点 |\n| 定期做**恢复演练** | 备份文件存在 ≠ 能恢复 |\n| 监控日志增长率 | 异常增长说明有大事务 |\n\n## 其余三项为什么不对\n\n**SIMPLE 能做日志备份** —— 直接报 4208，做不到。\n\n**FULL 自动截断日志** —— 反了。FULL 模式下只有日志备份才截断，这正是「不做日志备份就会 9002」的根源。\n\n**恢复模式只影响性能** —— 恢复模式几乎不影响运行时性能，它影响的是**可恢复性**。\n\n> ⚠️ 一句话：**恢复模式不是性能开关，是「你能损失多少数据」的开关。** 切模式必须配一次完整备份，否则日志链是断的。",
+    "tags": [
+      "运维",
+      "备份恢复",
+      "恢复模式",
+      "日志链"
+    ]
+  },
+  {
+    "id": 18510,
+    "type": "single",
+    "category": "SQL Server",
+    "difficulty": "困难",
+    "frequency": "中频",
+    "question": "完整恢复模式下，只做「每周完整 + 每天差异」，不做日志备份。这个策略的致命缺陷是什么？",
+    "options": [
+      {
+        "key": "A",
+        "text": "日志无法截断会持续增长（早晚 9002），且最多只能恢复到最近一次差异备份的时间点，两次备份之间的数据全部丢失"
+      },
+      {
+        "key": "B",
+        "text": "没有任何缺陷，差异备份已经足够"
+      },
+      {
+        "key": "C",
+        "text": "差异备份会让完整备份失效"
+      },
+      {
+        "key": "D",
+        "text": "必须每天做完整备份才能保证日志截断"
+      }
+    ],
+    "answer": [
+      "A"
+    ],
+    "explanation": "**差异备份不会截断日志 —— 只有日志备份会。所以「全量 + 差异」这个看似完整的组合，在 FULL 模式下同时埋了「日志爆炸」和「RPO 过大」两颗雷。**\n\n## 缺陷一：日志无限增长\n\nFULL 模式下日志只有日志备份才截断。差异备份虽然会触发检查点，但**不改变日志可重用范围**：\n\n```\n周一 完整备份\n周二~周日 每天差异备份\n→ 日志从周一累积到现在，从不截断\n→ 一周后日志可能就是几百 GB\n→ 早晚撞 9002\n```\n\n用 `log_reuse_wait_desc` 会一直看到 `LOG_BACKUP`。\n\n## 缺陷二：RPO 可能长达 24 小时\n\n```\n周六 02:00 做完差异备份\n周六 18:00 数据库损坏\n→ 只能恢复到 02:00\n→ 中间 16 小时的数据全丢\n```\n\n这是比日志膨胀更致命的问题 —— **日志膨胀是可见的，RPO 超标是隐性的**，往往到真出事才发现。\n\n## 正确的策略\n\n| 备份类型 | 频率 | 作用 |\n|---|---|---|\n| 完整备份 | 每周（或每天，视库大小）| 日志链锚点 |\n| 差异备份 | 每天 | 缩短恢复时需要重放的日志量 |\n| **日志备份** | **15~30 分钟** | **截断日志 + 控制 RPO** |\n\n目标：\n\n```\nRPO（最多丢多少数据）≈ 日志备份间隔\nRTO（多久能恢复）≈ 完整备份还原 + 差异还原 + 日志重放\n```\n\n差异备份的价值在于**缩短 RTO**（恢复时少重放几千个日志文件），日志备份的价值在于**截断日志 + 控制 RPO**。两者不可互换。\n\n## 恢复时的顺序不能错\n\n```sql\n-- 1. 最近一次完整备份（NORECOVERY）\nRESTORE DATABASE MyDB FROM DISK='full.bak' WITH NORECOVERY;\n-- 2. 最近一次差异备份（NORECOVERY）\nRESTORE DATABASE MyDB FROM DISK='diff.bak' WITH NORECOVERY;\n-- 3. 差异之后的所有日志，按顺序（最后一个用 RECOVERY）\nRESTORE LOG MyDB FROM DISK='log1.trn' WITH NORECOVERY;\nRESTORE LOG MyDB FROM DISK='log2.trn' WITH RECOVERY;\n```\n\n⚠️ 日志必须**按 LSN 顺序、一个不缺**地重放。少一个就报 4305（日志链断裂），整条链作废。\n\n## 其余三项为什么不对\n\n**差异备份已足够** —— 差异备份的粒度是天级，RPO 24 小时，核心业务无法接受；而且不解决日志膨胀。\n\n**差异备份让完整备份失效** —— 不会。差异是基于最近一次完整备份的增量，完整备份仍是锚点。\n\n**必须每天完整备份才能截断** —— 完整备份在 FULL 模式下**也不截断日志**（只有日志备份会，因为完整备份需要考虑后续日志链的连续性）。这是常见误解。\n\n> ⚠️ 一句话：**完整备份保「基线」，差异备份省「恢复时间」，日志备份才「截断日志 + 保 RPO」。** 三者缺一不可。",
+    "tags": [
+      "运维",
+      "备份恢复",
+      "日志备份",
+      "RPO"
+    ]
+  },
+  {
+    "id": 18511,
+    "type": "single",
+    "category": "SQL Server",
+    "difficulty": "中等",
+    "frequency": "高频",
+    "question": "AlwaysOn 可用性组的「同步提交」与「异步提交」副本，主要区别和选型依据是什么？",
+    "options": [
+      {
+        "key": "A",
+        "text": "异步提交不会丢数据，只是延迟高"
+      },
+      {
+        "key": "B",
+        "text": "两者只影响备份位置，不影响主库性能"
+      },
+      {
+        "key": "C",
+        "text": "同步提交更快，因为它不需要写日志"
+      },
+      {
+        "key": "D",
+        "text": "同步提交会等备副本写入日志后才向客户端确认，无数据丢失但受网络延迟影响；异步提交不等待，性能好但可能丢数据。同机房用同步、异地用异步是常见搭配"
+      }
+    ],
+    "answer": [
+      "D"
+    ],
+    "explanation": "**同步与异步的唯一分界是「主库提交事务时，要不要等备副本确认」。这一条决定了数据安全和写延迟，两者不可兼得。**\n\n## 机理对比\n\n```\n同步提交：\n  主库写日志 → 发给备副本 → 等备副本写日志并回 ACK → 主库才向客户端返回成功\n  → 零数据丢失\n  → 但每次提交多一个「网络往返 + 备副本写盘」的延迟\n\n异步提交：\n  主库写日志 → 立即向客户端返回成功（日志稍后发给备副本）\n  → 性能与单机几乎一致\n  → 但主库故障时，尚未发送的日志丢失\n```\n\n## 选型依据\n\n| 部署形态 | 推荐模式 | 理由 |\n|---|---|---|\n| 同机房 / 同城低延迟 | 同步提交 | 延迟增加通常 < 1~2 ms，可接受 |\n| 跨城异地 | 异步提交 | 跨城 RTT 几毫秒到几十毫秒，同步会显著拉高写延迟 |\n| 需要自动故障转移 | **必须同步提交** | 异步副本不能自动 failover |\n| 只读报表副本 | 异步即可 | 允许略有延迟 |\n\n## 关键约束：自动故障转移的前提\n\n```\n自动故障转移（Automatic Failover）要求：\n① 副本为同步提交模式\n② 副本处于 SYNCHRONIZED 状态\n③ 可用性组配置了自动故障转移\n```\n\n所以「异地异步副本」不能自动接管 —— 必须人工 `FAILOVER`，且会丢数据。\n\n## 同步副本的隐性风险\n\n**同步副本故障会拖慢主库**：\n\n```\n主库提交 → 等同步备副本 ACK\n→ 备副本 IO 卡顿 / 网络闪断\n→ 主库等待，写入延迟飙升\n→ 严重时事务超时（默认会一直等）\n```\n\n⚠️ 所以同步副本的**性能和网络质量要求比主库更高**，不能把它当廉价冷备。可以设置 `session_timeout` 让失联副本被踢出同步集合，避免无限等待。\n\n## 查看状态\n\n```sql\n-- 各副本的同步状态与队列\nSELECT ag.name AS ag_name,\n       ar.replica_server_name,\n       ars.synchronization_state_desc,      -- SYNCHRONIZED / SYNCHRONIZING\n       ars.synchronization_health_desc,\n       ar.availability_mode_desc,           -- SYNCHRONOUS_COMMIT / ASYNCHRONOUS_COMMIT\n       drs.log_send_queue_size,\n       drs.redo_queue_size\nFROM sys.availability_groups ag\nJOIN sys.availability_replicas ar ON ar.group_id = ag.group_id\nJOIN sys.dm_hadr_availability_replica_states ars ON ars.replica_id = ar.replica_id\nLEFT JOIN sys.dm_hadr_database_replica_states drs ON drs.replica_id = ar.replica_id;\n```\n\n`log_send_queue_size` 大 = 日志传不过去（网络/带宽）；`redo_queue_size` 大 = 备副本重做跟不上（备副本 IO 弱）。\n\n## 其余三项为什么不对\n\n**同步更快** —— 反了。同步多了网络往返和备副本写盘，一定更慢。\n\n**异步不丢数据** —— 异步恰恰会丢。主库故障时，尚未传出的日志就是丢失量。\n\n**只影响备份位置** —— 影响的是**写延迟和故障时的数据丢失量**，是核心可用性参数。\n\n> ⚠️ 一句话：**同步 = 零丢失 + 等延迟；异步 = 低延迟 + 可能丢。** 距离决定用哪个，自动转移要求同步。",
+    "tags": [
+      "设计",
+      "AlwaysOn",
+      "高可用",
+      "同步提交"
+    ]
+  },
+  {
+    "id": 18512,
+    "type": "single",
+    "category": "SQL Server",
+    "difficulty": "中等",
+    "frequency": "高频",
+    "question": "收到错误 1205「事务被作为死锁牺牲品中止」。正确的处理方式是什么？",
+    "options": [
+      {
+        "key": "A",
+        "text": "立即重启 SQL Server 服务"
+      },
+      {
+        "key": "B",
+        "text": "死锁说明索引损坏，必须 DBCC CHECKDB"
+      },
+      {
+        "key": "C",
+        "text": "把隔离级别调到 SERIALIZABLE 可以避免死锁"
+      },
+      {
+        "key": "D",
+        "text": "死锁已被自动化解，需开启死锁跟踪或读 system_health 会话里的死锁图，找出两侧 SQL 的加锁顺序，通过统一访问顺序或缩短事务来消除"
+      }
+    ],
+    "answer": [
+      "D"
+    ],
+    "explanation": "**1205 不是「数据库挂了」，而是「你的事务被选中当牺牲品」。死锁已经被自动解开，你要做的是找出加锁顺序的冲突点。**\n\n## 死锁是怎么被处理的\n\n```\n事务 A 持有资源 1，等资源 2\n事务 B 持有资源 2，等资源 1\n        ↓\nSQL Server 的死锁监视器（约 5 秒周期）检测到环\n        ↓\n选「回滚代价较小」的一方作为牺牲品 → 回滚它的事务 → 抛 1205\n        ↓\n另一方继续执行\n```\n\n所以收到 1205 的会话是**被牺牲的一方**，另一方完全正常。\n\n## 去哪找死锁图（关键）\n\nSQL Server 默认把死锁图记进 `system_health` 扩展事件会话：\n\n```sql\n-- 从 system_health 里取出死锁报告\nSELECT CAST(t.target_data AS XML) AS deadlock_xml\nFROM sys.dm_xe_session_targets t\nJOIN sys.dm_xe_sessions s ON s.address = t.event_session_address\nWHERE s.name = 'system_health' AND t.target_name = 'ring_buffer';\n```\n\n死锁图里最有价值的是两段：\n\n```xml\n<process id=\"process1\">\n  <inputbuf>UPDATE Orders SET ... WHERE Id = 1</inputbuf>   <!-- 它在干什么 -->\n  <executionStack> ... </executionStack>\n</process>\n<resource-list>\n  <keylock hobtid=\"...\" mode=\"X\" />                        <!-- 它在等哪个资源 -->\n</resource-list>\n```\n\n对比两方的 `inputbuf` 和加锁对象，**加锁顺序不一致**几乎是标配答案。\n\n也可以开更详细的跟踪：\n\n```sql\n-- 开启死锁优先级/间隔设置\nEXEC sp_configure 'deadlock priority', 5;   -- 部分版本\n-- 或用扩展事件捕获 xml_deadlock_report\n```\n\n## 三种典型成因\n\n| 成因 | 例子 | 解法 |\n|---|---|---|\n| **访问顺序不一致**（最常见）| A 先更表1再更表2，B 反过来 | 统一顺序 |\n| 缺索引扩大锁范围 | 更新时扫全表，锁住不该锁的行 | 补索引 |\n| 事务过长夹外部调用 | 事务里调接口，持锁时间不可控 | 缩短事务 |\n| 书签查找 + 更新 | 更新走非聚集索引 → 回表加锁 | 覆盖索引减少回表 |\n\n## 应用侧的应对\n\n```csharp\n// 捕获 1205 后短暂退避重试\nfor (int i = 0; i < 3; i++) {\n  try { DoWork(); break; }\n  catch (SqlException ex) when (ex.Number == 1205) {\n    Thread.Sleep(50 * (i + 1));   // 退避，避免再次相撞\n  }\n}\n```\n\n也可以用 `SET DEADLOCK_PRIORITY LOW` 让某些低优先级会话更容易被牺牲，保护核心业务。\n\n## 其余三项为什么不对\n\n**重启服务** —— 死锁早被自动解开，重启只会中断所有业务，且问题立即复现。\n\n**改 SERIALIZABLE** —— 反了。SERIALIZABLE 加锁范围更大，死锁概率**上升**而不是下降。\n\n**DBCC CHECKDB** —— 死锁是并发逻辑问题，不是数据损坏。CHECKDB 查的是物理/逻辑一致性，与死锁无关。\n\n> ⚠️ 一句话：**1205 是应用逻辑问题，答案在死锁图里。** 绝大多数时候，问题出在「两边加锁顺序不一致」。",
+    "tags": [
+      "排查",
+      "死锁",
+      "1205",
+      "并发"
+    ]
+  },
+  {
+    "id": 18513,
+    "type": "single",
+    "category": "SQL Server",
+    "difficulty": "中等",
+    "frequency": "高频",
+    "question": "业务大面积卡顿，怀疑阻塞。用哪个查询能最快定位「谁阻塞了谁」？",
+    "options": [
+      {
+        "key": "A",
+        "text": "查 sys.databases 看数据库状态"
+      },
+      {
+        "key": "B",
+        "text": "看 Windows 事件查看器"
+      },
+      {
+        "key": "C",
+        "text": "查 sys.dm_exec_requests 的 blocking_session_id，配合 sys.dm_exec_sessions 与 sys.dm_exec_sql_text 拿到阻塞者的 SQL"
+      },
+      {
+        "key": "D",
+        "text": "查 sys.dm_os_wait_stats 的累计等待"
+      }
+    ],
+    "answer": [
+      "C"
+    ],
+    "explanation": "**阻塞排查看的是「当前这一刻谁在等谁」，`blocking_session_id` 就是那条现成的指针。累计等待统计（`dm_os_wait_stats`）只告诉你「历史上等得多」，不告诉你「现在谁堵着谁」。**\n\n## 一条查询看清阻塞链\n\n```sql\nSELECT r.session_id,\n       r.blocking_session_id,\n       r.wait_type,\n       r.wait_time / 1000.0        AS wait_sec,\n       r.status,\n       r.command,\n       DB_NAME(r.database_id)      AS db,\n       SUBSTRING(t.text, (r.statement_start_offset/2)+1,\n                 ((CASE r.statement_end_offset WHEN -1 THEN DATALENGTH(t.text)\n                   ELSE r.statement_end_offset END - r.statement_start_offset)/2)+1) AS running_sql,\n       s.login_name, s.host_name, s.program_name,\n       s.last_request_start_time\nFROM sys.dm_exec_requests r\nLEFT JOIN sys.dm_exec_sessions s ON s.session_id = r.session_id\nOUTER APPLY sys.dm_exec_sql_text(r.sql_handle) t\nWHERE r.blocking_session_id <> 0\nORDER BY r.wait_time DESC;\n```\n\n关键字段：\n\n| 字段 | 含义 |\n|---|---|\n| `blocking_session_id` | **阻塞者的 session_id** —— 顺着它往上追 |\n| `wait_type` | `LCK_M_X` / `LCK_M_S` 等锁等待类型 |\n| `wait_time` | 已经等了多久（毫秒）|\n| `last_request_start_time` | 阻塞者这条请求多久前开始的 |\n\n## 再看阻塞者本身在干什么\n\n```sql\n-- 阻塞者可能自己也在等别人（形成长链）\nSELECT r.session_id, r.blocking_session_id, r.wait_type,\n       r.status, r.command, r.cpu_time, r.total_elapsed_time/1000 AS elapsed_sec\nFROM sys.dm_exec_requests r\nWHERE r.session_id = <阻塞者id>;\n```\n\n如果它的 `status` 是 `sleeping` 而事务还开着 —— 典型症状：**应用拿了连接、开了事务、没提交就去做别的事**。\n\n## 找出最老的未提交事务\n\n```sql\nSELECT s.session_id, s.login_name, s.host_name, s.program_name,\n       at.transaction_begin_time,\n       DATEDIFF(SECOND, at.transaction_begin_time, GETDATE()) AS open_sec,\n       s.open_transaction_count\nFROM sys.dm_tran_active_transactions at\nJOIN sys.dm_tran_session_transactions st ON st.transaction_id = at.transaction_id\nJOIN sys.dm_exec_sessions s ON s.session_id = st.session_id\nORDER BY at.transaction_begin_time;\n```\n\n`open_sec` 是判断「是否事务泄漏」的核心指标：几秒是正常竞争，几小时就是代码 bug。\n\n## 一个便捷工具\n\n```sql\n-- 系统自带的阻塞报告（含锁资源细节）\nEXEC sp_who2 'active';\n-- 或\nEXEC sp_lock;\n```\n\n`sp_who2` 的 `BlkBy` 列就等价于 `blocking_session_id`，适合快速人工排查。\n\n## 其余三项为什么不对\n\n**查 sys.databases** —— 只看数据库状态（在线/恢复中），完全看不到阻塞。\n\n**查 dm_os_wait_stats** —— 这是**累计**等待统计，能看到「锁等待总量很大」，但看不到具体哪个会话阻塞了哪个。排查细节必须用 `dm_exec_requests`。\n\n**看事件查看器** —— SQL Server 的业务层阻塞不会进 Windows 事件日志（除非触发严重错误），方向错了。\n\n> ⚠️ 一句话：**阻塞排查从 `blocking_session_id` 开始，一路追到最老的未提交事务。** 别杀等待者，找那个「拿锁不干活」的。",
+    "tags": [
+      "排查",
+      "阻塞",
+      "锁",
+      "会话"
+    ]
+  },
+  {
+    "id": 18514,
+    "type": "single",
+    "category": "SQL Server",
+    "difficulty": "中等",
+    "frequency": "中频",
+    "question": "某聚集索引碎片率 45%，另一张超大表碎片率 8%。分别该用 REBUILD 还是 REORGANIZE，为什么？",
+    "options": [
+      {
+        "key": "A",
+        "text": "碎片率与性能无关，可以不处理"
+      },
+      {
+        "key": "B",
+        "text": "高碎片（如 >30%）用 REBUILD（离线/在线重建，彻底重整），低碎片（如 5%~30%）用 REORGANIZE（在线、可中断）；碎片率很低的超大表不必动，避免无意义的巨大开销"
+      },
+      {
+        "key": "C",
+        "text": "两者都用 REBUILD，碎片越低越要重建"
+      },
+      {
+        "key": "D",
+        "text": "两者都用 REORGANIZE，REBUILD 一定会锁表"
+      }
+    ],
+    "answer": [
+      "B"
+    ],
+    "explanation": "**判断标准有两个维度：碎片多高、表多大。碎片低的大表做 REBUILD 是「花几小时换 1% 的提升」，完全不划算。**\n\n## 两者机制差异\n\n| | REBUILD | REORGANIZE |\n|---|---|---|\n| 做法 | 重建整个索引（新结构替换旧结构）| 就地重整叶子层页顺序 |\n| 联机性 | 企业版可 `ONLINE=ON`；标准版离线锁表 | ✅ 始终在线，可随时中断 |\n| 事务 | 一个大事务（日志暴涨）| 多个小事务 |\n| 效果 | 彻底，碎片归零 | 有效，但可能残留少量 |\n| 统计信息 | ✅ 顺带更新（FULLSCAN）| ❌ 不更新 |\n| 开销 | 大（约等于索引大小）| 较小 |\n\n## 常用的决策阈值\n\n```\n碎片 > 30%          → REBUILD\n碎片 5% ~ 30%       → REORGANIZE\n碎片 < 5%           → 不处理\n\n但叠加表大小判断：\n超大表（如 > 50GB）碎片 10%  → 收益可能还不如维护窗口的代价，可以跳过\n小表（几千页）       → 碎片再高也无所谓，别浪费窗口\n```\n\n**真正决定要不要动的是「页密度」和「是否影响关键查询」**，碎片率只是代理指标。\n\n## 怎么查碎片\n\n```sql\nSELECT OBJECT_NAME(ips.object_id) AS table_name,\n       i.name AS index_name,\n       ips.index_type_desc,\n       ips.avg_fragmentation_in_percent AS frag_pct,\n       ips.page_count,\n       ips.avg_page_space_used_in_percent AS page_full_pct\nFROM sys.dm_db_index_physical_stats(\n       DB_ID(), NULL, NULL, NULL, 'SAMPLED') ips   -- SAMPLED 比 DETAILED 快得多\nJOIN sys.indexes i ON i.object_id = ips.object_id AND i.index_id = ips.index_id\nWHERE ips.page_count > 1000        -- 小表忽略\nORDER BY ips.avg_fragmentation_in_percent DESC;\n```\n\n⚠️ `page_count < 1000` 的索引，碎片率数字没有意义（几页的索引随便就 50%+）。\n\n## 执行\n\n```sql\n-- 高碎片：重建（企业版可在线）\nALTER INDEX IX_Orders_Status ON Orders REBUILD WITH (ONLINE = ON, SORT_IN_TEMPDB = ON);\n\n-- 中碎片：重整（在线、可中断）\nALTER INDEX IX_Orders_Status ON Orders REORGANIZE;\n```\n\n## 一个常被忽略的点\n\n**碎片不是性能问题的首选嫌疑**。顺序应该是：\n\n```\n① 执行计划对不对（统计信息、参数嗅探、隐式转换）\n② 索引设计对不对（缺索引、覆盖不全导致 Lookup）\n③ 最后才是碎片\n```\n\n绝大多数「慢查询」是前两项，把碎片当第一嫌疑往往白忙一场。\n\n## 其余三项为什么不对\n\n**都用 REBUILD** —— 低碎片的大表重建代价极高（可能几小时），收益微乎其微。\n\n**都必须 REORGANIZE** —— REBUILD 才彻底；企业版 `ONLINE=ON` 也不锁表。而且 REORGANIZE 不更新统计信息。\n\n**碎片与性能无关** —— 高碎片确实会增加预读失效和逻辑读，只是它通常不是主因。\n\n> ⚠️ 一句话：**碎片 >30% 重建，5~30% 重整，<5% 别动；超大表先算性价比。**",
+    "tags": [
+      "优化",
+      "索引",
+      "碎片",
+      "维护"
+    ]
+  },
+  {
+    "id": 18515,
+    "type": "single",
+    "category": "SQL Server",
+    "difficulty": "中等",
+    "frequency": "中频",
+    "question": "Query Store 主要解决什么问题？相对传统「查计划缓存」的优势在哪？",
+    "options": [
+      {
+        "key": "A",
+        "text": "它把历史执行计划、运行时统计和等待信息持久化下来，能对比「某个查询的计划何时变了、变慢多少」，并支持强制回退到已知良好计划；计划缓存只保留当前存在的计划，重启即清空"
+      },
+      {
+        "key": "B",
+        "text": "它会自动优化所有慢查询，不需要人工介入"
+      },
+      {
+        "key": "C",
+        "text": "它替代了备份和恢复功能"
+      },
+      {
+        "key": "D",
+        "text": "它只记录登录审计信息"
+      }
+    ],
+    "answer": [
+      "A"
+    ],
+    "explanation": "**Query Store 的价值是「把计划变化变成可追溯的历史」—— 计划缓存只有现在，没有过去；服务一重启，线索全没了。**\n\n## 计划缓存 vs Query Store\n\n| | 计划缓存（`dm_exec_query_stats`）| Query Store |\n|---|---|---|\n| 保存范围 | 当前缓存中的计划 | **持久化到数据库，跨重启** |\n| 历史 | ❌ 只有现在 | ✅ 按时间段聚合 |\n| 计划对比 | 需要手工处理 plan_handle | ✅ 图形化对比两个计划的差异 |\n| 强制计划 | ❌ 不能 | ✅ `sp_query_store_force_plan` |\n| 重启后 | 清空 | 保留 |\n| 空间 | 内存 | 磁盘（有配额，自动清理）|\n\n## 典型使用场景\n\n**① 「昨天还好，今天慢了」—— 找计划变化点**\n\n```sql\nSELECT q.query_id, p.plan_id,\n       p.avg_duration / 1000.0 AS avg_ms,\n       p.count_executions,\n       p.first_execution_time, p.last_execution_time\nFROM sys.query_store_query q\nJOIN sys.query_store_plan p ON p.query_id = q.query_id\nWHERE q.query_id = 42\nORDER BY p.first_execution_time;\n```\n\n如果同一个 `query_id` 出现多个 `plan_id`，且后者平均耗时暴涨 —— 计划漂移确诊。\n\n**② 强制回退到好计划**\n\n```sql\n-- 把历史上那个快的计划强制回去\nEXEC sp_query_store_force_plan @query_id = 42, @plan_id = 1;\n-- 取消强制\nEXEC sp_query_store_unforce_plan @query_id = 42, @plan_id = 1;\n```\n\n这是 Query Store 最实用的能力 —— **不用改代码就能让计划回退。**\n\n**③ 找回归最严重的查询**\n\n```sql\nSELECT q.query_id, qt.query_sql_text,\n       rs.avg_duration / 1000.0 AS avg_ms,\n       rs.count_executions\nFROM sys.query_store_query q\nJOIN sys.query_store_query_text qt ON qt.query_text_id = q.query_text_id\nJOIN sys.query_store_plan p ON p.query_id = q.query_id\nJOIN sys.query_store_runtime_stats rs ON rs.plan_id = p.plan_id\nORDER BY rs.avg_duration DESC;\n```\n\n## 开启与配置\n\n```sql\nALTER DATABASE MyDB SET QUERY_STORE = ON;\nALTER DATABASE MyDB SET QUERY_STORE (\n  OPERATION_MODE = READ_WRITE,\n  DATA_FLUSH_INTERVAL_SECONDS = 900,      -- 15 分钟落盘\n  INTERVAL_LENGTH_MINUTES = 60,           -- 统计粒度\n  MAX_STORAGE_SIZE_MB = 2048,             -- 配额\n  QUERY_CAPTURE_MODE = AUTO,              -- 只抓「有意义」的查询\n  SIZE_BASED_CLEANUP_MODE = AUTO\n);\n```\n\n⚠️ `QUERY_CAPTURE_MODE = AUTO` 会跳过极少执行的短查询，减少噪音。默认 ALL 会让存储增长很快。\n\n## 注意的坑\n\n| 坑 | 说明 |\n|---|---|\n| 存储满后自动清理 | 关键历史可能被清掉，重要时期可先导出 |\n| `AUTO` 模式漏抓 | 低频但关键的查询可能不被记录 |\n| 强制计划不是万能 | 数据结构变化太大时强制计划会失效 |\n| 老版本没有 | SQL Server 2016 起才有 |\n\n## 其余三项为什么不对\n\n**自动优化所有慢查询** —— Query Store 只记录、对比、支持强制计划，不做自动调优（2017+ 有「自动计划修正」但前提是你配置了，且它只处理「计划变差」这一种情况）。\n\n**替代备份恢复** —— 完全无关，Query Store 存的是查询统计元数据。\n\n**只记录登录审计** —— 那是 SQL Server Audit 的职责。\n\n> ⚠️ 一句话：**计划缓存告诉你「现在用什么计划」，Query Store 告诉你「计划什么时候变的」。** 排查性能回归，后者才是对的工具。",
+    "tags": [
+      "优化",
+      "Query Store",
+      "执行计划",
+      "回归"
+    ]
+  },
+  {
+    "id": 18516,
+    "type": "single",
+    "category": "SQL Server",
+    "difficulty": "中等",
+    "frequency": "中频",
+    "question": "服务器上「SQL Server 计划缓存」占用内存很大，且大量是「即席（Adhoc）计划」。最可能的原因与处理是什么？",
+    "options": [
+      {
+        "key": "A",
+        "text": "应用拼接 SQL 字符串（字面量不同导致无法复用计划），每次生成新计划填满缓存；可改为参数化查询，或开启「针对即席工作负荷优化」，并清理已有即席计划"
+      },
+      {
+        "key": "B",
+        "text": "计划缓存只有 1MB 上限，不可能占太多"
+      },
+      {
+        "key": "C",
+        "text": "计划缓存越大越好，不需要处理"
+      },
+      {
+        "key": "D",
+        "text": "必须把 max server memory 调到 90% 以上"
+      }
+    ],
+    "answer": [
+      "A"
+    ],
+    "explanation": "**即席计划膨胀是「SQL 用字面量拼接」的直接后果 —— 每个不同的字面量都是一个新 SQL，都要一份计划。这和 Oracle 里「不用绑定变量导致硬解析爆炸」是同一类问题。**\n\n## 机理\n\n```sql\n-- 每次调用的 SQL 文本都不一样\nSELECT * FROM Orders WHERE Id = 1001;\nSELECT * FROM Orders WHERE Id = 1002;\nSELECT * FROM Orders WHERE Id = 1003;\n\n-- → 三个不同文本 → 三份计划（默认情况下）\n-- → 一天十万次不同 ID → 十万份计划\n```\n\n每份计划大约几 KB，十万份就是几百 MB 到 GB 级，直接挤压缓冲池。\n\n## 怎么确认\n\n```sql\n-- 即席计划占比\nSELECT objtype,\n       COUNT(*)                                     AS plan_cnt,\n       SUM(CAST(size_in_bytes AS BIGINT)) / 1024 / 1024 AS total_mb,\n       SUM(usecounts)                               AS total_use\nFROM sys.dm_exec_cached_plans\nGROUP BY objtype\nORDER BY total_mb DESC;\n```\n\n如果 `Adhoc` 的 `plan_cnt` 占比极高、而 `total_use / plan_cnt` 接近 1（即每份计划只用一次），就是典型的即席膨胀。\n\n## 三级处理\n\n**① 服务端自动参数化（临时缓解）**\n\n```sql\n-- 针对即席工作负荷优化：重复出现的相同结构只保留一份计划骨架\nALTER DATABASE MyDB SET PARAMETERIZATION SIMPLE;\n-- 更激进：强制参数化（慎用，可能让某些查询计划变差）\nALTER DATABASE MyDB SET PARAMETERIZATION FORCED;\n```\n\n```sql\n-- 清理已有即席计划（会释放内存）\n-- ⚠️ 谨慎：会清掉所有即席计划，短期硬编译增加\nDBCC FREESYSTEMCACHE('SQL Plans');\n```\n\n**② 应用侧改参数化（治本）**\n\n```csharp\n// 错误：拼接字面量\nvar sql = $\"SELECT * FROM Orders WHERE Id = {id}\";\n\n// 正确：参数化\ncmd.CommandText = \"SELECT * FROM Orders WHERE Id = @Id\";\ncmd.Parameters.AddWithValue(\"@Id\", id);\n```\n\n**③ 优化即席工作负荷的配置**\n\n```sql\n-- 检查是否开启\nSELECT name, value_in_use FROM sys.configurations\nWHERE name = 'optimize for ad hoc workloads';\n\n-- 开启后，首次执行的即席计划只存一个「骨架」，第二次执行才存完整计划\nEXEC sp_configure 'optimize for ad hoc workloads', 1;\nRECONFIGURE;\n```\n\n这个选项对「只执行一次」的即席查询效果显著 —— 内存占用能降一个数量级。\n\n## 底线判断\n\n计划缓存本身不是坏事，**缓存的目的是复用**。问题只出在「计划数远大于可复用次数」时。所以看指标不看总量，看：\n\n```\n单份计划的平均使用次数 = SUM(usecounts) / COUNT(*)\n→ 接近 1 说明全是浪费，需要处理\n→ 明显大于 1 说明缓存有效，内存占用合理\n```\n\n## 其余三项为什么不对\n\n**越大越好不用处理** —— 计划缓存会挤压缓冲池，挤掉数据页，反而降低整体性能。\n\n**调高 max server memory** —— 那是给整个实例设上限，不解决「缓存里全是垃圾计划」的问题。\n\n**上限只有 1MB** —— 完全不对。计划缓存没有固定小上限，占几百 MB 甚至数 GB 都常见。\n\n> ⚠️ 一句话：**计划缓存的健康指标不是「占多少」，而是「每份计划被用了几次」。** 接近 1 就是浪费。",
+    "tags": [
+      "优化",
+      "计划缓存",
+      "参数化",
+      "内存"
+    ]
+  },
+  {
+    "id": 18517,
+    "type": "short",
+    "category": "SQL Server",
+    "difficulty": "困难",
+    "frequency": "中频",
+    "question": "MAXDOP 与 cost threshold for parallelism 分别控制什么？OLTP 库该怎么配？",
+    "answer": "**两个参数合起来决定「一条查询会不会并行、能开几个核」：`cost threshold for parallelism` 是闸门（够贵才并行），`MAXDOP` 是上限（最多几个核）。**\n\n## 各管什么\n\n| 参数 | 作用 | 默认值 |\n|---|---|---|\n| `cost threshold for parallelism` | 估算成本超过这个值才考虑并行 | **5**（非常低）|\n| `MAXDOP` | 单条查询最多用几个调度器 | 0（= 所有核）|\n\n```sql\n-- 查看\nEXEC sp_configure 'cost threshold for parallelism';\nEXEC sp_configure 'max degree of parallelism';\n```\n\n## 为什么默认值在现代硬件上是错的\n\n`cost threshold = 5` 是 1990 年代定下的 —— 那时的硬件跑一个成本 5 的查询确实很慢。**今天成本 5 的查询可能只要几毫秒**，却被判定「值得并行」，于是：\n\n```\n一个 3 毫秒的查询 → 起 8 个并行线程\n→ 线程创建 + 协调 + 汇总的开销 > 实际收益\n→ 单条变慢，且多个并发查询互相抢 CPU\n→ 表现为「CXPACKET 等待高、CPU 打满但吞吐上不去」\n```\n\n社区普遍建议把 `cost threshold` 提到 **25~50**。\n\n## MAXDOP 该设多少\n\n没有万能值，但有几条成熟经验：\n\n| 场景 | 建议 |\n|---|---|\n| **OLTP（高并发短查询）** | **MAXDOP = 2~4**，甚至 1（对短查询来说并行几乎无益）|\n| 数据仓库 / 报表 | 可以大（8、16），因为查询本身跑几分钟 |\n| 核数很多（>32）| 建议不超过 8，避免单个查询吃满整机 |\n| 存在 NUMA | 不要超过单 NUMA 节点的核数 |\n\n```sql\n-- OLTP 库的常见配置\nEXEC sp_configure 'cost threshold for parallelism', 50;\nEXEC sp_configure 'max degree of parallelism', 4;\nRECONFIGURE;\n```\n\n⚠️ `MAXDOP` 是**实例级**的，但可以按数据库或按查询覆盖：\n\n```sql\n-- 按数据库\nALTER DATABASE SCOPED CONFIGURATION SET MAXDOP = 2;\n\n-- 按查询（最细粒度）\nSELECT ... OPTION (MAXDOP 1);\n```\n\n## 典型症状对照\n\n| 症状 | 可能原因 | 处理 |\n|---|---|---|\n| CXPACKET 等待高 | 并行度过高 / 统计信息偏差导致误判 | 提高 cost threshold，检查统计信息 |\n| CPU 高但吞吐低 | 太多查询在并行 | 降 MAXDOP，提 cost threshold |\n| 大查询跑得慢 | MAXDOP 太低 | 针对报表库/特定查询放开 |\n| 单个查询吃满 CPU | MAXDOP = 0 | 设上限（如 8）|\n\n## 一个容易踩的坑\n\n**CXPACKET 本身不是问题**，它是并行执行的正常等待类型。真正要看的是：\n\n```sql\n-- 看是不是「等待发生在生产者侧」（说明数据分发不均衡）\nSELECT wait_type, waiting_tasks_count, wait_time_ms\nFROM sys.dm_os_wait_stats\nWHERE wait_type LIKE 'CXPACKET%' OR wait_type LIKE 'CXCONSUMER%';\n```\n\n如果 `CXPACKET` 高伴随 `SOS_SCHEDULER_YIELD` 高，通常是并行线程在抢 CPU —— 这时降并行度才有意义。\n\n## 补充：并行还有第三个闸门\n\n```sql\n-- 阈值（秒）：估算执行时间低于此值不考虑并行（2016 SP2+ / 2017+）\nEXEC sp_configure 'cost threshold for parallelism';   -- 成本口径（老）\n```\n\n新版本还有基于「预计执行时间」的判定，但主流实践仍然调 cost threshold。\n\n> ⚠️ 一句话：**OLTP 库把 cost threshold 提到 25~50、MAXDOP 压到 2~4，是收益最高的一次并行调优。** 核心认知：短查询并行是负收益。",
+    "tags": [
+      "优化",
+      "并行",
+      "MAXDOP",
+      "CXPACKET"
+    ]
+  },
+  {
+    "id": 18518,
+    "type": "single",
+    "category": "SQL Server",
+    "difficulty": "中等",
+    "frequency": "中频",
+    "question": "存储过程里要暂存几百行中间结果，用表变量还是临时表？关键区别是什么？",
+    "options": [
+      {
+        "key": "A",
+        "text": "两者完全等价，只是语法不同"
+      },
+      {
+        "key": "B",
+        "text": "临时表会锁住整个数据库，不能用"
+      },
+      {
+        "key": "C",
+        "text": "表变量总是更快，因为它完全在内存里"
+      },
+      {
+        "key": "D",
+        "text": "临时表有统计信息和索引，优化器能正确估算行数、可建索引；表变量默认无统计信息、按固定小行数估算（旧版本恒为 1 行），行数多时容易选错计划。少量行可用表变量，行数多或需参与 JOIN 用临时表"
+      }
+    ],
+    "answer": [
+      "D"
+    ],
+    "explanation": "**核心差异不是「内存 vs 磁盘」，而是「有没有统计信息」—— 这直接决定优化器能不能算对行数。**\n\n## 对比\n\n| | 表变量 `DECLARE @t TABLE` | 临时表 `CREATE TABLE #t` |\n|---|---|---|\n| 统计信息 | ❌ 默认没有 | ✅ 有 |\n| 行数估算 | 固定值（2012~2017 恒为 1 行；2019+ 有表变量延迟编译改善）| 按实际分布 |\n| 可建索引 | 只能建主键/唯一约束 | ✅ 可建任意索引 |\n| 事务 | 不参与外层事务回滚 | ✅ 参与 |\n| 作用域 | 当前批/过程 | 会话或过程 |\n| 编译时是否已知存在 | ✅ 编译期已知 | ❌ 编译期不存在（除非先建）|  \n| 适用行数 | 几十~几百行 | 上千行以上 |\n\n## 为什么「行数估算」是关键\n\n```sql\nDECLARE @ids TABLE (Id INT PRIMARY KEY);\nINSERT @ids SELECT Id FROM BigTable WHERE ...;   -- 实际插入 50000 行\n\n-- 优化器看到 @ids 没有统计信息 → 估算「1 行」\nSELECT o.* FROM Orders o JOIN @ids i ON i.Id = o.Id;\n-- → 认为只有 1 行匹配 → 选嵌套循环\n-- → 实际 50000 行 → 嵌套循环跑 50000 次 → 慢得离谱\n```\n\n换成临时表：\n\n```sql\nCREATE TABLE #ids (Id INT PRIMARY KEY);\nINSERT #ids SELECT Id FROM BigTable WHERE ...;\n-- 优化器能读到统计信息（或至少知道有 50000 行）\n-- → 选哈希连接 → 正常\n```\n\n## 表变量也不全是缺点\n\n| 优势 | 说明 |\n|---|---|\n| 无编译重编译开销 | 编译期已知存在，计划稳定 |\n| 不参与事务回滚 | 嵌套调用里更省日志 |\n| 作用域清晰 | 自动释放，不怕泄漏 |\n\n所以**小结果集用表变量反而更好**（几百行以内，估算误差影响不大，且省掉临时表的创建开销）。\n\n## 实践经验\n\n```sql\n-- ✅ 表变量：配置表、小枚举、循环里的小累积\nDECLARE @status TABLE (Code VARCHAR(10));\nINSERT @status VALUES ('A'), ('B'), ('C');\n\n-- ✅ 临时表：参与 JOIN 的中间结果、上千行、需要索引\nCREATE TABLE #result (Id INT PRIMARY KEY, Amount DECIMAL(18,2));\nCREATE INDEX IX_#result_Amount ON #result(Amount);\n\n-- ✅ 折中：表变量 + OPTION (RECOMPILE) 强制按实际行数编译（2019+ 更有效）\nSELECT ... FROM Orders o JOIN @ids i ON ... OPTION (RECOMPILE);\n```\n\n⚠️ SQL Server 2019 起有「表变量延迟编译」，会在首次实际使用时按真实行数编译，缓解了老问题。但**跨版本兼容的可靠做法仍是：行数不确定就用临时表**。\n\n## 其余三项为什么不对\n\n**表变量总是更快** —— 只在小数据量成立。数据一多，估算错误导致的计划问题远比创建开销严重。\n\n**完全等价** —— 统计信息、事务参与、索引能力都不同，怎么可能等价。\n\n**临时表锁整个库** —— 临时表在 tempdb 里，只锁自己那部分，不会锁库。\n\n> ⚠️ 一句话：**表变量的问题不是「慢」，是「优化器不知道它有多少行」。** 行数不确定，就用临时表。",
+    "tags": [
+      "原理",
+      "表变量",
+      "临时表",
+      "估算"
+    ]
+  },
+  {
+    "id": 18519,
+    "type": "single",
+    "category": "SQL Server",
+    "difficulty": "中等",
+    "frequency": "中频",
+    "question": "等待统计里 SOS_SCHEDULER_YIELD 排在最前面，说明什么？",
+    "options": [
+      {
+        "key": "A",
+        "text": "磁盘 IO 严重不足，需要换 SSD"
+      },
+      {
+        "key": "B",
+        "text": "CPU 调度压力大 —— 线程用完了自己的时间片主动让出，通常意味着 CPU 密集（大量编译、哈希、排序、或并行线程争抢），或存在 CPU 超载"
+      },
+      {
+        "key": "C",
+        "text": "网络延迟高"
+      },
+      {
+        "key": "D",
+        "text": "锁等待严重，需要调整隔离级别"
+      }
+    ],
+    "answer": [
+      "B"
+    ],
+    "explanation": "**SOS_SCHEDULER_YIELD 是「线程主动让出 CPU」的等待 —— 它不是坏事，但排第一就意味着 CPU 是瓶颈。**\n\n## 机理\n\nSQL Server 的调度是协作式的：每个线程每次运行最多 **4 毫秒**，到点必须主动让出（yield），排到队尾再等下一次。等待的时间就记在 `SOS_SCHEDULER_YIELD` 上。\n\n```\n线程 A 跑了 4ms → 主动让出 → 记 1 次 SOS_SCHEDULER_YIELD → 排队\n线程 B 跑了 4ms → 主动让出 → 记 1 次 → 排队\n...\n```\n\n所以这个等待**必然存在**，问题在于「量级」。\n\n## 怎么判断是不是真问题\n\n```sql\n-- 看是否有可运行但没 CPU 的线程（>0 说明 CPU 不够）\nSELECT COUNT(*) AS runnable_tasks\nFROM sys.dm_os_schedulers\nWHERE status = 'VISIBLE ONLINE' AND runnable_tasks_count > 0;\n\n-- 看整体信号等待（signal wait 占比高 = CPU 不足）\nSELECT wait_type, waiting_tasks_count, wait_time_ms, signal_wait_time_ms,\n       CAST(signal_wait_time_ms AS FLOAT) / NULLIF(wait_time_ms, 0) AS signal_pct\nFROM sys.dm_os_wait_stats\nWHERE waiting_tasks_count > 0 AND wait_time_ms > 0\nORDER BY wait_time_ms DESC;\n```\n\n**关键指标：`signal_wait_time_ms / wait_time_ms`（signal 占比）**\n\n| signal 占比 | 含义 |\n|---|---|\n| < 10% | 健康 |\n| 10% ~ 25% | 开始有 CPU 压力 |\n| > 25% | **CPU 明显不足** |\n\n## 常见的 CPU 消耗来源\n\n| 来源 | 特征 | 处理 |\n|---|---|---|\n| 编译 / 重编译 | `SQL Compilations/sec` 高 | 参数化、减少即席计划 |\n| 哈希/排序操作 | 内存授予不足导致溢出 | 加大内存或优化查询 |\n| 并行线程争抢 | 伴随 `CXPACKET` | 降 MAXDOP、提 cost threshold |\n| 函数/游标逐行处理 | CPU 高但逻辑读低 | 改集合操作 |\n| 隐式转换 | 每行都要转换 | 统一类型 |\n| 实际算力不足 | 所有等待里 CPU 类占主导 | 加核 / 拆库 / 优化查询 |\n\n## 排查顺序\n\n```\n① 确认 CPU 真的打满（看 runnable_tasks_count、signal 占比、任务管理器）\n② 找出吃 CPU 最多的查询\n③ 判断是「查询写法问题」还是「算力真的不够」\n```\n\n```sql\n-- 按总 CPU 排序的查询\nSELECT TOP 20\n       qs.total_worker_time / 1000000 AS total_cpu_sec,\n       qs.execution_count,\n       qs.total_worker_time / qs.execution_count / 1000 AS avg_cpu_ms,\n       SUBSTRING(t.text, 1, 200) AS sql_text\nFROM sys.dm_exec_query_stats qs\nCROSS APPLY sys.dm_exec_sql_text(qs.sql_handle) t\nORDER BY qs.total_worker_time DESC;\n```\n\n## 其余三项为什么不对\n\n**磁盘 IO 不足** —— 那是 `PAGEIOLATCH_xx`。SOS_SCHEDULER_YIELD 完全不涉及磁盘。\n\n**锁等待** —— 那是 `LCK_M_xx`。\n\n**网络延迟** —— SQL Server 内部等待统计里没有「网络等待」这一类；网络问题通常表现为客户端超时而不是这个等待类型。\n\n## 一个反向提醒\n\n**SOS_SCHEDULER_YIELD 排第一不等于要立刻加 CPU**。如果 signal 占比很低，说明 CPU 其实还有余量，只是线程数量多、轮流让出频繁 —— 这时优化查询（减少并行、减少编译）比加核更有效。\n\n> ⚠️ 一句话：**SOS_SCHEDULER_YIELD 排第一 = CPU 是热点，但要看 signal 占比才知道是「真的不够」还是「线程太多在空转」。**",
+    "tags": [
+      "排查",
+      "等待事件",
+      "CPU",
+      "调度"
+    ]
+  },
+  {
+    "id": 18520,
+    "type": "short",
+    "category": "SQL Server",
+    "difficulty": "中等",
+    "frequency": "高频",
+    "question": "聚集索引（clustered）和非聚集索引在存储结构与回表方式上有什么本质区别？",
+    "answer": "**聚集索引的叶子节点就是数据行本身；非聚集索引的叶子是「索引键 + 聚集键」，要拿聚集键再回表一次才能取到其余列。**\n\n## 存储结构对比\n\n| | 聚集索引 | 非聚集索引 |\n|---|---|---|\n| 每表数量 | **只能有 1 个** | 最多 999 个 |\n| 叶子节点存什么 | **完整的行数据** | 索引键 + 聚集键（或堆表的 RID） |\n| 是否需要回表 | ❌ 不需要（数据就在叶子上）|\n| 逻辑结构 | B 树，叶子即数据 | B 树，叶子是指针表 |\n| 表的物理顺序 | 由它决定 | 不影响 |\n\n## 一张图说清\n\n```\n聚集表 Orders（聚集键 OrderId）\n\n聚集索引叶子：\n  [OrderId=1 | Amount=100 | Status='PAID' | ...整行...]\n  [OrderId=2 | Amount=200 | Status='NEW'  | ...整行...]\n  → 行数据就在这儿\n\n非聚集索引 IX_Status 叶子：\n  [Status='NEW'  | OrderId=2]\n  [Status='PAID' | OrderId=1]\n  → 只有索引键 + 聚集键\n  → 要 Amount 就必须拿 OrderId 回聚集索引再找一次（Key Lookup）\n```\n\n## 三个直接推论\n\n**① 聚集索引查询天然「覆盖」**\n\n```sql\nSELECT * FROM Orders WHERE OrderId = 100;\n-- 聚集索引 Seek → 一步到位，不需要回表\n```\n\n**② 非聚集索引查非键列就要回表**\n\n```sql\nCREATE INDEX IX_Status ON Orders(Status);\nSELECT OrderId, Amount FROM Orders WHERE Status = 'PAID';\n-- OrderId 在索引里 ✓\n-- Amount 不在 → Key Lookup → 每行一次随机 IO\n```\n\n**③ 堆表（无聚集索引）的非聚集索引用 RID 回表**\n\n```\n堆表 → 叶子存 RID（文件:页:槽）→ RID Lookup\n聚集表 → 叶子存聚集键 → Key Lookup\n```\n\n## 为什么聚集索引不是「可有可无」\n\n即使你不显式建，只要有主键，SQL Server 默认就把主键做成聚集索引。它的价值在于：\n\n- **范围查询极快**：`WHERE OrderId BETWEEN 100 AND 200` 是连续页扫描；\n- **避免回表**：按聚集键查任何列都直接命中。\n\n## 选型建议\n\n| 场景 | 建议 |\n|---|---|\n| 有天然单列主键（自增 ID）| ✅ 用它做聚集索引 |\n| 主键是 GUID 且随机生成 | ⚠️ 考虑改用自增列做聚集键 |\n| 业务主键很宽（如长订单号）| ⚠️ 用自增列做聚集键，业务键建唯一非聚集索引 |\n| 表主要按某列范围查 | 可考虑把该列做聚集键（但需稳定）|\n\n> ⚠️ 一句话：**聚集索引 = 表本身；非聚集索引 = 指向表的目录。** 前者决定物理顺序，后者总要「按图索骥」回表。",
+    "tags": [
+      "原理",
+      "索引",
+      "聚集索引",
+      "存储结构"
+    ]
+  },
+  {
+    "id": 18521,
+    "type": "single",
+    "category": "SQL Server",
+    "difficulty": "中等",
+    "frequency": "高频",
+    "question": "日志里出现「I/O 请求超过 15 秒仍未完成」（错误 833），正确的处置方向是什么？",
+    "options": [
+      {
+        "key": "A",
+        "text": "这是存储层 IO 延迟过高的信号 —— 先查磁盘队列深度、IO 延迟、是否被虚拟化/存储阵列/备份任务拖慢，而不是调 SQL Server 参数"
+      },
+      {
+        "key": "B",
+        "text": "这是 SQL Server 自身的逻辑错误，重启实例即可"
+      },
+      {
+        "key": "C",
+        "text": "说明数据库文件损坏，必须立即 DBCC CHECKDB"
+      },
+      {
+        "key": "D",
+        "text": "把 max server memory 调大就能解决"
+      }
+    ],
+    "answer": [
+      "A"
+    ],
+    "explanation": "**833 是「IO 子系统响应不过来」的告警，它指向的是存储或虚拟化层，不是 SQL Server 配置。**\n\n## 这个错误的含义\n\n```\nSQL Server 发出一个读/写请求\n→ 15 秒过去了还没返回\n→ 记录 833 警告到 ERRORLOG\n\n消息：SQL Server has encountered 1 occurrence(s) of I/O requests\n      taking longer than 15 seconds to complete\n```\n\n15 秒对存储来说是**极其漫长**的 —— 正常的机械盘单次 IO 也就几毫秒。出现 833 说明存储层已经严重卡顿。\n\n## 为什么会这样\n\n| 原因 | 说明 |\n|---|---|\n| 存储阵列瓶颈 | 后端磁盘组 IOPS 打满 |\n| 虚拟化层排队 | 宿主机上其他虚机抢占存储 |\n| 备份/重建索引并发 | 大量顺序读抢占带宽 |\n| 网络存储（SAN/NAS）抖动 | 链路或交换机问题 |\n| 磁盘故障前兆 | 有坏道、需要重试 |\n| 杀毒软件扫描 | 实时扫描数据文件 |\n\n## 排查顺序\n\n**① 看 833 的分布**\n\n```sql\n-- ERRORLOG 里 833 的频率和涉及的数据库/文件\nEXEC sp_readerrorlog 0, 1, 'taking longer than 15 seconds';\n```\n\n如果集中在某个文件 → 指向具体磁盘或 LUN。\n\n**② 看当前 IO 压力**\n\n```sql\n-- 各数据文件的挂起 IO 与平均延迟\nSELECT DB_NAME(vfs.database_id) AS db,\n       mf.physical_name,\n       vfs.file_id,\n       vfs.num_of_reads, vfs.io_stall_read_ms / NULLIF(vfs.num_of_reads,0) AS avg_read_ms,\n       vfs.num_of_writes, vfs.io_stall_write_ms / NULLIF(vfs.num_of_writes,0) AS avg_write_ms,\n       vfs.io_stall AS total_stall_ms\nFROM sys.dm_io_virtual_file_stats(NULL, NULL) vfs\nJOIN sys.master_files mf ON mf.database_id = vfs.database_id AND mf.file_id = vfs.file_id\nORDER BY vfs.io_stall DESC;\n```\n\n判读经验：\n\n| 平均读写延迟 | 状态 |\n|---|---|\n| < 5 ms | 健康（SSD 应 < 1ms）|\n| 5 ~ 20 ms | 偏高 |\n| > 20 ms | **有问题** |\n| > 100 ms | 严重 |\n\n**③ 看是否有 IO 排队**\n\n```sql\nSELECT wait_type, waiting_tasks_count, wait_time_ms\nFROM sys.dm_os_wait_stats\nWHERE wait_type LIKE 'PAGEIOLATCH%'\nORDER BY wait_time_ms DESC;\n```\n\n`PAGEIOLATCH_SH/EX` 高 = 大量时间在等页从磁盘读入。\n\n**④ 系统层**\n\n- Windows 性能计数器：`PhysicalDisk\\Avg. Disk sec/Read`、`Current Disk Queue Length`；\n- 队列深度持续 > 2 × 主轴数 = IO 饱和。\n\n## 处理方向\n\n| 层面 | 措施 |\n|---|---|\n| 立刻 | 停掉并发的大备份/索引重建 |\n| 短期 | 检查存储链路、排除故障盘、清理杀毒扫描路径 |\n| 中期 | 数据/日志/临时库分离到不同物理盘 |\n| 长期 | 升级存储、加缓存、评估虚拟化资源争抢 |\n\n## 其余三项为什么不对\n\n**重启实例** —— 重启只是让 ERRORLOG 重新计数，存储问题分毫未变，而且重启后负载恢复立刻复现。\n\n**DBCC CHECKDB** —— 833 是**性能告警**，不是数据损坏。CHECKDB 查的是页一致性，与 IO 延迟无关（虽然长期 IO 问题最终可能导致损坏，但 833 本身不是损坏信号）。\n\n**调大内存** —— 内存能减少读盘次数，但 833 说明的是「已经发出的 IO 迟迟不返回」，这是存储层能力问题。\n\n> ⚠️ 一句话：**833 是存储层在喊救命，SQL Server 只是报警器。** 把报警器调小声（重启、改参数）不会让存储变快。",
+    "tags": [
+      "排查",
+      "IO",
+      "833",
+      "存储"
+    ]
+  },
+  {
+    "id": 18522,
+    "type": "single",
+    "category": "SQL Server",
+    "difficulty": "中等",
+    "frequency": "中频",
+    "question": "在一个高并发的订单表上，用 SELECT ... FOR UPDATE 之类的悲观锁思路（SQL Server 里对应 UPDLOCK/HOLDLOCK）要注意什么？",
+    "options": [
+      {
+        "key": "A",
+        "text": "UPDLOCK 和普通 SELECT 完全一样，没有区别"
+      },
+      {
+        "key": "B",
+        "text": "使用 UPDLOCK 后就不会再发生死锁"
+      },
+      {
+        "key": "C",
+        "text": "UPDLOCK 只在语句执行期间加锁，事务再长也不影响"
+      },
+      {
+        "key": "D",
+        "text": "UPDLOCK 会一直持有更新锁到事务结束，若事务里夹了慢操作（外部调用、大批量处理），会长期阻塞其他写入，必须尽量缩短事务"
+      }
+    ],
+    "answer": [
+      "D"
+    ],
+    "explanation": "**悲观锁的本质是「用持锁时间换一致性」。持锁时间由事务边界决定，所以事务有多长，阻塞就有多长。**\n\n## UPDLOCK / HOLDLOCK 各自的作用\n\n| 提示 | 加什么锁 | 释放时机 |\n|---|---|---|\n| `UPDLOCK` | 更新锁（U）—— 允许别人读，不允许别人改 | **事务结束** |\n| `HOLDLOCK` | 等价 `SERIALIZABLE`，范围锁 | 事务结束 |\n| `XLOCK` | 排他锁 | 事务结束 |\n| `ROWLOCK` | 粒度提示（行锁）| 视情况 |\n\n```sql\nBEGIN TRAN;\n-- 先占住这一行，防止并发修改，稍后再更新\nSELECT * FROM Orders WITH (UPDLOCK, ROWLOCK) WHERE OrderId = 100;\n\n-- ...业务处理（危险：时间不可控）...\n\nUPDATE Orders SET Status = 'PAID' WHERE OrderId = 100;\nCOMMIT;\n```\n\n关键点：**UPDLOCK 一直持有到 COMMIT/ROLLBACK**，不是语句结束就放。\n\n## 最危险的写法\n\n```csharp\nBEGIN TRAN;\nSELECT ... WITH (UPDLOCK);      // 锁住了\nvar result = CallExternalApi();  // ← 这里调 HTTP 接口，可能超时 30 秒\nUPDATE ...;\nCOMMIT;\n```\n\n这段时间里，其他会话对这个订单的任何更新都会**阻塞**，而且阻塞时间取决于外部接口 —— 完全不可控。高并发下会迅速堆积成连接池耗尽。\n\n## 正确做法\n\n**① 把事务压到最短**\n\n```csharp\n// 外部调用放在事务外\nvar result = CallExternalApi();\n\nBEGIN TRAN;\nSELECT ... WITH (UPDLOCK);\nif (result.Ok) UPDATE Orders SET Status='PAID' WHERE OrderId=100;\nCOMMIT;\n```\n\n**② 用 NOWAIT 快速失败而不是排队**\n\n```sql\nSELECT * FROM Orders WITH (UPDLOCK, ROWLOCK, NOWAIT) WHERE OrderId = 100;\n-- 抢不到锁立刻报 1222，而不是一直等\n```\n\n适合「抢到就做、抢不到就走另一条路」的幂等场景。\n\n**③ 设置锁超时**\n\n```sql\nSET LOCK_TIMEOUT 5000;   -- 5 秒后放弃，报 1222\n```\n\n**④ 考虑乐观并发**\n\n```sql\n-- 用版本号/时间戳代替持锁\nUPDATE Orders SET Status='PAID', Version = Version + 1\nWHERE OrderId = 100 AND Version = @oldVersion;\n-- 影响行数 = 0 说明被别人改过，重试或报冲突\n```\n\n绝大多数「用悲观锁」的场景，其实乐观并发更合适。\n\n## 其余三项为什么不对\n\n**只在语句期间加锁** —— 那是不加提示的普通 SELECT（共享锁读完即放）。UPDLOCK 明确持有到事务结束。\n\n**和普通 SELECT 一样** —— UPDLOCK 改变锁类型（S → U），会阻止并发更新。\n\n**不会死锁** —— 反了。悲观锁**增加**死锁概率，尤其是多个资源加锁顺序不一致时。\n\n> ⚠️ 一句话：**悲观锁的安全边界就是事务边界。** 事务里只要夹了任何「时间不可控」的操作，就会变成整个系统的阻塞源。",
+    "tags": [
+      "设计",
+      "锁",
+      "UPDLOCK",
+      "并发"
+    ]
+  },
+  {
+    "id": 18523,
+    "type": "short",
+    "category": "SQL Server",
+    "difficulty": "困难",
+    "frequency": "中频",
+    "question": "SQL Server 的内存分配里，max server memory 应该怎么设？设太大或太小分别有什么后果？",
+    "answer": "**`max server memory` 限制的是缓冲池等内部组件能用的内存，必须给操作系统留出余量；设得太满会让 OS 缺内存、换页，反而更慢；设得太小则缓冲池不足，读盘暴增。**\n\n## 两个参数的分工\n\n| 参数 | 作用 | 默认 |\n|---|---|---|\n| `min server memory` | 下限（缓冲池不会主动低于此值）| 0 |\n| `max server memory` | 上限（缓冲池不会超过此值）| 2147483647（无限制）|\n\n⚠️ 常见误解：`max server memory` **不是「SQL Server 总内存上限」**。它只管缓冲池（buffer pool）、计划缓存等主要组件，线程栈、CLR、扩展存储过程、链接服务器等**在它之外**。所以实际进程占用会略高于这个值。\n\n## 设太满（如 98%）\n\n```\nOS 只剩 2% 内存\n→ Windows 自身、驱动、备份程序、监控代理抢不到内存\n→ 触发换页（paging）\n→ 关键系统页被换到磁盘\n→ 整机响应变慢，SQL Server 也跟着慢\n```\n\nWindows 上尤其要注意：文件系统缓存（File System Cache）对读写数据文件很重要，被挤占会直接影响 IO 性能。\n\n## 设太小\n\n```\n缓冲池不够 → 页频繁被换出（PAGEIOLATCH 高）\n→ 每个查询都要读盘 → 逻辑读变物理读\n→ 性能断崖式下降\n```\n\n```sql\n-- 看缓冲池的实际压力\nSELECT COUNT(*) * 8 / 1024 AS buffer_pool_mb\nFROM sys.dm_os_buffer_descriptors;\n\n-- 看是否频繁换出（lazy writer 压力）\nSELECT wait_type, wait_time_ms FROM sys.dm_os_wait_stats\nWHERE wait_type = 'LAZYWRITER_SLEEP' OR wait_type LIKE 'PAGEIOLATCH%';\n```\n\n## 怎么算\n\n**单实例专用服务器（最常见）**\n\n```\n物理内存 ≤ 4 GB    → 留 1 GB 给 OS，其余给 SQL Server\n物理内存 4~16 GB  → 留 1~2 GB\n物理内存 > 16 GB   → 留 4~8 GB（大内存服务器留更多）\n\n经验公式：\n  max server memory = 物理内存 - OS 保留 - (其他实例/程序占用)\n```\n\n例如：64 GB 专用服务器，只有 SQL Server 一个实例 → 设 **56~58 GB**。\n\n**多实例共机**\n\n```\n可用 = 物理内存 - OS 保留\n每个实例上限 ≈ 可用 / 实例数（按业务重要性调整）\n一定要设，否则先启动的实例会吃掉所有内存\n```\n\n## 设置\n\n```sql\n-- 注意单位是 MB\nEXEC sp_configure 'show advanced options', 1;\nRECONFIGURE;\nEXEC sp_configure 'max server memory (MB)', 57344;   -- 56 GB\nRECONFIGURE;\n\n-- 生效是动态的：调小会逐步释放，调大会立即使用\nSELECT name, value_in_use FROM sys.configurations\nWHERE name LIKE '%server memory%';\n```\n\n## 一个重要细节：调小不会立刻释放\n\n调小 `max server memory` 后，SQL Server 会**逐步**释放内存（通过 lazy writer），可能需要几分钟到几十分钟。如果 OS 已经吃紧，别指望立刻缓解，可以考虑重启或手动 `DBCC DROPCLEANBUFFERS`（仅测试环境）。\n\n## 监控\n\n| 计数器 | 健康值 |\n|---|---|\n| `SQLServer:Buffer Manager\\Page life expectancy` | > 300 秒（理想 > 1000）|\n| `SQLServer:Memory Manager\\Target Server Memory (KB)` | 与 Total Server Memory 接近 = 已用满 |\n| `Memory\\Available MBytes` | 保持 > 1~2 GB |\n| `Paging File\\% Usage` | 低 |\n\n> ⚠️ 一句话：**max server memory 是「给 OS 留活路」的参数，不是越大越好。** 专用服务器留 10~15%，多实例必须显式分配。",
+    "tags": [
+      "运维",
+      "内存",
+      "max server memory",
+      "缓冲池"
+    ]
+  },
+  {
+    "id": 18524,
+    "type": "single",
+    "category": "SQL Server",
+    "difficulty": "中等",
+    "frequency": "中频",
+    "question": "分页查询用 OFFSET ... FETCH，翻到很后面的页时越来越慢。原因和改进方向是？",
+    "options": [
+      {
+        "key": "A",
+        "text": "OFFSET 越大，引擎仍要扫描并丢弃前面所有行，成本线性增长；可改用「键集分页」（记住上一页最后一个键值，用 WHERE key > @last 定位）"
+      },
+      {
+        "key": "B",
+        "text": "必须给所有列建索引才能解决"
+      },
+      {
+        "key": "C",
+        "text": "加大 max server memory 可以解决"
+      },
+      {
+        "key": "D",
+        "text": "OFFSET 分页本身是常数复杂度，慢是因为网络传输量大"
+      }
+    ],
+    "answer": [
+      "A"
+    ],
+    "explanation": "**`OFFSET n` 的语义就是「跳过前 n 行」，引擎必须真的把它们读出来再扔掉 —— 所以第 10000 页和第一页的成本完全不同。**\n\n## 为什么越翻越慢\n\n```sql\nSELECT * FROM Orders ORDER BY OrderId\nOFFSET 100000 ROWS FETCH NEXT 20 ROWS ONLY;\n```\n\n执行计划：索引扫描 → **读 100020 行** → 丢弃前 100000 行 → 返回 20 行。\n\n| 页码 | 需要读取的行数 |\n|---|---|\n| 第 1 页 | 20 |\n| 第 100 页 | 2000 |\n| 第 5000 页 | 100020 |\n| 第 50000 页 | 1000020 |\n\n**线性增长**，这就是「深分页」问题的根源。\n\n## 改法一：键集分页（推荐）\n\n```sql\n-- 第一页\nSELECT TOP 20 * FROM Orders ORDER BY OrderId;\n-- 记住最后一行 OrderId = 100020\n\n-- 下一页：直接从断点之后开始\nSELECT TOP 20 * FROM Orders\nWHERE OrderId > 100020\nORDER BY OrderId;\n```\n\n- ✅ 每次都是索引 Seek，**常数成本**，无论翻到多深；\n- ✅ 不受中间数据增删影响（不会跳行/重复）；\n- ❌ 不能直接跳页（无法「跳到第 5000 页」）。\n\n适合：无限滚动、移动端上拉加载（绝大多数现代 App 的形态）。\n\n## 改法二：如果必须支持跳页\n\n```sql\n-- 先只查主键（覆盖索引，成本低很多）\nWITH page AS (\n  SELECT OrderId FROM Orders\n  ORDER BY OrderId\n  OFFSET 100000 ROWS FETCH NEXT 20 ROWS ONLY\n)\nSELECT o.* FROM Orders o JOIN page p ON p.OrderId = o.OrderId\nORDER BY o.OrderId;\n```\n\n这样「跳过 10 万行」只发生在窄索引上（每行几字节），不回表取宽列，成本能降一个数量级。\n\n但**仍是线性扫描**，只是常数因子小了。真到几十万页还是慢。\n\n## 改法三：限制可翻页范围\n\n很多产品实际上不需要无限翻页：\n\n```\n「最多显示前 100 页」\n或「搜索条件必须收窄才能翻更多」\n```\n\n这是最务实的方案 —— 用户真的会翻到第 5000 页吗？\n\n## 其余三项为什么不对\n\n**常数复杂度** —— OFFSET 的语义决定了它必须跳过 n 行，不是常数。\n\n**网络传输量大** —— 每页只返回 20 行，网络量恒定。慢在服务端的扫描。\n\n**给所有列建索引** —— 加索引会让「扫描 10 万行」变快一点（覆盖索引），但不改变「要扫 10 万行」这个本质。而且给所有列建索引会让写入严重变慢。\n\n> ⚠️ 一句话：**OFFSET 是「数着走」，键集分页是「跳着走」。** 深分页没有银弹，能改键集就改键集。",
+    "tags": [
+      "优化",
+      "分页",
+      "OFFSET",
+      "索引"
+    ]
+  },
+  {
+    "id": 18525,
+    "type": "single",
+    "category": "SQL Server",
+    "difficulty": "中等",
+    "frequency": "中频",
+    "question": "TDE（透明数据加密）主要防什么、不防什么？",
+    "options": [
+      {
+        "key": "A",
+        "text": "TDE 防的是「数据文件和备份文件被拷走」这类物理介质泄露；不防有数据库权限的人查数据，也不防应用层泄露"
+      },
+      {
+        "key": "B",
+        "text": "TDE 会大幅降低所有查询性能，一般不推荐使用"
+      },
+      {
+        "key": "C",
+        "text": "TDE 只加密备份文件，不加密数据文件"
+      },
+      {
+        "key": "D",
+        "text": "TDE 能防止 DBA 查看任何数据，包括他自己查询"
+      }
+    ],
+    "answer": [
+      "A"
+    ],
+    "explanation": "**TDE 加密的是「静止数据（data at rest）」—— 磁盘上的页和备份文件。数据一旦读进内存就是明文，任何有权限的查询照常返回明文。**\n\n## TDE 的加密边界\n\n```\n磁盘上的 .mdf / .ldf / .bak   → 密文 ✅\n内存里的缓冲池              → 明文\n网络传输                    → 明文（需 TLS 额外加密）\n查询结果返回给客户端        → 明文\n```\n\n所以 TDE 的威胁模型非常明确：\n\n| 威胁 | TDE 有效吗 |\n|---|---|\n| 硬盘/备份磁带被偷 | ✅ 有效 |\n| 存储阵列退役处理不当 | ✅ 有效 |\n| 云上存储快照泄露 | ✅ 有效 |\n| DBA 用 SSMS 查表 | ❌ 无效（照常查）|\n| 应用漏洞导致数据泄露 | ❌ 无效 |\n| 网络中间人窃听 | ❌ 无效（需 TLS）|\n\n## 加密层次\n\n```\n服务主密钥（SMK）\n  └─ 证书（受 SMK 保护）\n       └─ 数据库加密密钥（DEK）\n            └─ 数据页 / 日志 / 备份\n```\n\n```sql\n-- 启用 TDE 的完整步骤\nUSE master;\nCREATE MASTER KEY ENCRYPTION BY PASSWORD = '强密码';\nCREATE CERTIFICATE MyTDECert WITH SUBJECT = 'TDE Cert';\nBACKUP CERTIFICATE MyTDECert TO FILE = 'D:\\tde.cer'\n  WITH PRIVATE KEY (FILE='D:\\tde.pvk', ENCRYPTION BY PASSWORD='另一个强密码');\n\nUSE MyDB;\nCREATE DATABASE ENCRYPTION KEY\n  WITH ALGORITHM = AES_256 ENCRYPTION BY SERVER CERTIFICATE MyTDECert;\nALTER DATABASE MyDB SET ENCRYPTION ON;\n```\n\n⚠️ **证书和私钥必须单独备份**。丢了证书 = 数据库和备份全部无法恢复，这是 TDE 最致命的风险点。\n\n## 性能影响\n\nTDE 在**页级别**加解密，是块加密（AES），现代 CPU 有 AES-NI 指令，开销通常：\n\n| 场景 | 影响 |\n|---|---|\n| CPU 有 AES-NI | 5%~10% |\n| 无 AES-NI（老 CPU）| 20%~30% |\n| 备份/还原 | 明显（全量加解密）|\n\n所以「大幅降低性能不推荐使用」是过时的说法 —— 现代硬件上代价可接受，尤其考虑到合规收益。\n\n## 应该用 TDE 的场景\n\n- 有 PCI-DSS / 等保 / GDPR 合规要求；\n- 云上部署，担心存储层泄露；\n- 备份文件需要外带或放对象存储。\n\n## 不该指望 TDE 的场景\n\n- 想限制 DBA 权限 → 用**列级加密**（Always Encrypted）或权限管控；\n- 想防应用泄露 → 那是应用层安全；\n- 想加密传输 → 用 TLS/证书。\n\n## 其余三项为什么不对\n\n**防 DBA 查看** —— TDE 对查询完全透明，DBA 连上去照常 `SELECT`。要防这个得用 Always Encrypted（密钥在客户端）。\n\n**大幅降低性能** —— 现代 AES-NI 硬件上开销有限，且是合规刚需。\n\n**只加密备份** —— 数据文件和日志同样加密，这正是它的价值。\n\n> ⚠️ 一句话：**TDE 挡的是「拿到文件的人」，不是「拿到账号的人」。** 它的核心风险不是性能，是证书别丢。",
+    "tags": [
+      "安全",
+      "TDE",
+      "加密",
+      "合规"
+    ]
+  },
+  {
+    "id": 18526,
+    "type": "single",
+    "category": "SQL Server",
+    "difficulty": "中等",
+    "frequency": "中频",
+    "question": "从 SQL Server 迁移到 MySQL 或 PostgreSQL 时，哪些地方最容易出问题？",
+    "options": [
+      {
+        "key": "A",
+        "text": "数据量大的话只能停机迁移，没有别的办法"
+      },
+      {
+        "key": "B",
+        "text": "差异集中在：字符串大小写敏感性/排序规则、隐式类型转换规则、NULL 与空串的处理、自增实现（IDENTITY vs AUTO_INCREMENT vs SERIAL/IDENTITY）、事务隔离默认级别与锁行为、日期时间精度与时区、以及存储过程/函数语言完全不同"
+      },
+      {
+        "key": "C",
+        "text": "主要是 SQL 语法关键字不同，改改语句就行"
+      },
+      {
+        "key": "D",
+        "text": "只要字符集都用 UTF-8，就不会有问题"
+      }
+    ],
+    "answer": [
+      "B"
+    ],
+    "explanation": "**语法差异是最容易发现也最容易改的；真正致命的是「语义差异」—— 同样的语句、同样的数据，结果不同，而且不报错。**\n\n## 六类高危差异\n\n**① 排序规则与大小写敏感**\n\n```sql\n-- SQL Server 默认排序规则通常不区分大小写\nSELECT * FROM Users WHERE Name = 'alice';   -- 能匹配到 'Alice'\n\n-- MySQL 默认 utf8mb4_general_ci 也不区分\n-- PostgreSQL 默认区分大小写！\nSELECT * FROM users WHERE name = 'alice';   -- 匹配不到 'Alice'\n-- 需要 ILIKE 或 lower(name) = lower('alice')\n```\n\n迁移后「查不到数据」却没有任何报错，是最难排查的一类。\n\n**② 隐式类型转换**\n\n```sql\n-- SQL Server：字符串与数字比较会隐式转换\nWHERE Code = 123          -- Code 是 varchar，能匹配 '123'\n\n-- PostgreSQL：严格类型，直接报错\n-- ERROR: operator does not exist: character varying = integer\n```\n\nPG 会直接拒绝，反而「安全」；MySQL 会做宽松转换但规则不同（如 `'abc' = 0` 为真）。\n\n**③ NULL 与空串**\n\n```sql\n-- Oracle 把 '' 当 NULL；SQL Server / MySQL / PG 区分\n-- SQL Server 里 '' = '' 但 NULL 不等于任何值\n-- 迁移时要检查所有 IS NULL 相关逻辑\n```\n\n另外 `NULL + 1 = NULL` 在各库一致，但 `COALESCE` / `ISNULL` / `IFNULL` 函数名不同。\n\n**④ 自增实现**\n\n| | 语法 | 特性 |\n|---|---|---|\n| SQL Server | `IDENTITY(1,1)` | 不能直接插入显式值（需 `SET IDENTITY_INSERT ON`）|\n| MySQL | `AUTO_INCREMENT` | 允许显式插入 |\n| PostgreSQL | `GENERATED ... AS IDENTITY` 或 `SERIAL` | 显式插入后序列**不会自动推进** → 后续冲突 |\n\n⚠️ PG 的序列不同步是最常见的迁移事故：导入历史数据（带 id）后，新插入立刻主键冲突。\n\n```sql\n-- 修复\nSELECT setval('users_id_seq', (SELECT MAX(id) FROM users));\n```\n\n**⑤ 隔离级别与锁**\n\n| | 默认隔离级别 | 特点 |\n|---|---|---|\n| SQL Server | READ COMMITTED（加锁）| 读会阻塞写 |\n| MySQL InnoDB | REPEATABLE READ | 有间隙锁，范围更新易死锁 |\n| PostgreSQL | READ COMMITTED（MVCC）| 读写不阻塞 |\n\n依赖 SQL Server 阻塞行为的业务逻辑（如「靠锁实现排队」）迁到 PG 会完全失效。\n\n**⑥ 日期时间**\n\n```sql\n-- SQL Server: DATETIME 精度 3.33ms，DATETIME2 可到 100ns\n-- MySQL: DATETIME 默认 0 精度（秒），需 DATETIME(6)\n-- PG: timestamp / timestamptz（后者带时区）\n\n-- 时区处理尤其危险：PG 的 timestamptz 会自动转 UTC 存储\n-- 若应用依赖「原样存取本地时间」，迁移后时间整体偏移\n```\n\n## 还有两类\n\n**存储过程 / 函数 / 触发器** —— T-SQL 与 PL/pgSQL、MySQL 存储过程是**完全不同的语言**，几乎要重写。\n\n**分页语法** —— `OFFSET...FETCH` / `LIMIT...OFFSET` / `LIMIT` 各异。\n\n## 迁移方法论\n\n```\n① 先做「语义差异清单」（上面六类），逐项评估影响面\n② 用真实数据跑「对拍」：同一批查询在新旧库执行，比对结果集\n③ 不要只看语法转换工具的输出 —— 工具只改语法，不改语义\n④ 灰度：先迁读、再迁写，或双写比对\n```\n\n## 其余三项为什么不对\n\n**只改语法** —— 语义差异不报错，只改语法会留下大量隐性 bug。\n\n**只能停机** —— 大库迁移确实难，但有双写、CDC 增量同步、蓝绿切换等方案，「只能停机」过于绝对。\n\n**UTF-8 就没事** —— 字符集只是第一层，排序规则、比较语义、时区都不在字符集范畴内。\n\n> ⚠️ 一句话：**迁移的坑不在语法，在语义。** 语法错误会报错，语义错误会静默出错 —— 后者才是事故来源。",
+    "tags": [
+      "选型",
+      "迁移",
+      "跨库差异",
+      "兼容性"
+    ]
+  },
+  {
+    "id": 18527,
+    "type": "single",
+    "category": "SQL Server",
+    "difficulty": "中等",
+    "frequency": "中频",
+    "question": "数据库出现「疑似内存泄漏」：缓冲池持续增长直到吃满 max server memory，业务变慢。该不该直接判定为泄漏？",
+    "options": [
+      {
+        "key": "A",
+        "text": "是泄漏，必须重启实例释放"
+      },
+      {
+        "key": "B",
+        "text": "必须每天定时重启实例来清理"
+      },
+      {
+        "key": "C",
+        "text": "缓冲池不该超过物理内存的 50%"
+      },
+      {
+        "key": "D",
+        "text": "不能直接判定 —— SQL Server 的设计就是「有多少用多少」填满缓冲池，属于正常行为；要判断是否真有问题，应看页生命周期（PLE）、PAGEIOLATCH 等待、以及是否有单次查询把大量数据读进缓存"
+      }
+    ],
+    "answer": [
+      "D"
+    ],
+    "explanation": "**「缓冲池吃满内存」是 SQL Server 的**设计目标**，不是缺陷 —— 空闲内存对数据库没有任何价值，全部用来缓存数据页才是最优。判断标准不是「用了多少」，而是「缓存有没有效果」。**\n\n## 为什么吃满是正常的\n\n```\n缓冲池的工作方式：\n  查询需要页 → 不在缓存 → 从磁盘读入 → 放进缓冲池\n  → 一直累积，直到达到 max server memory\n  → 达到上限后按 LRU 淘汰旧页\n\n这是「按需缓存」，不是「泄漏」。\n```\n\n真正的泄漏是「分配了但永远不再使用」。缓冲池的每一页都在提供服务。\n\n## 真正的判断指标\n\n**① 页生命周期（Page Life Expectancy, PLE）**\n\n```\nPLE = 一个页在缓冲池里平均停留的秒数\n\n> 300 秒    健康\n100~300 秒  有压力\n< 100 秒    明显不足\n< 30 秒     严重（可能每秒都在换页）\n```\n\n⚠️ PLE 在 NUMA 大内存机器上不太准（现代建议看 `Buffer Manager\\Page life expectancy` 配合 NUMA 节点分别看）。\n\n```sql\n-- 直接查\nSELECT object_name, counter_name, cntr_value\nFROM sys.dm_os_performance_counters\nWHERE counter_name = 'Page life expectancy';\n```\n\n**② 是否有换页压力**\n\n```sql\nSELECT wait_type, waiting_tasks_count, wait_time_ms\nFROM sys.dm_os_wait_stats\nWHERE wait_type LIKE 'PAGEIOLATCH%'\nORDER BY wait_time_ms DESC;\n```\n\n`PAGEIOLATCH` 高 + PLE 低 = 缓冲池确实不够（不是太多）。\n\n**③ 找出「谁把缓存吃光了」**\n\n```sql\n-- 按数据库统计缓存占用\nSELECT DB_NAME(database_id) AS db, COUNT(*) * 8 / 1024 AS mb\nFROM sys.dm_os_buffer_descriptors\nGROUP BY database_id\nORDER BY mb DESC;\n\n-- 找单次读入大量页的查询（可能是全表扫描）\nSELECT TOP 20\n       qs.total_logical_reads / qs.execution_count AS avg_reads,\n       qs.execution_count,\n       SUBSTRING(t.text, 1, 200)\nFROM sys.dm_exec_query_stats qs\nCROSS APPLY sys.dm_exec_sql_text(qs.sql_handle) t\nORDER BY qs.total_logical_reads DESC;\n```\n\n如果某个报表查询每次读几百万页 —— 它会把有用的缓存全挤出去（缓存污染），这才是「看起来像泄漏」的真相。\n\n## 真正像泄漏的两种情况\n\n| 现象 | 真因 |\n|---|---|\n| 缓冲池满 + PLE 高 | ✅ 正常，别动 |\n| 缓冲池满 + PLE 低 + 有巨量扫描 | 缓存污染，优化查询 |\n| 计划缓存持续增长不释放 | 即席计划膨胀（改参数化）|\n| `MEMORYCLERK_SQLBUFFERPOOL` 之外的内存增长 | 可能真是组件泄漏，打补丁 |\n\n```sql\n-- 按内存 clerk 分类看谁在涨\nSELECT type, SUM(pages_kb) / 1024 AS mb\nFROM sys.dm_os_memory_clerks\nGROUP BY type\nORDER BY mb DESC;\n```\n\n## 其余三项为什么不对\n\n**判定为泄漏并重启** —— 重启后缓冲池冷启动，短期反而更慢（所有查询都要读盘），且几小时后照样填满。\n\n**不该超过物理内存 50%** —— 没有这个规则。专用数据库服务器应该让缓冲池拿到 80~90%。\n\n**每天定时重启** —— 这是反模式。重启清空缓存、中断业务、延长恢复时间，没有任何好处。真正需要重启的场景极少（打补丁、改静态参数）。\n\n> ⚠️ 一句话：**缓冲池吃满是本事，不是病。** 判断标准是 PLE 和换页等待，不是「用了多少 GB」。",
+    "tags": [
+      "排查",
+      "内存",
+      "缓冲池",
+      "PLE"
+    ]
+  },
+  {
+    "id": 18528,
+    "type": "single",
+    "category": "SQL Server",
+    "difficulty": "困难",
+    "frequency": "中频",
+    "question": "AlwaysOn 可用性组里，主库写入正常但只读副本查询越来越慢，log_send_queue 和 redo_queue 都很大。分别说明什么？",
+    "options": [
+      {
+        "key": "A",
+        "text": "这两个队列只影响备份，不影响只读查询"
+      },
+      {
+        "key": "B",
+        "text": "log_send_queue 大 = 日志没能及时传到副本（网络带宽或主库日志生成过快）；redo_queue 大 = 日志到了但副本重做跟不上（副本 IO/CPU 不足）。两者要分开定位"
+      },
+      {
+        "key": "C",
+        "text": "redo_queue 大说明主库写得太慢"
+      },
+      {
+        "key": "D",
+        "text": "两个队列大都是网络问题，扩容带宽即可"
+      }
+    ],
+    "answer": [
+      "B"
+    ],
+    "explanation": "**两个队列卡在不同的环节：`log_send_queue` 是「传输」环节，`redo_queue` 是「应用」环节。混在一起看会误判。**\n\n## 数据流向\n\n```\n主库生成日志\n    ↓ ① 传输（log_send_queue 积压在这里）\n备副本收到并写入自己的日志文件（已硬化）\n    ↓ ② 重做（redo_queue 积压在这里）\n备副本把日志应用到数据页\n    ↓\n只读查询能看到最新数据\n```\n\n| 队列 | 卡在哪 | 常见原因 |\n|---|---|---|\n| `log_send_queue_size` | 主库 → 备副本的网络传输 | 带宽不足、网络抖动、主库日志暴增（大批量操作）|\n| `redo_queue_size` | 备副本应用日志 | 副本磁盘慢、CPU 不足、副本同时在跑重查询抢资源 |\n| `trivially_persisted` | — | 无 |\n\n## 查看\n\n```sql\nSELECT ag.name AS ag_name,\n       ar.replica_server_name,\n       DB_NAME(drs.database_id) AS db,\n       drs.log_send_queue_size      AS send_kb,\n       drs.log_send_rate            AS send_kb_s,\n       drs.redo_queue_size          AS redo_kb,\n       drs.redo_rate                AS redo_kb_s,\n       drs.last_commit_time,\n       ars.synchronization_state_desc,\n       ars.synchronization_health_desc\nFROM sys.dm_hadr_database_replica_states drs\nJOIN sys.availability_replicas ar ON ar.replica_id = drs.replica_id\nJOIN sys.availability_groups ag ON ag.group_id = ar.group_id\nJOIN sys.dm_hadr_availability_replica_states ars ON ars.replica_id = drs.replica_id;\n```\n\n## 怎么算「还要多久追上」\n\n```\n预估追平时间 ≈ redo_queue_size / redo_rate\n```\n\n例如 redo_queue 2 GB、redo_rate 10 MB/s → 约 200 秒。如果这个数字持续增长，说明**应用速度追不上产生速度**。\n\n## 定位与处理\n\n**log_send_queue 大**\n\n```sql\n-- 看主库日志生成速率是否暴涨\nSELECT database_id, DB_NAME(database_id) AS db,\n       log_bytes_per_sec\nFROM sys.dm_db_log_stats;   -- 或对比日志备份大小\n```\n\n| 原因 | 处理 |\n|---|---|\n| 网络带宽不足 | 升带宽 / 压缩（AG 支持日志压缩）|\n| 大批量操作 | 分批做，避免单事务几十 GB 日志 |\n| 索引重建 | 放到低峰期，或先在副本暂停 |\n\n**redo_queue 大**\n\n| 原因 | 处理 |\n|---|---|\n| 副本磁盘慢 | 换 SSD / 分离日志与数据盘 |\n| 副本 CPU 不足 | 加核 |\n| 副本在跑重查询抢资源 | 给只读查询设资源调控器（Resource Governor）限流 |\n| 单条大事务重做 | 拆小事务 |\n\n## 只读副本的额外注意\n\n副本上的长查询会**阻止日志截断**（redo 需要一致性）：\n\n```sql\n-- 副本上查最老的活动快照（会阻止 redo 前进）\nSELECT transaction_id, elapsed_time_seconds\nFROM sys.dm_tran_active_snapshot_database_transactions\nORDER BY elapsed_time_seconds DESC;\n```\n\n⚠️ 所以副本上的大报表查询不仅自己慢，还会让 `redo_queue` 持续增长 —— 这是「只读副本越用越慢」的常见死循环。\n\n对策：给报表查询设 `LOCK_TIMEOUT`，或用 Resource Governor 限制副本上的查询并发。\n\n## 其余三项为什么不对\n\n**都是网络问题** —— `redo_queue` 卡在副本本地资源（磁盘/CPU），与网络无关。\n\n**redo_queue 大说明主库写得慢** —— 反了。`redo_queue` 大说明主库写得太**快**（或副本应用太慢）。\n\n**只影响备份** —— 直接影响只读副本的数据新鲜度，这是 AG 只读路由的核心指标。\n\n> ⚠️ 一句话：**send_queue 看网络，redo_queue 看副本。** 前者升带宽，后者升副本配置或限流查询。",
+    "tags": [
+      "排查",
+      "AlwaysOn",
+      "redo_queue",
+      "只读副本"
+    ]
+  },
+  {
+    "id": 18529,
+    "type": "single",
+    "category": "SQL Server",
+    "difficulty": "中等",
+    "frequency": "中频",
+    "question": "一个事务里更新了 100 万行，日志暴涨、锁升级导致大面积阻塞。最合理的改造方向是？",
+    "options": [
+      {
+        "key": "A",
+        "text": "把隔离级别改成 SERIALIZABLE 减少锁冲突"
+      },
+      {
+        "key": "B",
+        "text": "分批提交（如每 5000 行一个事务），并考虑加 ROWLOCK 提示避免锁升级；同时确认是否有更高效的集合式写法"
+      },
+      {
+        "key": "C",
+        "text": "关闭事务日志记录"
+      },
+      {
+        "key": "D",
+        "text": "加大 tempdb 空间即可"
+      }
+    ],
+    "answer": [
+      "B"
+    ],
+    "explanation": "**百万行单事务的三个问题要分别对付：日志暴涨（分批）、锁升级（控制锁粒度）、阻塞时长（缩短单次事务时间）。**\n\n## 三个问题各自的成因\n\n**① 日志暴涨**\n\n```\n单个事务更新 100 万行\n→ 日志必须完整记录所有变更（不能截断，事务未提交）\n→ 日志可能几十 GB\n→ 可能撞 9002，也会拖慢日志写入\n```\n\n**② 锁升级**\n\n```\nSQL Server 在单个语句持有多于约 5000 个锁时，会把行锁/页锁「升级」为表锁\n→ 整张表被锁住\n→ 其他所有读写全部阻塞\n```\n\n```sql\n-- 查看锁升级情况\nSELECT OBJECT_NAME(p.object_id) AS table_name,\n       COUNT(*) AS lock_count,\n       resource_type\nFROM sys.dm_tran_locks l\nJOIN sys.partitions p ON p.hobt_id = l.resource_associated_entity_id\nWHERE l.resource_database_id = DB_ID()\nGROUP BY p.object_id, resource_type\nORDER BY lock_count DESC;\n```\n\n**③ 阻塞时长**\n\n事务持续多久，其他会话就等多久。100 万行的更新可能跑几分钟，期间业务全卡。\n\n## 改造方案\n\n**分批提交**\n\n```sql\nDECLARE @batch INT = 5000;\n\nWHILE 1 = 1\nBEGIN\n  UPDATE TOP (@batch) Orders\n  SET Status = 'ARCHIVED'\n  WHERE Status = 'OLD' AND Archived = 0;\n\n  IF @@ROWCOUNT < @batch BREAK;\n\n  -- 可选：短暂让出，避免长时间独占\n  WAITFOR DELAY '00:00:00.100';\nEND\n```\n\n效果：\n\n| | 单事务 100 万行 | 分批 5000 行 |\n|---|---|---|\n| 日志峰值 | 几十 GB | 每批几 MB，可截断 |\n| 阻塞时长 | 几分钟 | 每批几百毫秒 |\n| 锁升级 | 必然触发 | 大概率避免 |\n| 失败回滚 | 极慢 | 只回滚当前批 |\n\n**控制锁粒度**\n\n```sql\nUPDATE TOP (5000) Orders WITH (ROWLOCK)\nSET Status = 'ARCHIVED'\nWHERE ...;\n\n-- 或者在表级禁用锁升级（谨慎）\nALTER TABLE Orders SET (LOCK_ESCALATION = DISABLE);\n-- 或按分区升级（推荐）\nALTER TABLE Orders SET (LOCK_ESCALATION = AUTO);\n```\n\n⚠️ `LOCK_ESCALATION = DISABLE` 会让锁管理器持有海量细粒度锁，内存开销上升，谨慎使用。\n\n**检查能否用集合式写法替代逐行**\n\n很多时候百万行更新是因为写了游标：\n\n```sql\n-- 慢：逐行游标\nDECLARE cur CURSOR FOR SELECT Id FROM Orders WHERE ...;\n-- 每行一次 UPDATE → 100 万次往返\n\n-- 快：一条 UPDATE\nUPDATE Orders SET Status = 'ARCHIVED' WHERE ...;\n```\n\n但注意：**集合式一条 UPDATE 依然是单事务**，仍会日志暴涨 + 锁升级。所以「集合式」和「分批」要结合：用集合式写法，但配合 `TOP (n)` 循环控制批量。\n\n## 其余三项为什么不对\n\n**改 SERIALIZABLE** —— 反了，这是最严格的隔离级别，锁范围更大，阻塞更严重。\n\n**关闭日志记录** —— SQL Server 没有「关闭事务日志」这个选项。`BULK_LOGGED` 恢复模式能减少**部分批量操作**的日志，但普通 UPDATE 照样完整记录，且要求定期日志备份。\n\n**加大 tempdb** —— tempdb 与事务日志是不同的文件。大事务的日志在**数据库日志文件**里，不在 tempdb（除非涉及排序/哈希溢出）。\n\n> ⚠️ 一句话：**大事务的解法是「切小」，不是「加资源」。** 分批 + 缩事务 + 避免锁升级，三件事一起做。",
+    "tags": [
+      "优化",
+      "大事务",
+      "锁升级",
+      "日志"
+    ]
+  },
+  {
+    "id": 18530,
+    "type": "single",
+    "category": "SQL Server",
+    "difficulty": "中等",
+    "frequency": "中频",
+    "question": "某个查询在测试环境很快，生产环境很慢，两边数据量差异不大。最应该先排查什么？",
+    "options": [
+      {
+        "key": "A",
+        "text": "先对比两边实际执行计划（含并行度、内存授予、估算行数 vs 实际行数），以及统计信息更新时间、索引是否一致、实例级配置（MAXDOP、cost threshold、兼容级别）"
+      },
+      {
+        "key": "B",
+        "text": "肯定是生产服务器配置低，加内存就行"
+      },
+      {
+        "key": "C",
+        "text": "环境差异与性能无关，是随机波动"
+      },
+      {
+        "key": "D",
+        "text": "测试环境的数据库版本更新，所以更快"
+      }
+    ],
+    "answer": [
+      "A"
+    ],
+    "explanation": "**「同 SQL、同数据量、不同环境、性能差很多」的最常见原因是**执行计划不同**—— 而计划不同往往来自统计信息、兼容级别、实例配置或并发的差异。**\n\n## 一张对比清单\n\n| 维度 | 为什么会影响计划 |\n|---|---|\n| **数据库兼容级别** | 不同级别的优化器行为差异巨大（如 2014 与 2022 的新特性）|\n| **统计信息更新时间/采样率** | 估算行数是计划选择的核心输入 |\n| **索引差异** | 测试库少了某个索引 → 计划完全不同 |\n| **MAXDOP / cost threshold** | 决定是否并行、并行几个核 |\n| **实例内存** | 影响内存授予与缓存命中 |\n| **并发压力** | 阻塞、锁等待、CPU 争抢 |\n| **参数嗅探** | 首次编译的参数值不同 → 计划不同 |\n| **数据分布** | 数据量相同但分布可能不同（如热点集中）|\n\n## 关键动作一：抓真实执行计划对比\n\n```sql\n-- 在两边分别执行，保存 .sqlplan 文件后可视化对比\nSET STATISTICS PROFILE ON;   -- 实际执行计划（含实际行数）\n-- 或 SSMS 里「包含实际执行计划」(Ctrl+M)\n```\n\n重点看四个地方：\n\n```\n① 估算行数 vs 实际行数 —— 差 10 倍以上说明统计信息或参数嗅探有问题\n② 操作符类型 —— 嵌套循环 vs 哈希连接（计划形状不同）\n③ 并行度 —— 是否一边并行一边串行\n④ 内存授予 —— 是否有 SORT/HASH WARNING（溢出到 tempdb）\n```\n\n黄色感叹号警告是金矿：\n\n```\nType Convert        → 隐式转换\nColumns With No Statistics → 缺统计信息\nSort/Hash Warnings  → 内存授予不足\n```\n\n## 关键动作二：逐项比对配置\n\n```sql\n-- 兼容级别（最容易被忽略）\nSELECT name, compatibility_level FROM sys.databases WHERE name = 'MyDB';\n\n-- 实例级并行配置\nEXEC sp_configure 'max degree of parallelism';\nEXEC sp_configure 'cost threshold for parallelism';\n\n-- 统计信息最后更新时间\nSELECT OBJECT_NAME(s.object_id) AS table_name,\n       s.name AS stat_name,\n       sp.last_updated,\n       sp.rows, sp.rows_sampled,\n       sp.persisted_sample_percent\nFROM sys.stats s\nCROSS APPLY sys.dm_db_stats_properties(s.object_id, s.stats_id) sp\nWHERE OBJECT_NAME(s.object_id) = 'Orders';\n\n-- 索引清单对比\nSELECT i.name, i.type_desc, i.is_unique,\n       STRING_AGG(c.name, ',') WITHIN GROUP (ORDER BY ic.key_ordinal) AS cols\nFROM sys.indexes i\nJOIN sys.index_columns ic ON ic.object_id = i.object_id AND ic.index_id = i.index_id\nJOIN sys.columns c ON c.object_id = ic.object_id AND c.column_id = ic.column_id\nWHERE i.object_id = OBJECT_ID('Orders')\nGROUP BY i.name, i.type_desc, i.is_unique;\n```\n\n## 关键动作三：看是否被阻塞\n\n测试环境没人抢，生产环境可能一直在等锁：\n\n```sql\nSELECT r.session_id, r.blocking_session_id, r.wait_type, r.wait_time\nFROM sys.dm_exec_requests r\nWHERE r.session_id = @@SPID;\n```\n\n如果 `wait_type` 是 `LCK_M_xx` 或 `PAGEIOLATCH_xx`，那不是计划问题，是环境压力问题。\n\n## 兼容级别：最隐蔽的元凶\n\n```sql\n-- 从旧版本还原到新实例，兼容级别会保留旧值（如 100 = SQL 2008）\n-- 但测试环境是新建的库 → 用最新级别\n-- 结果：同一条 SQL，两边优化器行为完全不同\n\nSELECT name, compatibility_level FROM sys.databases;\n-- 检查是否一致\n```\n\n这是「测试快生产慢」的经典原因，尤其在做版本升级后。\n\n## 其余三项为什么不对\n\n**配置低就加内存** —— 可能，但没验证就加是碰运气。而且如果是计划问题，加内存毫无帮助。\n\n**随机波动** —— 「稳定复现的差异」不是波动。\n\n**测试环境版本更新** —— 版本相同时这条不成立；版本不同时，兼容级别才是要查的（而不是「更新就更快」）。\n\n> ⚠️ 一句话：**环境差异排查，先比执行计划，再比配置，最后才比硬件。** 计划差异 90% 来自统计信息、兼容级别和并行配置。",
+    "tags": [
+      "排查",
+      "执行计划",
+      "环境差异",
+      "统计信息"
+    ]
+  },
+  {
+    "id": 18531,
+    "type": "short",
+    "category": "SQL Server",
+    "difficulty": "中等",
+    "frequency": "中频",
+    "question": "什么时候不该用 SQL Server？请从成本、生态、场景三个角度说明它的局限。",
+    "answer": "**SQL Server 的优势在「Windows 生态 + 商业支持 + 一体化工具链」，劣势在「许可成本、跨平台成熟度、互联网高并发场景的社区实践」。选型要看这三点是否踩到你的痛点。**\n\n## 一、成本角度\n\n| 项 | 说明 |\n|---|---|\n| **License 收费** | 企业版按核授权，2 核包约 1.5 万美元起，且要叠加 CAL 或 Server+CAL 模式 |\n| 高可用需企业版 | AlwaysOn 可用性组是**企业版功能**，标准版只能用基本可用性组（单库、无只读路由）|\n| 只读副本要授权 | 每个副本都需要 License |\n| 云上溢价 | RDS for SQL Server 通常比同规格 MySQL/PG 贵 2~3 倍 |\n\n**结论**：预算敏感、实例多、横向扩展需求大的场景，开源库（PostgreSQL / MySQL）成本优势显著。\n\n## 二、生态与跨平台\n\n| 维度 | 现状 |\n|---|---|\n| Linux 支持 | 2017 起有，但功能与 Windows 版有差异（部分功能缺失）|\n| 容器化 | 可以跑，但生产实践远不如 PG/MySQL 成熟 |\n| 云原生 | 主流云厂商都支持，但托管深度不如 RDS MySQL/PG |\n| 社区 | 商业产品，社区规模和开源库不在一个量级 |\n| 运维工具链 | SSMS 很强大，但绑定 Windows（Azure Data Studio 跨平台但功能弱）|\n| DBA 招聘 | 相比 MySQL/PG，人才池较小且成本更高 |\n\n**结论**：互联网公司、以 Linux 为主的团队、需要大量自动化运维的场景，SQL Server 的生态摩擦更明显。\n\n## 三、场景局限\n\n**① 超大规模写入 / 分库分表**\n\n```\nSQL Server 的横向扩展方案：\n  - 分区表（单实例内）\n  - 可用性组（读扩展）\n  - 分片需要应用层或第三方中间件\n\n对比 MySQL/PG：\n  - 有 ShardingSphere、Citus、Vitess 等成熟中间件\n  - 互联网公司有大量现成实践\n```\n\n**② 大数据 / 分析型场景**\n\nOLAP 有专门的列存产品（ClickHouse、Doris、Snowflake），SQL Server 的列存索引（CCI）虽强，但在 PB 级分析场景不是主流选择。\n\n**③ 需要特定扩展能力**\n\n```\nPostgreSQL：自定义类型、丰富扩展（PostGIS、pgvector、TimescaleDB）\nMySQL：成熟的主从复制生态、大量云托管方案\nSQL Server：扩展能力相对封闭\n```\n\n**④ 成本极高的超高并发**\n\n单实例垂直扩展有上限，横向扩展方案成本高。互联网「低成本堆机器」的玩法不适用。\n\n## 反过来说：什么时候该用\n\n| 场景 | 理由 |\n|---|---|\n| 已有 Windows / .NET 技术栈 | 无缝集成、工具链统一 |\n| 需要商业支持与 SLA | 微软原厂支持，出问题有人兜底 |\n| 企业内网系统（ERP/CRM）| 生态成熟，ISV 软件常默认支持 |\n| 需要成熟 BI 工具链 | SSRS / SSAS / Power BI 一体化 |\n| 合规要求「商业数据库」 | 某些行业采购规范 |\n| 中等规模、预算充足 | 运维省心，DBA 门槛相对低 |\n\n## 选型的务实建议\n\n```\n① 先看团队技能栈 —— 用什么熟悉就用什么，迁移成本常被低估\n② 再看成本模型 —— License 是持续性支出，不是一次性\n③ 再看扩展需求 —— 是否需要分片、是否需要超大规模分析\n④ 最后看生态 —— 是否有现成的托管服务、中间件、人才\n```\n\n⚠️ 最常见的错误是「用 MySQL 的思维买 SQL Server」或反过来 —— 两者的成本结构和运维模型完全不同，选型时要按各自的最优实践来设计，而不是照搬。\n\n> ⚠️ 一句话：**SQL Server 卖的是「省心」，开源库卖的是「自由 + 成本」。** 团队规模小、愿意投入运维，开源更划算；要商业兜底、技术栈在微软生态，SQL Server 更合适。",
+    "tags": [
+      "选型",
+      "适用边界",
+      "成本权衡",
+      "技术选型"
+    ]
+  },
+  {
+    "id": 18532,
+    "type": "single",
+    "category": "SQL Server",
+    "difficulty": "中等",
+    "frequency": "中频",
+    "question": "SQL Server 里用什么手段能在不重启实例的情况下，快速定位「过去一小时哪条 SQL 最耗 CPU」？",
+    "options": [
+      {
+        "key": "A",
+        "text": "只能开 Profiler 全程抓，没有别的办法"
+      },
+      {
+        "key": "B",
+        "text": "必须重启实例才能重置统计"
+      },
+      {
+        "key": "C",
+        "text": "用 sys.dm_exec_query_stats 按 total_worker_time 排序（配合 dm_exec_sql_text 拿语句），或用 Query Store 按时间窗口聚合；两者都无需重启，且开销远低于 Profiler"
+      },
+      {
+        "key": "D",
+        "text": "只能看 Windows 任务管理器的 CPU 占用"
+      }
+    ],
+    "answer": [
+      "C"
+    ],
+    "explanation": "**DMV 是「无侵入」的排查入口 —— 数据一直在内存里累积，你不查它就没有额外开销。Profiler 则是对每条语句都挂钩子，生产环境代价很大。**\n\n## 方案一：查询统计 DMV\n\n```sql\nSELECT TOP 20\n       qs.total_worker_time / 1000000.0      AS total_cpu_sec,\n       qs.execution_count,\n       qs.total_worker_time / qs.execution_count / 1000.0 AS avg_cpu_ms,\n       qs.total_logical_reads / qs.execution_count AS avg_reads,\n       qs.total_elapsed_time / qs.execution_count / 1000.0 AS avg_elapsed_ms,\n       qs.last_execution_time,\n       SUBSTRING(t.text,\n                 (qs.statement_start_offset/2)+1,\n                 ((CASE qs.statement_end_offset WHEN -1 THEN DATALENGTH(t.text)\n                   ELSE qs.statement_end_offset END - qs.statement_start_offset)/2)+1) AS sql_text,\n       DB_NAME(t.dbid) AS db\nFROM sys.dm_exec_query_stats qs\nCROSS APPLY sys.dm_exec_sql_text(qs.sql_handle) t\nORDER BY qs.total_worker_time DESC;\n```\n\n关键字段：\n\n| 字段 | 含义 |\n|---|---|\n| `total_worker_time` | 累计 CPU 时间（微秒）|\n| `execution_count` | 执行次数 |\n| `total_worker_time / execution_count` | **单次平均 CPU** —— 区分「单次很贵」还是「次数太多」|\n| `total_logical_reads` | 累计逻辑读 —— 找 IO 大户 |\n| `last_execution_time` | 最后一次执行时间 |\n\n⚠️ 重要局限：**DMV 只统计当前缓存中的计划**。如果计划被挤出缓存、或实例重启，统计就清零了。而且它是「自计划进入缓存以来」的累计值，不是「过去一小时」。\n\n## 方案二：Query Store（真正的时间窗口）\n\n```sql\n-- 过去一小时，按总 CPU 排序\nSELECT TOP 20\n       q.query_id,\n       qt.query_sql_text,\n       SUM(rs.avg_cpu_time * rs.count_executions) / 1000.0 AS cpu_ms,\n       SUM(rs.count_executions) AS execs,\n       SUM(rs.avg_duration * rs.count_executions) / 1000.0 AS total_ms\nFROM sys.query_store_query q\nJOIN sys.query_store_query_text qt ON qt.query_text_id = q.query_text_id\nJOIN sys.query_store_plan p ON p.query_id = q.query_id\nJOIN sys.query_store_runtime_stats rs ON rs.plan_id = p.plan_id\nJOIN sys.query_store_runtime_stats_interval rsi ON rsi.runtime_stats_interval_id = rs.runtime_stats_interval_id\nWHERE rsi.start_time >= DATEADD(HOUR, -1, GETUTCDATE())\nGROUP BY q.query_id, qt.query_sql_text\nORDER BY cpu_ms DESC;\n```\n\nQuery Store 的优势：\n\n- ✅ 持久化，重启不清空；\n- ✅ 有**时间维度**，能精确到「过去一小时」；\n- ✅ 能对比不同计划的性能差异；\n- ✅ 能强制回退到好计划。\n\n## 方案三：轻量级的实时抓取\n\n如果需要「正在跑的语句」，用 `dm_exec_requests`：\n\n```sql\nSELECT r.session_id, r.status, r.command,\n       r.cpu_time, r.total_elapsed_time / 1000 AS elapsed_sec,\n       r.logical_reads, r.wait_type,\n       SUBSTRING(t.text, (r.statement_start_offset/2)+1, 200) AS running_sql\nFROM sys.dm_exec_requests r\nCROSS APPLY sys.dm_exec_sql_text(r.sql_handle) t\nWHERE r.session_id <> @@SPID\nORDER BY r.cpu_time DESC;\n```\n\n## 为什么不首选 Profiler\n\n| | DMV / Query Store | Profiler / 扩展事件 |\n|---|---|---|\n| 开销 | 几乎为零（数据本来就有）|\n| 生产安全 | ✅ | 事件多时明显影响性能 |\n| 历史 | DMV 只有缓存期；QS 有完整历史 | 取决于抓取时长 |\n| 使用 | 写 SQL 查 | 图形界面 / 会话配置 |\n\nProfiler **已弃用**，官方推荐扩展事件（Extended Events）。真要抓实时事件，用 XE 且**只订阅必要事件、加过滤条件**。\n\n## 其余三项为什么不对\n\n**只能 Profiler** —— DMV 和 Query Store 都是标准手段，且更轻量。\n\n**必须重启** —— 完全不需要。DMV 一直可用；`DBCC FREEPROCCACHE` 能清计划缓存但也无需重启。\n\n**只能看任务管理器** —— 那只能看到「SQL Server 占了多少 CPU」，看不到是哪条 SQL。\n\n> ⚠️ 一句话：**要「现在的快照」用 DMV，要「历史的时间窗口」用 Query Store。** Profiler 是最后手段。",
+    "tags": [
+      "排查",
+      "性能",
+      "DMV",
+      "Query Store"
+    ]
+  },
+  {
+    "id": 18533,
+    "type": "single",
+    "category": "SQL Server",
+    "difficulty": "困难",
+    "frequency": "中频",
+    "question": "启用 READ_COMMITTED_SNAPSHOT 后，某些原本正常的 UPDATE 开始报 3960（更新冲突）。可能的原因？",
+    "options": [
+      {
+        "key": "A",
+        "text": "如果会话显式设成了 SNAPSHOT 隔离级别（而不只是数据库开了 RCSI），更新时若目标行已被其他事务改过，会检测到冲突并抛 3960；需要应用侧做冲突重试，或改用 RCSI 的语句级语义（不检测冲突）"
+      },
+      {
+        "key": "B",
+        "text": "加大 tempdb 容量即可消除"
+      },
+      {
+        "key": "C",
+        "text": "不可能是 RCSI 引起的，3960 只在 SNAPSHOT 隔离级别下出现"
+      },
+      {
+        "key": "D",
+        "text": "必须关闭 RCSI 才能解决"
+      }
+    ],
+    "answer": [
+      "A"
+    ],
+    "explanation": "**3960 是「乐观并发冲突」—— 只在 SNAPSHOT 隔离级别下检测。开了 RCSI 不等于会话在用 SNAPSHOT，但如果应用把隔离级别设成了 SNAPSHOT，就会遇到。**\n\n## RCSI 与 SNAPSHOT 的关键差异\n\n| | RCSI | SNAPSHOT |\n|---|---|---|\n| 一致性范围 | **语句级** | **事务级** |\n| 更新冲突检测 | ❌ 不检测 | ✅ 检测，报 3960 |\n| 开启方式 | `READ_COMMITTED_SNAPSHOT ON` | `ALLOW_SNAPSHOT_ISOLATION ON` + 会话 `SET TRANSACTION ISOLATION LEVEL SNAPSHOT` |\n| 典型用途 | 消除读写阻塞 | 长事务一致性读 + 乐观并发 |\n\n⚠️ 两个开关是**独立的**：\n\n```sql\n-- 只开 RCSI：READ COMMITTED 的读不加锁\nALTER DATABASE MyDB SET READ_COMMITTED_SNAPSHOT ON;\n\n-- 开 SNAPSHOT 支持：允许会话使用 SNAPSHOT 隔离级别\nALTER DATABASE MyDB SET ALLOW_SNAPSHOT_ISOLATION ON;\n```\n\n## 3960 是怎么产生的\n\n```\n事务 A（SNAPSHOT 隔离级别）：\n  BEGIN TRAN\n  SELECT * FROM Orders WHERE Id = 100;   -- 看到版本 V1\n  -- 事务 B 更新了这行并提交 → 行版本变成 V2\n  UPDATE Orders SET Status='PAID' WHERE Id = 100;\n  → SQL Server 检查：我基于 V1 读的，现在已是 V2\n  → 无法判断怎么合并 → 报 3960，事务回滚\n```\n\n消息：\n\n```\n快照隔离事务与另一事务冲突，后者在数据库中更新了已修改的行。\n（错误 3960）\n```\n\n## 为什么 RCSI 不会报 3960\n\nRCSI 下，每条语句读的是「语句开始时的快照」，但**更新时用的是当前最新数据，直接覆盖**（last-write-wins）。所以不会有版本冲突检测，也就没有 3960 —— 代价是**丢失更新**可能发生。\n\n```sql\n-- RCSI 下的经典丢失更新\nBEGIN TRAN;                              -- 默认 READ COMMITTED + 数据库开了 RCSI\nSELECT Balance FROM Accounts WHERE Id=1; -- 读到 100\n-- 另一个事务把它改成 200 并提交\nUPDATE Accounts SET Balance = 100 - 50 WHERE Id=1;  -- 直接覆盖，不报错\nCOMMIT;\n-- 结果：Balance = 50，另一事务的 200 被覆盖 → 丢失更新\n```\n\n## 处理办法\n\n**① 应用侧重试（SNAPSHOT 隔离级别下的标准做法）**\n\n```csharp\nfor (int retry = 0; retry < 3; retry++)\n{\n    try\n    {\n        using var tx = conn.BeginTransaction(IsolationLevel.Snapshot);\n        // ...业务逻辑...\n        tx.Commit();\n        break;\n    }\n    catch (SqlException ex) when (ex.Number == 3960)\n    {\n        Thread.Sleep(50 * (retry + 1));\n    }\n}\n```\n\n**② 改用 RCSI 语义**\n\n如果业务不需要「事务级一致性」，只是想去掉读写阻塞 → **只开 RCSI，不要把会话设成 SNAPSHOT**。\n\n**③ 需要精确控制时用显式锁或版本号**\n\n```sql\n-- 乐观并发（推荐）\nUPDATE Orders SET Status='PAID', Version = Version+1\nWHERE Id=100 AND Version = @expectedVersion;\n-- @@ROWCOUNT = 0 → 有人改过，按业务处理\n```\n\n## 其余三项为什么不对\n\n**3960 只在 SNAPSHOT 下出现，与 RCSI 无关** —— 前半句对（3960 确实是 SNAPSHOT 特有），但结论错：应用可能正是因为「数据库开了 RCSI」而误以为可以用 SNAPSHOT，或者两个开关一起开时把会话级别搞混了。\n\n**必须关闭 RCSI** —— 不需要。RCSI 本身不产生 3960；关掉 RCSI 反而恢复了读写阻塞。\n\n**加大 tempdb** —— tempdb 空间与版本冲突检测无关。空间不足会报别的错（如 3959「版本存储已满」）。\n\n> ⚠️ 一句话：**RCSI 管「读不加锁」，SNAPSHOT 管「事务级一致性 + 冲突检测」。** 看到 3960，先确认会话隔离级别是不是 SNAPSHOT。",
+    "tags": [
+      "排查",
+      "RCSI",
+      "3960",
+      "隔离级别"
+    ]
+  },
+  {
+    "id": 18534,
+    "type": "single",
+    "category": "SQL Server",
+    "difficulty": "中等",
+    "frequency": "中频",
+    "question": "数据库要迁到新服务器，停机窗口只有 30 分钟，库有 2TB。可行的方案是？",
+    "options": [
+      {
+        "key": "A",
+        "text": "提前做完整备份并还原到新库（NORECOVERY），再持续还原后续日志备份缩短差距；切换窗口内只需还原最后的日志尾部并切应用，停机时间可压到分钟级"
+      },
+      {
+        "key": "B",
+        "text": "只能申请更长停机窗口，没有别的办法"
+      },
+      {
+        "key": "C",
+        "text": "用 SELECT INTO 把数据导到新库"
+      },
+      {
+        "key": "D",
+        "text": "直接拷贝 mdf/ldf 文件，速度快"
+      }
+    ],
+    "answer": [
+      "A"
+    ],
+    "explanation": "**核心思路是「把大块时间挪出窗口」—— 全量还原提前做完，窗口内只处理增量。这就是日志传送（log shipping）式迁移。**\n\n## 为什么不能直接备份还原\n\n```\n2TB 库的完整备份：约 2~6 小时（取决于存储）\n还原：约 1~3 小时\n合计远超 30 分钟窗口\n```\n\n## 正确方案：预还原 + 增量追平\n\n```\nT-3 天：完整备份 → 还原到新库 WITH NORECOVERY（库处于「正在还原」状态，不可访问）\nT-2 天起：每 15 分钟做日志备份 → 还原到新库 WITH NORECOVERY\n切换窗口（30 分钟）：\n  ① 停应用（停写入）\n  ② 做最后一次日志备份（尾部日志，WITH NORECOVERY）\n  ③ 还原最后的日志 WITH RECOVERY（库上线）\n  ④ 切换连接串 / DNS\n  ⑤ 启动应用\n```\n\n窗口内实际耗时 = 最后一次日志还原（几分钟）+ 切应用（几分钟）。\n\n## 具体命令\n\n```sql\n-- ① 完整备份还原（NORECOVERY = 保持可继续还原日志）\nRESTORE DATABASE MyDB FROM DISK = 'D:\\full.bak'\n  WITH NORECOVERY, REPLACE,\n       MOVE 'MyDB'     TO 'E:\\data\\MyDB.mdf',\n       MOVE 'MyDB_log' TO 'F:\\log\\MyDB_log.ldf';\n\n-- ② 反复还原日志（每次都用 NORECOVERY，除最后一次）\nRESTORE LOG MyDB FROM DISK = 'D:\\log_20261221_1200.trn' WITH NORECOVERY;\n\n-- ③ 切换窗口：尾部日志（备份当前还没备份的日志）\nBACKUP LOG MyDB TO DISK = 'D:\\log_tail.trn' WITH NORECOVERY;\n\n-- ④ 还原尾部日志并上线\nRESTORE LOG MyDB FROM DISK = 'D:\\log_tail.trn' WITH RECOVERY;\n```\n\n⚠️ 前提：源库必须是 **FULL 恢复模式**，且日志链不能断（不能中间切 SIMPLE）。\n\n## 其他可选方案\n\n| 方案 | 适用 | 特点 |\n|---|---|---|\n| **日志传送**（上面这个）| ✅ 2TB / 30 分钟窗口 | 成熟、可控、无需额外授权 |\n| **AlwaysOn 预建副本** | 有企业版 | 切换最快（秒级），但配置复杂 |\n| **数据库镜像** | 已弃用 | 不推荐新项目 |\n| **存储层复制**（SAN 快照）| 同厂商存储 | 极快，但依赖存储能力 |\n| **第三方工具**（如 Redgate、Quest）| 跨异构 | 有图形化，但需采购 |\n\n## 关键风险点\n\n| 风险 | 应对 |\n|---|---|\n| 日志链断（有人切了 SIMPLE）| 提前确认恢复模式，禁止改动 |\n| 还原时磁盘空间不足 | 提前核对数据/日志/临时库容量 |\n| 登录名/作业/链接服务器没迁 | 单独脚本迁移（`sp_help_revlogin`）|\n| 权限、证书、密钥 | TDE 证书、主密钥必须单独备份 |\n| 应用连接串散落各处 | 提前梳理清单 |\n| 切换后回滚 | 保留源库只读一段时间，确认无误再下线 |\n\n## 校验清单（切换后立刻做）\n\n```sql\n-- ① 数据一致性\nDBCC CHECKDB(MyDB) WITH NO_INFOMSGS;\n\n-- ② 对象数量对比\nSELECT type_desc, COUNT(*) FROM sys.objects WHERE is_ms_shipped = 0 GROUP BY type_desc;\n\n-- ③ 作业、链接服务器、登录名\nSELECT name, enabled FROM msdb.dbo.sysjobs;\nSELECT name FROM sys.servers WHERE is_linked = 1;\n\n-- ④ 用户与权限\nSELECT name, type_desc FROM sys.database_principals WHERE type IN ('S','U','G');\n```\n\n## 其余三项为什么不对\n\n**只能延长窗口** —— 不是。预还原 + 增量追平是标准做法，2TB 也能压到分钟级窗口。\n\n**直接拷贝 mdf/ldf** —— 必须先 `DETACH`（库离线），拷 2TB 文件同样耗时数小时，且**无法增量**。文件拷贝期间源库不可用，反而需要更长窗口。\n\n**SELECT INTO 导数据** —— 只能导表数据，丢失索引、约束、触发器、存储过程、权限、作业。而且 2TB 用 SELECT 导出极慢。\n\n> ⚠️ 一句话：**大库迁移的关键是「把全量挪出窗口」，窗口内只做增量。** 日志链不断，是这套方案成立的前提。",
+    "tags": [
+      "设计",
+      "迁移",
+      "备份恢复",
+      "日志传送"
+    ]
+  },
+  {
+    "id": 18535,
+    "type": "short",
+    "category": "SQL Server",
+    "difficulty": "中等",
+    "frequency": "中频",
+    "question": "sp_who2 和 sys.dm_exec_requests 各适合什么场景？为什么现代排查更推荐 DMV？",
+    "answer": "**`sp_who2` 是给「人眼快速扫一眼」的报表式输出，`sys.dm_exec_requests` 是给「精确查询 + 可编程」的原始数据源。前者方便，后者能过滤、能关联、能自动化。**\n\n## sp_who2 的特点\n\n```sql\nEXEC sp_who2 'active';   -- 或 sp_who2\n```\n\n输出是固定表格：\n\n```\nSPID | Status | Login | HostName | BlkBy | DBName | Command | CPUTime | DiskIO | ...\n```\n\n| 优点 | 缺点 |\n|---|---|\n| ✅ 一行一条，人眼友好 | ❌ 不能 WHERE 过滤 |\n| ✅ 有 `BlkBy` 列直接看阻塞 | ❌ 不能 JOIN 拿 SQL 文本 |\n| ✅ 老版本就有，兼容性好 | ❌ 是存储过程输出，无法嵌套在查询里 |\n| ✅ 记得住 | ❌ 字段有限（没有 wait_type、logical_reads）|\n\n⚠️ 关键限制：`sp_who2` 的输出是**结果集**，你不能写 `SELECT * FROM sp_who2 WHERE ...`。要过滤得先插临时表，很别扭。\n\n## DMV 的特点\n\n```sql\nSELECT r.session_id, r.status, r.command,\n       r.blocking_session_id,\n       r.wait_type, r.wait_time,\n       r.cpu_time, r.logical_reads, r.reads, r.writes,\n       r.open_transaction_count,\n       DB_NAME(r.database_id) AS db,\n       s.login_name, s.host_name, s.program_name,\n       SUBSTRING(t.text, (r.statement_start_offset/2)+1, 300) AS sql_text\nFROM sys.dm_exec_requests r\nLEFT JOIN sys.dm_exec_sessions s ON s.session_id = r.session_id\nOUTER APPLY sys.dm_exec_sql_text(r.sql_handle) t\nWHERE r.session_id <> @@SPID\n  AND r.status <> 'background'\nORDER BY r.cpu_time DESC;\n```\n\n| 优点 | 缺点 |\n|---|---|\n| ✅ 可任意 WHERE / ORDER BY / JOIN | ❌ 要自己写 SQL |\n| ✅ 能拿到 SQL 文本、等待类型、执行计划 | ❌ 字段多，需要理解 |\n| ✅ 可存进表做历史采样 | ❌ 瞬时快照，需自己轮询 |\n| ✅ 能和其他 DMV 关联（锁、计划、文件）| ❌ 需要 VIEW SERVER STATE 权限 |\n\n## 什么时候用哪个\n\n| 场景 | 推荐 |\n|---|---|\n| 巡检时快速看一眼有没有阻塞 | `sp_who2 'active'` |\n| 定位「谁阻塞了谁」并拿到具体 SQL | DMV |\n| 写自动化脚本 / 监控采集 | DMV（sp_who2 输出难解析）|\n| 需要看 wait_type、逻辑读 | DMV（sp_who2 没有这些字段）|\n| 需要按 CPU 排序找大户 | DMV |\n| 给不熟 SQL 的同事看 | sp_who2（表格直观）|\n\n## 为什么现代排查更推 DMV\n\n**① 能关联出完整上下文**\n\n```sql\n-- 一次拿到：会话 + 锁 + SQL + 执行计划\nSELECT r.session_id, r.blocking_session_id, r.wait_type,\n       l.resource_type, l.request_mode,\n       t.text AS sql_text,\n       qp.query_plan\nFROM sys.dm_exec_requests r\nLEFT JOIN sys.dm_tran_locks l ON l.request_session_id = r.session_id\nOUTER APPLY sys.dm_exec_sql_text(r.sql_handle) t\nOUTER APPLY sys.dm_exec_query_plan(r.plan_handle) qp\nWHERE r.blocking_session_id <> 0;\n```\n\n`sp_who2` 做不到这种多维关联。\n\n**② 能自动化**\n\n```sql\n-- 每分钟采样一次，落表做趋势分析\nINSERT INTO dbo.BlockingSamples(sample_time, spid, blocker, wait_type, wait_ms)\nSELECT GETDATE(), session_id, blocking_session_id, wait_type, wait_time\nFROM sys.dm_exec_requests WHERE blocking_session_id <> 0;\n```\n\n**③ 能精确过滤**\n\n```sql\n-- 只看等了超过 30 秒的\n... WHERE r.wait_time > 30000\n-- 只看某个应用的\n... WHERE s.program_name LIKE 'OrderService%'\n-- 只看某个库的\n... WHERE r.database_id = DB_ID('MyDB')\n```\n\n**④ 字段更全**\n\n| 字段 | sp_who2 | DMV |\n|---|---|---|\n| wait_type | ❌ | ✅ |\n| last_wait_type | ❌ | ✅ |\n| logical_reads | ❌ | ✅ |\n| open_transaction_count | ❌ | ✅ |\n| sql_handle / plan_handle | ❌ | ✅ |\n| granted_query_memory | ❌ | ✅ |\n| dop（并行度）| ❌ | ✅ |\n\n## 常用 DMV 速查\n\n| 想知道 | 查 |\n|---|---|\n| 当前在跑什么 | `sys.dm_exec_requests` |\n| 谁阻塞谁 | `dm_exec_requests.blocking_session_id` |\n| 谁持有锁 | `sys.dm_tran_locks` |\n| 哪个 SQL 最耗 CPU | `sys.dm_exec_query_stats` |\n| 整体等什么 | `sys.dm_os_wait_stats` |\n| 各文件 IO 延迟 | `sys.dm_io_virtual_file_stats` |\n| 内存都用在哪 | `sys.dm_os_memory_clerks` |\n| 执行计划 | `dm_exec_query_plan` / `dm_exec_text_query_plan` |\n\n> ⚠️ 一句话：**`sp_who2` 是「看一眼」，DMV 是「查到底」。** 应急用前者，定位用后者。",
+    "tags": [
+      "排查",
+      "DMV",
+      "sp_who2",
+      "会话"
+    ]
+  },
+  {
+    "id": 18536,
+    "type": "single",
+    "category": "SQL Server",
+    "difficulty": "中等",
+    "frequency": "中频",
+    "question": "业务要求「同一订单不能被并发处理两次」，用 SQL Server 实现最稳妥的方式是？",
+    "options": [
+      {
+        "key": "A",
+        "text": "用带条件的一条 UPDATE（UPDATE ... WHERE Status='PENDING'），依据 @@ROWCOUNT 判断是否抢到；或把状态变更放在带唯一约束/行版本的原子操作里"
+      },
+      {
+        "key": "B",
+        "text": "先 SELECT 判断状态，再 UPDATE —— 这样最直观"
+      },
+      {
+        "key": "C",
+        "text": "在应用层加锁（如 C# lock 语句）即可"
+      },
+      {
+        "key": "D",
+        "text": "用 SELECT COUNT(*) 判断存在性后再插入"
+      }
+    ],
+    "answer": [
+      "A"
+    ],
+    "explanation": "**「先查后改」在并发下必然出错 —— 因为查询和更新之间有一个时间窗，两个请求可能都通过了检查。唯一可靠的做法是让「检查 + 变更」在一条原子语句里完成。**\n\n## 为什么「先查后改」不行\n\n```\n请求 A：SELECT Status FROM Orders WHERE Id=100  → 'PENDING' ✓\n请求 B：SELECT Status FROM Orders WHERE Id=100  → 'PENDING' ✓（同一时刻）\n请求 A：UPDATE Orders SET Status='PROCESSING' WHERE Id=100\n请求 B：UPDATE Orders SET Status='PROCESSING' WHERE Id=100\n→ 两个都执行了，订单被处理两次\n```\n\n这叫 **check-then-act 竞态**，是最经典的并发 bug。\n\n同理 `SELECT COUNT(*) > 0` 后再 INSERT 也是竞态 —— 两个请求可能都看到 count=0。\n\n## 正确做法一：带条件的原子 UPDATE\n\n```sql\nUPDATE Orders\nSET Status = 'PROCESSING',\n    ProcessedBy = @worker,\n    ProcessedAt = SYSUTCDATETIME()\nWHERE Id = 100 AND Status = 'PENDING';\n\n-- 影响 1 行 = 抢到了\n-- 影响 0 行 = 已被别人抢走\n```\n\n```csharp\nvar rows = await cmd.ExecuteNonQueryAsync();\nif (rows == 1) { /* 我抢到了，执行业务 */ }\nelse          { /* 别人在处理，跳过 */ }\n```\n\n**原理**：`UPDATE ... WHERE Status='PENDING'` 在一条语句内完成「读 + 判断 + 写」，且更新期间持有排他锁，其他会话必须等它提交后才能看到新状态 —— 这就是原子性。\n\n## 正确做法二：唯一约束 + 插入（针对「只能插一次」）\n\n```sql\n-- 唯一索引保证同一订单只能有一条处理记录\nCREATE UNIQUE INDEX UX_OrderProcessing_OrderId\n  ON OrderProcessing(OrderId);\n\n-- 插入成功 = 抢到；主键冲突（2627/2601）= 已存在\nINSERT INTO OrderProcessing(OrderId, Worker, CreatedAt)\nVALUES (100, @worker, SYSUTCDATETIME());\n```\n\n这是「幂等键」的标准实现，比查再插可靠得多。\n\n## 正确做法三：乐观并发（带版本号）\n\n```sql\nUPDATE Orders\nSET Status='PROCESSING', Version = Version + 1\nWHERE Id = 100 AND Version = @expectedVersion;\n-- @@ROWCOUNT = 0 → 被别人改过\n```\n\n适合需要「基于读到的旧值做决策」的场景（如余额扣减）。\n\n## 正确做法四：如果需要先读再决策，用 UPDLOCK\n\n```sql\nBEGIN TRAN;\nSELECT * FROM Orders WITH (UPDLOCK, ROWLOCK) WHERE Id = 100;\n-- 此时该行被更新锁占住，别人读得到但改不了\n-- 校验业务规则...\nUPDATE Orders SET Status='PROCESSING' WHERE Id = 100;\nCOMMIT;\n```\n\n⚠️ 但要注意事务长度（前面 18522 讲过：持锁到事务结束）。\n\n## 分布式场景\n\n如果处理节点是多个服务实例，单机锁完全无效：\n\n| 方案 | 说明 |\n|---|---|\n| 数据库条件更新 | ✅ 最简单可靠（本题方案）|\n| 分布式锁（Redis/ZK）| 可行，但增加组件依赖与锁超时问题 |\n| 消息队列单分区有序 | 从架构上消除并发 |\n| 数据库唯一约束 | 幂等键的标准做法 |\n\n**数据库的条件更新通常是最可靠的一环** —— 因为它是唯一有强一致保证的地方。\n\n## 其余三项为什么不对\n\n**先 SELECT 再 UPDATE** —— 经典 check-then-act 竞态，并发下必然重复处理。\n\n**应用层 lock** —— 只在单进程内有效。多实例部署、多线程连接池场景下完全失效，而且锁的粒度是「代码块」不是「订单」。\n\n**COUNT 判断后插入** —— 同样是 check-then-act，`COUNT` 和 `INSERT` 之间有时间窗。\n\n> ⚠️ 一句话：**并发正确性必须落在「一条原子语句」或「数据库约束」上。** 任何「先查后改」在并发下都是错的。",
+    "tags": [
+      "设计",
+      "并发",
+      "幂等",
+      "原子操作"
+    ]
+  },
+  {
+    "id": 18537,
+    "type": "single",
+    "category": "SQL Server",
+    "difficulty": "困难",
+    "frequency": "中频",
+    "question": "tempdb 空间被持续吃满，即使重启后不久又满。系统的排查方向是什么？",
+    "options": [
+      {
+        "key": "A",
+        "text": "只能加大 tempdb 文件，没有别的办法"
+      },
+      {
+        "key": "B",
+        "text": "tempdb 被吃满一定是硬件故障"
+      },
+      {
+        "key": "C",
+        "text": "tempdb 会自动清理，不需要管"
+      },
+      {
+        "key": "D",
+        "text": "从三类占用定位：① 用户临时对象（#temp表/表变量）未释放或过大 ② 版本存储（RCSI/SNAPSHOT 下长事务阻止清理）③ 内部对象（排序/哈希溢出、索引重建、游标）。分别用对应的 DMV 查"
+      }
+    ],
+    "answer": [
+      "D"
+    ],
+    "explanation": "**tempdb 的占用分三类，混在一起看永远找不到原因。先分类，再定位，最后才谈扩容。**\n\n## 三类占用\n\n| 类别 | 内容 | 谁创建 |\n|---|---|---|\n| **用户对象** | `#temp` 表、表变量、全局临时表 | 你的 SQL |\n| **内部对象** | 排序/哈希溢出、游标、索引重建的中间结果、Service Broker | 引擎自动 |\n| **版本存储** | RCSI / SNAPSHOT 的行版本 | 引擎自动 |\n\n## 逐类定位\n\n**① 用户对象**\n\n```sql\nSELECT SUM(user_object_reserved_page_count) * 8 / 1024 AS user_obj_mb\nFROM sys.dm_db_file_space_usage;\n```\n\n```sql\n-- 找具体是哪个会话占了 tempdb\nSELECT t.session_id,\n       t.user_objects_alloc_page_count * 8 / 1024 AS user_mb,\n       t.internal_objects_alloc_page_count * 8 / 1024 AS internal_mb,\n       s.login_name, s.host_name, s.program_name,\n       r.status, r.command,\n       SUBSTRING(st.text, 1, 200) AS sql_text\nFROM sys.dm_db_task_space_usage t\nJOIN sys.dm_exec_sessions s ON s.session_id = t.session_id\nLEFT JOIN sys.dm_exec_requests r ON r.session_id = t.session_id\nOUTER APPLY sys.dm_exec_sql_text(r.sql_handle) st\nWHERE t.user_objects_alloc_page_count > 0\nORDER BY t.user_objects_alloc_page_count DESC;\n```\n\n**常见原因**：\n\n- 存储过程里 `CREATE TABLE #t` 后异常分支没走到 `DROP`（虽然过程结束会自动清，但同名表在循环里反复创建会累积）；\n- 大表全量 `SELECT INTO #temp`；\n- 表变量塞了几百万行（表变量也在 tempdb）。\n\n**② 版本存储**\n\n```sql\nSELECT SUM(version_store_reserved_page_count) * 8 / 1024 AS version_store_mb\nFROM sys.dm_db_file_space_usage;\n\n-- 谁让版本无法清理（最老的活动快照）\nSELECT transaction_id, elapsed_time_seconds, session_id\nFROM sys.dm_tran_active_snapshot_database_transactions\nORDER BY elapsed_time_seconds DESC;\n```\n\n**关键**：版本存储只有在「不再有任何事务需要它」时才能清理。所以：\n\n```\n一个跑了 2 小时的事务（或一个 2 小时的 SELECT）\n→ 它开始时的所有旧版本都必须保留\n→ 期间所有 UPDATE/DELETE 产生的版本全部堆积\n→ tempdb 持续膨胀\n```\n\n这不是 tempdb 的错，是**长事务/长查询**的错。\n\n**③ 内部对象**\n\n```sql\nSELECT SUM(internal_object_reserved_page_count) * 8 / 1024 AS internal_mb\nFROM sys.dm_db_file_space_usage;\n```\n\n常见来源：\n\n| 来源 | 特征 | 处理 |\n|---|---|---|\n| 排序溢出 | 执行计划有 `SORT WARNING` | 加大内存授予 / 优化排序量 |\n| 哈希溢出 | `HASH WARNING` | 同上，或改用其他连接方式 |\n| 索引重建 | `SORT_IN_TEMPDB = ON` | 正常行为，选低峰期 |\n| 游标 | 静态/键集游标用 tempdb | 改集合操作 |\n| 大表 JOIN | 哈希表建在 tempdb | 优化连接条件与索引 |\n\n## 配置层面的检查\n\n```sql\n-- 文件数量、大小、增长设置\nSELECT name, physical_name,\n       size * 8 / 1024 AS size_mb,\n       max_size * 8 / 1024 AS max_mb,\n       growth, is_percent_growth\nFROM tempdb.sys.database_files;\n```\n\n健康配置：\n\n```\n① 文件数 = min(CPU 核数, 8)\n② 每个文件大小一致\n③ 关闭按百分比增长（用固定 MB，如 512MB）\n④ 预设足够大（避免频繁增长）\n⑤ 单独放在快速磁盘上\n```\n\n## 重启后很快又满，说明什么\n\n这个特征非常关键：**说明占用是「当前活跃的工作负载」产生的，不是历史残留**。所以方向一定是：\n\n```\n① 有没有长事务/长查询（阻断版本清理）\n② 有没有大临时表操作\n③ 有没有排序/哈希溢出\n④ 并发是否骤增\n```\n\n而不是「tempdb 文件太小」。扩容只能缓解，不能消除。\n\n## 其余三项为什么不对\n\n**会自动清理不用管** —— 只有「没有活动引用」的部分才会被清理。长事务会阻止清理。\n\n**只能加文件** —— 扩容是缓解手段。真正要做的是找到占用源（尤其长事务和溢出）。\n\n**一定是硬件故障** —— 硬件故障会报 833/824，tempdb 满通常是工作负载问题。\n\n> ⚠️ 一句话：**tempdb 满，先分三类（用户对象/内部对象/版本存储），再找占用者。** 「重启后又满」说明是活跃负载问题，不是配置问题。",
+    "tags": [
+      "排查",
+      "tempdb",
+      "空间",
+      "版本存储"
+    ]
+  },
+  {
+    "id": 18538,
+    "type": "single",
+    "category": "SQL Server",
+    "difficulty": "中等",
+    "frequency": "中频",
+    "question": "关于 SQL Server 的「锁升级」，下面哪个说法准确？",
+    "options": [
+      {
+        "key": "A",
+        "text": "锁升级是错误，必须永远禁用"
+      },
+      {
+        "key": "B",
+        "text": "锁升级只在事务提交时发生"
+      },
+      {
+        "key": "C",
+        "text": "锁升级后其他会话仍可正常读写该表"
+      },
+      {
+        "key": "D",
+        "text": "锁升级是好事，能减少锁管理开销，但会把大量行锁/页锁升级为表锁，可能造成大面积阻塞；可用 LOCK_ESCALATION 选项控制（TABLE 默认 / AUTO 按分区 / DISABLE 禁用）"
+      }
+    ],
+    "answer": [
+      "D"
+    ],
+    "explanation": "**锁升级是「用粒度换开销」的权衡：锁管理器管几百万个行锁很费内存和 CPU，升级成表锁后管理成本骤降，但并发度也被打死了。**\n\n## 触发条件\n\n```\n单个语句在同一个表的同一索引上\n持有超过约 5000 个锁（行锁或页锁）\n→ 尝试升级为表锁\n→ 成功则释放所有细粒度锁，改为一个表级锁\n```\n\n⚠️ 注意是「单个语句」在「单个对象」上，不是整个事务累计。\n\n## 升级后发生什么\n\n```sql\n-- 原本：更新 10000 行 → 10000 个行锁（别人还能改其他行）\nUPDATE Orders SET Status='X' WHERE CreatedAt < '2020-01-01';\n\n-- 升级后：1 个表级 X 锁（别人整张表都不能读写）\n```\n\n所以升级有利有弊：\n\n| 益处 | 代价 |\n|---|---|\n| 锁管理内存降低 | 并发度骤降 |\n| 锁检查开销降低 | 其他会话全表阻塞 |\n| 减少死锁检测负担 | 可能引发连锁阻塞 |\n\n## 三种 LOCK_ESCALATION 设置\n\n```sql\n-- 默认：允许升级到表级\nALTER TABLE Orders SET (LOCK_ESCALATION = TABLE);\n\n-- 分区表推荐：升级到分区级而不是表级\nALTER TABLE Orders SET (LOCK_ESCALATION = AUTO);\n\n-- 禁用升级（谨慎）\nALTER TABLE Orders SET (LOCK_ESCALATION = DISABLE);\n```\n\n| 值 | 行为 | 适用 |\n|---|---|---|\n| `TABLE` | 升级为表锁（默认）| 普通表 |\n| `AUTO` | 分区表升级为分区锁，非分区表等同 TABLE | ✅ 大分区表 |\n| `DISABLE` | 永不升级 | 少数热点表，需评估内存 |\n\n⚠️ `DISABLE` 的代价：锁管理器要维护海量细粒度锁，每个锁约占 100 字节内存。1000 万行锁 ≈ 1GB 内存，且 CPU 开销上升。**不能无脑禁用。**\n\n## 怎么发现锁升级\n\n```sql\n-- 看当前是否有表级锁（可能来自升级）\nSELECT OBJECT_NAME(p.object_id) AS table_name,\n       l.resource_type, l.request_mode,\n       COUNT(*) AS lock_count\nFROM sys.dm_tran_locks l\nJOIN sys.partitions p ON p.hobt_id = l.resource_associated_entity_id\nWHERE l.resource_type = 'OBJECT'\nGROUP BY p.object_id, l.resource_type, l.request_mode;\n\n-- 扩展事件里可以精确捕获\n-- 事件：lock_escalation\n```\n\n扩展事件捕获更准确：\n\n```sql\nCREATE EVENT SESSION [LockEscalation] ON SERVER\nADD EVENT sqlserver.lock_escalation\nADD TARGET package0.ring_buffer;\n```\n\n## 缓解手段\n\n| 手段 | 说明 |\n|---|---|\n| 分批更新 | 每批 < 5000 行，避免触发（最有效）|\n| 补索引收窄范围 | 让更新只命中少量行 |\n| `LOCK_ESCALATION = AUTO` | 分区表升级到分区级 |\n| `ROWLOCK` 提示 | 影响有限，不能真正阻止升级 |\n| `DISABLE` | 最后手段，评估内存后使用 |\n\n## 其余三项为什么不对\n\n**只在提交时发生** —— 升级发生在语句执行过程中，当锁数量超过阈值时实时触发，与提交无关。\n\n**升级后仍可正常读写** —— 升级为表级 X 锁后，其他会话的读写全部阻塞（除非用 NOLOCK）。\n\n**是错误必须禁用** —— 它是设计特性，不是错误。禁用会带来锁管理开销上升，属于「用内存换并发」的权衡。\n\n> ⚠️ 一句话：**锁升级是「锁太多所以换成大锁」。** 最实用的应对是「别让它锁那么多行」—— 分批 + 收窄范围，而不是禁用升级。",
+    "tags": [
+      "原理",
+      "锁",
+      "锁升级",
+      "并发"
+    ]
+  },
+  {
+    "id": 18539,
+    "type": "single",
+    "category": "SQL Server",
+    "difficulty": "中等",
+    "frequency": "中频",
+    "question": "从 SQL Server 2016 升级到 2022，升级后部分查询反而变慢。最应该先做什么？",
+    "options": [
+      {
+        "key": "A",
+        "text": "立即回滚到旧版本"
+      },
+      {
+        "key": "B",
+        "text": "升级后变慢是正常的，等几天会自己恢复"
+      },
+      {
+        "key": "C",
+        "text": "必须重建所有索引才能解决"
+      },
+      {
+        "key": "D",
+        "text": "先确认数据库兼容级别（升级后可能保留旧值，也可能被改成新值），再对比新旧执行计划；可用 Query Store 找回归查询，必要时用计划指南/Query Store 强制旧计划，或调整兼容级别"
+      }
+    ],
+    "answer": [
+      "D"
+    ],
+    "explanation": "**版本升级带来的性能回归，绝大多数是「优化器行为变了」—— 而兼容级别就是控制这个行为的开关。先看它，再谈其他。**\n\n## 兼容级别：升级后的第一检查项\n\n```sql\nSELECT name, compatibility_level FROM sys.databases;\n```\n\n| 兼容级别 | 对应版本 |\n|---|---|\n| 100 | SQL Server 2008 |\n| 110 | 2012 |\n| 120 | 2014 |\n| 130 | 2016 |\n| 140 | 2017 |\n| 150 | 2019 |\n| 160 | 2022 |\n\n**两种情况都有坑：**\n\n```\n情况 A：升级后兼容级别仍是旧值（如 130）\n  → 用不上新版本的优化器改进（如智能查询处理）\n  → 但计划行为稳定，通常不会变慢\n\n情况 B：升级时把兼容级别提到新值（如 160）\n  → 启用了大量新优化器特性（批处理模式、标量 UDF 内联、基数估算改进…）\n  → 部分查询计划改变 → 可能变慢 ← 这是最常见的回归原因\n```\n\n## 排查流程\n\n**① 确认 Query Store 是否开启（升级前就该开）**\n\n```sql\nSELECT actual_state_desc FROM sys.database_query_store_options;\n```\n\n如果升级前开了，升级后直接能查回归：\n\n```sql\n-- 找升级后平均耗时显著上升的查询\nSELECT q.query_id, qt.query_sql_text,\n       p.plan_id,\n       rs.avg_duration / 1000.0 AS avg_ms,\n       rs.count_executions,\n       rsi.start_time\nFROM sys.query_store_query q\nJOIN sys.query_store_query_text qt ON qt.query_text_id = q.query_text_id\nJOIN sys.query_store_plan p ON p.query_id = q.query_id\nJOIN sys.query_store_runtime_stats rs ON rs.plan_id = p.plan_id\nJOIN sys.query_store_runtime_stats_interval rsi ON rsi.runtime_stats_interval_id = rs.runtime_stats_interval_id\nWHERE rsi.start_time >= DATEADD(DAY, -7, GETUTCDATE())\nORDER BY rs.avg_duration DESC;\n```\n\n**② 对比执行计划**\n\n新旧计划对比重点：\n\n```\n① 连接方式变了？（哈希 → 嵌套循环）\n② 并行度变了？\n③ 估算行数差异大？（基数估算模型变化）\n④ 是否新的批处理模式（Batch Mode on Rowstore）被启用？\n```\n\n**③ 用「查询存储提示」或计划指南固定计划**\n\n```sql\n-- Query Store 强制旧计划（最快止血）\nEXEC sp_query_store_force_plan @query_id = 42, @plan_id = 7;\n```\n\n```sql\n-- 或用计划指南（不依赖 Query Store）\nEXEC sp_create_plan_guide\n  @name = 'Guide_OrderQuery',\n  @stmt = N'SELECT * FROM Orders WHERE Status = @S',\n  @type = N'SQL',\n  @hints = N'OPTION (OPTIMIZE FOR UNKNOWN)';\n```\n\n**④ 临时回退兼容级别**\n\n```sql\n-- 注意：需要重启连接 / 清空计划缓存才完全生效\nALTER DATABASE MyDB SET COMPATIBILITY_LEVEL = 130;\n\n-- 清掉旧计划，避免复用\nDBCC FREEPROCCACHE;\n```\n\n⚠️ 回退兼容级别是**临时手段** —— 它让你失去新版本特性，长期还是要逐条修 SQL。但作为止血非常有效。\n\n## 升级前的正确做法\n\n| 步骤 | 说明 |\n|---|---|\n| 开启 Query Store | 记录升级前基线，这是最重要的准备 |\n| 用 DMA（Data Migration Assistant）| 检测兼容性问题 |\n| 用「查询存储回归检测」 | 官方工具可对比两个兼容级别的计划 |\n| 先在预生产升级 | 用真实数据 + 真实负载验证 |\n| 保留回滚路径 | 备份 + 兼容级别可回退 |\n\n## 其余三项为什么不对\n\n**立即回滚** —— 可能没必要。先用 Query Store 定位是「个别查询」还是「普遍退化」。个别查询用计划指南就能解决，不必回滚。\n\n**等几天会恢复** —— 不会自愈。计划一旦生成就固定，除非统计信息变化或重编译。\n\n**重建所有索引** —— 重建只改变碎片和统计信息，不解决「优化器行为变化」这个根因。而且全库重建代价巨大。\n\n> ⚠️ 一句话：**升级后的性能回归，先看兼容级别，再用 Query Store 定位，用计划指南或强制计划止血。** 升级前开 Query Store 是唯一的后悔药。",
+    "tags": [
+      "运维",
+      "升级",
+      "兼容级别",
+      "Query Store"
+    ]
   }
 ]
