@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
+import { decodeIndex } from '@/api/dataService'
 
 /**
  * 布局回归守卫（2026-12 补）。
@@ -190,11 +191,11 @@ describe('布局回归 · 题干长串会挡住收藏星标', () => {
      * 手动 build 过而通过 —— 这种「只在 CI 挂」的坑最难查）。
      * `dist/` 里的这份本来就是 build 从 `public/` 复制过去的。
      */
-    const idx = JSON.parse(read('public/data/questions-index.json'))
+    const idx = decodeIndex(JSON.parse(read('public/data/questions-index.json')))
     // 找出最长的不可断 ASCII 串
     let longest = ''
     for (const q of idx) {
-      for (const t of q.q.match(/[A-Za-z0-9_\-./:]{8,}/g) || []) {
+      for (const t of q.question.match(/[A-Za-z0-9_\-./:]{8,}/g) || []) {
         if (t.length > longest.length) longest = t
       }
     }

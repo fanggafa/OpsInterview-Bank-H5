@@ -233,7 +233,7 @@ ops-interview-h5/
 ├── docs/                       # 文档（见文末索引）
 ├── public/data/
 │   ├── questions.json          # 题库源数据（唯一真相）
-│   ├── questions-index.json    # 生成的轻量索引（6 字段，不含 tags）
+│   ├── questions-index.json    # 生成的轻量索引（列式 v2，7 列，不含 tags）
 │   └── answers/                # 生成的答案分片 + manifest.json
 ├── scripts/                    # 构建/校验/生成脚本（全部 Node .mjs）
 ├── src/
@@ -467,9 +467,58 @@ studyStore（records / favorites / progress）→ localStorage
 
 | 产物 | 内容 |
 |---|---|
-| `questions-index.json` | 列表页索引（**6 字段，不含 tags**） |
+| `questions-index.json` | 列表页索引（**列式 v2，7 列，不含 tags**） |
 | `answers/<slug>.json` | 分类答案分片（answer / explanation / options / tags） |
 | `answers/manifest.json` | 分类 → `slugs` 数组映射 + 每片题数 |
+
+### 索引是列式存储（2026-12 改，别再改回对象数组）
+
+实测各字段的 gzip 占比：**题干独占 78.5%**，其余六个字段（i/t/c/d/f/m）
+合计只有 18 KB。也就是说「题干绕不开，能省的只有剩下那六个字段」。
+
+因此索引从「每题一个对象、字段名重复 3920 次」改成**列式 + 枚举字典化**：
+
+```jsonc
+{
+  "v": 2,                                    // 格式版本
+  "k": ["i", "q", "t", "c", "d", "f", "m"],  // 列名，v 数组各列的顺序
+  "dict": {                                  // 值域极小的枚举列存下标
+    "t": ["short", "single", "multi"],
+    "c": ["Linux 基础", "..."],              // 36 个分类
+    "d": ["简单", "中等", "困难"],
+    "f": ["低频", "中频", "高频"],
+    "m": ["原理", "排查", "..."]             // 8 个维度
+  },
+  "v": [ [id...], [题干...], [t下标...], [c下标...], [d下标...], [f下标...], [m下标...] ]
+}
+```
+
+实测收益（3920 题）：
+
+| 指标 | 改前 | 改后 |
+|---|---|---|
+| 索引原始 | 652.6 KB | **386.4 KB** |
+| 索引 gzip | 159.6 KB | **140.9 KB** |
+| 最大分片 gzip | 51.6 KB | 51.6 KB |
+| **首屏最坏（索引 + 最大分片）** | 211.2 KB | **192.5 KB** |
+| **余量（预算 220 KB）** | 8.8 KB | **27.5 KB** |
+
+**三个必须一起改的地方**（少一处就整页空白，而不是报错）：
+
+1. 生产端 `scripts/split-data.mjs`（`INDEX_VERSION = 2`）
+2. 解析端 `src/api/dataService.js` 的 `decodeIndex()`
+3. 守卫 `tests/splitData.test.js` 的格式断言
+
+`decodeIndex()` 同时兼容 v1 对象数组 —— 客户端可能还缓存着旧索引文件
+（Service Worker 预缓存），只认 v2 会让列表页**整页空白**，这是最糟的失败方式。
+
+**测试统一走 `decodeIndex()`**，不要自己写 `row.i` / `row.m`：
+`tagSystem` / `dimensions` / `recommend` / `careerPath` / `layoutRegression` /
+`bankStoreShard` 六个测试都因为直接读压缩键而集体挂过。让「测试怎么读索引」
+和「页面怎么读索引」是同一条路径，才不会再脱节。
+
+**不要改回对象数组**：那会把首屏余量从 27.5 KB 打回 8.8 KB，
+而余量只剩 8.8 KB 时，下一批 40 题就会破 220 KB 预算。
 
 **索引不含 tags 的原因**：列表卡片与筛选都不用它，只有详情页/刷题页显示标签，
 而那两个场景本来就要拉答案分片。它曾占索引原始体积约 100 KB，是首屏最大的单笔开销。

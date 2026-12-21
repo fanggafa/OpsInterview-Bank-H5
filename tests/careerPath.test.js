@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { CAREER_PATHS, TIER, TIER_LABEL, careerPathById, careerStats } from '@/utils/careerPath'
 import { CATEGORIES } from '@/utils/constants'
+import { decodeIndex } from '@/api/dataService'
 
 /**
  * 岗位方向专题（roadmap #11）。
@@ -93,8 +94,8 @@ describe('岗位方向 · 数据完整性', () => {
    */
   it('对真实题库索引，每个岗位都能筛出题（且必考占比合理）', () => {
     const raw = JSON.parse(readFileSync('public/data/questions-index.json', 'utf8'))
-    // 索引是压缩字段：c = category
-    const questions = raw.map((q) => ({ id: q.i, category: q.c }))
+    // 索引是列式 v2，用生产端解码函数还原
+    const questions = decodeIndex(raw).map((q) => ({ id: q.id, category: q.category }))
 
     CAREER_PATHS.forEach((path) => {
       const stats = careerStats(path, questions, () => false)

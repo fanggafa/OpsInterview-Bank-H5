@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { gzipSync } from 'node:zlib'
+import { decodeIndex } from '../src/api/dataService.js'
 
 /**
  * 分片数据（索引 + 按分类答案分片）的一致性测试。
@@ -14,7 +15,9 @@ import { gzipSync } from 'node:zlib'
 const read = (p) => readFileSync(resolve(process.cwd(), p), 'utf8')
 
 const bank = JSON.parse(read('public/data/questions.json'))
-const index = JSON.parse(read('public/data/questions-index.json'))
+const indexPayload = JSON.parse(read('public/data/questions-index.json'))
+// 索引是列式存储（{v,k,dict}），统一用生产端的解码函数还原成一行一题
+const index = decodeIndex(indexPayload)
 const manifest = JSON.parse(read('public/data/answers/manifest.json'))
 
 describe('分片数据一致性', () => {
@@ -22,22 +25,68 @@ describe('分片数据一致性', () => {
     expect(index.length).toBe(bank.length)
   })
 
-  it('索引里每道题的字段与题库一致（id/type/category/difficulty/frequency/question）', () => {
+  it('列式索引能逐题还原出原字段（id/type/category/difficulty/frequency/question/dimension）', () => {
     const byId = new Map(bank.map((q) => [q.id, q]))
     const bad = []
     for (const row of index) {
-      const q = byId.get(row.i)
+      const q = byId.get(row.id)
       if (!q) {
-        bad.push(`id ${row.i} 在题库里不存在`)
+        bad.push(`id ${row.id} 在题库里不存在`)
         continue
       }
-      if (row.c !== q.category) bad.push(`id ${row.i} 分类不一致`)
-      if (row.d !== q.difficulty) bad.push(`id ${row.i} 难度不一致`)
-      if (row.q !== q.question) bad.push(`id ${row.i} 题干不一致`)
+      if (row.category !== q.category) bad.push(`id ${row.id} 分类不一致`)
+      if (row.difficulty !== q.difficulty) bad.push(`id ${row.id} 难度不一致`)
+      if (row.frequency !== q.frequency) bad.push(`id ${row.id} 频率不一致`)
+      if (row.question !== q.question) bad.push(`id ${row.id} 题干不一致`)
       const expectType = q.type || 'short'
-      if (row.t !== expectType) bad.push(`id ${row.i} 题型不一致`)
+      if (row.type !== expectType) bad.push(`id ${row.id} 题型不一致`)
+      const expectDim = Array.isArray(q.tags) ? q.tags[0] || '' : ''
+      if (row.dimension !== expectDim) bad.push(`id ${row.id} 维度不一致`)
     }
     expect(bad).toEqual([])
+  })
+
+  it('索引是列式 v2 格式，枚举列都是字典下标（不是原字符串）', () => {
+    expect(Array.isArray(indexPayload)).toBe(false)
+    expect(indexPayload.v).toBeTruthy()
+    expect(indexPayload.v.length).toBe(7)
+    const [ids, questions, types, cats, diffs, freqs, dims] = indexPayload.v
+    expect(ids.length).toBe(bank.length)
+    expect(questions.length).toBe(bank.length)
+    // 枚举列必须是数字下标，且落在字典范围内
+    for (const [col, key] of [
+      [types, 't'],
+      [cats, 'c'],
+      [diffs, 'd'],
+      [freqs, 'f'],
+      [dims, 'm'],
+    ]) {
+      const dict = indexPayload.dict[key]
+      expect(Array.isArray(dict)).toBe(true)
+      for (const v of col) {
+        expect(typeof v).toBe('number')
+        expect(v).toBeGreaterThanOrEqual(0)
+        expect(v).toBeLessThan(dict.length)
+      }
+    }
+  })
+
+  it('decodeIndex 同时兼容 v1 对象数组（旧缓存不会整页空白）', () => {
+    const v1 = [{ i: 1, t: 'single', c: 'DNS', d: '中等', f: '高频', q: '题干', m: '原理' }]
+    expect(decodeIndex(v1)).toEqual([
+      {
+        id: 1,
+        type: 'single',
+        category: 'DNS',
+        difficulty: '中等',
+        frequency: '高频',
+        question: '题干',
+        dimension: '原理',
+      },
+    ])
+    // 非法输入不抛，返回空数组（由调用方转成可读错误）
+    expect(decodeIndex(null)).toEqual([])
+    expect(decodeIndex({ foo: 1 })).toEqual([])
   })
 
   it('答案分片覆盖全部题目，且 answer 与题库一致', () => {

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { DIMENSIONS } from '@/utils/constants'
+import { decodeIndex } from '@/api/dataService'
 
 /**
  * 标签体系守卫（2026-12 规范化后）。
@@ -31,8 +32,10 @@ import { DIMENSIONS } from '@/utils/constants'
  */
 
 const DATA = JSON.parse(readFileSync(resolve(__dirname, '../public/data/questions.json'), 'utf8'))
-const INDEX = JSON.parse(
-  readFileSync(resolve(__dirname, '../public/data/questions-index.json'), 'utf8'),
+// 索引是列式 v2（{v,k,dict}），用生产端同一个解码函数还原，
+// 避免测试自己维护一份「怎么读索引」的规则而与 dataService 脱节
+const INDEX = decodeIndex(
+  JSON.parse(readFileSync(resolve(__dirname, '../public/data/questions-index.json'), 'utf8')),
 )
 
 const DIM_VALUES = DIMENSIONS.map((d) => d.value)
@@ -113,13 +116,13 @@ describe('标签体系 · 同义词已归一', () => {
 })
 
 describe('标签体系 · 索引带维度字段', () => {
-  it('索引里每道题都有 m 字段', () => {
-    const missing = INDEX.filter((r) => !r.m)
-    expect(missing.slice(0, 5).map((r) => r.i)).toEqual([])
+  it('索引里每道题都有维度字段', () => {
+    const missing = INDEX.filter((r) => !r.dimension)
+    expect(missing.slice(0, 5).map((r) => r.id)).toEqual([])
     expect(missing.length).toBe(0)
   })
 
-  it('索引的 m 值与题目首标签一致', () => {
+  it('索引的维度值与题目首标签一致', () => {
     /**
      * 两处数据必须同步 —— 索引供列表页筛选，题目供详情页展示，
      * 不一致会导致「筛出来是排查题，点进去标签写着原理」。
@@ -127,9 +130,9 @@ describe('标签体系 · 索引带维度字段', () => {
     const byId = new Map(DATA.map((q) => [q.id, q]))
     const mismatch = []
     for (const r of INDEX) {
-      const q = byId.get(r.i)
-      if (q && q.tags && q.tags[0] !== r.m) {
-        mismatch.push(`id=${r.i} index=${r.m} data=${q.tags[0]}`)
+      const q = byId.get(r.id)
+      if (q && q.tags && q.tags[0] !== r.dimension) {
+        mismatch.push(`id=${r.id} index=${r.dimension} data=${q.tags[0]}`)
       }
     }
     expect(mismatch.slice(0, 5)).toEqual([])

@@ -135,6 +135,58 @@ export function clearCache() {
 }
 
 /**
+ * 把列式索引还原成「一行一题」的对象数组。
+ *
+ * 索引为什么是列式：题干独占 gzip 的 78.5%，其余六个字段合计只有 18 KB，
+ * 所以能省的只有那六个字段 —— 按字段拆成并列数组（字段名只写一次），
+ * 再把值域极小的枚举列（t/c/d/f/m）换成字典下标。
+ * 实测索引 gzip 159.6 → 140.8 KB，见 scripts/split-data.mjs 里 `INDEX_VERSION` 注释。
+ *
+ * 兼容：v1 是对象数组（`[{i,t,c,d,f,q,m}]`），v2 是列式（`{v,k,dict}`）。
+ * 按「有没有 v 字段」判断而非只认 v2 —— 旧版本的 SW 缓存仍在客户端时，
+ * 只认 v2 会让列表页整页空白，这是最糟的失败方式。
+ *
+ * ⚠️ 纯函数，导出给测试直接喂两种格式。
+ *
+ * @param {any} payload 索引文件解析后的内容
+ * @returns {Array<object>} 一行一题
+ */
+export function decodeIndex(payload) {
+  // v2：列式 + 枚举字典
+  if (payload && !Array.isArray(payload) && Array.isArray(payload.v)) {
+    const [ids, questions, types, cats, diffs, freqs, dims] = payload.v
+    const dict = payload.dict || {}
+    const n = Array.isArray(ids) ? ids.length : 0
+    const out = new Array(n)
+    for (let r = 0; r < n; r++) {
+      out[r] = {
+        id: ids[r],
+        type: dict.t ? dict.t[types[r]] : types[r],
+        category: dict.c ? dict.c[cats[r]] : cats[r],
+        difficulty: dict.d ? dict.d[diffs[r]] : diffs[r],
+        frequency: dict.f ? dict.f[freqs[r]] : freqs[r],
+        question: questions[r],
+        dimension: dict.m ? dict.m[dims[r]] : dims[r] || '',
+      }
+    }
+    return out
+  }
+  // v1：对象数组（向后兼容）
+  if (Array.isArray(payload)) {
+    return payload.map((r) => ({
+      id: r.i,
+      type: r.t,
+      category: r.c,
+      difficulty: r.d,
+      frequency: r.f,
+      question: r.q,
+      dimension: r.m || '',
+    }))
+  }
+  return []
+}
+
+/**
  * 拉取列表页索引（分片方案用）。
  *
  * 返回字段是压缩过的短名，这里还原成与题库一致的字段名，
@@ -151,27 +203,18 @@ export async function fetchIndex({ force = false } = {}) {
   if (indexInflight && !force) return indexInflight
 
   indexInflight = (async () => {
-    const rows = await fetchJSON(INDEX_URL, '题库索引')
-    if (!Array.isArray(rows) || rows.length === 0) {
+    const payload = await fetchJSON(INDEX_URL, '题库索引')
+    const rows = decodeIndex(payload)
+    if (rows.length === 0) {
       throw new DataError('题库索引为空，请先运行 npm run split:data', undefined, {
         retryable: false,
       })
     }
 
+    // decodeIndex 已经还原成与题库一致的字段名（id/type/category/
+    // difficulty/frequency/question/dimension），这里只补 tags 占位。
     indexCache = rows.map((r) => ({
-      id: r.i,
-      type: r.t,
-      category: r.c,
-      difficulty: r.d,
-      frequency: r.f,
-      question: r.q,
-      /**
-       * `m` = 能力维度（原理/排查/优化/选型/设计/运维/安全/成本）。
-       *
-       * 2026-12 加进索引，为了让题库页能**按维度筛选**而不必拉 28 个分片。
-       * 只存一个词，索引仅 +41 KB。
-       */
-      dimension: r.m || '',
+      ...r,
       // 索引不再包含 tags（体积考虑），标签改由答案分片提供；
       // 这里给空数组占位，hydrate 时再补。
       tags: [],

@@ -83,23 +83,80 @@ console.log(`源题库 ${bank.length} 题`)
  *（471 KB → 512 KB，约 +8.6%），gzip 后约 +10 KB，可以接受。
  *
  * 而把整个 tags 数组放进索引是 106 KB 的开销，两者不是一回事。
+ *
+ * ## 2026-12：索引改为**列式 + 枚举字典化**（首屏体积）
+ *
+ * 实测各字段的 gzip 占比：题干 `q` 独占 **78.5%**，其余六个字段合计只有 18 KB
+ *（i 5.5% / m 1.4% / f 0.8% / d 0.7% / t 0.5% / c 0.4%）。也就是说
+ *「题干是绕不开的，能省的只有那六个字段」—— 这是本条的全部空间。
+ *
+ * 两种省法，组合使用：
+ *   1. **列式**：原来每题一个对象、字段名重复 3920 次；改成按字段拆成并列数组，
+ *      字段名只在 `k` 里出现一次。
+ *   2. **枚举字典化**：`t`（3 种）/ `c`（36 种）/ `d`（3 种）/ `f`（3 种）/ `m`（8 种）
+ *      都是极小值域，存下标比存字符串省得多。字典本身放顶部，只存一份。
+ *
+ * 实测收益（3920 题）：索引 gzip 159.6 → **140.8 KB（−18.8）**，
+ * 「索引 + 最大分片」211.2 → **192.4 KB**，距 220 KB 预算的余量 8.8 → **27.6 KB**。
+ * 纯列式只能到 142.9 KB，字典化再多省 2.1 KB —— 两个都做才够本。
+ *
+ * ⚠️ 这是**有意的格式变更**，不是随手改字段名：解析端在 `src/api/dataService.js`
+ * 的 `fetchIndex()`，一致性守卫在 `tests/splitData.test.js`。
+ * 改这里必须同步改那两处，否则列表页会整页空白（而不是报错）。
  */
-const index = bank.map((q) => {
-  const o = {
-    i: q.id,
-    t: q.type || 'short',
-    c: q.category,
-    d: q.difficulty,
-    f: q.frequency,
-    q: q.question,
-  }
-  // 首个标签即能力维度（见 scripts/normalize-tags.mjs）
-  const dim = Array.isArray(q.tags) ? q.tags[0] : ''
-  if (dim) o.m = dim
-  return o
-})
+const INDEX_VERSION = 2
 
-writeFileSync(INDEX, JSON.stringify(index), 'utf8')
+const indexRows = bank.map((q) => ({
+  id: q.id,
+  type: q.type || 'short',
+  category: q.category,
+  difficulty: q.difficulty,
+  frequency: q.frequency,
+  question: q.question,
+  // 首个标签即能力维度（见 scripts/normalize-tags.mjs）
+  dimension: Array.isArray(q.tags) ? q.tags[0] || '' : '',
+}))
+
+/** 把一列值抽成「字典 + 下标列」，值域越小越省 */
+function encodeColumn(values) {
+  const dict = [...new Set(values)]
+  const idxOf = new Map(dict.map((v, i) => [v, i]))
+  return { dict, col: values.map((v) => idxOf.get(v)) }
+}
+
+const cols = {
+  type: encodeColumn(indexRows.map((r) => r.type)),
+  category: encodeColumn(indexRows.map((r) => r.category)),
+  difficulty: encodeColumn(indexRows.map((r) => r.difficulty)),
+  frequency: encodeColumn(indexRows.map((r) => r.frequency)),
+  dimension: encodeColumn(indexRows.map((r) => r.dimension)),
+}
+
+const indexFile = {
+  v: INDEX_VERSION,
+  // 列名顺序即 v 数组各列的顺序，解析端照此还原
+  k: ['i', 'q', 't', 'c', 'd', 'f', 'm'],
+  // 枚举列的字典
+  dict: {
+    t: cols.type.dict,
+    c: cols.category.dict,
+    d: cols.difficulty.dict,
+    f: cols.frequency.dict,
+    m: cols.dimension.dict,
+  },
+  // v = 各行数据，按 k 的列顺序排列
+  v: [
+    indexRows.map((r) => r.id),
+    indexRows.map((r) => r.question),
+    cols.type.col,
+    cols.category.col,
+    cols.difficulty.col,
+    cols.frequency.col,
+    cols.dimension.col,
+  ],
+}
+
+writeFileSync(INDEX, JSON.stringify(indexFile), 'utf8')
 
 /** 2) 答案分片：按分类拆，含 answer + explanation + options（选择题需要） */
 const byCat = new Map()
@@ -155,8 +212,11 @@ let singlePartCount = 0
  * 代价只是分片文件数 60 → 70。分片是**按需拉取**的，
  * 用户只看某一个分类时不会因此多下载 —— 首屏下载量反而略降。
  *
- * 没有选「做 #24 索引数组化」：那只省约 12 KB 且要改前端取数；
- * 也没有选「调高 220 KB 预算」：那等于把护栏拆了。
+ * 没有选「调高 220 KB 预算」：那等于把护栏拆了。
+ *
+ * 注意：阈值只能压「分片」那一半，**索引那一半不受它影响**（每 100 题 +5.2 KB），
+ * 所以这仍然只是缓兵之计 —— 索引侧的真正解法是下面那段「列式 + 枚举字典化」，
+ * 已于 2026-12-21 落地（159.6 → 140.9 KB，余量 8.8 → 27.5 KB）。
  */
 const SPLIT_THRESHOLD = 130 * 1024
 
@@ -257,10 +317,39 @@ console.log(`  首屏最坏（索引 + 最大分片）gzip 约 ${((idxGz + maxGz
 
 /** 4) 正确性自检：索引与分片能还原出原题目 */
 const idx = JSON.parse(idxRaw)
-if (idx.length !== bank.length) {
-  console.error(`✗ 索引条数 ${idx.length} ≠ 题库 ${bank.length}`)
+const idxLen = Array.isArray(idx.v?.[0]) ? idx.v[0].length : 0
+if (idxLen !== bank.length) {
+  console.error(`✗ 索引条数 ${idxLen} ≠ 题库 ${bank.length}`)
   process.exit(1)
 }
+// 列式索引要能逐题还原成对象，且与题库字段完全一致
+const [cId, cQ, cT, cC, cD, cF, cM] = idx.v
+let idxBad = 0
+const bankById = new Map(bank.map((q) => [q.id, q]))
+for (let r = 0; r < idxLen; r++) {
+  const q = bankById.get(cId[r])
+  if (!q) {
+    idxBad++
+    continue
+  }
+  const type = q.type || 'short'
+  const dim = Array.isArray(q.tags) ? q.tags[0] || '' : ''
+  if (
+    cQ[r] !== q.question ||
+    idx.dict.t[cT[r]] !== type ||
+    idx.dict.c[cC[r]] !== q.category ||
+    idx.dict.d[cD[r]] !== q.difficulty ||
+    idx.dict.f[cF[r]] !== q.frequency ||
+    idx.dict.m[cM[r]] !== dim
+  ) {
+    idxBad++
+  }
+}
+if (idxBad) {
+  console.error(`✗ 索引还原失败：${idxBad} 处与题库不一致`)
+  process.exit(1)
+}
+
 const allAns = new Map()
 for (const [, { slugs }] of Object.entries(manifest)) {
   for (const slug of slugs) {
