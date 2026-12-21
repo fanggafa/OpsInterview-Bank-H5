@@ -19,9 +19,11 @@
  *
  *   PostgreSQL  首批 40 题随本次一并交付 → 不在白名单
  *   Oracle      第二批 40 题已交付 → 不在白名单
- *   SQL Server  待第三批交付 → 暂时在白名单
+ *   SQL Server  第三批 40 题已交付 → 不在白名单
+ *
+ * 至此三批全部交付，白名单再次清空。
  *
  * 零题分类不会出现在 UI 上（`BankView` 的 availableCategories 按题库里
  * 实际存在的分类过滤），所以白名单不会让用户看到空分类。
  */
-export const PENDING_CATEGORIES = ['SQL Server']
+export const PENDING_CATEGORIES = []

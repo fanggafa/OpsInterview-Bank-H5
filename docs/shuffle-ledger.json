@@ -3,7 +3,7 @@
   "note": "选项洗牌台账。凡是出现在 questions 里的题，其选项顺序**已被打散过**，其解析中的字母引用也已按该次洗牌校正。任何洗牌脚本都必须跳过这些题。editedAfterShuffle=true 表示洗牌后选项文字又被改过，这类题的解析字母引用值得复核（文字改动可能让原来的字母映射不再成立）。由 scripts/build-shuffle-ledger.mjs 生成，勿手工编辑。",
   "bank": "public/data/questions.json",
   "counts": {
-    "scannedPairs": 210557,
+    "scannedPairs": 213266,
     "shuffledEver": 2354,
     "inLedger": 2294,
     "editedAfterShuffle": 494
