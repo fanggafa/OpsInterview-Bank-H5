@@ -98,10 +98,12 @@ describe('groupCategories', () => {
   })
 
   it('未登记的分类收进「未归类」兜底组，不静默丢弃', () => {
-    const out = groupCategories(['Linux 基础', '图数据库', 'Oracle'])
+    // ⚠️ 这里的示例必须是**当前确实没登记**的分类名。
+    // 原来用 'Oracle' 当例子，2026-12 把 Oracle 正式立类后这条就失效了。
+    const out = groupCategories(['Linux 基础', '图数据库', '时序数据库'])
     const fallback = out.find((g) => g.name === '未归类')
     expect(fallback).toBeTruthy()
-    expect(fallback.categories).toEqual(['图数据库', 'Oracle'])
+    expect(fallback.categories).toEqual(['图数据库', '时序数据库'])
   })
 
   it('组顺序跟随声明顺序，不按题量重排', () => {

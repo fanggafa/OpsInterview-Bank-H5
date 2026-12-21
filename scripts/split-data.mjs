@@ -56,6 +56,10 @@ const CAT_SLUG = {
   'Go 语言': 'go',
   平台工程: 'platform',
   '数据库综合': 'database-general',
+  /* 2026-12 数据库族拆分：三个单库纵深分类 */
+  PostgreSQL: 'postgresql',
+  Oracle: 'oracle',
+  'SQL Server': 'sqlserver',
 }
 
 const bank = JSON.parse(readFileSync(SRC, 'utf8'))

@@ -29,7 +29,11 @@
  * 都必须出现在下面某组里，且不能重复。忘了加会红。
  *
  * 这就是「以后 Oracle 等新库往哪放」的答案：**加进「数据库与存储」组**，
- * 分类总数不会因为数据库族变多而膨胀。
+ * **知识域总数**不会因为数据库族变多而膨胀。
+ *
+ * ⚠️ 但组内的**分类数**照样涨。2026-12 数据库族拆分后，这一组从 6 个分类
+ * 变成 9 个（MySQL / PostgreSQL / Oracle / SQL Server / Redis / MongoDB /
+ * 消息队列 / 存储与备份 / 数据库综合），2 列布局下多出 2 行。
  */
 
 /**
@@ -53,7 +57,17 @@ export const CATEGORY_GROUPS = [
   {
     name: '数据库与存储',
     hint: '数据放哪、怎么存、怎么取',
-    categories: ['MySQL', 'Redis', '消息队列', '存储与备份', 'MongoDB', '数据库综合'],
+    categories: [
+      'MySQL',
+      'PostgreSQL',
+      'Oracle',
+      'SQL Server',
+      'Redis',
+      'MongoDB',
+      '消息队列',
+      '存储与备份',
+      '数据库综合',
+    ],
   },
   {
     name: '容器与云原生',
