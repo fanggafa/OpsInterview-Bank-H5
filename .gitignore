@@ -19,3 +19,4 @@ scripts/.msg.txt
 # 编辑器与系统
 .idea/
 Thumbs.db
+.git-msg.txt

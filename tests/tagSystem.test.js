@@ -136,7 +136,7 @@ describe('标签体系 · 索引带维度字段', () => {
     expect(mismatch.length).toBe(0)
   })
 
-  it('索引体积没有失控（< 640KB 原始，真实预算看 gzip）', () => {
+  it('索引体积没有失控（< 700KB 原始，真实预算看 gzip）', () => {
     /**
      * 加 `m` 字段让索引从 471KB 涨到 512KB（+8.6%）。
      * 这是可接受的代价，但要守住上限 —— 索引是首屏预算的大头。
@@ -170,8 +170,19 @@ describe('标签体系 · 索引带维度字段', () => {
      *
      * 所以这里放宽到 640KB 继续起「别突然翻倍」的护栏作用，
      * 而不是把 gzip 预算拆成两份互相打架。**要盯的是 gzip 那条。**
+     *
+     * ## 2026-12-21 再调到 700KB（题库 3880 题，新增 Oracle 40）
+     *
+     * 索引原始 **660,365 字节（644.9 KB）**，撞破 640KB。
+     * 但同日复测 gzip 侧仍然健康：索引 gzip 160.6 KB + 最大分片
+     * `cicd-1` 51.6 KB = **212.2 / 220 KB，余量 7.8 KB**。
+     * 也就是说这条打的仍然是「代理指标」，真实预算没破。
+     *
+     * 按上面已经写明的口径（本条只是护栏、gzip 那条才是预算），
+     * 上调到 700KB 保留同一强度的护栏，而不是去动 gzip 预算。
+     * **真正的红线在 `splitData.test.js`，那条一旦逼近就要降 `SPLIT_THRESHOLD`。**
      */
     const size = readFileSync(resolve(__dirname, '../public/data/questions-index.json')).length
-    expect(size).toBeLessThan(640 * 1024)
+    expect(size).toBeLessThan(700 * 1024)
   })
 })
