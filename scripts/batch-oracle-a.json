@@ -1,0 +1,525 @@
+[
+  {
+    "id": 18000,
+    "type": "short",
+    "category": "Oracle",
+    "difficulty": "中等",
+    "frequency": "高频",
+    "question": "Oracle 用 RAC 做了双节点集群，但业务反馈「加了节点反而更慢」。除了节点本身的资源问题，最先该怀疑 RAC 的哪个固有代价？",
+    "answer": "**RAC 不是「两台机器一起跑就快一倍」。它的扩展方向是「高可用 + 读扩展」，写扩展几乎为零，而跨节点的块争用会把集群变成负收益。**\n\n## 块到底住在哪\n\nRAC 里每个节点有自己的 buffer cache，但数据块只有一份在共享存储上。谁把块读进自己的缓存，谁就「持有」它：\n\n| 访问类型 | 发生在哪里 | 代价 |\n|---|---|---|\n| 本节点已持有该块 | 本地 buffer cache | 与单机相同 |\n| 别的节点持有该块 | 经 Cache Fusion 走私有网络传过来 | 网络往返，几十微秒起 |\n| 谁都没持有 | 从共享存储读 | 磁盘 IO |\n\n**Cache Fusion 是 RAC 的核心机制，也是它最主要的性能瓶颈来源。**\n\n## 为什么加节点会更慢\n\n同一批热点数据被两个节点频繁修改时，这个块会在私有网络上来回传递：\n\n```\n节点 1 改块 X → 节点 2 也要改 X → 得先把 X 从节点 1 拿过来\n→ 节点 1 又要改 X → 再从节点 2 拿回来\n```\n\n这种 ping-pong 的代价随节点数上升，**而单条 DML 的处理能力并没有提升**。\n\n## 怎么定位\n\n```sql\n-- gc 开头的等待事件都和 RAC 相关\nSELECT event, total_waits, time_waited\nFROM gv$system_event\nWHERE event LIKE 'gc%'\nORDER BY time_waited DESC;\n```\n\n典型高争用信号：`gc buffer busy acquire`、`gc cr block 2-way`、`gc current block 2-way`。\n\n## 处理方向\n\n1. **拆分热点** —— 争用的表按哈希分区散到不同实例（需应用改造）；\n2. **减少跨节点访问** —— 让同一业务集中在同一节点，负载均衡按业务分而不是轮询；\n3. **加大私有网络** —— Interconnect 是 RAC 的命脉，万兆起步；\n4. **sequence 开 cache** —— `NO CACHE` 的序列每次取号都跨节点。\n\n> ⚠️ 一句话：**RAC 扩展的是可用性和读，不是写。** 写密集的热点表，加节点只会让私有网络更忙。",
+    "tags": ["原理", "RAC", "Cache Fusion", "集群"]
+  },
+  {
+    "id": 18001,
+    "type": "single",
+    "category": "Oracle",
+    "difficulty": "中等",
+    "frequency": "高频",
+    "question": "某 Oracle 库 redo 日志切换极其频繁（几分钟一次），但监控显示业务量并没有增加。最该先排查的方向是什么？",
+    "options": [
+      {
+        "key": "A",
+        "text": "数据库运行在 ARCHIVELOG 模式，归档本身就会强制频繁切换，属于正常现象无需处理"
+      },
+      {
+        "key": "B",
+        "text": "存在大量全表扫描把 buffer cache 冲刷掉了，导致日志写入被迫加速"
+      },
+      {
+        "key": "C",
+        "text": "redo 文件本身太小，或者有大批量直接路径写入（CTAS、APPEND 插入、索引重建），也可能 LOG_CHECKPOINT_TIMEOUT 被设得过小"
+      },
+      {
+        "key": "D",
+        "text": "redo 组数超过 3 组就必须切换，这是 Oracle 的硬限制"
+      }
+    ],
+    "answer": ["C"],
+    "explanation": "**日志切换频繁的三大真实来源：redo 太小、有批量直接路径写入、后台参数在催。**\n\n## 先分清谁在触发\n\n```sql\n-- 按小时看切换次数\nSELECT TO_CHAR(first_time,'YYYY-MM-DD HH24') hr, COUNT(*)\nFROM v$log_history\nGROUP BY TO_CHAR(first_time,'YYYY-MM-DD HH24')\nORDER BY 1 DESC;\n```\n\n业务量平稳但切换次数暴涨，说明是**单次写入量变大**或**后台在催**，不是总量问题。\n\n| 原因 | 表现 | 处理 |\n|---|---|---|\n| redo 文件太小 | 峰值时几秒一切 | 加大到 1~4GB，或增加组数 |\n| 直接路径写入 | `CREATE TABLE AS SELECT`、`INSERT /*+ APPEND */`、索引重建 | 这类操作绕过 buffer cache 直写，redo 产生快 |\n| `LOG_CHECKPOINT_TIMEOUT` 太小 | 每次超时强制检查点 | 默认 1800 秒，被调成几十秒就要问为什么 |\n| `LOG_CHECKPOINT_INTERVAL` 太小 | 写满 N 个块就切 | 同上 |\n\n## 另外三个说法错在哪\n\n**归档模式不会让切换变频繁**。归档发生在切换**之后**，是拷走旧日志，代价是 IO 不是切换频率。真正相关的是切换触发的检查点会让 DBWR 刷脏块 —— 那是结果，不是原因。\n\n**全表扫描不产生 redo**。它是读操作。挤占 buffer cache 是事实，但与日志写入量无关。\n\n**「组数必须 ≤ 3」是错的**。Oracle 推荐至少 3 组，生产中 4~6 组很常见。\n\n## 调整思路\n\n1. **先看 `v$log` 的 `STATUS`** —— 经常看到 `ACTIVE` 卡住（等检查点完成才能复用），说明确实不够；\n2. **看切换间隔** —— 正常应 ≥ 15~20 分钟；\n3. **加大优先于加组数** —— 12 组 100MB 不如 3 组 2GB，检查点压力更小；\n4. **别忘归档空间** —— redo 变大后归档量同步变大，FRA 要一起规划。\n\n> ⚠️ 一句话：**日志切换频繁 = 检查点频繁 = DBWR 频繁刷脏 = 业务卡顿。** 这条链路比「日志占空间」重要得多。",
+    "tags": ["运维", "redo", "日志", "检查点"]
+  },
+  {
+    "id": 18002,
+    "type": "single",
+    "category": "Oracle",
+    "difficulty": "困难",
+    "frequency": "中频",
+    "question": "AWR 报告里 `gc buffer busy acquire` 排在高耗时等待事件第一位。这个事件说明了什么？",
+    "options": [
+      {
+        "key": "A",
+        "text": "共享存储的 IO 带宽不足，数据块读取被磁盘队列阻塞"
+      },
+      {
+        "key": "B",
+        "text": "多个实例同时请求同一个数据块，本节点在等待块从其他实例经私有网络传过来，属于 RAC 跨实例块争用"
+      },
+      {
+        "key": "C",
+        "text": "buffer cache 太小，命中率低导致频繁读盘"
+      },
+      {
+        "key": "D",
+        "text": "存在大量全表扫描占满了 buffer cache 的可用空间"
+      }
+    ],
+    "answer": ["B"],
+    "explanation": "**`gc` 前缀 = Global Cache，所有 gc 事件都是 RAC 特有的跨实例块访问。**\n\n## 命名拆解\n\n```\ngc  buffer  busy  acquire\n│     │       │      └── 本节点正在「申请」块的使用权\n│     │       └── 块当前被其他实例占用中\n│     └── 单位是 buffer（数据块），不是 cr/current 版本\n└── global cache\n```\n\n对比三个近亲：\n\n| 事件 | 含义 |\n|---|---|\n| `gc cr block 2-way` | 请求一致性读版本，经 2 跳网络 |\n| `gc current block 2-way` | 请求当前版本（要修改），经 2 跳网络 |\n| `gc buffer busy acquire` | 本节点自己排队等前一个请求完成，**通常伴随上面两个事件** |\n\n`gc buffer busy` 往往是**结果**而非根因：真正耗时的是它背后等待的 `gc cr/current block N-way`。\n\n## `N-way` 的 N 很关键\n\n- `2-way`：跨 1 个实例，正常；\n- `3-way` 及以上：需要经第三个实例转发，说明私有网络拓扑或块归属混乱，代价明显更高。\n\n## 定位具体对象\n\n```sql\nSELECT o.owner, o.object_name, s.*\nFROM gv$segment_statistics s\nJOIN dba_objects o ON o.object_id = s.obj# AND o.subobject_name IS NULL\nWHERE s.statistic_name = 'gc buffer busy'\nORDER BY s.value DESC\nFETCH FIRST 20 ROWS ONLY;\n```\n\nAWR 的「Segment Statistics」小节也有同样的信息，直接看 `GC Buffer Busy` 列。\n\n## 其余三项为何不对\n\n- **存储 IO 不足** —— 那是 `db file sequential/scattered read`，与 `gc` 无关；\n- **buffer cache 太小** —— 表现为 `db file scattered read` 高、命中率低，不产生 gc 事件；\n- **全表扫描挤占缓存** —— 影响命中率，同样不产生 gc 事件。\n\n> ⚠️ 一句话：**看到 gc 就说明是跨实例争用，先找热点对象，再决定是拆分区还是改访问路径，加硬件基本无效。**",
+    "tags": ["排查", "RAC", "等待事件", "AWR"]
+  },
+  {
+    "id": 18003,
+    "type": "single",
+    "category": "Oracle",
+    "difficulty": "中等",
+    "frequency": "中频",
+    "question": "规划 RAC 的私有网络（Interconnect）时，下面哪个做法最不该采用？",
+    "options": [
+      {
+        "key": "A",
+        "text": "把私有网络和业务网络合并到同一块网卡上，用 VLAN 隔离以节省网卡"
+      },
+      {
+        "key": "B",
+        "text": "私有网络使用独立的两块网卡做冗余，走单独的交换机"
+      },
+      {
+        "key": "C",
+        "text": "私有网络带宽至少在万兆以上，节点间延迟要求低于 1 毫秒"
+      },
+      {
+        "key": "D",
+        "text": "私有网络使用独立的子网，不配置默认网关，避免被业务流量污染"
+      }
+    ],
+    "answer": ["A"],
+    "explanation": "**私有网络承载 Cache Fusion，是 RAC 的性能命脉，不允许与业务流量共享链路。**\n\n## 为什么不能合并\n\nCache Fusion 的流量特征是**低延迟、小包、高频次**，一次块传递可能就是几十字节的数据加协议开销。它怕的不是带宽不够，是**排队**：\n\n```\n业务网卡上的大流量（备份、文件传输）\n   ↓ 队列排队\n私有网络的块请求被堵在后面\n   ↓\ngc 等待时间暴涨 → 整个集群变慢\n```\n\n而且 VLAN 只是二层隔离，**物理链路、网卡队列、中断都是共享的**，隔离不到底。\n\n## 正确做法\n\n| 要求 | 原因 |\n|---|---|\n| 物理独立网卡，至少双网卡冗余 | 单网卡故障会导致节点被驱逐 |\n| 万兆起步，有条件上 RDMA | 块传递是延迟敏感型 |\n| 独立交换机，不跨业务交换机 | 避免共享背板 |\n| 独立子网、不配默认网关 | 防止被路由到业务网络 |\n| 与业务网卡分开中断队列 | 避免 CPU 软中断互相挤占 |\n\n## 剩下的做法都是对的\n\n双网卡冗余、万兆+低延迟、独立子网不配网关，这三条都是标准要求。\n\n## 配置里容易忽略的两处\n\n```sql\n-- 1. 确认私有网络被正确识别\nSELECT * FROM gv$cluster_interconnects;\n\n-- 2. 确认没有走公网（HAIP 生效时会显示多个地址）\nSELECT inst_id, name, value FROM gv$parameter WHERE name LIKE '%interconnect%';\n```\n\n如果 `gv$cluster_interconnects` 里出现的是业务网段地址，说明私有网络没配对，所有块传递都在和业务流量抢带宽。\n\n> ⚠️ 一句话：**RAC 的私有网络不是「能通就行」的链路，它是集群的背板总线。** 省一块网卡，换来的是长期的 gc 等待。",
+    "tags": ["设计", "RAC", "网络", "私有网络"]
+  },
+  {
+    "id": 18004,
+    "type": "single",
+    "category": "Oracle",
+    "difficulty": "中等",
+    "frequency": "中频",
+    "question": "关于 ASM 的条带化（striping）与镜像（mirroring），下列说法正确的是？",
+    "options": [
+      {
+        "key": "A",
+        "text": "ASM 只在磁盘组级别做镜像，文件内部不做条带，所以单文件只能用一个磁盘的带宽"
+      },
+      {
+        "key": "B",
+        "text": "ASM 的镜像份数由磁盘组的 redundancy 决定，NORMAL 是两份、HIGH 是三份，且可以按文件指定"
+      },
+      {
+        "key": "C",
+        "text": "ASM 的条带粒度固定为 1MB，不可调整，所有文件类型都用同一粒度"
+      },
+      {
+        "key": "D",
+        "text": "ASM 会自动把文件均匀条带化到所有磁盘，并按磁盘组的冗余级别做镜像；同时支持按文件指定冗余（如关键文件用 HIGH），细粒度条带用于小 IO、粗粒度用于大 IO"
+      }
+    ],
+    "answer": ["D"],
+    "explanation": "**ASM 的两个正交能力：条带化（性能）和镜像（可靠性），都由磁盘组属性决定，但可按文件覆盖。**\n\n## 条带化：两种粒度\n\n| 粒度 | 大小 | 适用 | 说明 |\n|---|---|---|---|\n| 细粒度（fine） | 128KB | 小 IO、OLTP | 单个大文件也能被打散到多盘 |\n| 粗粒度（coarse） | 1MB | 大 IO、全表扫描、备份 | 减少 IO 次数 |\n\n条带单元数 = **AU（分配单元，默认 1MB）× 该文件的条纹深度**。所以「一个文件只能用一个磁盘带宽」的说法完全不成立 —— 大文件天然横跨所有盘。\n\n## 镜像：三种冗余级别\n\n```\nEXTERNAL  —— 不做镜像，靠外部存储保证（RAID 卡/阵列）\nNORMAL    —— 双份，至少 2 个故障组\nHIGH      —— 三份，至少 3 个故障组\n```\n\n**文件可以覆盖磁盘组的默认值**：\n\n```sql\n-- 关键文件单独提到 HIGH\nALTER DISKGROUP data MODIFY FILE '+DATA/orcl/control01.ctl' HIGH;\n```\n\n## 其余三项错在哪\n\n**「只在磁盘组级别镜像」** —— 忽略了按文件覆盖的能力，也搞错了条带的存在。\n**「NORMAL 两份 HIGH 三份且可按文件指定」** —— 这句本身没错，但它没回答条带问题，且混淆了「只能组级」的直觉。真正的完整描述是同时含条带与按文件覆盖。\n**「条带固定 1MB 不可调整」** —— 忽略了 128KB 细粒度条带。\n\n## 一个实践要点\n\n故障组（failgroup）划分决定镜像能抗什么故障：\n\n```sql\n-- 同一存储阵列的两组盘放在一个故障组里，阵列挂了就全丢\nCREATE DISKGROUP data NORMAL REDUNDANCY\n  FAILGROUP fg1 DISK '/dev/sd[b-e]1'\n  FAILGROUP fg2 DISK '/dev/sd[f-i]1';\n```\n\n**故障组必须对应独立的物理故障域**（不同阵列/不同机柜），否则 NORMAL 冗余形同虚设。\n\n> ⚠️ 一句话：**ASM 帮你做了条带和镜像，但故障组怎么划分是你的责任。**",
+    "tags": ["原理", "ASM", "存储", "条带"]
+  },
+  {
+    "id": 18005,
+    "type": "single",
+    "category": "Oracle",
+    "difficulty": "中等",
+    "frequency": "高频",
+    "question": "ASM 磁盘组使用率到了 95%，但业务方说数据量没怎么涨。最可能的隐性原因是？",
+    "options": [
+      {
+        "key": "A",
+        "text": "ASM 会预留 5% 空间给元数据，所以 95% 就是物理上的满，必须立刻加盘"
+      },
+      {
+        "key": "B",
+        "text": "ASM 的分配单元（AU）是 1MB，有明显内部碎片，实际可用率下降"
+      },
+      {
+        "key": "C",
+        "text": "存在大量已删除但空间未回收的数据文件、归档日志堆积、或临时表空间/UNDO 异常膨胀，这些不体现在业务数据量上"
+      },
+      {
+        "key": "D",
+        "text": "ASM 会把镜像副本也算进使用率，NORMAL 冗余下 95% 意味着实际只有一半空间可用"
+      }
+    ],
+    "answer": ["C"],
+    "explanation": "**「业务数据没涨但空间在涨」，几乎总是这四类东西在吃盘：归档、临时、UNDO、已删未回收的文件。**\n\n## 先看谁在占\n\n```sql\n-- ASM 视角：磁盘组还剩多少\nSELECT name, total_mb, free_mb,\n       ROUND((total_mb-free_mb)/total_mb*100, 1) AS used_pct\nFROM v$asm_diskgroup;\n\n-- 数据库视角：各类文件占多少\nSELECT file_type, ROUND(SUM(bytes)/1024/1024/1024, 2) AS gb\nFROM dba_data_files GROUP BY file_type;\n\n-- 归档占多少（最容易失控的一项）\nSELECT ROUND(SUM(blocks*block_size)/1024/1024/1024, 2) AS gb\nFROM v$archived_log WHERE deleted = 'NO';\n```\n\n## 四个常见元凶\n\n| 元凶 | 怎么查 | 处理 |\n|---|---|---|\n| 归档日志堆积 | `v$archived_log` 未删除量、FRA 使用率 | 调 RMAN 保留策略，或加归档空间 |\n| 临时表空间膨胀 | `dba_temp_files` 与 `v$tempseg_usage` | 大排序/并行查询溢出，查 SQL |\n| UNDO 膨胀 | `dba_undo_extents` 状态分布 | 长事务或 `undo_retention` 过大 |\n| 已删数据文件未真正释放 | 数据文件被 `DROP` 但仍在磁盘组 | 确认后 `ALTER DATABASE ... DROP` 清理 |\n\n## 另外三项的偏差\n\n**「预留 5% 所以 95% 就是满」** —— ASM 确实建议保留一定余量（官方推荐不要低于 10~15% 以留出 rebalance 空间），但 95% 不等于物理满，也不是「必须立刻加盘」的唯一解，先看能不能回收。\n\n**「1MB AU 导致明显碎片」** —— AU 是粗粒度单位，碎片问题远没有想象中大，且不会让 95% 的读数凭空出现。\n\n**「镜像副本算进使用率，95% 意味着一半可用」** —— 混淆了口径。`used_pct` 的分子分母都基于磁盘组的物理容量，镜像已经体现在「同样数据占两份」里，不存在再折半的说法。\n\n## 一个必须注意的边界\n\nASM 磁盘组**接近满时 rebalance 会失败**，加盘也可能因为空间不足而无法完成重分布。所以实践上要留 10~15% 余量，而不是等 95% 再动手。\n\n> ⚠️ 一句话：**ASM 空间告警先分清「数据涨了」还是「垃圾没清」。** 大部分情况是后者。",
+    "tags": ["排查", "ASM", "容量", "归档"]
+  },
+  {
+    "id": 18006,
+    "type": "single",
+    "category": "Oracle",
+    "difficulty": "中等",
+    "frequency": "中频",
+    "question": "相比直接用文件系统存放数据文件，ASM 最本质的收益是什么？",
+    "options": [
+      {
+        "key": "A",
+        "text": "ASM 会压缩数据块，节省 50% 以上的存储空间"
+      },
+      {
+        "key": "B",
+        "text": "ASM 接管了卷管理和文件布局，把条带化与镜像下沉到存储层，DBA 不再需要依赖 LVM/RAID 决定数据怎么分布在盘上"
+      },
+      {
+        "key": "C",
+        "text": "ASM 提供文件系统语义，可以像 NFS 一样挂载后直接用 cp 复制数据文件"
+      },
+      {
+        "key": "D",
+        "text": "ASM 能自动优化 SQL 执行计划，因为它在存储层就知道数据的分布"
+      }
+    ],
+    "answer": ["B"],
+    "explanation": "**ASM 的本质是「把条带化和镜像从 OS/存储层上收到 Oracle 自己手里」，代价是不再暴露通用文件系统语义。**\n\n## 它替代了什么\n\n传统方案的层次：\n\n```\n磁盘 → RAID 卡（做镜像/条带）→ LVM（做卷）→ 文件系统 → 数据文件\n```\n\nASM 方案：\n\n```\n磁盘 → ASM 磁盘组（做条带/镜像）→ ASM 文件 → 数据文件\n```\n\n**中间两层被吃掉了。** 好处是 ASM 知道「哪些块属于哪个文件、IO 是大是小」，能按文件类型选条带粒度；也让加盘变成 `ALTER DISKGROUP ADD DISK` 后自动 rebalance，不用手工扩 LVM。\n\n## 另外三项错在哪\n\n**压缩** —— ASM 不做压缩（Advanced Compression 是数据库选项，与 ASM 无关）。\n\n**文件系统语义** —— 恰好相反。ASM 明确**不提供**通用文件系统，只能用 `asmcmd` 有限地操作，不能 `cp` 数据文件，也不能挂载后给别的程序用。这是它的取舍，不是缺陷。\n\n**优化执行计划** —— ASM 在存储层，看不到 SQL。优化器的工作完全不依赖 ASM。\n\n## 该记住的三条边界\n\n1. **ASM 只管布局，不管内容** —— 不做去重、不做压缩、不校验业务逻辑；\n2. **必须用 Oracle 工具操作** —— `asmcmd` / RMAN / SQL，不能用操作系统命令；\n3. **故障组必须对应真实故障域** —— 冗余级别只是份数，物理隔离靠你划分。\n\n> ⚠️ 一句话：**ASM 用「失去通用文件系统」换「存储布局自动化」。** 理解这个交换，就不会问「为什么不能 cp」。",
+    "tags": ["原理", "ASM", "存储", "架构"]
+  },
+  {
+    "id": 18007,
+    "type": "short",
+    "category": "Oracle",
+    "difficulty": "中等",
+    "frequency": "高频",
+    "question": "拿到一份 AWR 报告，面对几万字的内容，你的阅读顺序是什么？先看哪几个数就能判断「这库到底有没有问题」？",
+    "answer": "**先看三个数定位问题的性质，再决定往下翻哪一节。顺序错了会被大量细节淹没。**\n\n## 第一步：DB Time 与 Elapsed\n\n```\nElapsed:  60.00 (mins)\nDB Time: 240.00 (mins)      ← 关键\n\n平均活跃会话 AAS = DB Time / Elapsed = 240 / 60 = 4\n```\n\n**AAS 是第一个该算的数**：\n\n| AAS | 含义 |\n|---|---|\n| < CPU 核数 | 没饱和，性能问题多半是单条 SQL 慢 |\n| ≈ CPU 核数 | 刚好打满 |\n| > CPU 核数 | 有大量等待，先看等待事件 |\n\nDB Time 的绝对值没意义，**必须和 Elapsed 一起看**。\n\n## 第二步：Top 10 Foreground Events\n\n这一节回答「时间花在哪」：\n\n```\nEvent                      Waits    Time(s)   Avg(ms)  %DB time\nDB CPU                             1200.5            35.2   ← CPU 占比\nlog file sync              125000     380.2      3.04   11.1\nDB file sequential read    540000     310.8      0.58    9.1\ngc cr block 2-way           80000     120.4      1.51    3.5\n```\n\n判断逻辑很直接：\n\n- **DB CPU 占比高** → 不是等待，是真的在算，去翻 SQL Statistics；\n- **某个等待占主导** → 按等待事件的性质定位（IO / 锁 / 日志 / RAC）；\n- **`Avg(ms)` 比 `Time(s)` 更值得看** —— 单次等待 3ms 但等了 12 万次，和单次 500ms 只等 800 次，处理方向完全不同。\n\n## 第三步：Load Profile\n\n快速判断负载性质：\n\n```\nRedo size        2,847.3  (KB/s)     ← 写压力\nLogical reads    45,210   (blocks/s)\nPhysical reads   1,204    (blocks/s)  ← 物理读占比 = 1.2/45 ≈ 2.7%，缓存命中良好\nParses            3,450   (parses/s)\nHard parses         420   (parses/s)  ← 硬解析 12%，偏高！\n```\n\n**硬解析率是最容易被忽略的指标**。超过 5~10% 就说明绑定变量没用上或共享池不足。\n\n## 第四步：按第二步的结论选一节深入\n\n| 第二步的信号 | 翻到哪一节 |\n|---|---|\n| DB CPU 高 | SQL Statistics → 按 CPU Time 排序 |\n| DB file sequential read | Segment Statistics / IO Stats |\n| log file sync | 看 commit 频率与 redo 大小 |\n| gc 类等待 | Global Cache and Enqueue Services |\n| enq: TX 类等待 | 看是否有热块或长事务 |\n\n## 两个容易踩的坑\n\n1. **别一上来就翻 SQL ordered by Elapsed Time** —— 它会混进大量「执行次数多但单次很快」的 SQL，把真正的罪魁挤下去。按 `Elapsed Time per Exec` 排更准。\n2. **别忽略 AAS 的基线对比** —— 单份 AWR 只能说「现在什么样」，和上周同时间的报告比才知道「是不是变差了」。\n\n> ⚠️ 一句话：**AWR 的读法是「DB Time → 等待事件 → Load Profile → 深挖一节」，四步走完就该有结论，不要线性通读。**",
+    "tags": ["运维", "AWR", "性能分析", "DB Time"]
+  },
+  {
+    "id": 18008,
+    "type": "single",
+    "category": "Oracle",
+    "difficulty": "困难",
+    "frequency": "中频",
+    "question": "一份 AWR 报告显示 Elapsed 60 分钟、DB Time 240 分钟。这个数字的正确解读是？",
+    "options": [
+      {
+        "key": "A",
+        "text": "平均有约 4 个前台会话同时活跃，相当于 4 个 CPU 核心被占满的量级；它衡量的是数据库里累积的活跃时间，不是墙钟时间"
+      },
+      {
+        "key": "B",
+        "text": "数据库在这 60 分钟内发生了 4 次严重阻塞，每次持续约 1 分钟"
+      },
+      {
+        "key": "C",
+        "text": "数据库的 CPU 使用率达到了 400%，说明严重超载必须立刻扩容"
+      },
+      {
+        "key": "D",
+        "text": "有 4 个用户同时在跑查询，与性能无关，只是并发统计"
+      }
+    ],
+    "answer": ["A"],
+    "explanation": "**DB Time 是「所有前台会话花在数据库调用上的时间总和」，是可以超过墙钟时间的累加量。**\n\n## 公式\n\n```\nAAS（平均活跃会话）= DB Time / Elapsed\n                   = 240 min / 60 min = 4\n```\n\n含义：**平均每时每刻有 4 个会话处于「正在数据库里干活」的状态**（Active）。\n\n## 为什么它能超过 Elapsed\n\n50 个会话各跑 5 分钟，总 DB Time 就是 250 分钟，而墙钟只过了 5 分钟。这是并行累加，不是时间穿越。\n\n```\n会话 1  ██████████\n会话 2  ██████████\n会话 3  ██████████\n会话 4  ██████████      → DB Time = 40 分钟\n────────┴────────┴──\n        10 分钟（Elapsed）\n```\n\n## 正确用法：与 CPU 核数比较\n\n| AAS vs CPU 核数 | 判断 |\n|---|---|\n| AAS < 核数 | 数据库没饱和，慢在个别 SQL |\n| AAS ≈ 核数 | 刚好用满 |\n| AAS > 核数 | 有排队/等待，去看 Top Events |\n\n⚠️ 注意 AAS 包含**等待时间**，不全是 CPU。AAS 高但 DB CPU 占比低，说明时间花在等 IO / 等锁 / 等日志，不是算不过来。\n\n## 其余三项错在哪\n\n**「4 次严重阻塞」** —— DB Time 是连续累加的时间量，不是事件计数。\n\n**「CPU 使用率 400%」** —— 混淆了 DB Time 与 CPU 时间。DB Time 里含等待，且 4 倍 Elapsed 只说明 4 个会话在活跃，不代表 4 核满载（可能都在等 IO）。\n\n**「与性能无关的并发统计」** —— 恰恰相反，DB Time 是 Oracle 性能方法论（OWI）的核心指标，AWR 的几乎所有分节都在解释「DB Time 花在哪」。\n\n> ⚠️ 一句话：**只看 DB Time 的绝对值毫无意义，必须除以 Elapsed 得到 AAS，再和 CPU 核数比。**",
+    "tags": ["原理", "AWR", "DB Time", "性能分析"]
+  },
+  {
+    "id": 18009,
+    "type": "single",
+    "category": "Oracle",
+    "difficulty": "中等",
+    "frequency": "高频",
+    "question": "业务反馈「每天下午 3 点整会卡 30 秒」，但 AWR 是每小时一份快照，恰好没抓到。最有效的定位手段是？",
+    "options": [
+      {
+        "key": "A",
+        "text": "把 AWR 快照间隔改成 1 分钟，等第二天再看报告"
+      },
+      {
+        "key": "B",
+        "text": "打开全库 SQL Trace，记录所有会话的详细执行过程"
+      },
+      {
+        "key": "C",
+        "text": "查看 alert log，通常会有明确的卡顿原因记录"
+      },
+      {
+        "key": "D",
+        "text": "查 ASH（`v$active_session_history`），它每秒采样一次活跃会话，能定位到秒级的瞬时卡顿及其等待事件"
+      }
+    ],
+    "answer": ["D"],
+    "explanation": "**ASH 是为「抓瞬间」设计的：每秒采样一次活跃会话，粒度远细于 AWR。**\n\n## 两者定位不同\n\n| | AWR | ASH |\n|---|---|---|\n| 采样 | 快照间隔（默认 60 分钟）| **每秒** |\n| 保存 | 长期（默认 8 天）| 内存环形缓冲（默认约 30 分钟，可落盘） |\n| 回答 | 「这一小时总体怎样」| 「那一秒谁在等什么」 |\n\n关键：**AWR 的报告本身就读自 ASH 的聚合**，但 AWR 只保留聚合结果，细节被丢了。\n\n## 怎么查那一刻\n\n```sql\nSELECT TO_CHAR(sample_time,'HH24:MI:SS') t,\n       session_id, event, sql_id, blocker_sess_id, blocking_session\nFROM v$active_session_history\nWHERE sample_time BETWEEN TO_TIMESTAMP('2026-12-21 14:58','YYYY-MM-DD HH24:MI')\n                      AND TO_TIMESTAMP('2026-12-21 15:02','YYYY-MM-DD HH24:MI')\n  AND session_state = 'WAITING'\nORDER BY sample_time;\n```\n\n按 `event` 计数就能立刻看出主导等待：\n\n```sql\nSELECT event, COUNT(*) samples\nFROM v$active_session_history\nWHERE sample_time BETWEEN ... AND ...\nGROUP BY event ORDER BY samples DESC;\n```\n\n## 另外三项为什么不够\n\n**改成 1 分钟快照** —— 方向对但代价大：AWR 快照本身有开销，且要等下一次才复现，定位周期太长。真正细粒度的手段是 ASH，不是把 AWR 调密。\n\n**全库 SQL Trace** —— 开销极大（每个会话都写 trace 文件），生产环境基本不可行，且 trace 关注 SQL 执行细节，不直接告诉你「在等什么」。\n\n**alert log** —— 只记录实例级事件（重启、ORA-00600、空间耗尽、检查点卡住），普通业务卡顿不会写进去。\n\n## 一个前提要注意\n\nASH 默认只保留约 30 分钟内存数据（受 `_ash_size` 控制）。**「昨天下午 3 点」大概率已经查不到了** —— 除非开了 AWR 且能接受粗粒度，或者提前用 `DBMS_WORKLOAD_REPOSITORY` 做了 ASH 导出。所以要抓这种问题，得先复现或提前布点。\n\n> ⚠️ 一句话：**AWR 看趋势，ASH 看瞬间。** 定位「卡了几十秒」这种事，ASH 是第一选择。",
+    "tags": ["排查", "ASH", "AWR", "性能分析"]
+  },
+  {
+    "id": 18010,
+    "type": "single",
+    "category": "Oracle",
+    "difficulty": "中等",
+    "frequency": "高频",
+    "question": "Oracle 的等待事件按性质大致分几大类，这种分类对定位问题有什么直接价值？",
+    "options": [
+      {
+        "key": "A",
+        "text": "等待事件只是日志里的记录，分类是为了生成报表，对定位没有实际帮助"
+      },
+      {
+        "key": "B",
+        "text": "按「管理类 / 应用类 / 并发类 / 提交类 / 网络类 / 用户 IO / 系统 IO / 集群类」分类，看到事件名就能判断该找 DBA、开发还是网络/存储"
+      },
+      {
+        "key": "C",
+        "text": "等待事件只分「可修复」和「不可修复」两类，前者改参数后者改代码"
+      },
+      {
+        "key": "D",
+        "text": "所有等待事件都等价于 IO 问题，因为最终都要读盘"
+      }
+    ],
+    "answer": ["B"],
+    "explanation": "**等待事件的分类直接决定「该谁处理」，这是它最有价值的用途 —— 一个事件名就是一张责任书。**\n\n## 八个基本类\n\n| 类 | 典型事件 | 该谁管 | 处理方向 |\n|---|---|---|---|\n| 管理类 Administrative | `enq: TX - row lock contention` 外的 DDL 争用 | DBA | 改维护窗口、避免高峰期 DDL |\n| 应用类 Application | `enq: TM`、`library cache lock` | 开发 | 代码逻辑、DDL 与 DML 混跑 |\n| 并发类 Concurrency | `latch: shared pool`、`cursor: pin S` | DBA + 开发 | 共享池、绑定变量 |\n| 提交类 Commit | `log file sync`、`log file parallel write` | DBA | redo 大小、commit 频率 |\n| 网络类 Network | `SQL*Net message from client` | 开发/网络 | 通常是应用侧慢，不是库 |\n| 用户 IO | `db file sequential/scattered read` | DBA + 存储 | 索引、缓存、IO 带宽 |\n| 系统 IO | `log file sync` 的底层、`db file async I/O` | DBA + 存储 | 存储层 |\n| 集群类 Cluster | 所有 `gc` 开头 | DBA | RAC 私有网络、热点拆分 |\n\n## 为什么这个分类有用\n\n**它把「性能问题」拆成了可追责的类别。** 举例：\n\n- 看到 `SQL*Net message from client` 占 DB Time 60% —— 这**不是数据库慢**，是应用把连接开着不干活。归应用层，DBA 改任何参数都没用。\n- 看到 `log file sync` 高 —— commit 太频繁或 redo 太小，属 DBA 可解。\n- 看到 `gc buffer busy` —— RAC 争用，属架构问题。\n\n## 其余三项错在哪\n\n**「只是日志记录」** —— 完全反了。Oracle 的性能方法论（OWI，Oracle Wait Interface）核心就是「时间花在等待上」，等待事件是方法论的基础。\n\n**「只分可修复/不可修复」** —— 没有这种分类。而且「可修复性」恰恰不是按事件分的，同一个事件在不同场景下解法完全不同。\n\n**「都等价于 IO 问题」** —— 错得最明显。`library cache lock`、`row lock contention`、`log file sync` 都与 IO 无关。\n\n## 一个高频误读\n\n`SQL*Net message from client` 常被当成「网络慢」，其实是**数据库在等客户端发下一条语句**，通常意味着应用侧处理慢（比如在中间件里做业务计算）。看到它排第一不要急着优化网络。\n\n> ⚠️ 一句话：**先给事件归类，再决定谁来看。** 这比直接抄「优化建议」有效得多。",
+    "tags": ["原理", "等待事件", "性能分析", "OWI"]
+  },
+  {
+    "id": 18011,
+    "type": "single",
+    "category": "Oracle",
+    "difficulty": "中等",
+    "frequency": "高频",
+    "question": "某表空间使用率 99%，但 `DELETE` 了大量数据后使用率完全没降。正确的理解与处理是？",
+    "options": [
+      {
+        "key": "A",
+        "text": "DELETE 后必须提交，未提交的事务会阻止空间释放，COMMIT 后使用率就会下降"
+      },
+      {
+        "key": "B",
+        "text": "表空间使用率是按数据文件大小算的，DELETE 只把块标记为空闲但不会缩小数据文件；需要确认这些空闲块能复用，必要时才做 shrink 或重建"
+      },
+      {
+        "key": "C",
+        "text": "必须重启数据库实例才能回收被 DELETE 释放的空间"
+      },
+      {
+        "key": "D",
+        "text": "说明表空间已经损坏，需要重新创建并把数据迁移过去"
+      }
+    ],
+    "answer": ["B"],
+    "explanation": "**Oracle 的空间是「高水位线」模型：DELETE 腾出块，但数据文件不会自动变小。**\n\n## 三个层次要分清\n\n```\n① 数据文件大小（占多少磁盘）  ← 使用率算的是这个，DELETE 不会改\n② 高水位线 HWM（曾经用到哪）  ← DELETE 不会降，全表扫描仍扫到 HWM\n③ 块内空闲（能否复用）        ← DELETE 会释放，可被新数据复用\n```\n\n所以「使用率不降」是**正常现象**，不代表空间浪费。\n\n## 关键问题：腾出来的块能复用吗\n\n```sql\n-- 看表空间真实空闲（含可复用部分）\nSELECT tablespace_name,\n       ROUND(SUM(bytes)/1024/1024/1024,2) total_gb,\n       ROUND(SUM(GREATEST(bytes - NVL(blocks*8192,0),0))/1024/1024/1024,2) used_gb\nFROM dba_data_files GROUP BY tablespace_name;\n\n-- 看具体对象的高水位与空闲\nSELECT segment_name, blocks*8192/1024/1024 mb,\n       empty_blocks*8192/1024/1024 empty_mb\nFROM dba_tables WHERE table_name = 'BIG_TABLE';\n```\n\n`empty_blocks` 大说明 HWM 下有大片空洞 —— 空间没还给你，但**新插入的数据可以用**。\n\n## 什么情况下才需要动手\n\n| 情况 | 处理 |\n|---|---|\n| 空闲块可复用，能容纳未来增长 | 什么都不用做 |\n| 表删了 90% 数据，HWM 下全空 | `ALTER TABLE ... SHRINK SPACE` 或 `MOVE` 重建 |\n| 需要把空间还给操作系统 | shrink 后 `ALTER DATABASE DATAFILE ... RESIZE` |\n| 表空间要缩容给别人用 | 重建表空间并迁移 |\n\n```sql\n-- 前提：表所在表空间必须开启 ASSM，且有 row movement\nALTER TABLE big_table ENABLE ROW MOVEMENT;\nALTER TABLE big_table SHRINK SPACE COMPACT;\nALTER TABLE big_table SHRINK SPACE;\n```\n\n⚠️ `SHRINK` 会持有锁并产生大量 IO，**必须放在维护窗口**，大表可能跑几小时。\n\n## 其余三项错在哪\n\n**「提交后就会降」** —— 提交只是让删除生效（生成 UNDO），与数据文件大小无关。\n\n**「重启实例」** —— 重启不会收缩数据文件，Oracle 没有这种机制。\n\n**「表空间损坏」** —— 使用率高与损坏无关，这是把容量问题误判成故障。\n\n> ⚠️ 一句话：**使用率不降 ≠ 空间浪费。** 先看腾出的块能不能复用，再决定要不要 shrink。",
+    "tags": ["排查", "表空间", "高水位线", "容量"]
+  },
+  {
+    "id": 18012,
+    "type": "single",
+    "category": "Oracle",
+    "difficulty": "困难",
+    "frequency": "中频",
+    "question": "关于 Oracle 的 UNDO 与 MySQL InnoDB 的回滚机制，下面哪个对比是准确的？",
+    "options": [
+      {
+        "key": "A",
+        "text": "Oracle 的 UNDO 承担回滚与一致性读双重职责，且由 undo 表空间统一管理空间与保留策略；InnoDB 的 undo 存在 undo 表空间/回滚段中，一致性读靠 read view 加 undo 版本链"
+      },
+      {
+        "key": "B",
+        "text": "Oracle 没有 UNDO 机制，回滚完全依赖 redo 日志反向解析"
+      },
+      {
+        "key": "C",
+        "text": "InnoDB 的 undo 只能用于回滚，不参与一致性读，MVCC 完全靠 redo 实现"
+      },
+      {
+        "key": "D",
+        "text": "两者的 UNDO 都可以被永久关闭，因为现代存储已经不需要回滚"
+      }
+    ],
+    "answer": ["A"],
+    "explanation": "**两家都把「回滚」和「一致性读」压在同一个 UNDO 机制上，这是它们最相似的地方；差异在空间管理方式。**\n\n## Oracle 的 UNDO\n\n```\nundo 表空间（可多个、可自动管理）\n  └── undo 段（每个事务/每个并发一个）\n        └── undo 块：记录前镜像\n```\n\n- **回滚**：事务失败或 ROLLBACK 时按 undo 反向撤销；\n- **一致性读（CR）**：查询看到的是「SCN 对应的版本」，若块被改过则从 undo 构造前镜像；\n- 空间由 `undo_retention` 控制「保留多久」，配合自动管理（AUM）伸缩。\n\n## InnoDB 的 UNDO\n\n```\nundo 表空间（8.0 起可多个）\n  └── 回滚段\n        └── undo 记录：旧版本行\n```\n\n- **回滚**：同上；\n- **一致性读**：靠 `read view` 判断版本可见性，需要时沿 undo 版本链回溯；\n- 空间由 purge 线程回收，`innodb_undo_log_truncate` 可截断。\n\n## 关键差异表\n\n| 维度 | Oracle | InnoDB |\n|---|---|---|\n| 空间管理 | undo 表空间 + `undo_retention` | 回滚段 + purge 线程 |\n| 一致性读实现 | 从 undo 构造块的前镜像（块级）| read view + 行版本链（行级）|\n| 长事务影响 | 挡住 undo 回收，UNDO 表空间膨胀 | 挡住 purge，undo 膨胀 |\n| 典型报错 | `ORA-01555 snapshot too old` | 无直接对应，表现为历史版本链过长 |\n\n## 三个错误说法的要害\n\n**「Oracle 没有 UNDO」** —— UNDO 是 Oracle 的核心组件，没有它连 ROLLBACK 都做不到。redo 是「重做已提交的变更」，方向相反。\n\n**「InnoDB 的 undo 只管回滚」** —— 恰恰是 MVCC 的基石。去掉 undo，一致性读立刻失效。\n\n**「UNDO 可以永久关闭」** —— Oracle 只能切到手工 undo 管理模式，不能关闭；InnoDB 也不能关，它是事务实现的必需部分。\n\n> ⚠️ 一句话：**UNDO 同时服务「回滚」和「一致性读」，这决定了长事务必然伤害两者。** 记住这条，两家都通用。",
+    "tags": ["原理", "UNDO", "MVCC", "InnoDB"]
+  },
+  {
+    "id": 18013,
+    "type": "single",
+    "category": "Oracle",
+    "difficulty": "困难",
+    "frequency": "高频",
+    "question": "一个跑了 3 小时的大查询报 `ORA-01555: snapshot too old`。最根本的原因是什么？",
+    "options": [
+      {
+        "key": "A",
+        "text": "UNDO 表空间满了，必须立刻扩容否则数据库会挂"
+      },
+      {
+        "key": "B",
+        "text": "查询开始时的一致性快照所依赖的 undo 数据被覆盖了，因为期间有其他长事务提交或 UNDO 保留时间不足，导致无法构造出那个时间点的前镜像"
+      },
+      {
+        "key": "C",
+        "text": "临时表空间不足，排序操作无法完成"
+      },
+      {
+        "key": "D",
+        "text": "数据库的 SCN 已经耗尽，需要重置 SCN"
+      }
+    ],
+    "answer": ["B"],
+    "explanation": "**ORA-01555 的本质是「回溯失败」：想读一个旧版本，但对应的 undo 已经不在了。**\n\n## 发生机制\n\n```\nT1  大查询开始，记下 SCN=1000\nT2  别的会话大量 UPDATE 并提交，产生新 undo\nT3  undo 空间吃紧，Oracle 开始覆盖「已过期」的 undo\nT4  大查询读到某个块，发现它被改过，需要 SCN=1000 的前镜像\n    → 那句 undo 已经被覆盖 → ORA-01555\n```\n\n**关键点：报错时 UNDO 表空间往往并不满**，而是「够用的空间里已经没有需要的那一份」。\n\n## 两类典型触发\n\n| 类型 | 场景 | 原因 |\n|---|---|---|\n| undo 被覆盖 | 大查询 + 高并发 DML | `undo_retention` 小于查询时长 |\n| 延迟块清除（delayed block cleanout）| 大事务提交后立刻跑长查询 | 提交时未清理块头的事务信息，后续读取需要 undo 却又过期 |\n\n## 排查与处理\n\n```sql\n-- 当前 undo 保留设置与表空间\nSHOW PARAMETER undo_retention;\nSELECT tablespace_name, status, SUM(bytes)/1024/1024 mb\nFROM dba_undo_extents GROUP BY tablespace_name, status;\n\n-- 有没有长查询与长事务并存\nSELECT sid, serial#, event, sql_id,\n       ROUND((SYSDATE - start_time)*86400) secs\nFROM v$transaction t JOIN v$session s ON s.taddr = t.addr\nORDER BY secs DESC;\n```\n\n处理手段按优先级：\n\n1. **加大 `undo_retention` 并确保 UNDO 表空间够大**（开启 `RETENTION GUARANTEE` 可强制保留，但风险是空间撑爆）；\n2. **拆小大查询** —— 分批读、加时间范围条件，让它别跑 3 小时；\n3. **避开高峰** —— 大查询与大批量 DML 错峰；\n4. **大事务分批提交** —— 减少延迟块清除的影响面。\n\n## 其余三项错在哪\n\n**「UNDO 表空间满」** —— 满了通常报的是 `ORA-30036 unable to extend undo segment`，不是 01555。两者常同时出现，但根因不同。\n\n**「临时表空间不足」** —— 那是 `ORA-01652 unable to extend temp segment`。\n\n**「SCN 耗尽」** —— 那是另一个已知问题（SCN 跳跃），报错与现象完全不同。\n\n> ⚠️ 一句话：**01555 不是空间不足，是「版本不够老」。** 解法要么让 undo 留得更久，要么让查询跑得更短。",
+    "tags": ["排查", "UNDO", "ORA-01555", "一致性读"]
+  },
+  {
+    "id": 18014,
+    "type": "single",
+    "category": "Oracle",
+    "difficulty": "中等",
+    "frequency": "高频",
+    "question": "关于 RMAN 的备份策略，下面哪个组合最合理（假设数据库 500GB、每天变化 5%）？",
+    "options": [
+      {
+        "key": "A",
+        "text": "每天做一次全量备份，不做增量，因为增量备份的恢复太复杂"
+      },
+      {
+        "key": "B",
+        "text": "每周一次全量 + 每天增量，并在每次备份后立即做一次恢复演练验证可恢复性"
+      },
+      {
+        "key": "C",
+        "text": "只备份数据文件即可，归档日志和参数文件上线后不会再变，不需要备份"
+      },
+      {
+        "key": "D",
+        "text": "备份到本地磁盘就够了，异地副本是过度设计"
+      }
+    ],
+    "answer": ["B"],
+    "explanation": "**「全量 + 增量 + 恢复演练」是基线，缺了第三项前两项都不可信。**\n\n## 为什么这个组合合理\n\n500GB、日变化 5%（约 25GB）：\n\n| 策略 | 每日耗时 | 恢复 RTO | 点评 |\n|---|---|---|---|\n| 每天全备 | 500GB 读写 | 快（只需一次还原）| 窗口吃紧，IO 压力大 |\n| 周全 + 日增 | 25GB | 需全备+多份增量串起来 | 窗口友好，需管理增量链 |\n| 周全 + 日增 + 归档 | 同上 | **可做不完全恢复（PITR）** | 最实用 |\n\n**归档日志必须一起备**，否则只能恢复到备份点，不能做「恢复到误删前一秒」。\n\n```bash\n# 典型策略\nrman target /\nCONFIGURE RETENTION POLICY TO RECOVERY WINDOW OF 14 DAYS;\nCONFIGURE BACKUP OPTIMIZATION ON;\n\nBACKUP INCREMENTAL LEVEL 0 DATABASE PLUS ARCHIVELOG;\n# 之后每天\nBACKUP INCREMENTAL LEVEL 1 DATABASE PLUS ARCHIVELOG;\n```\n\n## 演练为什么不能省\n\n**备份成功 ≠ 可恢复。** 常见坑：\n\n- 归档日志断裂（中间某天的归档被误删），增量链断在中间；\n- 控制文件里记录的备份片与实际文件不一致；\n- 加密密钥丢失，备份文件打不开；\n- 备份到了只读介质但空间写满，最后一份是残缺的。\n\n```bash\n# 定期实际验证\nRESTORE DATABASE VALIDATE CHECK LOGICAL;\nRESTORE ARCHIVELOG ALL VALIDATE;\n\n# 更强的做法：异机恢复演练\n```\n\n## 其余三项错在哪\n\n**「只做全量」** —— 500GB 每天全备对窗口和带宽压力太大，且没必要。反过来说「增量恢复复杂」是过虑：RMAN 的 `RECOVER` 会自动串增量链。\n\n**「参数文件不用备」** —— 错得危险。参数文件（spfile）一旦丢失，实例起不来；控制文件更是恢复的核心。RMAN 的 `BACKUP DATABASE` 默认包含两者，但 `BACKUP DATAFILE` 不含，容易漏。\n\n**「本地磁盘就够」** —— 本地磁盘与数据库同故障域，阵列/主机级故障会同时丢失。**异地或对象存储副本是必需的**，不是过度设计。\n\n> ⚠️ 一句话：**备份的价值只在「能恢复」那一刻成立。** 没演练过的备份只能算「有文件」。",
+    "tags": ["运维", "RMAN", "备份恢复", "演练"]
+  },
+  {
+    "id": 18015,
+    "type": "short",
+    "category": "Oracle",
+    "difficulty": "中等",
+    "frequency": "高频",
+    "question": "有人误在 14:30 执行了 `DELETE FROM orders` 并提交，你 14:45 发现。用 RMAN 恢复的完整流程是什么？中间有哪些关键选择？",
+    "answer": "**核心思路：不能直接 restore 整个库到 14:30（会丢掉 14:30 之后所有业务），要用「不完全恢复 + 只读验证 + 再前滚」的分步做法。**\n\n## 关键判断：先确认要恢复到哪个 SCN\n\n```sql\n-- 1. 找到误操作的 SCN 与时间\nSELECT sql_id, sql_text, first_load_time\nFROM v$sql WHERE sql_text LIKE '%DELETE FROM orders%';\n\n-- 2. 从归档日志里精确定位（最可靠）\n-- LogMiner 或直接查 v$logmnr_contents\n```\n\n**恢复目标应该是「误操作开始前的那个 SCN」**，不是「发现时间」。用时间点恢复（`SET UNTIL TIME`）在跨时区/夏令时下容易出错，优先用 SCN。\n\n## 标准流程\n\n```bash\nrman target /\n\n# ① 先做一次当前状态的全备（防止恢复过程把现状也弄坏）\nBACKUP DATABASE PLUS ARCHIVELOG;\n\n# ② 启动到 mount\nSHUTDOWN IMMEDIATE;\nSTARTUP MOUNT;\n\n# ③ 不完全恢复（注意：这会改动数据文件）\nRUN {\n  SET UNTIL SCN 1234567890;\n  RESTORE DATABASE;\n  RECOVER DATABASE;\n  ALTER DATABASE OPEN RESETLOGS;\n}\n```\n\n## 更稳妥的替代：只恢复表空间/表\n\n如果开启过辅助实例或表空间时间点恢复（TSPITR），可以只回退相关表空间，**其余业务不受影响**：\n\n```bash\nRECOVER TABLESPACE orders_ts\n  UNTIL SCN 1234567890\n  AUXILIARY DESTINATION '/u01/aux';\n```\n\n这是首选，代价是需要额外空间和事先规划。\n\n## 四个关键选择\n\n| 选择 | 说明 |\n|---|---|\n| 恢复到 SCN 还是时间 | **优先 SCN** —— 时间点有精度与歧义问题 |\n| 全库恢复还是表级 | 业务可停 → 全库；不可停 → TSPITR 或抽取表数据 |\n| 原地恢复还是异机 | **异机恢复更安全** —— 先恢复到另一套库，验证数据后再导回 |\n| 要不要 `RESETLOGS` | 不完全恢复后必须开 `RESETLOGS`，意味着**旧归档链作废**，需立刻做新全备 |\n\n## 两个容易致命的细节\n\n1. **`OPEN RESETLOGS` 之后，之前的归档和备份对新 incarnation 无效** —— 必须马上做一次全备，否则再出问题就没得恢复了；\n2. **别在原库上边恢复边让业务写入** —— 恢复期间的写入会一并丢失，且可能导致恢复失败。\n\n## 如果只想拿回数据，不想动整库\n\n```sql\n-- 更轻量的路子：闪回查询（前提：undo 还在，通常够几分钟到几小时）\nSELECT * FROM orders AS OF TIMESTAMP\n  TO_TIMESTAMP('2026-12-21 14:25','YYYY-MM-DD HH24:MI');\n\n-- 或闪回表（需要 row movement）\nFLASHBACK TABLE orders TO TIMESTAMP\n  TO_TIMESTAMP('2026-12-21 14:25','YYYY-MM-DD HH24:MI');\n```\n\n如果 15 分钟内发现且 undo 保留够，**闪回是最优解** —— 秒级完成，不碰备份。这也是为什么发现越早越好。\n\n> ⚠️ 一句话：**恢复的难点不在执行命令，在「确定恢复到哪个点」和「验证恢复出来的数据是对的」。** 顺序永远是：先备份现状、异机验证、再动生产。",
+    "tags": ["运维", "RMAN", "恢复", "误删"]
+  },
+  {
+    "id": 18016,
+    "type": "single",
+    "category": "Oracle",
+    "difficulty": "中等",
+    "frequency": "中频",
+    "question": "Oracle 的统计信息收集（`DBMS_STATS`）配置里，下面哪个做法最危险？",
+    "options": [
+      {
+        "key": "A",
+        "text": "对分区表按分区收集统计信息，并设置增量统计（INCREMENTAL）"
+      },
+      {
+        "key": "B",
+        "text": "在业务高峰期让自动统计信息收集任务（GATHER_STATS_JOB）大规模运行，且不做任何限制"
+      },
+      {
+        "key": "C",
+        "text": "对核心表设置合适的 STALE_PERCENT，避免频繁重收集"
+      },
+      {
+        "key": "D",
+        "text": "收集后保留历史统计信息，便于执行计划回退"
+      }
+    ],
+    "answer": ["B"],
+    "explanation": "**统计信息收集是重 IO + 重 CPU 操作，在高峰期大表收集会直接把业务拖垮。**\n\n## 为什么它危险\n\n```sql\n-- 一次全表扫描采样，500GB 的表可能跑几十分钟\nexec dbms_stats.gather_table_stats('APP','ORDERS', cascade=>true);\n```\n\n代价来源：\n\n| 动作 | 代价 |\n|---|---|\n| 全表/索引扫描采样 | 大量物理读，挤占 buffer cache |\n| `cascade=>true` 收集索引统计 | 索引段也要扫一遍 |\n| 直方图收集 | 额外排序与哈希，吃 PGA |\n| 并行度设置过高 | 占满 CPU 与 IO 带宽 |\n\n**高峰期触发的后果是双重打击**：既抢资源，又可能让执行计划突然变化，导致原本正常的 SQL 变慢。\n\n## 正确做法\n\n```sql\n-- 1. 维护窗口内跑，并限制并行度\nexec dbms_stats.gather_table_stats('APP','ORDERS',\n      degree=>2, cascade=>true);\n\n-- 2. 大表用较小采样率\n      estimate_percent=>dbms_stats.auto_sample_size);\n\n-- 3. 关键表锁定统计信息，避免计划抖动\nexec dbms_stats.lock_table_stats('APP','ORDERS');\n\n-- 4. 收集前保存旧统计，出问题可回退\nexec dbms_stats.export_table_stats('APP','ORDERS',stattab=>'BAK');\n```\n\n## 其余三项都是好实践\n\n**分区表用 INCREMENTAL** —— 只重收变化的分区，避免每次全表重扫，是标准优化。\n\n**设置 STALE_PERCENT** —— 默认 10%，意味着变化超过 10% 才重收，避免频繁收集。对稳定表调大是合理的。\n\n**保留历史统计信息** —— `DBMS_STATS.RESTORE_TABLE_STATS` 可以回退到之前的统计，是应对「收集后计划变差」的重要手段。\n\n## 一个容易被忽略的连锁反应\n\n统计信息变化会导致**执行计划改变**，而计划改变可能导致 `SQL_ID` 不变但性能剧变。所以生产环境里，**统计信息收集应当被视为一次「变更」** —— 有窗口、有备份、有回退方案，而不是随手跑个脚本。\n\n> ⚠️ 一句话：**统计信息收集不是「维护任务」，是一次可能改变所有执行计划的变更。**",
+    "tags": ["运维", "统计信息", "DBMS_STATS", "执行计划"]
+  },
+  {
+    "id": 18017,
+    "type": "single",
+    "category": "Oracle",
+    "difficulty": "困难",
+    "frequency": "中频",
+    "question": "关于绑定变量（bind variable），Oracle 与 MySQL 的行为差异，下面哪个说法准确？",
+    "options": [
+      {
+        "key": "A",
+        "text": "Oracle 用绑定变量能显著减少硬解析，但可能因「绑定变量窥探」导致计划对某些取值不优；MySQL 的预处理语句同样复用计划，但历史上存在计划缓存按语句文本管理的差异"
+      },
+      {
+        "key": "B",
+        "text": "Oracle 不支持绑定变量，只支持字面量 SQL"
+      },
+      {
+        "key": "C",
+        "text": "MySQL 的预处理语句不会复用执行计划，每次执行都要重新优化"
+      },
+      {
+        "key": "D",
+        "text": "两者的绑定变量都完全没有缺点，应当无脑全部使用"
+      }
+    ],
+    "answer": ["A"],
+    "explanation": "**绑定变量是「用计划复用换潜在的计划不适配」，两家都有这个交换，只是实现细节不同。**\n\n## Oracle 侧的机制\n\n```sql\n-- 字面量：每条不同的值都是一条新 SQL → 硬解析\nSELECT * FROM t WHERE id = 1;\nSELECT * FROM t WHERE id = 2;   -- 不同的 SQL_ID\n\n-- 绑定变量：共享游标 → 软解析\nSELECT * FROM t WHERE id = :b1;\n```\n\n**收益直接体现在 Load Profile 的 Hard Parses 上**。硬解析要抢 shared pool latch、消耗 CPU，高并发下能吃掉 20~30% 的 CPU。\n\n## 绑定变量窥探（peeking）问题\n\nOracle 在**第一次**硬解析时会「偷看」绑定变量的实际值，用这个值生成计划，之后复用：\n\n```\n第一次 :b1 = 'A'   → 选择性极高 → 走索引\n后续  :b1 = 'B'   → 但 B 占全表 90% → 仍走索引 → 慢 100 倍\n```\n\n这就是「绑定变量窥探」的经典陷阱。缓解手段：\n\n```sql\n-- 1. 自适应游标共享（11g+，默认开启）\nALTER SYSTEM SET optimizer_adaptive_cursor_sharing = TRUE;\n\n-- 2. 对倾斜严重的列用绑定变量感知（12c+）\n-- 3. 极少数场景才考虑关闭窥探（代价是可能选错计划）\nALTER SYSTEM SET \"_optim_peek_user_binds\" = FALSE;\n```\n\n## MySQL 侧的差异\n\n- **预处理语句**（`PREPARE`）会缓存计划并复用；\n- 但 MySQL 的计划缓存历史上是**按语句文本**管理的，且存在「同一 SQL 文本不同 schema/字符集导致缓存失效」等边界；\n- MySQL 8.0 移除了查询缓存（query cache），但**计划缓存仍存在**；\n- MySQL 没有 Oracle 那种「窥探」术语，但同样存在「计划按首次执行时的统计选定」的问题。\n\n## 其余三项错在哪\n\n**「Oracle 不支持绑定变量」** —— 完全反了，Oracle 是最强调绑定变量的数据库之一，`CURSOR_SHARING` 参数甚至能把字面量自动转成绑定变量。\n\n**「MySQL 不复用计划」** —— 预处理语句就是为复用设计的。\n\n**「无脑全部使用」** —— 忽略了两点：① 数据倾斜严重时绑定变量反而有害；② 极少数 DDL/优化器提示必须用字面量。**判断标准是「该列的选择性是否稳定」**。\n\n> ⚠️ 一句话：**绑定变量的收益在「少解析」，风险在「一个计划服务所有取值」。** 数据倾斜的列要单独评估。",
+    "tags": ["原理", "绑定变量", "执行计划", "硬解析"]
+  },
+  {
+    "id": 18018,
+    "type": "single",
+    "category": "Oracle",
+    "difficulty": "中等",
+    "frequency": "中频",
+    "question": "从 MySQL 转到 Oracle 运维，下面哪个认知差异最容易导致生产事故？",
+    "options": [
+      {
+        "key": "A",
+        "text": "Oracle 也有自增主键，所以表结构和 MySQL 完全一致，可以直接照搬"
+      },
+      {
+        "key": "B",
+        "text": "Oracle 的 DDL 默认隐式提交，且很多操作会锁表或使对象失效，不能像 MySQL 那样在业务高峰随手执行"
+      },
+      {
+        "key": "C",
+        "text": "Oracle 不需要备份，因为有 RAC 和 ASM 的高可用"
+      },
+      {
+        "key": "D",
+        "text": "Oracle 没有事务隔离级别，所以不需要考虑并发问题"
+      }
+    ],
+    "answer": ["B"],
+    "explanation": "**Oracle 的 DDL 是隐式提交且会取排他锁，这在 MySQL 习惯下是重大陷阱。**\n\n## 差异的实质\n\n```sql\n-- Oracle：DDL 自动提交当前事务，且可能锁表\nALTER TABLE orders ADD (remark VARCHAR2(200));\n-- 隐含：COMMIT 之前所有未提交的 DML\n-- 风险：如果你在一个事务中间执行 DDL，前面的 DML 被意外提交\n```\n\n更危险的是**对象失效（INVALID）**：\n\n```\n修改被引用的表结构 → 依赖它的视图/存储过程/同义词全部变 INVALID\n→ 下次调用时自动重编译 → 期间可能出现短暂报错或性能抖动\n```\n\n## 其他几个高危差异\n\n| 差异 | MySQL 习惯 | Oracle 现实 |\n|---|---|---|\n| DDL 事务性 | 8.0 支持原子 DDL | **隐式提交，不可回滚** |\n| 加字段 | `ALGORITHM=INSTANT` 秒级 | 大表可能长时间锁表（11g 前尤其）|\n| 索引重建 | `ALTER TABLE ... ALGORITHM=INPLACE` | `REBUILD` 期间可能阻塞 DML |\n| 大小写 | 依赖 `lower_case_table_names` | 默认**区分大小写**（未加引号则转大写）|\n| 空字符串 | `''` 与 `NULL` 不同 | **`''` 就是 `NULL`** —— 这是最经典的坑 |\n\n## 那条最经典的坑\n\n```sql\n-- Oracle 里这永远返回 0 行，因为 '' IS NULL\nSELECT * FROM t WHERE name = '';\n```\n\n从 MySQL 迁移过来的应用，如果用空字符串表示「未填写」，在 Oracle 里会全部变成 NULL，导致 `NOT NULL` 约束报错或业务判断失效。\n\n## 其余三项错在哪\n\n**「表结构可直接照搬」** —— 差异很多：`AUTO_INCREMENT` vs `SEQUENCE`/`IDENTITY`、`VARCHAR` vs `VARCHAR2`、`DATETIME` vs `DATE/TIMESTAMP`、`TEXT` vs `CLOB`、布尔类型、字符集语义。\n\n**「有 RAC/ASM 就不需要备份」** —— 高可用防的是硬件/节点故障，防不了误删、逻辑损坏、数据文件损坏。**备份与高可用解决的是不同问题**。\n\n**「没有隔离级别」** —— Oracle 支持 `READ COMMITTED`（默认）和 `SERIALIZABLE`，还有 `READ ONLY`。只是它默认用一致性读 + 行级锁，实现方式与 InnoDB 不同（不依赖间隙锁）。\n\n> ⚠️ 一句话：**跨库运维最先要记的不是新命令，是「哪些习惯在新库里是错的」。** 空字符串= NULL 和 DDL 隐式提交，这两条能避开大半事故。",
+    "tags": ["运维", "迁移", "DDL", "MySQL"]
+  },
+  {
+    "id": 18019,
+    "type": "single",
+    "category": "Oracle",
+    "difficulty": "困难",
+    "frequency": "中频",
+    "question": "一条 SQL 昨天很快、今天很慢，SQL_ID 和执行计划都没变，统计信息也没更新。最该怀疑什么？",
+    "options": [
+      {
+        "key": "A",
+        "text": "执行计划没变就不可能变慢，一定是业务方感觉错了"
+      },
+      {
+        "key": "B",
+        "text": "执行计划相同但实际执行路径不同 —— 绑定变量取值变化导致实际返回行数剧增、数据分布倾斜、或索引状态/并行度/资源管理计划发生了变化"
+      },
+      {
+        "key": "C",
+        "text": "必须立刻重启实例，让优化器重新生成计划"
+      },
+      {
+        "key": "D",
+        "text": "说明数据库存在 bug，应当打补丁"
+      }
+    ],
+    "answer": ["B"],
+    "explanation": "**「计划一样但变慢」是常态，因为计划只是「怎么访问」，数据分布和运行时环境才决定「实际多慢」。**\n\n## 计划不变仍变慢的六类原因\n\n| 原因 | 怎么验证 |\n|---|---|\n| 绑定变量取值变了 | `v$sql_bind_capture` 看实际绑定值 |\n| 数据分布倾斜 | 对比两次执行的实际行数（`v$sql` 的 `rows_processed/executions`）|\n| 索引变「虚」 | 大量 DELETE 后索引仍指向空块，`INDEX SKIP SCAN` 变慢 |\n| 索引不可见/失效 | `dba_indexes.status`、`dba_ind_columns` |\n| 并行度或资源管理器变了 | `v$sql_monitor`、`DBA_RSRC_*` |\n| 缓存命中率下降 | 别的操作把缓存冲刷了，物理读暴涨 |\n\n## 第一步永远是看「实际行数」\n\n```sql\nSELECT sql_id, executions,\n       rows_processed / GREATEST(executions,1) AS avg_rows,\n       buffer_gets / GREATEST(executions,1) AS avg_gets,\n       disk_reads / GREATEST(executions,1) AS avg_reads,\n       elapsed_time / GREATEST(executions,1) / 1000 AS avg_ms\nFROM v$sql\nWHERE sql_id = 'xxxxx';\n```\n\n**如果 `avg_rows` 从 10 涨到 100 万，一切都解释通了** —— 计划没变，但要处理的数据量变了。这最常发生在：\n\n```\n:b1 今天 = 某个「占全表 90% 的值」\n索引扫描 → 回表 100 万次 → 比全表扫描还慢\n```\n\n## 验证绑定变量\n\n```sql\nSELECT * FROM v$sql_bind_capture\nWHERE sql_id = 'xxxxx'\nORDER BY last_captured DESC;\n```\n\n如果今天的绑定值与历史差异巨大，就是它。\n\n## 其余三项的偏差\n\n**「计划没变不可能变慢」** —— 把「执行计划」误当成性能的全部。计划是静态的访问路径，性能还取决于数据量、缓存、并发、IO。\n\n**「重启实例」** —— 重启会清空 buffer cache，**大概率让情况更糟**（冷缓存 + 重新硬解析）。而且重启不改变数据分布，问题会原样复现。\n\n**「数据库 bug」** —— 在排除数据分布、绑定变量、索引状态之前就归因于 bug，是最常见的误判。\n\n## 处理手段\n\n1. **对倾斜列评估是否该用绑定变量** —— 或者用 `/*+ CURSOR_SHARING */` 配合自适应游标；\n2. **索引重建** —— 大量删除后 `ALTER INDEX ... REBUILD` 能恢复效率；\n3. **用 SQL Plan Baseline 锁定计划** —— 防止未来计划漂移，但要注意它锁不住数据分布变化；\n4. **收集直方图** —— 对倾斜列让优化器知道分布，而不是只知平均值。\n\n> ⚠️ 一句话：**执行计划回答「怎么走」，数据分布回答「走多远」。** 变慢先看实际行数，比看计划更有效。",
+    "tags": ["排查", "执行计划", "绑定变量", "性能分析"]
+  }
+]
