@@ -78,6 +78,8 @@ export const ID_RANGES = {
   Oracle: [18000, 18499],
   /** 2026-12 新增分类：SQL Server（AlwaysOn / tempdb / 计划缓存）。 */
   'SQL Server': [18500, 18999],
+  /** 2027-01 新增分类：国产数据库（OceanBase / TiDB 的自研分布式内核机制）。 */
+  国产数据库: [19000, 19499],
 }
 
 const files = process.argv.slice(2)

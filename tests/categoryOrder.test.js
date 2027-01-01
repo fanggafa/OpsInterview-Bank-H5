@@ -51,6 +51,9 @@ const EXPECTED = [
   'PostgreSQL',
   'Oracle',
   'SQL Server',
+  // 2027-01：信创。接在三个单库纵深分类之后 —— 它考的是自研分布式内核
+  // （OceanBase / TiDB），与 Oracle 兼容路线（达梦 / 金仓）分属两类，所以不同组。
+  '国产数据库',
 ]
 
 describe('CATEGORIES 展示顺序（业务优先级）', () => {
