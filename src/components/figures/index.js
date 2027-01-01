@@ -7,7 +7,7 @@
  *
  * ## 为什么是「异步组件」
  *
- * 这里共 399 张图。早先是 379 条**同步** `import`，Rollup 会把它们
+ * 这里共 408 张图。早先是 379 条**同步** `import`，Rollup 会把它们
  * 全部塞进同一个共享 chunk —— 实测产出 `gestures-*.js` **1293.9 KB**，
  * 占全部 JS（1522 KB）的 **85%**，而且被首屏同步依赖：
  * 用户只想看一道题，却要先下完 379 个 SVG。
@@ -26,6 +26,42 @@
  */
 import { defineAsyncComponent } from 'vue'
 
+const DbOnlineMigration = defineAsyncComponent({
+  loader: () => import('./DbOnlineMigration.vue'),
+  suspensible: false,
+})
+const DbArchDesignOrder = defineAsyncComponent({
+  loader: () => import('./DbArchDesignOrder.vue'),
+  suspensible: false,
+})
+const MultiDbSkillReuse = defineAsyncComponent({
+  loader: () => import('./MultiDbSkillReuse.vue'),
+  suspensible: false,
+})
+const SeckillFunnel = defineAsyncComponent({
+  loader: () => import('./SeckillFunnel.vue'),
+  suspensible: false,
+})
+const PerfOptimizeLoop = defineAsyncComponent({
+  loader: () => import('./PerfOptimizeLoop.vue'),
+  suspensible: false,
+})
+const ThinProvisioningRisk = defineAsyncComponent({
+  loader: () => import('./ThinProvisioningRisk.vue'),
+  suspensible: false,
+})
+const AzFailureSurvival = defineAsyncComponent({
+  loader: () => import('./AzFailureSurvival.vue'),
+  suspensible: false,
+})
+const GatewayCapacityMath = defineAsyncComponent({
+  loader: () => import('./GatewayCapacityMath.vue'),
+  suspensible: false,
+})
+const AIOpsEvalFramework = defineAsyncComponent({
+  loader: () => import('./AIOpsEvalFramework.vue'),
+  suspensible: false,
+})
 const AnomalyByMetricShape = defineAsyncComponent({
   loader: () => import('./AnomalyByMetricShape.vue'),
   suspensible: false,
@@ -1624,6 +1660,15 @@ const LowImpactBugDecision = defineAsyncComponent({
 })
 
 export const FIGURES = {
+  'db-online-migration': DbOnlineMigration,
+  'db-arch-design-order': DbArchDesignOrder,
+  'multi-db-skill-reuse': MultiDbSkillReuse,
+  'seckill-funnel': SeckillFunnel,
+  'perf-optimize-loop': PerfOptimizeLoop,
+  'thin-provisioning-risk': ThinProvisioningRisk,
+  'az-failure-survival': AzFailureSurvival,
+  'gateway-capacity-math': GatewayCapacityMath,
+  'aiops-eval-framework': AIOpsEvalFramework,
   'anomaly-by-metric-shape': AnomalyByMetricShape,
   'log-intelligence-pipeline': LogIntelligencePipeline,
   'rca-three-level-funnel': RcaThreeLevelFunnel,
