@@ -9,7 +9,7 @@
 
 <template>
   <figure class="fig">
-    <svg viewBox="0 0 340 242" role="img" aria-label="Redis 五种基础类型与四种进阶结构的适用场景">
+    <svg viewBox="0 0 340 258" role="img" aria-label="Redis 五种基础类型与四种进阶结构的适用场景">
       <text x="6" y="12" font-size="9.5" fill="var(--fig-muted)">五种基础 + 四种进阶，关键是类型与场景对上</text>
 
       <rect x="6" y="20" width="328" height="26" rx="4" fill="var(--fig-node-a)" opacity=".12" />
@@ -35,7 +35,11 @@
       <rect x="6" y="206" width="328" height="28" rx="4" fill="#e5484d" opacity=".1" />
       <text x="14" y="224" font-size="7.5" fill="var(--fig-text)">误区：List 做正经 MQ 会丢消息（无 ack）→ 用 Stream 或 Kafka/RabbitMQ</text>
 
-      <text x="6" y="234" font-size="7.5" fill="var(--fig-muted)">底层：小集合用紧凑编码（listpack），超阈值才转跳表/哈希表</text>
+      <!--
+        这行原本 y=234，正好与上方红框的下边框（206+28=234）重合，
+        渲染出来文字压在线上。改到框外下方，并加高画布。
+      -->
+      <text x="6" y="248" font-size="7.5" fill="var(--fig-muted)">底层：小集合用紧凑编码（listpack），超阈值才转跳表/哈希表</text>
     </svg>
     <figcaption>String 缓存/计数/锁、Hash 对象、List 队列、Set 去重交集、ZSet 排行榜；进阶有 Bitmap/HLL/GEO/Stream</figcaption>
   </figure>

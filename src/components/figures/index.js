@@ -7,7 +7,7 @@
  *
  * ## 为什么是「异步组件」
  *
- * 这里共 432 张图。早先是 379 条**同步** `import`，Rollup 会把它们
+ * 这里共 444 张图。早先是 379 条**同步** `import`，Rollup 会把它们
  * 全部塞进同一个共享 chunk —— 实测产出 `gestures-*.js` **1293.9 KB**，
  * 占全部 JS（1522 KB）的 **85%**，而且被首屏同步依赖：
  * 用户只想看一道题，却要先下完 379 个 SVG。
@@ -26,6 +26,54 @@
  */
 import { defineAsyncComponent } from 'vue'
 
+const VectorDbSelectionFramework = defineAsyncComponent({
+  loader: () => import('./VectorDbSelectionFramework.vue'),
+  suspensible: false,
+})
+const ElkToChLoki = defineAsyncComponent({
+  loader: () => import('./ElkToChLoki.vue'),
+  suspensible: false,
+})
+const DbSelectionFlow = defineAsyncComponent({
+  loader: () => import('./DbSelectionFlow.vue'),
+  suspensible: false,
+})
+const DbStackConvergence = defineAsyncComponent({
+  loader: () => import('./DbStackConvergence.vue'),
+  suspensible: false,
+})
+const DataArchivingFlow = defineAsyncComponent({
+  loader: () => import('./DataArchivingFlow.vue'),
+  suspensible: false,
+})
+const MysqlSqlExecution = defineAsyncComponent({
+  loader: () => import('./MysqlSqlExecution.vue'),
+  suspensible: false,
+})
+const ShardingStrategies = defineAsyncComponent({
+  loader: () => import('./ShardingStrategies.vue'),
+  suspensible: false,
+})
+const RedisSentinelFailover = defineAsyncComponent({
+  loader: () => import('./RedisSentinelFailover.vue'),
+  suspensible: false,
+})
+const PgDiskSurgeTriage = defineAsyncComponent({
+  loader: () => import('./PgDiskSurgeTriage.vue'),
+  suspensible: false,
+})
+const OraclePlanTools = defineAsyncComponent({
+  loader: () => import('./OraclePlanTools.vue'),
+  suspensible: false,
+})
+const SqlserverMaxMemory = defineAsyncComponent({
+  loader: () => import('./SqlserverMaxMemory.vue'),
+  suspensible: false,
+})
+const MongodbColdHotTier = defineAsyncComponent({
+  loader: () => import('./MongodbColdHotTier.vue'),
+  suspensible: false,
+})
 const JvmCpuHighChain = defineAsyncComponent({
   loader: () => import('./JvmCpuHighChain.vue'),
   suspensible: false,
@@ -1756,6 +1804,18 @@ const LowImpactBugDecision = defineAsyncComponent({
 })
 
 export const FIGURES = {
+  'vector-db-selection-framework': VectorDbSelectionFramework,
+  'elk-to-ch-loki': ElkToChLoki,
+  'db-selection-flow': DbSelectionFlow,
+  'db-stack-convergence': DbStackConvergence,
+  'data-archiving-flow': DataArchivingFlow,
+  'mysql-sql-execution': MysqlSqlExecution,
+  'sharding-strategies': ShardingStrategies,
+  'redis-sentinel-failover': RedisSentinelFailover,
+  'pg-disk-surge-triage': PgDiskSurgeTriage,
+  'oracle-plan-tools': OraclePlanTools,
+  'sqlserver-max-memory': SqlserverMaxMemory,
+  'mongodb-cold-hot-tier': MongodbColdHotTier,
   'jvm-cpu-high-chain': JvmCpuHighChain,
   'jvm-oom-triage': JvmOomTriage,
   'jvm-deadlock-detect': JvmDeadlockDetect,

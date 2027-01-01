@@ -1,6 +1,6 @@
 # 插图注册表（figures registry）
 
-> 共 **432 张**插图，按**实际挂载的题目分类**分组。
+> 共 **444 张**插图，按**实际挂载的题目分类**分组。
 > 新增插图后请在此表追加一行、并把上面汇总表和分类标题的数字一起改掉。
 > 三处数字必须一致（汇总表合计 = 各分类明细行数 = 实际 `.vue` 文件数），
 > `npm run check:registry-counts` 会校验，不一致即失败。
@@ -29,9 +29,9 @@
 | Nginx | 11 |
 | LVS/HAProxy | 9 |
 | Tomcat/JVM | 14 |
-| MySQL | 9 |
-| Redis | 12 |
-| MongoDB | 11 |
+| MySQL | 11 |
+| Redis | 13 |
+| MongoDB | 12 |
 | 消息队列 | 16 |
 | 容器与K8s | 52 |
 | 存储与备份 | 17 |
@@ -46,14 +46,14 @@
 | Python | 7 |
 | AI与大模型 | 24 |
 | 综合场景题 | 60 |
-| 数据库综合 | 5 |
-| PostgreSQL | 2 |
-| Oracle | 2 |
-| SQL Server | 1 |
+| 数据库综合 | 10 |
+| PostgreSQL | 3 |
+| Oracle | 3 |
+| SQL Server | 2 |
 | 国产数据库 | 3 |
 | AIOps 与智能运维 | 6 |
 | Go 语言 | 5 |
-| **合计** | **432** |
+| **合计** | **444** |
 
 ---
 
@@ -203,7 +203,7 @@
 | `escape-analysis-effects` | 三种逃逸状态决定能开多激进，三个优化 | 题 3028 |
 | `tomcat-maxthreads-calc` | 四个代价 + 三种估算；瓶颈在 DB 时加线程无收益 | 题 3031 |
 
-## MySQL（9 张）
+## MySQL（11 张）
 
 | id | 内容 | 用在哪 |
 |---|---|---|
@@ -216,8 +216,10 @@
 | `utf8-vs-utf8mb4` | MySQL 的 utf8 与 utf8mb4 | 题 3633 |
 | `mysql-repl-lag` | 主从复制延迟的排查 | 题 3719 |
 | `slow-sql-triage` | 慢 SQL 的定位流程 | 题 3720 |
+| `mysql-sql-execution` | SQL 五层执行链路；权限在连接器、计划在优化器、读盘在引擎 | 题 7616 |
+| `sharding-strategies` | 垂直/水平拆分、四种分片策略、五个新问题 | 题 7618 |
 
-## Redis（12 张）
+## Redis（13 张）
 
 | id | 内容 | 用在哪 |
 |---|---|---|
@@ -233,9 +235,10 @@
 | `redis-slot` | slot 分片与 hash tag | 题 3929 |
 | `redis-data-types` | Redis 类型与场景对应 | 题 3927 |
 | `redis-replication` | 全量同步四步 + repl_backlog 命中/不命中的分叉 | 题 8132 Redis 主从复制的原理是什么？ |
+| `redis-sentinel-failover` | SDOWN → ODOWN → 选 Leader → 切换；选新主四级依据 | 题 8009 |
 
 
-## MongoDB（11 张）
+## MongoDB（12 张）
 
 | id | 内容 | 用在哪 |
 |---|---|---|
@@ -250,6 +253,7 @@
 | `mongo-chunk-migrate` | chunk 迁移五步与风险 | 题 2032 |
 | `mongo-vs-mysql` | MongoDB 与 MySQL 的区别与选型 | 题 2000 |
 | `mongo-replset-setup` | MongoDB 副本集搭建六步 | 题 2033 |
+| `mongodb-cold-hot-tier` | 归档三步（含 compact）+ 冷热分离；降副本与换盘为何不可取 | 题 3606 |
 
 ## 消息队列（16 张）
 
@@ -596,7 +600,7 @@
 | `cascade-failure-defense` | 雪崩死于线程都在等；传导链 + 五道防线 | 题 12094 什么是「雪崩效应」？在微服务中如何防止？ |
 | `traffic-drop-triage` | 逐层看 QPS 定位从哪层开始掉；五类原因 + 状态码分布区分 | 题 12095 如何排查「明明是高峰期，但流量比预期少很多」的问题？ |
 
-## 数据库综合（5 张）
+## 数据库综合（10 张）
 
 | id | 内容 | 用在哪 |
 |---|---|---|
@@ -605,26 +609,34 @@
 | `db-online-migration` | 不停机迁移四阶段；切写放最后，因为切写后回滚要靠反向同步 | 题 17056 |
 | `db-arch-design-order` | 七步设计顺序：需求→选型→高可用→备份→容量→观测→演进 | 题 17071 |
 | `multi-db-skill-reuse` | 多库运维的分界线：方法可复用，机制必须逐库学 | 题 17075 |
+| `vector-db-selection-framework` | 向量库选型五层：能不能不加、规模、过滤、运维、细节 | 题 17030 |
+| `elk-to-ch-loki` | ELK 三重成本 + CH/Loki 取舍；驱动力永远是成本 | 题 17038 |
+| `db-selection-flow` | 六步选型顺序：模型→一致性→规模→访问模式→约束→验证 | 题 17046 |
+| `db-stack-convergence` | 技术栈收敛三收益；D 的「性能提升」逻辑不成立 | 题 17054 |
+| `data-archiving-flow` | 归档六步与四个坑；搬与删之间必须有校验 | 题 17060 |
 
-## PostgreSQL（2 张）
+## PostgreSQL（3 张）
 
 | id | 内容 | 用在哪 |
 |---|---|---|
 | `pg-mysql-two-roots` | 多进程模型 + 追加式 MVCC 推出全部运维差异 | 题 17500 |
 | `pg-vacuum-mvcc` | UPDATE 追加新版本 → VACUUM 回收空间 / 统计 / 防回卷 | 题 17541 |
+| `pg-disk-surge-triage` | 磁盘暴涨先按四类文件分流；再判膨胀与增长 | 题 17539 |
 
-## Oracle（2 张）
+## Oracle（3 张）
 
 | id | 内容 | 用在哪 |
 |---|---|---|
 | `oracle-rac-cache-fusion` | 块只有一份在共享存储；跨节点争用是 RAC 固有代价 | 题 18000 |
 | `oracle-dg-protection-modes` | 三种保护模式只差「等不等备库 ACK」与等不到怎么办 | 题 18020 |
+| `oracle-plan-tools` | Profile 管估算、Baseline 管白名单、Patch 管 hint | 题 18032 |
 
-## SQL Server（1 张）
+## SQL Server（2 张）
 
 | id | 内容 | 用在哪 |
 |---|---|---|
 | `sqlserver-clustered-vs-non` | 聚集叶子是整行、非聚集叶子是索引键 + 聚集键，取非键列要回表 | 题 18520 |
+| `sqlserver-max-memory` | 给 OS 留活路：管缓冲池不管线程栈，两头都会出事 | 题 18523 |
 
 ## 国产数据库（3 张）
 
