@@ -20,12 +20,14 @@ const PENDING = new Set(PENDING_CATEGORIES)
 /**
  * 题库规模上下限。
  *
- * 上限原本是 2000，但「做题模式只含选择题」改造后每类补 45 道选择题
- * （23 类 × 45 = 1035），合并完会到 2465，所以上调到 3000 留出余量。
+ * ⚠️ MAX_TOTAL 是「别突然翻倍」的护栏，不是业务上限。已调过三次：
+ * 2000 → 3000（做题模式只含选择题）→ 4000（v2.38 补 229 道）
+ * → **4500（2027-01，数据库综合补嵌入式库与数据湖两族后总数到 4010）**。
+ * 真正的首屏约束在 `tests/splitData.test.js` 的 gzip 断言（索引+最大分片 < 220KB）。
  * 下限保持 90，避免误删导致题库残缺。
  */
 const MIN_TOTAL = 90
-const MAX_TOTAL = 4000
+const MAX_TOTAL = 4500
 const MIN_PER_CATEGORY = 6
 const MIN_CHOICE_TOTAL = 20
 const MAX_QUESTION_LEN = 120
