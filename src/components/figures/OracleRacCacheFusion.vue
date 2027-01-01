@@ -21,7 +21,14 @@
       <text x="222" y="56" font-size="7.5" fill="var(--fig-text)">buffer cache</text>
 
       <path d="M126 46 L214 46" fill="none" stroke="#e5484d" stroke-width="1.4" stroke-dasharray="4 3" />
-      <text x="132" y="40" font-size="7" fill="#e5484d">Cache Fusion（私有网络）</text>
+      <!--
+        连线标签必须落在两卡之间的**空隙内**（x 126–214，宽 88）。
+        早先写成单行「Cache Fusion（私有网络）」从 x=132 起，实测宽约 89px，
+        右端压到节点 2 卡片的左上角 —— 截图里一眼能看出字被卡片盖住。
+        现在拆两行，并用 text-anchor="middle" 居中在空隙中线上。
+      -->
+      <text x="170" y="40" font-size="7" text-anchor="middle" fill="#e5484d">Cache Fusion</text>
+      <text x="170" y="58" font-size="7" text-anchor="middle" fill="#e5484d">私有网络</text>
 
       <rect x="76" y="92" width="188" height="30" rx="5" fill="var(--fig-node-c)" opacity=".14" />
       <text x="84" y="111" font-size="8" font-weight="700" fill="var(--fig-node-c)">共享存储：数据块只有一份</text>
