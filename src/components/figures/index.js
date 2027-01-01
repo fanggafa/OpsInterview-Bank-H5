@@ -7,7 +7,7 @@
  *
  * ## 为什么是「异步组件」
  *
- * 这里共 379 张图。早先是 379 条**同步** `import`，Rollup 会把它们
+ * 这里共 389 张图。早先是 379 条**同步** `import`，Rollup 会把它们
  * 全部塞进同一个共享 chunk —— 实测产出 `gestures-*.js` **1293.9 KB**，
  * 占全部 JS（1522 KB）的 **85%**，而且被首屏同步依赖：
  * 用户只想看一道题，却要先下完 379 个 SVG。
@@ -26,6 +26,46 @@
  */
 import { defineAsyncComponent } from 'vue'
 
+const PgVacuumMvcc = defineAsyncComponent({
+  loader: () => import('./PgVacuumMvcc.vue'),
+  suspensible: false,
+})
+const PgMysqlTwoRoots = defineAsyncComponent({
+  loader: () => import('./PgMysqlTwoRoots.vue'),
+  suspensible: false,
+})
+const ObPaxosReplica = defineAsyncComponent({
+  loader: () => import('./ObPaxosReplica.vue'),
+  suspensible: false,
+})
+const LsmCompaction = defineAsyncComponent({
+  loader: () => import('./LsmCompaction.vue'),
+  suspensible: false,
+})
+const ObVsTidbScale = defineAsyncComponent({
+  loader: () => import('./ObVsTidbScale.vue'),
+  suspensible: false,
+})
+const OracleRacCacheFusion = defineAsyncComponent({
+  loader: () => import('./OracleRacCacheFusion.vue'),
+  suspensible: false,
+})
+const OracleDgProtectionModes = defineAsyncComponent({
+  loader: () => import('./OracleDgProtectionModes.vue'),
+  suspensible: false,
+})
+const SqlserverClusteredVsNon = defineAsyncComponent({
+  loader: () => import('./SqlserverClusteredVsNon.vue'),
+  suspensible: false,
+})
+const MvccPgVsMysql = defineAsyncComponent({
+  loader: () => import('./MvccPgVsMysql.vue'),
+  suspensible: false,
+})
+const VectorIndexAnnTypes = defineAsyncComponent({
+  loader: () => import('./VectorIndexAnnTypes.vue'),
+  suspensible: false,
+})
 const DnsResolve = defineAsyncComponent({
   loader: () => import('./DnsResolve.vue'),
   suspensible: false,
@@ -1544,6 +1584,16 @@ const LowImpactBugDecision = defineAsyncComponent({
 })
 
 export const FIGURES = {
+  'pg-vacuum-mvcc': PgVacuumMvcc,
+  'pg-mysql-two-roots': PgMysqlTwoRoots,
+  'ob-paxos-replica': ObPaxosReplica,
+  'lsm-compaction': LsmCompaction,
+  'ob-vs-tidb-scale': ObVsTidbScale,
+  'oracle-rac-cache-fusion': OracleRacCacheFusion,
+  'oracle-dg-protection-modes': OracleDgProtectionModes,
+  'sqlserver-clustered-vs-non': SqlserverClusteredVsNon,
+  'mvcc-pg-vs-mysql': MvccPgVsMysql,
+  'vector-index-ann-types': VectorIndexAnnTypes,
   'dns-resolve': DnsResolve,
   'dns-record-types': DnsRecordTypes,
   'iptables-chain-flow': IptablesChainFlow,

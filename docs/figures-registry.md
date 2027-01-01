@@ -1,16 +1,20 @@
 # 插图注册表（figures registry）
 
-> 共 **379 张**插图，按**实际挂载的题目分类**分组。
+> 共 **389 张**插图，按**实际挂载的题目分类**分组。
 > 新增插图后请在此表追加一行、并把上面汇总表和分类标题的数字一起改掉。
 > 三处数字必须一致（汇总表合计 = 各分类明细行数 = 实际 `.vue` 文件数），
 > `npm run check:registry-counts` 会校验，不一致即失败。
 >
-> **本表 25 节 ≠ 题库 37 个分类**：本表按「图挂在哪」分节，共用同一批图的分类并成了一节 ——
+> **本表 30 节 ≠ 题库 37 个分类**：本表按「图挂在哪」分节，共用同一批图的分类并成了一节 ——
 > `容器与K8s` 含 Docker + Kubernetes，`综合场景题` 含 综合场景题 + 可观测性 +
 > SRE 与故障管理 + 网关与服务发现（后三者的 15 张图都在这一节）。
-> 因此 25 节实际覆盖 **29 个**有图的分类；另外 8 个（数据库综合 / PostgreSQL /
-> Oracle / SQL Server / 国产数据库 / AIOps 与智能运维 / Go 语言 / 平台工程）
-> 尚无插图，共 423 题。见 [figure-authoring](figure-authoring.md)。
+> 因此 30 节实际覆盖 **34 个**有图的分类；另外 3 个（AIOps 与智能运维 50 题 /
+> Go 语言 53 题 / 平台工程 30 题）尚无插图，共 133 题。
+> 见 [figure-authoring](figure-authoring.md)。
+>
+> 📌 **2027-01-01 第一批数据库族插图（+10 张）**：新开 PostgreSQL / Oracle /
+> SQL Server / 国产数据库 / 数据库综合 五节 —— 在此之前这五个分类一张图都没有，
+> 是图解覆盖的最大缺口（见 [roadmap §8.5](roadmap-2026.md)）。
 
 返回 [README](../README.md)。
 
@@ -41,7 +45,12 @@
 | Python | 7 |
 | AI与大模型 | 24 |
 | 综合场景题 | 53 |
-| **合计** | **379** |
+| 数据库综合 | 2 |
+| PostgreSQL | 2 |
+| Oracle | 2 |
+| SQL Server | 1 |
+| 国产数据库 | 3 |
+| **合计** | **389** |
 
 ---
 
@@ -554,4 +563,39 @@
 | `observability-platform-tradeoffs` | 统一平台的四对矛盾：统一vs灵活、完整vs成本、自助vs管控、通用vs深度 | 题 14028 如何设计多团队共用的统一可观测性平台？ |
 | `capacity-planning-calc` | 容量规划三类数据推算链 + 余量建议 + predict_linear 预警 | 题 14054 可观测性平台的容量规划怎么做？ |
 | `low-impact-bug-decision` | 「1% 用户的 bug 要不要修」决策树：影响对象→绕行→修复风险 | 题 12062 线上发现只影响 1% 用户的 bug，要不要修？ |
+
+## 数据库综合（2 张）
+
+| id | 内容 | 用在哪 |
+|---|---|---|
+| `mvcc-pg-vs-mysql` | PG 追加式 MVCC vs InnoDB undo；膨胀位置与长事务表现不同 | 题 17010 |
+| `vector-index-ann-types` | B+ 树答不了「最像」，ANN 四类索引与召回率 | 题 17026 |
+
+## PostgreSQL（2 张）
+
+| id | 内容 | 用在哪 |
+|---|---|---|
+| `pg-mysql-two-roots` | 多进程模型 + 追加式 MVCC 推出全部运维差异 | 题 17500 |
+| `pg-vacuum-mvcc` | UPDATE 追加新版本 → VACUUM 回收空间 / 统计 / 防回卷 | 题 17541 |
+
+## Oracle（2 张）
+
+| id | 内容 | 用在哪 |
+|---|---|---|
+| `oracle-rac-cache-fusion` | 块只有一份在共享存储；跨节点争用是 RAC 固有代价 | 题 18000 |
+| `oracle-dg-protection-modes` | 三种保护模式只差「等不等备库 ACK」与等不到怎么办 | 题 18020 |
+
+## SQL Server（1 张）
+
+| id | 内容 | 用在哪 |
+|---|---|---|
+| `sqlserver-clustered-vs-non` | 聚集叶子是整行、非聚集叶子是索引键 + 聚集键，取非键列要回表 | 题 18520 |
+
+## 国产数据库（3 张）
+
+| id | 内容 | 用在哪 |
+|---|---|---|
+| `ob-paxos-replica` | 多数派落盘即提交、多数派选主、默认读走 Leader | 题 19008 |
+| `lsm-compaction` | 只追加不覆写 → 合并同时回收旧版本并降读放大 | 题 19018 |
+| `ob-vs-tidb-scale` | OB 调租户 Unit 额度、TiDB 等 PD 搬 Region | 题 19037 |
 
