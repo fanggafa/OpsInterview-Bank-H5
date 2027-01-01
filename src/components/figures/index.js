@@ -7,7 +7,7 @@
  *
  * ## 为什么是「异步组件」
  *
- * 这里共 408 张图。早先是 379 条**同步** `import`，Rollup 会把它们
+ * 这里共 416 张图。早先是 379 条**同步** `import`，Rollup 会把它们
  * 全部塞进同一个共享 chunk —— 实测产出 `gestures-*.js` **1293.9 KB**，
  * 占全部 JS（1522 KB）的 **85%**，而且被首屏同步依赖：
  * 用户只想看一道题，却要先下完 379 个 SVG。
@@ -26,6 +26,38 @@
  */
 import { defineAsyncComponent } from 'vue'
 
+const CloudBackupGaps = defineAsyncComponent({
+  loader: () => import('./CloudBackupGaps.vue'),
+  suspensible: false,
+})
+const CloudCostHiddenItems = defineAsyncComponent({
+  loader: () => import('./CloudCostHiddenItems.vue'),
+  suspensible: false,
+})
+const AutoscalingShrinkFlow = defineAsyncComponent({
+  loader: () => import('./AutoscalingShrinkFlow.vue'),
+  suspensible: false,
+})
+const RegionFailureDecision = defineAsyncComponent({
+  loader: () => import('./RegionFailureDecision.vue'),
+  suspensible: false,
+})
+const CloudDbSelection = defineAsyncComponent({
+  loader: () => import('./CloudDbSelection.vue'),
+  suspensible: false,
+})
+const CloudMigrationPhases = defineAsyncComponent({
+  loader: () => import('./CloudMigrationPhases.vue'),
+  suspensible: false,
+})
+const VpcWhyAndComponents = defineAsyncComponent({
+  loader: () => import('./VpcWhyAndComponents.vue'),
+  suspensible: false,
+})
+const DbCloudSyncPhases = defineAsyncComponent({
+  loader: () => import('./DbCloudSyncPhases.vue'),
+  suspensible: false,
+})
 const DbOnlineMigration = defineAsyncComponent({
   loader: () => import('./DbOnlineMigration.vue'),
   suspensible: false,
@@ -1660,6 +1692,14 @@ const LowImpactBugDecision = defineAsyncComponent({
 })
 
 export const FIGURES = {
+  'cloud-backup-gaps': CloudBackupGaps,
+  'cloud-cost-hidden-items': CloudCostHiddenItems,
+  'autoscaling-shrink-flow': AutoscalingShrinkFlow,
+  'region-failure-decision': RegionFailureDecision,
+  'cloud-db-selection': CloudDbSelection,
+  'cloud-migration-phases': CloudMigrationPhases,
+  'vpc-why-and-components': VpcWhyAndComponents,
+  'db-cloud-sync-phases': DbCloudSyncPhases,
   'db-online-migration': DbOnlineMigration,
   'db-arch-design-order': DbArchDesignOrder,
   'multi-db-skill-reuse': MultiDbSkillReuse,
