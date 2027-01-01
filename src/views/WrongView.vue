@@ -11,7 +11,8 @@ import { buildRetryHint } from '@/utils/retryHint'
 import { useStudyStore } from '@/stores/studyStore'
 import { PAGE_SIZE, WRONG_CLEAR_STREAK, categoryColor } from '@/utils/constants'
 import { pageMeta, paginate } from '@/utils/paginate'
-import { groupByCategory } from '@/utils/groupByCategory'
+import { groupByDomain } from '@/utils/groupByCategory'
+import { groupOf } from '@/utils/categoryGroups'
 import { scrollToTop } from '@/utils/scroll'
 
 const route = useRoute()
@@ -35,22 +36,61 @@ onMounted(() => bank.loadIndex().catch(() => {}))
 const list = computed(() => study.wrongList)
 
 /**
- * 按分类分组 —— 与「我的收藏」页同一套规则。
+ * 汇总视图：**知识域 → 分类** 两级（2027-01），仍是同一屏滚动。
  *
- * 错题本原来是平铺的一长串，用户反馈「都没分类」：想专门补某一类
- * （比如 MySQL）只能一页页翻。分组后按 `CATEGORIES` 的业务优先级排列。
+ * 错题本原来是平铺的一长串分类；2026-12 按分类聚了一层，
+ * 但分类涨到 37 个之后，一张网格里 MySQL 和 Nginx 混着排，
+ * 看不出「数据库这块欠了多少、网络欠了多少」这种域级判断。
+ *
+ * 所以再上一层：每个知识域一行标题（域内错题数汇总），下面直接铺该域的分类卡。
+ * 与「我的收藏」页共用 `groupByDomain`，两页口径必须一致。
+ *
+ * ## 排序规则（用户 2027-01 确认）
+ *
+ * - **域按 `CATEGORY_GROUPS` 声明顺序固定**：位置稳定才有肌肉记忆，
+ *   不会因为今天数据库错得多就整体跳上去；
+ * - **域内按错题数降序**：同一域里「欠得最多的那一类」仍然自动浮上来；
+ * - 并列时保持 `CATEGORIES` 的业务顺序。
  *
  * ## 汇总视图不分页
  *
  * 早先这里有一套 `GROUP_PAGE_SIZE = 4` + `pageMeta/paginate` 的**按组分页**，
- * 但模板从来没用过它（汇总视图渲染的是 `summaryGroups` 全量）——
- * 那是死代码，2026-12 删掉了。
- *
- * 不分页是对的：汇总视图只列出**有错题的分类**，没做过的分类压根不出现。
- * 全库 32 个分类里同时有错题的通常十几到二十几个，一屏滚动就看完了；
- * 硬切成 4 组一页反而要翻五六页才能比较「哪一类欠得最多」。
+ * 但模板从来没用过它 —— 那是死代码，2026-12 删掉了。
+ * 不分页是对的：汇总视图只列出**有错题的分类**，没做过的压根不出现。
  */
-const groups = computed(() => groupByCategory(list.value))
+const domains = computed(() => groupByDomain(list.value))
+
+/** 分类总数（统计条用） */
+const categoryCount = computed(() =>
+  domains.value.reduce((n, d) => n + d.categories.length, 0),
+)
+
+/** 知识域数量（统计条用，与题库页筛选栏同口径） */
+const domainCount = computed(() => domains.value.length)
+
+/**
+ * 每个知识域的展开态（2027-01，默认**全部收起**）。
+ *
+ * 默认收起是为了让汇总页真正变短：37 个分类全铺开要滑两三屏，
+ * 收起后每个域只占一行，先看「哪块欠得多」再点开挑具体分类。
+ *
+ * 用普通对象而不是 Set：模板里 `isDomainOpen(d.name)` 一读即可，
+ * 切换时整体替换对象，不依赖 Set 的响应式代理行为。
+ *
+ * 只存在内存里 —— 汇总 ↔ 明细是同一路由的两种视图（`router.replace`），
+ * 组件不重建，所以「点进分类再返回」时展开态还在，不用重新点一遍。
+ */
+const openDomains = ref({})
+
+/** 该知识域是否已展开 */
+function isDomainOpen(name) {
+  return !!openDomains.value[name]
+}
+
+/** 点标题切换展开 / 收起 */
+function toggleDomain(name) {
+  openDomains.value = { ...openDomains.value, [name]: !openDomains.value[name] }
+}
 
 /**
  * 当前查看的分类（`?category=` 给定）。
@@ -72,29 +112,6 @@ const categoryList = computed(() => {
   return list.value.filter((q) => q.category === activeCategory.value)
 })
 
-/**
- * 汇总视图的分组：**按错题数从多到少**排列（2026-12 用户确认）。
- *
- * `groupByCategory` 给的是 `CATEGORIES` 的业务顺序（Linux 基础 → … → 平台工程），
- * 那是题库筛选用的顺序、对「先补哪一类」没有帮助：
- * 哪怕 Kubernetes 错了 15 道、Linux 基础只错 1 道，业务顺序里 Linux 仍排第一。
- *
- * 这里只在本页重排，不动 `groupByCategory` 本身 —— 「我的收藏」页要的是时间/业务顺序，
- * 改公共函数会连带影响它。
- *
- * 并列时的处理：**保持 `CATEGORIES` 的业务顺序**，不按字母重排。
- * 错题数相同时，业务顺序本身就是有意义的（Linux 基础该排在 Nginx 前面），
- * 打乱它反而让人以为排序规则坏了。
- *
- * 实现上不依赖 `sort` 的稳定性（旧引擎不保证）：先把原下标记下来，
- * 并列时按原下标比 —— 效果等同于稳定排序，但显式可见。
- */
-const summaryGroups = computed(() =>
-  groups.value
-    .map((g, i) => ({ g, i }))
-    .sort((a, b) => b.g.count - a.g.count || a.i - b.i)
-    .map(({ g }) => g),
-)
 const page = computed({
   get: () => Number(route.query.page) || 1,
   /**
@@ -169,7 +186,17 @@ const clearStreak = WRONG_CLEAR_STREAK
  * 现在靠标题表达「你在哪一类」，返回箭头只留页头那一个：
  * 在明细里它回汇总列表，在汇总里它回首页。
  */
-const headerTitle = computed(() => (inCategory.value ? `错题本 · ${activeCategory.value}` : '错题本'))
+// 2027-01：明细标题带上知识域（「错题本 · 数据库与存储 · MySQL」）。
+// 汇总页按域分组之后，「我在哪个域里」是需要一眼看出来的信息 ——
+// 否则从汇总点进来，页头只剩一个分类名，看不出它属于哪一块。
+// 域用 `groupOf` 查，与汇总页的分组来源是同一张表。
+const headerTitle = computed(() => {
+  if (!inCategory.value) return '错题本'
+  const domain = groupOf(activeCategory.value)
+  return domain
+    ? `错题本 · ${domain} · ${activeCategory.value}`
+    : `错题本 · ${activeCategory.value}`
+})
 
 /** 页头返回按钮的目标：明细 → 汇总（当前路由），汇总 → 首页 */
 const headerBackTo = computed(() => (inCategory.value ? '/wrong' : '/'))
@@ -285,7 +312,9 @@ const headerBackTo = computed(() => (inCategory.value ? '/wrong' : '/'))
         <p class="stats">
           <span class="stats__item"><strong>{{ list.length }}</strong> 道错题</span>
           <span class="stats__sep" aria-hidden="true" />
-          <span class="stats__item"><strong>{{ summaryGroups.length }}</strong> 个分类</span>
+          <span class="stats__item"><strong>{{ domainCount }}</strong> 个知识域</span>
+          <span class="stats__sep" aria-hidden="true" />
+          <span class="stats__item"><strong>{{ categoryCount }}</strong> 个分类</span>
         </p>
 
         <p class="rule">
@@ -293,32 +322,73 @@ const headerBackTo = computed(() => (inCategory.value ? '/wrong' : '/'))
         </p>
 
         <!--
-          两列网格（2026-12 改，与收藏页同款）。早先是「一行一个分类」的单列长列表：
-          分类越多滑得越久 —— 用户反馈「高度太高，滑动成本太高」。
+          汇总视图：**知识域 → 分类** 两级，域可折叠（2027-01）。
 
-          一格只放「圆点 / 名称 / 数字 / 箭头」，去掉「查看」按钮 ——
-          两列里横向空间只有一半，按钮会把分类名挤掉；改成整格可点。
+          分类涨到 37 个之后，一张网格里 MySQL 和 Nginx 混着排，
+          看不出「数据库这块欠了多少、网络欠了多少」这种域级判断。
+          现在每个知识域一行标题（域内错题数汇总），点标题才展开它的分类。
+
+          **默认全部收起**：37 个分类全铺开要滑两三屏，收起后 9 个域各占一行，
+          第一屏就能看完全貌、知道该从哪块补起。要挑具体分类再点开那一域。
+
+          为什么不做成「点域换一屏」的三级下钻：那要多一次返回、URL 也要多一层参数，
+          而这里只需要「先看全貌、再展开局部」—— 折叠在同页内就能做到，
+          且展开态留在内存里，点进分类再返回时不用重新展开。
+
+          两列网格（2026-12 改）。早先是「一行一个分类」的单列长列表：
+          分类越多滑得越久 —— 用户反馈「高度太高，滑动成本太高」。
+          一格只放「圆点 / 名称 / 数字 / 箭头」，整格可点。
         -->
-        <ul class="list list--cats">
-          <li
-            v-for="g in summaryGroups"
-            :key="g.category"
-            class="cat"
-            :style="{ '--cat-color': categoryColor(g.category) }"
-            @click="openCategory(g.category)"
+        <section
+          v-for="d in domains"
+          :key="d.name"
+          class="domain"
+          :class="{ 'domain--open': isDomainOpen(d.name) }"
+        >
+          <button
+            class="cat cat--domain"
+            :aria-expanded="isDomainOpen(d.name)"
+            @click="toggleDomain(d.name)"
           >
             <span class="cat__dot" aria-hidden="true" />
-            <span class="cat__name">{{ g.category }}</span>
-            <span class="cat__count">{{ g.count }}</span>
+            <span class="cat__name">{{ d.name }}</span>
+            <span class="cat__count">{{ d.count }}</span>
             <!--
-              右箭头：项目内唯一写法，见 `components/NavChevron.vue`
-              （24px 淡色圆底 + 主色 chevron）。
-              早先这里是 16px 裸 chevron，用户原话「箭头都很丑」——
-              一根灰细线既说不清是不是按钮，也和首页入口卡的箭头对不上。
+              箭头与下面分类卡**用同一个组件**（`NavChevron`），不另写一个字符。
+
+              早先这里是灰色文字 `›`，而分类卡是「24px 淡色圆底 + 主色 SVG」——
+              一屏之内两种箭头顶在一起，用户一眼就看出来「箭头也没对标」。
+              现在外包一层只为做 90° 旋转（收起指右、展开指下），
+              箭头本身完全由 `NavChevron` 决定，与列表行尾那套不可能再分叉。
             -->
-            <NavChevron />
-          </li>
-        </ul>
+            <span
+              class="cat__toggle"
+              :class="{ 'cat__toggle--open': isDomainOpen(d.name) }"
+            >
+              <NavChevron />
+            </span>
+          </button>
+          <ul v-if="isDomainOpen(d.name)" class="list list--cats">
+            <li
+              v-for="g in d.categories"
+              :key="g.category"
+              class="cat"
+              :style="{ '--cat-color': categoryColor(g.category) }"
+              @click="openCategory(g.category)"
+            >
+              <span class="cat__dot" aria-hidden="true" />
+              <span class="cat__name">{{ g.category }}</span>
+              <span class="cat__count">{{ g.count }}</span>
+              <!--
+                右箭头：项目内唯一写法，见 `components/NavChevron.vue`
+                （24px 淡色圆底 + 主色 chevron）。
+                早先这里是 16px 裸 chevron，用户原话「箭头都很丑」——
+                一根灰细线既说不清是不是按钮，也和首页入口卡的箭头对不上。
+              -->
+              <NavChevron />
+            </li>
+          </ul>
+        </section>
       </template>
     </template>
   </div>
@@ -462,6 +532,96 @@ const headerBackTo = computed(() => (inCategory.value ? '/wrong' : '/'))
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
   padding: 0;
+}
+
+/**
+ * 知识域标题：**直接复用 `.cat`，不另写一套**（2027-01，与收藏页同款）。
+ *
+ * 用户连着指出三次：「样式应该跟分类的统一」「箭头也没对标」
+ * 「那就加圆点对齐啊……复用啊，别总是新写一套代码」。
+ * 前两版都是自造一套 `.domain__*`（先是浅底细线、后是锁高 46px 的仿卡），
+ * 结果每改一处就要再抄一遍圆点、胶囊、箭头，永远对不齐。
+ *
+ * 现在域标题就是一张**满宽的 `.cat` 卡**：圆点 / 名称 / 数字胶囊 / 箭头
+ * 全部走同一批类名、同一份样式，样式只有下面这几条覆盖。顺带白捡三件事：
+ *
+ * - 高度天然一致（`.cat` 靠「上下 9px 内距 + 26px 胶囊」撑出 46px，
+ *   域标题里也是那个胶囊，不需要再写死一个数）；
+ * - 左竖条与数字自动回退到主色（模板没传 `--cat-color`，
+ *   `.cat` 里的 `var(--cat-color, var(--c-primary))` 兜底就是主色）；
+ * - 以后改分类卡的任何细节，域标题自动跟着变，不可能再分叉。
+ *
+ * 只覆盖两处，因为「域标题」确实和「分类格」不同：
+ * 1. `width: 100%` —— 它独占一行，不在两列网格里；
+ * 2. 名字 14.5px（分类是 12.5px）—— 层级要在字级上就看得出来。
+ */
+.domain + .domain {
+  margin-top: 10px;
+}
+.cat--domain {
+  width: 100%;
+  margin: 0 0 8px;
+  /* button 默认居中，`.cat` 没管这个属性，域标题必须自己左对齐 */
+  text-align: left;
+}
+.cat--domain .cat__name {
+  font-size: 14.5px;
+}
+/**
+ * 展开态：**域卡片把分类包在里面**（2027-01 用户要求）。
+ *
+ * 早先域标题与分类网格是两个并列的块、各带自己的边框，展开后看上去
+ * 是「一张卡 + 下面四张卡」——用户原话「感官上他们有隔阂，独立的不像是一起的」。
+ *
+ * 现在展开时容器自己接管卡片外观（描边 / 圆角 / 阴影 / 底色），
+ * 域标题退化成**卡片内的标题行**（去掉自己的边框与阴影），
+ * 分类网格作为它的内容缩进在里面。收起时仍是独立一张卡，不受影响。
+ *
+ * 为什么外层要 `overflow: hidden`：域标题行没有圆角，不裁一下，
+ * 它 46px 的方角会顶破容器的圆角。
+ */
+.domain--open {
+  margin-bottom: 8px;
+  border: 1px solid var(--c-border);
+  border-radius: var(--radius);
+  background: var(--c-card);
+  box-shadow: var(--shadow-card);
+  overflow: hidden;
+}
+.domain--open .cat--domain {
+  margin: 0;
+  /* 容器已经有整圈描边，标题行只保留左侧那道分类色相条 */
+  border: 0;
+  border-left: 3px solid var(--c-primary);
+  border-bottom: 1px solid var(--c-border);
+  border-radius: 0;
+  box-shadow: none;
+  background: transparent;
+}
+/* 分类网格缩进在容器内：左右 8px，底部 8px（顶部由标题行的分隔线给出） */
+.domain--open .list.list--cats {
+  padding: 8px;
+}
+/**
+ * 展开控件的外层：只负责 90° 旋转，箭头本体是 `NavChevron` 组件。
+ *
+ * 类名叫 `cat__toggle` 而不是 `cat__chev`：这个 span 里**没有任何箭头绘制**，
+ * 它只是一个旋转容器。`cat__chev` 是被删掉的那套手写箭头样式名，
+ * `tests/navChevron.test.js` 守着它不许复活 —— 那条守卫是对的，不该绕过，
+ * 所以这里换个语义准确的类名，而不是去改测试。
+ *
+ * 颜色、圆底、尺寸全部由组件决定，这里只有布局与旋转两条。
+ * `inline-flex` 必须写：`<span>` 是行内元素，直接包一个 24px 圆块会撑歪基线。
+ */
+.cat__toggle {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 0.16s ease;
+}
+.cat__toggle--open {
+  transform: rotate(90deg);
 }
 
 /**

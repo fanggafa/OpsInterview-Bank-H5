@@ -72,6 +72,23 @@ async function pick(wrapper, keyword) {
   await wrapper.vm.$nextTick()
 }
 
+/**
+ * 在分类弹窗里选一个分类。
+ *
+ * 2027-01 起弹窗分两层（先知识域、再分类）—— 所以选一个分类要两步。
+ * 夹具里的两个分类分属两个组：Linux 基础 → 基础与网络，MySQL → 数据库与存储。
+ */
+async function chooseCategory(wrapper, groupName, categoryName) {
+  const group = wrapper.findAll('.cat-chip--group').find((g) => g.text().includes(groupName))
+  expect(group, `找不到知识域「${groupName}」`).toBeTruthy()
+  await group.trigger('click')
+  await flushPromises()
+  const cat = wrapper.findAll('.cat-chip').find((c) => c.text().includes(categoryName))
+  expect(cat, `找不到分类「${categoryName}」`).toBeTruthy()
+  await cat.trigger('click')
+  await flushPromises()
+}
+
 describe('刷题页 · 选择页（两个居中按钮）', () => {
   it('进入后只显示选择页，不展示题目', async () => {
     const { wrapper } = await mountPractice()
@@ -99,21 +116,35 @@ describe('刷题页 · 选择页（两个居中按钮）', () => {
     expect(wrapper.find('.qcard-p').exists()).toBe(false)
   })
 
-  it('专项模式弹出分类弹窗，列出分类且带题量', async () => {
+  it('弹窗分两层：先列知识域，点开才出它的分类', async () => {
     const { wrapper } = await mountPractice()
     await wrapper.findAll('.picker__btn')[2].trigger('click')
     await flushPromises()
     expect(wrapper.find('.catmask').exists()).toBe(true)
-    const chips = wrapper.findAll('.cat-chip')
-    expect(chips.length).toBeGreaterThan(0)
-    // 每格都带数字题量，选之前就知道有多少题
-    expect(chips[0].find('.cat-chip__count').text()).toMatch(/\d+/)
+
+    // 第一层是知识域，不是分类：夹具里的 Linux 基础 / MySQL 都属于某个组
+    const groups = wrapper.findAll('.cat-chip--group')
+    expect(groups.length).toBeGreaterThan(0)
+    expect(wrapper.find('.catbox__title').text()).toBe('选择分类')
+    // 每个组带汇总题量与「还有一层」的箭头
+    expect(groups[0].find('.cat-chip__count').text()).toMatch(/\d+/)
+    expect(groups[0].find('.cat-chip__chev').exists()).toBe(true)
+    // 分组层里不应该直接出现分类格（带色相的）
+    expect(wrapper.findAll('.cat-chip:not(.cat-chip--group)')).toHaveLength(0)
+
+    // 点开一个组才出分类，标题换成组名
+    await groups[0].trigger('click')
+    await flushPromises()
+    expect(wrapper.find('.catbox__title').text()).toBe('基础与网络')
+    const cats = wrapper.findAll('.cat-chip:not(.cat-chip--group)')
+    expect(cats).toHaveLength(1)
+    expect(cats[0].text()).toContain('Linux 基础')
     // 分类名前有同色圆点（2026-12 与收藏页 / 错题本的分类卡片对齐）
-    expect(chips[0].find('.cat-chip__dot').exists()).toBe(true)
+    expect(cats[0].find('.cat-chip__dot').exists()).toBe(true)
     // 圆点纯装饰：不进无障碍树，否则读屏会多念一个空节点
-    expect(chips[0].find('.cat-chip__dot').attributes('aria-hidden')).toBe('true')
+    expect(cats[0].find('.cat-chip__dot').attributes('aria-hidden')).toBe('true')
     // 圆点在名字前面（DOM 顺序即视觉顺序，都是 flex 子项）
-    const order = chips[0].findAll('.cat-chip__dot, .cat-chip__name')
+    const order = cats[0].findAll('.cat-chip__dot, .cat-chip__name')
     expect(order[0].classes()).toContain('cat-chip__dot')
     // 还没进答题态
     expect(wrapper.find('.qcard-p').exists()).toBe(false)
@@ -128,8 +159,7 @@ describe('刷题页 · 选择页（两个居中按钮）', () => {
     // 没选分类时「确定」是禁用的
     expect(confirm.attributes('disabled')).toBeDefined()
 
-    await wrapper.findAll('.cat-chip')[0].trigger('click')
-    await flushPromises()
+    await chooseCategory(wrapper, '基础与网络', 'Linux 基础')
     // 选中态亮起，且确定按钮解禁
     expect(wrapper.findAll('.cat-chip--on')).toHaveLength(1)
     expect(confirm.attributes('disabled')).toBeUndefined()
@@ -140,11 +170,38 @@ describe('刷题页 · 选择页（两个居中按钮）', () => {
     expect(wrapper.find('.qcard-p').exists()).toBe(true)
   })
 
-  it('专项模式：取消关弹窗，仍停选择页且没开始答题', async () => {
+  it('分类层左键是「返回上级」，不是退出弹窗（分两层之后不能共用一个取消）', async () => {
     const { wrapper } = await mountPractice()
     await wrapper.findAll('.picker__btn')[2].trigger('click')
     await flushPromises()
-    await wrapper.findAll('.cat-chip')[0].trigger('click')
+
+    // 分组层：左键是「取消」，退出弹窗
+    const left = () => wrapper.findAll('.catbox__actions .btn')[0]
+    expect(left().text()).toBe('取消')
+
+    await chooseCategory(wrapper, '数据库与存储', 'MySQL')
+    // 分类层：左键变「‹ 返回」，点它只退一级，弹窗还在
+    expect(left().text()).toContain('返回')
+
+    const confirm = wrapper.findAll('.catbox__actions .btn')[1]
+    expect(confirm.attributes('disabled')).toBeUndefined()
+
+    await left().trigger('click')
+    await flushPromises()
+    // 没退出弹窗，只是回到了分组层
+    expect(wrapper.find('.catmask').exists()).toBe(true)
+    expect(wrapper.find('.catbox__title').text()).toBe('选择分类')
+    expect(wrapper.findAll('.cat-chip--group').length).toBeGreaterThan(0)
+    // 草稿被清掉：否则「确定」亮着，点下去进的是看不见的那题池
+    expect(wrapper.findAll('.cat-chip--on')).toHaveLength(0)
+    expect(confirm.attributes('disabled')).toBeDefined()
+    // 左键又变回「取消」
+    expect(left().text()).toBe('取消')
+  })
+
+  it('专项模式：分组层点取消关弹窗，仍停选择页且没开始答题', async () => {
+    const { wrapper } = await mountPractice()
+    await wrapper.findAll('.picker__btn')[2].trigger('click')
     await flushPromises()
 
     await wrapper.findAll('.catbox__actions .btn')[0].trigger('click')
@@ -152,6 +209,36 @@ describe('刷题页 · 选择页（两个居中按钮）', () => {
     expect(wrapper.find('.catmask').exists()).toBe(false)
     expect(wrapper.findAll('.picker__btn')).toHaveLength(3)
     expect(wrapper.find('.qcard-p').exists()).toBe(false)
+  })
+
+  it('点遮罩仍是整窗退出（与「返回上级」区分开）', async () => {
+    const { wrapper } = await mountPractice()
+    await wrapper.findAll('.picker__btn')[2].trigger('click')
+    await flushPromises()
+    await chooseCategory(wrapper, '基础与网络', 'Linux 基础')
+
+    await wrapper.find('.catmask').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('.catmask').exists()).toBe(false)
+    expect(wrapper.findAll('.picker__btn')).toHaveLength(3)
+  })
+
+  it('重新打开弹窗回到分组层，不记上次展开的组', async () => {
+    const { wrapper } = await mountPractice()
+    await wrapper.findAll('.picker__btn')[2].trigger('click')
+    await flushPromises()
+    await chooseCategory(wrapper, '基础与网络', 'Linux 基础')
+    // 退回分组层再取消，弹窗才关
+    await wrapper.findAll('.catbox__actions .btn')[0].trigger('click')
+    await flushPromises()
+    await wrapper.findAll('.catbox__actions .btn')[0].trigger('click')
+    await flushPromises()
+    expect(wrapper.find('.catmask').exists()).toBe(false)
+
+    await wrapper.findAll('.picker__btn')[2].trigger('click')
+    await flushPromises()
+    expect(wrapper.find('.catbox__title').text()).toBe('选择分类')
+    expect(wrapper.findAll('.cat-chip--on')).toHaveLength(0)
   })
 
   it('两个按钮各自说明自己的题型（互斥，不是共用同一套题库）', async () => {

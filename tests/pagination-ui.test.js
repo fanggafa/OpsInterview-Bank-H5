@@ -132,6 +132,26 @@ async function mountView(component, path, query = {}) {
   return { wrapper, router }
 }
 
+/**
+ * 展开汇总页的所有知识域（2027-01）。
+ *
+ * 汇总页改成「知识域可折叠、默认全部收起」之后，分类卡默认不在 DOM 里 ——
+ * 凡是要断言 `.cat` / `.cat__name` / `.cat__count` 的用例都得先展开。
+ *
+ * 做成辅助函数而不是让每个用例自己点：折叠态本身有专门用例守着
+ * （见「默认全部收起」那几条），这里只需要把页面恢复到「全展开」这个基准态。
+ */
+async function expandAllDomains(wrapper) {
+  const heads = wrapper.findAll('.cat--domain')
+  for (const h of heads) {
+    if (h.attributes('aria-expanded') !== 'true') {
+      await h.trigger('click')
+    }
+  }
+  await flushPromises()
+  await wrapper.vm.$nextTick()
+}
+
 describe('题库页 · 分页边界', () => {
   it(`首屏只渲染前 ${PAGE_SIZE} 条，不是全部 ${TOTAL} 条`, async () => {
     const { wrapper } = await mountView(BankView, '/bank')
@@ -240,28 +260,54 @@ describe('错题本 · 分类汇总 → 明细', () => {
     for (let i = 1; i <= n; i++) study.markUnknown(i)
   }
 
-  it('默认进入分类汇总视图：一行一个分类，不直接铺题目', async () => {
+  it('默认进入汇总视图：只出知识域，分类默认收起', async () => {
     markWrongMulti(MULTI_CHOICE.length)
     const { wrapper } = await mountView(WrongView, '/wrong')
     /**
-     * 2026-11：两页都改成「先进分类汇总，再点进某个分类看明细」，
-     * 与「薄弱分类」页同款。汇总视图里不该出现题目卡。
+     * 2026-11：两页都改成「先进分类汇总，再点进某个分类看明细」。
+     * 2027-01：汇总页再上一层知识域，且**默认全部收起** ——
+     * 37 个分类全铺开要滑两三屏，收起后先看全貌再展开局部。
+     *
+     * 所以这里断言两件事：域都在、分类一个都还没渲染。
      */
-    expect(wrapper.findAll('.cat')).toHaveLength(CATS.length)
+    expect(wrapper.findAll('.cat--domain').length).toBeGreaterThan(0)
+    expect(wrapper.findAll('.cat:not(.cat--domain)')).toHaveLength(0)
     expect(wrapper.findAll('.qcard')).toHaveLength(0)
+  })
+
+  it('点域标题展开该域的分类，再点一次收起', async () => {
+    markWrongMulti(MULTI_CHOICE.length)
+    const { wrapper } = await mountView(WrongView, '/wrong')
+
+    // 找一个确实有错题的域（夹具里 CATS 只覆盖 4 个域）
+    const head = wrapper.findAll('.cat--domain')[0]
+    expect(head.attributes('aria-expanded')).toBe('false')
+    await head.trigger('click')
+    await flushPromises()
+    expect(wrapper.findAll('.cat--domain')[0].attributes('aria-expanded')).toBe('true')
+    expect(wrapper.findAll('.cat:not(.cat--domain)').length).toBeGreaterThan(0)
+    // 箭头转 90° 表示已展开
+    expect(wrapper.findAll('.cat__toggle--open').length).toBe(1)
+
+    await head.trigger('click')
+    await flushPromises()
+    expect(wrapper.findAll('.cat--domain')[0].attributes('aria-expanded')).toBe('false')
+    expect(wrapper.findAll('.cat:not(.cat--domain)')).toHaveLength(0)
   })
 
   it('汇总顺序跟随 CATEGORIES', async () => {
     markWrongMulti(MULTI_CHOICE.length)
     const { wrapper } = await mountView(WrongView, '/wrong')
-    expect(wrapper.findAll('.cat__name').map((n) => n.text())).toEqual(CATS)
+    await expandAllDomains(wrapper)
+    expect(wrapper.findAll('.cat:not(.cat--domain) .cat__name').map((n) => n.text())).toEqual(CATS)
   })
 
   it('每格显示该分类的错题数与分类色', async () => {
     markWrongMulti(MULTI_CHOICE.length)
     const { wrapper } = await mountView(WrongView, '/wrong')
+    await expandAllDomains(wrapper)
     // 行内只写数字（「道错题」由页头统说，不再逐行重复）
-    expect(wrapper.findAll('.cat__count')[0].text()).toBe(String(PER_CAT))
+    expect(wrapper.findAll('.cat:not(.cat--domain) .cat__count')[0].text()).toBe(String(PER_CAT))
     // 2026-12 改成两列网格后去掉了「查看」按钮，整格可点（见下一个用例）
     expect(wrapper.findAll('.cat__act')).toHaveLength(0)
   })
@@ -269,7 +315,11 @@ describe('错题本 · 分类汇总 → 明细', () => {
   it('点整格进入该分类的明细，只显示这一类的题', async () => {
     markWrongMulti(MULTI_CHOICE.length)
     const { wrapper, router } = await mountView(WrongView, '/wrong')
-    await wrapper.findAll('.cat')[2].trigger('click')
+    await expandAllDomains(wrapper)
+    // 分组后分类顺序变了，按名字找而不是按下标
+    const target = wrapper.findAll('.cat:not(.cat--domain)').find((c) => c.text().includes(CATS[2]))
+    expect(target, `找不到分类「${CATS[2]}」`).toBeTruthy()
+    await target.trigger('click')
     await flushPromises()
     await wrapper.vm.$nextTick()
 
@@ -295,7 +345,8 @@ describe('错题本 · 分类汇总 → 明细', () => {
     await wrapper.vm.$nextTick()
 
     expect(router.currentRoute.value.query.category).toBeUndefined()
-    expect(wrapper.findAll('.cat')).toHaveLength(CATS.length)
+    await expandAllDomains(wrapper)
+    expect(wrapper.findAll('.cat:not(.cat--domain)')).toHaveLength(CATS.length)
   })
 
   /**
@@ -310,7 +361,8 @@ describe('错题本 · 分类汇总 → 明细', () => {
   it('汇总格：圆点 + 名称 + 错题数，整格可点', async () => {
     markWrongMulti(MULTI_CHOICE.length)
     const { wrapper } = await mountView(WrongView, '/wrong')
-    const cats = wrapper.findAll('.cat')
+    await expandAllDomains(wrapper)
+    const cats = wrapper.findAll('.cat:not(.cat--domain)')
     expect(cats).toHaveLength(CATS.length)
     for (const c of cats) {
       expect(c.find('.cat__dot').exists()).toBe(true)
@@ -322,14 +374,16 @@ describe('错题本 · 分类汇总 → 明细', () => {
   it('错题数只显示数字，不重复写「道错题」', async () => {
     markWrongMulti(MULTI_CHOICE.length)
     const { wrapper } = await mountView(WrongView, '/wrong')
+    await expandAllDomains(wrapper)
     // 页头已有「共 30 道错题」，行内不再重复这段文案
-    expect(wrapper.findAll('.cat__count')[0].text()).toBe(String(PER_CAT))
+    expect(wrapper.findAll('.cat:not(.cat--domain) .cat__count')[0].text()).toBe(String(PER_CAT))
   })
 
   it('每行带分类色变量，各分类取色不同', async () => {
     markWrongMulti(MULTI_CHOICE.length)
     const { wrapper } = await mountView(WrongView, '/wrong')
-    const styles = wrapper.findAll('.cat').map((c) => c.attributes('style') || '')
+    await expandAllDomains(wrapper)
+    const styles = wrapper.findAll('.cat:not(.cat--domain)').map((c) => c.attributes('style') || '')
     expect(styles.every((s) => s.includes('--cat-color'))).toBe(true)
     expect(new Set(styles).size).toBe(CATS.length)
   })
@@ -347,7 +401,8 @@ describe('错题本 · 分类汇总 → 明细', () => {
      * 现在分类色只留在标识位上：圆点 + 左侧竖条 + 数字胶囊。
      * 名字回到 --c-text，与刷题页分类弹窗（.cat-chip__name）一致。
      */
-    const first = wrapper.findAll('.cat')[0]
+    await expandAllDomains(wrapper)
+    const first = wrapper.findAll('.cat:not(.cat--domain)')[0]
     expect(first.find('.cat__dot').exists()).toBe(true)
     expect(first.find('.cat__name').exists()).toBe(true)
     expect(first.find('.cat__count').exists()).toBe(true)
@@ -388,7 +443,7 @@ describe('错题本 · 分类汇总 → 明细', () => {
     bank.questions = MULTI_CHOICE
     const { wrapper } = await mountView(WrongView, '/wrong')
     expect(wrapper.text()).toContain('错题本是空的')
-    expect(wrapper.findAll('.cat')).toHaveLength(0)
+    expect(wrapper.findAll('.cat:not(.cat--domain)')).toHaveLength(0)
     expect(wrapper.find('.pager').exists()).toBe(false)
   })
 
@@ -399,31 +454,61 @@ describe('错题本 · 分类汇总 → 明细', () => {
   })
 
   /**
-   * 汇总视图**按错题数从多到少**排列（2026-12 用户确认）。
+   * 汇总视图**按知识域分组、域内按错题数降序**（2027-01 用户确认）。
    *
-   * 与「收藏页」有意不同：错题本是「该补哪一类」的行动清单，
-   * 欠得最多的应该浮到顶上；收藏页是查阅，按业务顺序更合适。
+   * 与 2026-12 那版「全局按数量降序」的区别：
+   * - 域与域之间**不按数量重排** —— 位置稳定才有肌肉记忆，
+   *   不会因为今天数据库错得多就整体跳到页面最上面；
+   * - 域内仍按数量降序 —— 「同一块里欠得最多的那一类」自动浮上来。
    */
-  it('汇总按错题数降序：错得多的分类排在前面', async () => {
+  it('汇总按知识域分组：域顺序固定，域内按错题数降序', async () => {
     bank.questions = MULTI_CHOICE
-    // 只给前两个分类各造不同题数：CATS[0] 错 3 道，CATS[2] 错 5 道
-    const first = MULTI_CHOICE.filter((q) => q.category === CATS[0]).slice(0, 3)
-    const third = MULTI_CHOICE.filter((q) => q.category === CATS[2])
-    ;[...first, ...third].forEach((q) => study.markUnknown(q.id))
+    // Linux 基础 与 网络基础 同属「基础与网络」；Nginx 在「Web 与中间件」
+    const linux = MULTI_CHOICE.filter((q) => q.category === 'Linux 基础').slice(0, 3)
+    const net = MULTI_CHOICE.filter((q) => q.category === '网络基础')
+    const nginx = MULTI_CHOICE.filter((q) => q.category === 'Nginx')
+    ;[...linux, ...net, ...nginx].forEach((q) => study.markUnknown(q.id))
 
     const { wrapper } = await mountView(WrongView, '/wrong')
-    const names = wrapper.findAll('.cat__name').map((n) => n.text())
-    const counts = wrapper.findAll('.cat__count').map((n) => Number(n.text()))
+    // 域顺序就是 CATEGORY_GROUPS 的声明顺序，与题量无关
+    expect(wrapper.findAll('.cat--domain .cat__name').map((n) => n.text())).toEqual([
+      '基础与网络',
+      'Web 与中间件',
+    ])
 
-    // CATS[2] 有 5 道，CATS[0] 只有 3 道 → 即使业务顺序里 CATS[0] 在前，也要被压到后面
-    expect(counts).toEqual([...counts].sort((a, b) => b - a))
-    expect(names[0]).toBe(CATS[2])
+    await expandAllDomains(wrapper)
+    const names = wrapper.findAll('.cat:not(.cat--domain) .cat__name').map((n) => n.text())
+    // 域内降序：网络基础(5) 排在 Linux 基础(3) 前面
+    expect(names.slice(0, 2)).toEqual(['网络基础', 'Linux 基础'])
+    // 域间不按数量：Nginx 也是 5 道，但它的域在「基础与网络」之后
+    expect(names[2]).toBe('Nginx')
+  })
+
+  it('域标题右侧显示该域的错题数汇总', async () => {
+    bank.questions = MULTI_CHOICE
+    const linux = MULTI_CHOICE.filter((q) => q.category === 'Linux 基础').slice(0, 3)
+    const net = MULTI_CHOICE.filter((q) => q.category === '网络基础').slice(0, 2)
+    ;[...linux, ...net].forEach((q) => study.markUnknown(q.id))
+
+    const { wrapper } = await mountView(WrongView, '/wrong')
+    const counts = wrapper.findAll('.cat--domain .cat__count').map((n) => Number(n.text()))
+    expect(counts[0]).toBe(5) // 3 + 2，同属「基础与网络」
+  })
+
+  it('统计条带上知识域数（与题库页筛选栏同口径）', async () => {
+    markWrongMulti(MULTI_CHOICE.length)
+    const { wrapper } = await mountView(WrongView, '/wrong')
+    const stats = wrapper.find('.stats').text()
+    expect(stats).toContain('道错题')
+    expect(stats).toContain('个分类')
+    expect(stats).toContain('个知识域')
   })
 
   it('错题数相同时保持 CATEGORIES 的业务顺序（不按字母重排）', async () => {
     markWrongMulti(MULTI_CHOICE.length) // 每类都是 PER_CAT 道，全并列
     const { wrapper } = await mountView(WrongView, '/wrong')
-    expect(wrapper.findAll('.cat__name').map((n) => n.text())).toEqual(CATS)
+    await expandAllDomains(wrapper)
+    expect(wrapper.findAll('.cat:not(.cat--domain) .cat__name').map((n) => n.text())).toEqual(CATS)
   })
 
   /**
@@ -489,24 +574,45 @@ describe('收藏页 · 分类汇总 → 明细', () => {
     MULTI_SHORT.slice(0, n).forEach((q) => study.toggleFavorite(q.id))
   }
 
-  it('默认进入分类汇总视图：一行一个分类，不直接铺题目', async () => {
+  it('默认进入汇总视图：只出知识域，分类默认收起', async () => {
     markFavMulti(MULTI_SHORT.length)
     const { wrapper } = await mountView(FavoritesView, '/favorites')
-    expect(wrapper.findAll('.cat')).toHaveLength(CATS.length)
+    // 2027-01：汇总页上一层知识域，且默认全部收起（先看全貌，再展开局部）
+    expect(wrapper.findAll('.cat--domain').length).toBeGreaterThan(0)
+    expect(wrapper.findAll('.cat:not(.cat--domain)')).toHaveLength(0)
     expect(wrapper.findAll('.qcard')).toHaveLength(0)
+  })
+
+  it('点域标题展开该域的分类，再点一次收起', async () => {
+    markFavMulti(MULTI_SHORT.length)
+    const { wrapper } = await mountView(FavoritesView, '/favorites')
+
+    const head = wrapper.findAll('.cat--domain')[0]
+    expect(head.attributes('aria-expanded')).toBe('false')
+    await head.trigger('click')
+    await flushPromises()
+    expect(wrapper.findAll('.cat--domain')[0].attributes('aria-expanded')).toBe('true')
+    expect(wrapper.findAll('.cat:not(.cat--domain)').length).toBeGreaterThan(0)
+    expect(wrapper.findAll('.cat__toggle--open').length).toBe(1)
+
+    await head.trigger('click')
+    await flushPromises()
+    expect(wrapper.findAll('.cat:not(.cat--domain)')).toHaveLength(0)
   })
 
   it('汇总顺序跟随 CATEGORIES', async () => {
     markFavMulti(MULTI_SHORT.length)
     const { wrapper } = await mountView(FavoritesView, '/favorites')
-    expect(wrapper.findAll('.cat__name').map((n) => n.text())).toEqual(CATS)
+    await expandAllDomains(wrapper)
+    expect(wrapper.findAll('.cat:not(.cat--domain) .cat__name').map((n) => n.text())).toEqual(CATS)
   })
 
   it('分类名用正常文本色，分类色只留给圆点/竖条/数字', async () => {
     markFavMulti(MULTI_SHORT.length)
     const { wrapper } = await mountView(FavoritesView, '/favorites')
+    await expandAllDomains(wrapper)
     // 结构没变：圆点、名字、数字三件套都还在
-    const first = wrapper.findAll('.cat')[0]
+    const first = wrapper.findAll('.cat:not(.cat--domain)')[0]
     expect(first.find('.cat__dot').exists()).toBe(true)
     expect(first.find('.cat__name').exists()).toBe(true)
     expect(first.find('.cat__count').exists()).toBe(true)
@@ -529,7 +635,11 @@ describe('收藏页 · 分类汇总 → 明细', () => {
   it('点整格进入该分类明细', async () => {
     markFavMulti(MULTI_SHORT.length)
     const { wrapper, router } = await mountView(FavoritesView, '/favorites')
-    await wrapper.findAll('.cat')[1].trigger('click')
+    await expandAllDomains(wrapper)
+    // 分组后分类顺序变了，按名字找而不是按下标
+    const target = wrapper.findAll('.cat:not(.cat--domain)').find((c) => c.text().includes(CATS[1]))
+    expect(target, `找不到分类「${CATS[1]}」`).toBeTruthy()
+    await target.trigger('click')
     await flushPromises()
     await wrapper.vm.$nextTick()
 
@@ -546,7 +656,8 @@ describe('收藏页 · 分类汇总 → 明细', () => {
     await wrapper.vm.$nextTick()
 
     expect(router.currentRoute.value.query.category).toBeUndefined()
-    expect(wrapper.findAll('.cat')).toHaveLength(CATS.length)
+    await expandAllDomains(wrapper)
+    expect(wrapper.findAll('.cat:not(.cat--domain)')).toHaveLength(CATS.length)
   })
 
   it('不再提供「全部取消」（清空统一走设置页，避免列表页误触）', async () => {
@@ -572,7 +683,8 @@ describe('收藏页 · 分类汇总 → 明细', () => {
      * 现在改成 `v-if="!list.length"` 独立判断。
      */
     expect(wrapper.text()).not.toContain('还没有收藏')
-    expect(wrapper.findAll('.cat')).toHaveLength(1) // 3 题都在 Linux 基础 一类的场景下
+    await expandAllDomains(wrapper)
+    expect(wrapper.findAll('.cat:not(.cat--domain)')).toHaveLength(1) // 3 题都在 Linux 基础 一类的场景下
   })
 
   /**
@@ -582,7 +694,8 @@ describe('收藏页 · 分类汇总 → 明细', () => {
   it('汇总格：圆点 + 名称 + 收藏数，整格可点', async () => {
     markFavMulti(MULTI_SHORT.length)
     const { wrapper } = await mountView(FavoritesView, '/favorites')
-    const first = wrapper.findAll('.cat')[0]
+    await expandAllDomains(wrapper)
+    const first = wrapper.findAll('.cat:not(.cat--domain)')[0]
     expect(first.find('.cat__dot').exists()).toBe(true)
     expect(first.find('.cat__name').exists()).toBe(true)
     expect(first.find('.cat__count').exists()).toBe(true)
@@ -675,44 +788,77 @@ describe('收藏页 · 分类汇总 → 明细', () => {
   it('收藏数只显示数字，不重复写「道收藏」', async () => {
     markFavMulti(MULTI_SHORT.length)
     const { wrapper } = await mountView(FavoritesView, '/favorites')
+    await expandAllDomains(wrapper)
     // 页头已有「共 30 道收藏」，行内不再重复这段文案
-    expect(wrapper.findAll('.cat__count')[0].text()).toBe(String(PER_CAT))
+    expect(wrapper.findAll('.cat:not(.cat--domain) .cat__count')[0].text()).toBe(String(PER_CAT))
   })
 
   it('每行带分类色变量，各分类取色不同', async () => {
     markFavMulti(MULTI_SHORT.length)
     const { wrapper } = await mountView(FavoritesView, '/favorites')
-    const styles = wrapper.findAll('.cat').map((c) => c.attributes('style') || '')
+    await expandAllDomains(wrapper)
+    const styles = wrapper.findAll('.cat:not(.cat--domain)').map((c) => c.attributes('style') || '')
     expect(styles.every((s) => s.includes('--cat-color'))).toBe(true)
     expect(new Set(styles).size).toBe(CATS.length)
   })
 
-  it('汇总按收藏数降序：收藏多的分类排在前面', async () => {
+  /**
+   * 汇总视图**按知识域分组、域内按收藏数降序**（2027-01 用户确认）。
+   *
+   * 与 2026-12 那版「全局按数量降序」的区别：
+   * - 域与域之间**不按数量重排** —— 位置稳定才有肌肉记忆；
+   * - 域内仍按数量降序 —— 「同一块里收得最多的那一类」自动浮上来。
+   */
+  it('汇总按知识域分组：域顺序固定，域内按收藏数降序', async () => {
     bank.questions = MULTI_SHORT
-    const first = MULTI_SHORT.filter((q) => q.category === CATS[0]).slice(0, 1)
-    const third = MULTI_SHORT.filter((q) => q.category === CATS[2])
-    ;[...first, ...third].forEach((q) => study.toggleFavorite(q.id))
+    // Linux 基础 与 网络基础 同属「基础与网络」；Nginx 在「Web 与中间件」
+    const linux = MULTI_SHORT.filter((q) => q.category === 'Linux 基础').slice(0, 1)
+    const net = MULTI_SHORT.filter((q) => q.category === '网络基础')
+    const nginx = MULTI_SHORT.filter((q) => q.category === 'Nginx')
+    ;[...linux, ...net, ...nginx].forEach((q) => study.toggleFavorite(q.id))
 
     const { wrapper } = await mountView(FavoritesView, '/favorites')
-    const names = wrapper.findAll('.cat__name').map((n) => n.text())
-    const counts = wrapper.findAll('.cat__count').map((n) => Number(n.text()))
+    expect(wrapper.findAll('.cat--domain .cat__name').map((n) => n.text())).toEqual([
+      '基础与网络',
+      'Web 与中间件',
+    ])
 
-    expect(counts).toEqual([...counts].sort((a, b) => b - a))
-    expect(names[0]).toBe(CATS[2]) // 5 道 > 1 道，业务顺序也要让位
+    await expandAllDomains(wrapper)
+    const names = wrapper.findAll('.cat:not(.cat--domain) .cat__name').map((n) => n.text())
+    // 域内降序：网络基础(5) 排在 Linux 基础(1) 前面
+    expect(names.slice(0, 2)).toEqual(['网络基础', 'Linux 基础'])
+    // 域间不按数量：Nginx 也是 5 道，但它的域在「基础与网络」之后
+    expect(names[2]).toBe('Nginx')
+  })
+
+  it('域标题右侧显示该域的收藏数汇总，统计条带知识域数', async () => {
+    bank.questions = MULTI_SHORT
+    const linux = MULTI_SHORT.filter((q) => q.category === 'Linux 基础').slice(0, 1)
+    const net = MULTI_SHORT.filter((q) => q.category === '网络基础').slice(0, 2)
+    ;[...linux, ...net].forEach((q) => study.toggleFavorite(q.id))
+
+    const { wrapper } = await mountView(FavoritesView, '/favorites')
+    expect(wrapper.findAll('.cat--domain .cat__count').map((n) => Number(n.text()))[0]).toBe(3)
+    const stats = wrapper.find('.stats').text()
+    expect(stats).toContain('道收藏')
+    expect(stats).toContain('个分类')
+    expect(stats).toContain('个知识域')
   })
 
   it('收藏数相同时保持 CATEGORIES 的业务顺序（不按字母重排）', async () => {
     markFavMulti(MULTI_SHORT.length) // 每类都是 PER_CAT 道，全并列
     const { wrapper } = await mountView(FavoritesView, '/favorites')
-    expect(wrapper.findAll('.cat__name').map((n) => n.text())).toEqual(CATS)
+    await expandAllDomains(wrapper)
+    expect(wrapper.findAll('.cat:not(.cat--domain) .cat__name').map((n) => n.text())).toEqual(CATS)
   })
 
   it('汇总视图不分页：分类一次列完（去掉原来的 4 组/页）', async () => {
     markFavMulti(MULTI_SHORT.length)
     const { wrapper } = await mountView(FavoritesView, '/favorites')
     expect(wrapper.find('.pager').exists()).toBe(false)
+    await expandAllDomains(wrapper)
     // 6 个分类全部渲染，不再被切成两页
-    expect(wrapper.findAll('.cat')).toHaveLength(CATS.length)
+    expect(wrapper.findAll('.cat:not(.cat--domain)')).toHaveLength(CATS.length)
   })
 
   it('明细顶部不再有「共 N 题」，总量与页码都在底部分页条上', async () => {
