@@ -5,11 +5,12 @@
 > 三处数字必须一致（汇总表合计 = 各分类明细行数 = 实际 `.vue` 文件数），
 > `npm run check:registry-counts` 会校验，不一致即失败。
 >
-> **本表 25 节 ≠ 题库 32 个分类**：本表按「图挂在哪」分节，共用同一批图的分类并成了一节 ——
+> **本表 25 节 ≠ 题库 37 个分类**：本表按「图挂在哪」分节，共用同一批图的分类并成了一节 ——
 > `容器与K8s` 含 Docker + Kubernetes，`综合场景题` 含 综合场景题 + 可观测性 +
 > SRE 与故障管理 + 网关与服务发现（后三者的 15 张图都在这一节）。
-> 因此 25 节实际覆盖 **29 个**有图的分类；另外 3 个（AIOps 与智能运维 / Go 语言 /
-> 平台工程）尚无插图。见 [figure-authoring](figure-authoring.md)。
+> 因此 25 节实际覆盖 **29 个**有图的分类；另外 8 个（数据库综合 / PostgreSQL /
+> Oracle / SQL Server / 国产数据库 / AIOps 与智能运维 / Go 语言 / 平台工程）
+> 尚无插图，共 423 题。见 [figure-authoring](figure-authoring.md)。
 
 返回 [README](../README.md)。
 
