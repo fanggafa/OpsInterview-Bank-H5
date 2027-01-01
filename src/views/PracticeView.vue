@@ -24,6 +24,7 @@ import {
   categoryColor,
   STORAGE_KEYS,
 } from '@/utils/constants'
+import { groupCategories } from '@/utils/categoryGroups'
 import {
   buildQueue,
   byStudyMode,
@@ -2281,30 +2282,89 @@ const pickingCategory = ref(false)
 const pickDraft = ref('')
 
 /**
- * 专项模式的分类列表（带题量）。
+ * 弹窗里当前展开的知识域（空字符串 = 停在「分组层」）。
  *
- * 以 `CATEGORIES` 枚举顺序为准，只列题库里真的有题的分类 ——
- * 点进去空队列比列表里少一项更让人困惑。
- * 题量显示的是**该分类全部题**，不按题型拆：专项模式进去之后
- * 还能在做题/背题之间切，选之前不需要先决定刷哪种。
+ * 2027-01 加的这层：分类已 37 个，平铺一屏根本看不到「数据库与存储」里
+ * 到底有哪几个库，用户要逐格扫。先出 9 个知识域、点开才出分类，
+ * 每屏最多 10 格 —— 分组表复用题库页的 `CATEGORY_GROUPS`，两处口径一致。
  */
-const categoryOptions = computed(() => {
+const pickGroup = ref('')
+
+/** 各分类的题量（题库里实际存在的分类才有） */
+const pickCounts = computed(() => {
   const counts = {}
   bank.questions.forEach((q) => {
     counts[q.category] = (counts[q.category] || 0) + 1
   })
-  return CATEGORIES.filter((c) => counts[c]).map((name) => ({ name, count: counts[name] }))
+  return counts
 })
 
-/** 打开弹窗时默认为空，不预选任何分类 —— 预选会让人以为已经选好了 */
+/**
+ * 专项模式的分组列表（9 个知识域，带汇总题量）。
+ *
+ * 用 `groupCategories` 而不是自己遍历 `CATEGORY_GROUPS`：那个函数已经处理了
+ * 「只保留真的有题的分组」「组内按题量降序」两件事，题库页看到的顺序与这里一致。
+ * 空分组直接不出现 —— 点进去没有分类比少一个入口更让人困惑。
+ */
+const groupOptions = computed(() => {
+  const counts = pickCounts.value
+  return groupCategories(
+    CATEGORIES.filter((c) => counts[c]),
+    (c) => counts[c] || 0
+  ).map((g) => ({
+    name: g.name,
+    hint: g.hint,
+    categories: g.categories,
+    count: g.categories.reduce((sum, c) => sum + (counts[c] || 0), 0),
+  }))
+})
+
+/** 当前展开的分组；没展开时为 null（模板据此决定渲染哪一层） */
+const pickGroupInfo = computed(
+  () => groupOptions.value.find((g) => g.name === pickGroup.value) || null
+)
+
+/**
+ * 展开的那个分组里的分类（带题量）。
+ *
+ * 题量显示的是**该分类全部题**，不按题型拆：专项模式进去之后
+ * 还能在做题/背题之间切，选之前不需要先决定刷哪种。
+ */
+const groupCategoryOptions = computed(() => {
+  const info = pickGroupInfo.value
+  if (!info) return []
+  const counts = pickCounts.value
+  return info.categories.map((name) => ({ name, count: counts[name] || 0 }))
+})
+
+/** 打开弹窗时默认为空：不预选分类，也从分组层开始 */
 function openPick() {
   pickDraft.value = ''
+  pickGroup.value = ''
   pickingCategory.value = true
 }
 
 /** 取消：直接关弹窗，仍停在「选择练习方式」页 */
 function cancelPick() {
   pickingCategory.value = false
+  pickDraft.value = ''
+  pickGroup.value = ''
+}
+
+/**
+ * 展开一个分组。
+ *
+ * 同时清空 `pickDraft` —— 否则会出现「上一步选过 A 分类、退回来点开另一个分组」
+ * 的尴尬局面：选中态看不见，但「确定」是亮的，点下去进的是看不见的那题池。
+ */
+function openGroup(name) {
+  pickGroup.value = name
+  pickDraft.value = ''
+}
+
+/** 退回分组层，同样清掉草稿 */
+function backToGroups() {
+  pickGroup.value = ''
   pickDraft.value = ''
 }
 
@@ -2325,6 +2385,7 @@ function startSpecial(name) {
   if (!name) return
   pickingCategory.value = false
   pickDraft.value = ''
+  pickGroup.value = ''
   started.value = true
   exited.value = false
   study.clearProgress()
@@ -2899,8 +2960,8 @@ const emptyDesc = computed(() => {
       专项模式的分类选择弹窗。
       做成弹窗而不是独立一屏：它只是「点专项模式」这个动作的下一步，
       不该把用户带离选择页 —— 后悔时点遮罩或「取消」就还在原地。
-      分类多（32 个）所以中间区域给固定最大高度 + 内部滚动，
-      标题栏和底部按钮始终可见，不会滚到找不着「确认」。
+      分类多（37 个、还会继续涨）所以分两层：先出 9 个知识域，点开才出它的分类；
+      中间区域仍给固定最大高度 + 内部滚动，标题栏和底部按钮始终可见。
     -->
     <div
       v-if="pickingCategory && !started"
@@ -2912,28 +2973,62 @@ const emptyDesc = computed(() => {
     >
       <div class="catbox">
         <div class="catbox__head">
-          <h2 id="catmask-title" class="catbox__title">选择分类</h2>
-          <p class="catbox__desc">只刷选中的这个分类，进去后可切顺序/随机和做题/背题</p>
+          <h2 id="catmask-title" class="catbox__title">
+            {{ pickGroupInfo ? pickGroupInfo.name : '选择分类' }}
+          </h2>
+          <p class="catbox__desc">
+            <template v-if="pickGroupInfo">{{ pickGroupInfo.hint }} · 只刷选中的这个分类</template>
+            <template v-else>先选一个知识域，再选里面的具体分类</template>
+          </p>
         </div>
 
-        <div class="cat-grid">
+        <!-- 第一层：知识域。点一下才展开它们下面的分类 -->
+        <div v-if="!pickGroupInfo" class="cat-grid">
           <button
-            v-for="c in categoryOptions"
-            :key="c.name"
-            class="cat-chip"
-            :class="{ 'cat-chip--on': pickDraft === c.name }"
-            :style="{ '--chip-hue': categoryColor(c.name) }"
-            :aria-pressed="pickDraft === c.name"
-            @click="pickDraft = c.name"
+            v-for="g in groupOptions"
+            :key="g.name"
+            class="cat-chip cat-chip--group"
+            @click="openGroup(g.name)"
           >
             <span class="cat-chip__dot" aria-hidden="true" />
-            <span class="cat-chip__name">{{ c.name }}</span>
-            <span class="cat-chip__count">{{ c.count }}</span>
+            <span class="cat-chip__name">{{ g.name }}</span>
+            <span class="cat-chip__count">{{ g.count }}</span>
+            <span class="cat-chip__chev" aria-hidden="true">›</span>
           </button>
         </div>
 
+        <!-- 第二层：该知识域下的分类，在这里才真正选中 -->
+        <template v-else>
+          <div class="cat-grid">
+            <button
+              v-for="c in groupCategoryOptions"
+              :key="c.name"
+              class="cat-chip"
+              :class="{ 'cat-chip--on': pickDraft === c.name }"
+              :style="{ '--chip-hue': categoryColor(c.name) }"
+              :aria-pressed="pickDraft === c.name"
+              @click="pickDraft = c.name"
+            >
+              <span class="cat-chip__dot" aria-hidden="true" />
+              <span class="cat-chip__name">{{ c.name }}</span>
+              <span class="cat-chip__count">{{ c.count }}</span>
+            </button>
+          </div>
+        </template>
+
         <div class="catbox__actions">
-          <button class="btn btn--ghost" @click="cancelPick">取消</button>
+          <!--
+            左键随层级切换（2027-01）：
+            - 分组层 = 「取消」，退出弹窗（回到选择练习方式）
+            - 分类层 = 「‹ 返回」，退到分组层
+
+            不能两处都用「取消」：站在分类层按「取消」会一步退到刷题页，
+            刚点开的知识域白选了，还得重新点进来再找一遍。
+            点遮罩仍是整窗退出 —— 那是「我反悔了」的手势，与「退一级」不同。
+          -->
+          <button class="btn btn--ghost" @click="pickGroupInfo ? backToGroups() : cancelPick()">
+            {{ pickGroupInfo ? '‹ 返回' : '取消' }}
+          </button>
           <!-- 没选分类时禁用：确认后要立刻进答题态，空选中没有可进的题池 -->
           <button class="btn btn--primary" :disabled="!pickDraft" @click="confirmSpecial">
             确定
@@ -3885,6 +3980,27 @@ const emptyDesc = computed(() => {
   line-height: 1.2;
   color: var(--c-text-3);
 }
+
+/**
+ * 分组层的格子（2027-01）。
+ *
+ * 形状、行高、圆点全部沿用分类格（`.cat-chip`）—— 用户要求「这个样式不变」，
+ * 加的只是一层导航，不是一套新视觉。两处差别：
+ * 1. 不传 `--chip-hue`，左侧竖条与圆点落到 `--c-primary`：
+ *    知识域没有自己的身份色，借分类色会让人误以为「这个组属于那个分类」；
+ * 2. 右侧多一个 `›`，明确「点下去还有一层」。
+ */
+.cat-chip--group .cat-chip__name {
+  letter-spacing: 0.2px;
+}
+.cat-chip__chev {
+  flex-shrink: 0;
+  font-size: 13px;
+  line-height: 1;
+  color: var(--c-text-3);
+  transform: translateY(-0.5px);
+}
+
 /*
  * 320px 这类极窄屏（iPhone SE 一代）兜底改单列。
  *
