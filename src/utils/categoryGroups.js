@@ -34,6 +34,7 @@
  * ⚠️ 但组内的**分类数**照样涨。2026-12 数据库族拆分后，这一组从 6 个分类
  * 变成 9 个（MySQL / PostgreSQL / Oracle / SQL Server / Redis / MongoDB /
  * 消息队列 / 存储与备份 / 数据库综合），2 列布局下多出 2 行。
+ * 2027-01 再加入「国产数据库」（信创），这一组到 **10 个**。
  */
 
 /**
@@ -62,6 +63,7 @@ export const CATEGORY_GROUPS = [
       'PostgreSQL',
       'Oracle',
       'SQL Server',
+      '国产数据库',
       'Redis',
       'MongoDB',
       '消息队列',

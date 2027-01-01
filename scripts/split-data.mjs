@@ -60,6 +60,8 @@ const CAT_SLUG = {
   PostgreSQL: 'postgresql',
   Oracle: 'oracle',
   'SQL Server': 'sqlserver',
+  /* 2027-01 信创：自研分布式内核的国产库 */
+  国产数据库: 'domestic-db',
 }
 
 const bank = JSON.parse(readFileSync(SRC, 'utf8'))

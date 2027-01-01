@@ -181,6 +181,7 @@ export const CAREER_PATHS = [
       PostgreSQL: TIER.PLUS,
       Oracle: TIER.PLUS,
       'SQL Server': TIER.PLUS,
+      国产数据库: TIER.PLUS,
       数据库综合: TIER.PLUS,
     },
   },
@@ -236,6 +237,8 @@ export const CAREER_PATHS = [
       MongoDB: TIER.CORE,
       数据库综合: TIER.CORE,
       '存储与备份': TIER.CORE,
+      /* 2027-01 信创：国产库已是 DBA 岗的加分项，但尚未到「必考」—— 记 PLUS */
+      国产数据库: TIER.PLUS,
       'Linux 基础': TIER.PLUS,
       网络基础: TIER.PLUS,
       综合场景题: TIER.PLUS,

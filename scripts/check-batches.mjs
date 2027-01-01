@@ -10,6 +10,10 @@ const CATEGORIES = [
   '消息队列', '存储与备份', '虚拟化', 'Git/GitLab', '日志与 ELK', '自动化与配置管理',
   '云与高可用', 'MySQL', 'Redis', 'Linux 基础', 'Shell 脚本', '网络基础', 'Kubernetes',
   'CI/CD', '监控告警', '可观测性', 'SRE 与故障管理', '网关与服务发现', 'AIOps 与智能运维', 'Go 语言', '平台工程', '安全与跳板机', '综合场景题', 'Python', 'AI 与大模型', 'Docker',
+  // 2026-12 数据库族拆分：漏了这三个会让自查误报「category 非法」（见 question-authoring 第 5 步）
+  '数据库综合', 'PostgreSQL', 'Oracle', 'SQL Server',
+  // 2027-01 信创：国产库自研内核机制
+  '国产数据库',
 ]
 const DIFFS = ['简单', '中等', '困难']
 const FREQS = ['高频', '中频', '低频']
