@@ -7,7 +7,7 @@
  *
  * ## 为什么是「异步组件」
  *
- * 这里共 416 张图。早先是 379 条**同步** `import`，Rollup 会把它们
+ * 这里共 422 张图。早先是 379 条**同步** `import`，Rollup 会把它们
  * 全部塞进同一个共享 chunk —— 实测产出 `gestures-*.js` **1293.9 KB**，
  * 占全部 JS（1522 KB）的 **85%**，而且被首屏同步依赖：
  * 用户只想看一道题，却要先下完 379 个 SVG。
@@ -26,6 +26,30 @@
  */
 import { defineAsyncComponent } from 'vue'
 
+const SnapshotNotBackup = defineAsyncComponent({
+  loader: () => import('./SnapshotNotBackup.vue'),
+  suspensible: false,
+})
+const HostFailureRecovery = defineAsyncComponent({
+  loader: () => import('./HostFailureRecovery.vue'),
+  suspensible: false,
+})
+const P2vV2vPitfalls = defineAsyncComponent({
+  loader: () => import('./P2vV2vPitfalls.vue'),
+  suspensible: false,
+})
+const VmCpuOvercommitRatio = defineAsyncComponent({
+  loader: () => import('./VmCpuOvercommitRatio.vue'),
+  suspensible: false,
+})
+const DiskSlowLowUtil = defineAsyncComponent({
+  loader: () => import('./DiskSlowLowUtil.vue'),
+  suspensible: false,
+})
+const BackupMediaCost = defineAsyncComponent({
+  loader: () => import('./BackupMediaCost.vue'),
+  suspensible: false,
+})
 const CloudBackupGaps = defineAsyncComponent({
   loader: () => import('./CloudBackupGaps.vue'),
   suspensible: false,
@@ -1692,6 +1716,12 @@ const LowImpactBugDecision = defineAsyncComponent({
 })
 
 export const FIGURES = {
+  'snapshot-not-backup': SnapshotNotBackup,
+  'host-failure-recovery': HostFailureRecovery,
+  'p2v-v2v-pitfalls': P2vV2vPitfalls,
+  'vm-cpu-overcommit-ratio': VmCpuOvercommitRatio,
+  'disk-slow-low-util': DiskSlowLowUtil,
+  'backup-media-cost': BackupMediaCost,
   'cloud-backup-gaps': CloudBackupGaps,
   'cloud-cost-hidden-items': CloudCostHiddenItems,
   'autoscaling-shrink-flow': AutoscalingShrinkFlow,
