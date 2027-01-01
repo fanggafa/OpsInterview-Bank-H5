@@ -121,8 +121,9 @@ describe('StudyHeatmap · 半年切换', () => {
   })
 
   it('统计行标明口径：当年是「今年」，往年是「全年」', async () => {
-    // 给去年放一条数据，箭头才可翻（无数据时默认禁用，见「年份切换」那组）
-    const wrapper = mountHeatmap({ '2025-06-01': 3 })
+    // 当年也有练习 → 默认落在当年，口径才是「今年」
+    // （2027-01 起默认落点是「最近一次练习那年」，不再是写死的今年）
+    const wrapper = mountHeatmap({ '2026-12-01': 3, '2025-06-01': 3 })
     // 当年只过到今天，「全年」不成立
     expect(wrapper.find('.heatmap__stats-scope').text()).toBe('今年')
 
@@ -272,8 +273,10 @@ describe('StudyHeatmap · 年份切换', () => {
   })
   afterEach(() => vi.useRealTimers())
 
-  it('默认今年；有去年数据时可以往前翻一年', async () => {
-    const wrapper = mountHeatmap({ '2025-06-01': 3 })
+  it('默认落在最近有练习的那一年；可以往前翻', async () => {
+    // ⚠️ 2027-01 起默认值不再是「写死的今年」—— 见「跨年」那组，
+    // 跨年当天写死今年会落进一个空半年，整张图全灰。
+    const wrapper = mountHeatmap({ '2026-12-01': 2, '2025-06-01': 3 })
     expect(wrapper.find('.heatmap__scope').text()).toBe('2026 年')
 
     await wrapper.findAll('.heatmap__year-btn')[0].trigger('click')
@@ -293,7 +296,11 @@ describe('StudyHeatmap · 年份切换', () => {
    * 否则数据在 localStorage 里、界面上却够不着。
    */
   it('最早翻到有数据的那一年', async () => {
-    const wrapper = mountHeatmap({ '2023-06-01': 5, '2025-06-01': 3 })
+    const wrapper = mountHeatmap({
+      '2026-12-01': 1,
+      '2025-06-01': 3,
+      '2023-06-01': 5,
+    })
     const prev = () => wrapper.findAll('.heatmap__year-btn')[0]
 
     // 2026 → 2025 → 2024 →（此处无数据）→ 仍可继续往下到 2023
@@ -320,7 +327,7 @@ describe('StudyHeatmap · 年份切换', () => {
    * 人卡在那一年，怎么点都不动。这条锁住那个死锁。
    */
   it('下限回升后，停着的年份被拉回合法区间', async () => {
-    const wrapper = mountHeatmap({ '2023-06-01': 5 })
+    const wrapper = mountHeatmap({ '2026-12-01': 1, '2023-06-01': 5 })
     const prev = () => wrapper.findAll('.heatmap__year-btn')[0]
 
     // 2026 → 2025 → 2024 → 2023
@@ -344,11 +351,120 @@ describe('StudyHeatmap · 年份切换', () => {
   })
 
   it('翻年后再切半年，年份保持不变', async () => {
-    const wrapper = mountHeatmap({ '2025-06-01': 3 })
+    const wrapper = mountHeatmap({ '2026-12-01': 1, '2025-06-01': 3 })
     await wrapper.findAll('.heatmap__year-btn')[0].trigger('click')
     await wrapper.findAll('.heatmap__switch-btn')[0].trigger('click')
     expect(wrapper.find('.heatmap__scope').text()).toBe('2025 年')
     expect(wrapper.find('.heatmap__switch-btn--on').text()).toBe('上半年')
+  })
+})
+
+/**
+ * 跨年：默认落点必须跟着**数据**走，不能跟着「今天」走。
+ *
+ * ## 这个 bug 的实际形状（2027-01-01 用户手机上报）
+ *
+ * 统计行明明写着「全年 练习 72 题 · 坚持 6 天」，网格却一格不亮 ——
+ * 看起来像「更新之后颜色都丢了」。实际一条数据没少：
+ *
+ * - 原写法默认落在「today 那年 + today 那个半年」→ 2027 上半年，
+ *   而这半年刚开始，必然全空；
+ * - 用户手动点「‹」退到 2026，`shiftYear` 只改年份、不动 `half`，
+ *   还停在 1–6 月，而记录全在 7–12 月 → 依然全空。
+ *
+ * 修法：默认与翻年都跳到「那一年最近出现练习的那半年」。
+ */
+describe('StudyHeatmap · 跨年（2027-01 修复）', () => {
+  beforeEach(() => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2027-01-01T10:00:00'))
+  })
+  afterEach(() => vi.useRealTimers())
+
+  /** 2026-11 / 2026-12 的真实记录，2027 一条没有 */
+  const CROSS_YEAR = {
+    '2026-03-10': 3,
+    '2026-11-15': 4,
+    '2026-12-20': 2,
+  }
+
+  it('默认落在最后一次练习那半年，而不是空的新年', () => {
+    const wrapper = mountHeatmap(CROSS_YEAR)
+    expect(wrapper.find('.heatmap__scope').text()).toBe('2026 年')
+    expect(wrapper.find('.heatmap__switch-btn--on').text()).toBe('下半年')
+  })
+
+  it('默认视图里能看到已练习的格子（不再整屏全灰）', () => {
+    const wrapper = mountHeatmap(CROSS_YEAR)
+    const colored = gridCells(wrapper).filter((c) => {
+      const cls = c.classes().join(' ')
+      return !cls.includes('lv0') && !cls.includes('future') && !cls.includes('stub')
+    })
+    expect(colored.length).toBeGreaterThanOrEqual(2)
+  })
+
+  /**
+   * 「›」不能再把人带进空年份。
+   *
+   * 上限从 `today.getFullYear()` 收敛到「有数据的最晚年」之后，
+   * 停在 2026 时「›」必须是禁用的 —— 否则点一下就是整屏全灰的 2027。
+   */
+  it('停在最后有数据的那一年时，「›」禁用（不翻进空年份）', () => {
+    const wrapper = mountHeatmap(CROSS_YEAR)
+    expect(wrapper.find('.heatmap__scope').text()).toBe('2026 年')
+    expect(wrapper.findAll('.heatmap__year-btn')[1].attributes('disabled')).toBeDefined()
+  })
+
+  it('翻年时半年跟着那一年自己的数据走', async () => {
+    // 2025 只有上半年数据，2026 只有下半年数据
+    const wrapper = mountHeatmap({
+      '2025-06-01': 3,
+      '2026-11-15': 4,
+      '2026-12-20': 2,
+    })
+    const prev = () => wrapper.findAll('.heatmap__year-btn')[0]
+    const next = () => wrapper.findAll('.heatmap__year-btn')[1]
+
+    // 默认落在 2026 下半年
+    expect(wrapper.find('.heatmap__scope').text()).toBe('2026 年')
+    expect(wrapper.find('.heatmap__switch-btn--on').text()).toBe('下半年')
+
+    // 退到 2025：半年要跟着跳回上半年，否则还是停在空的 7–12 月
+    await prev().trigger('click')
+    expect(wrapper.find('.heatmap__scope').text()).toBe('2025 年')
+    expect(wrapper.find('.heatmap__switch-btn--on').text()).toBe('上半年')
+
+    // 再回到 2026：半年跟着跳回下半年
+    await next().trigger('click')
+    expect(wrapper.find('.heatmap__scope').text()).toBe('2026 年')
+    expect(wrapper.find('.heatmap__switch-btn--on').text()).toBe('下半年')
+  })
+
+  it('数据晚到（异步回填）时自动跟到有练习的那半年', async () => {
+    // 挂载时 stats 还是空的 → 落到「今年 + 当前半年」
+    const wrapper = mountHeatmap({})
+    expect(wrapper.find('.heatmap__scope').text()).toBe('2027 年')
+
+    // 回填到达
+    await wrapper.setProps({ stats: CROSS_YEAR })
+    expect(wrapper.find('.heatmap__scope').text()).toBe('2026 年')
+    expect(wrapper.find('.heatmap__switch-btn--on').text()).toBe('下半年')
+  })
+
+  it('用户手动切过半年后，数据晚到不再抢走他的位置', async () => {
+    const wrapper = mountHeatmap({})
+    // 用户先手动点「下半年」
+    await wrapper.findAll('.heatmap__switch-btn')[1].trigger('click')
+    // 随后回填到达：年份可以跟，但不该把用户选的半年改回去
+    await wrapper.setProps({ stats: { '2026-11-15': 4 } })
+    expect(wrapper.find('.heatmap__switch-btn--on').text()).toBe('下半年')
+  })
+
+  it('一份数据都没有时仍落在今年，两个箭头都禁用', () => {
+    const wrapper = mountHeatmap({})
+    expect(wrapper.find('.heatmap__scope').text()).toBe('2027 年')
+    expect(wrapper.findAll('.heatmap__year-btn')[0].attributes('disabled')).toBeDefined()
+    expect(wrapper.findAll('.heatmap__year-btn')[1].attributes('disabled')).toBeDefined()
   })
 })
 

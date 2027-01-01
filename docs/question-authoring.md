@@ -413,8 +413,10 @@
 2. `src/utils/constants.js` 的 `DIMENSIONS`
 3. 本文档的维度表
 
-> 当前各维度题量（2026-12）：运维 1086 / 原理 849 / 排查 548 /
-> 选型 263 / 设计 202 / 安全 182 / 优化 45 / 成本 34
+> 当前各维度题量（2027-01-01 实测，4010 题）：运维 1205 / 原理 1029 / 排查 656 /
+> 选型 340 / 设计 328 / 安全 212 / 优化 139 / 成本 101
+>
+> ⚠️ 这组数会随每批补题变化，**要准确数字就跑一次**（按 `tags[0]` 统计），别照抄这里的。
 
 #### 为什么这样设计
 
@@ -509,7 +511,7 @@ npm run split:data                        # 重建索引（含 m 字段）
 |---|---|
 | `id` | 正整数，唯一，**必须落在所属分类的编号段内** |
 | `type` | `short` / `single` / `multiple`（缺省为 `short`） |
-| `category` | 33 个分类之一（枚举在 `src/utils/constants.js`） |
+| `category` | 37 个分类之一（枚举在 `src/utils/constants.js`） |
 | `difficulty` | **简单 / 中等 / 困难** |
 | `frequency` | **高频 / 中频 / 低频** |
 | `question` | 非空，**≤ 120 字**（超长会被拦，代码块也算在内） |
@@ -616,7 +618,8 @@ iptables/firewalld   LVS/HAProxy   Tomcat/JVM   Git/GitLab   CI/CD
 > `CATEGORIES` 与 `CATEGORY_ADVICE`/颜色（constants.js），以及本文档上表。
 > 漏改会被 `tests/idRange.test.js` 与 `tests/categoryOrder.test.js` 拦下。
 >
-> **README 不用改**：它只写总数「33 个分类」，不逐条列分类名（2026-12 已确认）。
+> **README 不用改**：它只写总数「37 个分类」，不逐条列分类名（2026-12 已确认）。
+> 注意「不用改」指的是**不逐条列名**；分类数变了那行数字本身仍要跟着改。
 > 逐条清单的唯一真相是 `src/utils/constants.js` 的 `CATEGORIES`。
 
 ### 分配新 id：区间下界 + 当前题数

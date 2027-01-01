@@ -12,7 +12,9 @@ import { join } from 'node:path'
 
 const CHROME = 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe'
 const PORT = 9222
-const BASE = process.argv[2] || 'http://127.0.0.1:5273'
+// 默认端口与 `npm run dev`（vite 默认 5173）保持一致。
+// 早先写的是 5273 —— 那是临时改端口调试时留下的，直接跑会 Failed to fetch。
+const BASE = process.argv[2] || 'http://127.0.0.1:5173'
 
 const userDir = mkdtempSync(join(tmpdir(), 'cdp-probe-'))
 

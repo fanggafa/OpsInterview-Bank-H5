@@ -45,19 +45,65 @@ const today = new Date()
 today.setHours(0, 0, 0, 0)
 const todayKey = toKey(today)
 
-/** 当前日期落在哪个半年：1 = 上半年，2 = 下半年 */
-const currentHalf = today.getMonth() < 6 ? 1 : 2
+/** 月份（0–11）落在哪个半年：1 = 上半年，2 = 下半年 */
+function halfOfMonth(month) {
+  return month < 6 ? 1 : 2
+}
 
-/** 当前显示哪半年（默认跟着「今天」走，用户可手动切） */
-const half = ref(currentHalf)
+/** 当前日期落在哪个半年 */
+const currentHalf = halfOfMonth(today.getMonth())
+
+/**
+ * 最近一次有练习的日期键（`YYYY-MM-DD`），没有则空串。
+ *
+ * 只认次数 > 0 的键：回填或人工写入的 0 值不该把视图拉过去。
+ */
+const latestPracticeKey = computed(() => {
+  let latest = ''
+  for (const [k, n] of Object.entries(props.stats)) {
+    if (!(n > 0)) continue
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(k)) continue
+    if (k > latest) latest = k
+  }
+  return latest
+})
+
+/**
+ * 默认落点：**最近一次练习所在的那一年 / 那半年**。
+ *
+ * ## 为什么不是「今年 + 当前半年」（2027-01 修）
+ *
+ * 那是原来的写法，跨年当天就会翻车：2027-01-01 打开时默认落在
+ * 「2027 上半年」—— 这半年刚开始，一格数据都没有，整张图全灰；
+ * 而用户的练习记录全在 2026 下半年。手机端表现是「练习 72 题 ·
+ * 坚持 6 天」挂在上面、下面一片空白，看起来就像「更新之后颜色都丢了」。
+ *
+ * 数据其实一条没少（`dailyStats` 里 51 个键都在），纯属视图落在了空半年。
+ *
+ * 现在的规则：有数据就落到最后一次练习那天所在的年 / 半年；
+ * 一次都没练过才退回「今年 + 当前半年」。
+ */
+const anchor = (() => {
+  const k = latestPracticeKey.value
+  if (k) {
+    return {
+      year: Number(k.slice(0, 4)),
+      half: halfOfMonth(Number(k.slice(5, 7)) - 1),
+    }
+  }
+  return { year: today.getFullYear(), half: currentHalf }
+})()
+
+/** 当前显示哪半年（默认跟着最近一次练习走，用户可手动切） */
+const half = ref(anchor.half)
 
 /**
  * 当前查看的年份。
  *
- * 默认今年；左右箭头可以往前翻，但**不能往未来翻** ——
+ * 默认「最近一次练习所在年」；左右箭头可以往前翻，但**不能往未来翻** ——
  * 明年那半年一格数据都没有，翻过去只有一片空白。
  */
-const year = ref(today.getFullYear())
+const year = ref(anchor.year)
 
 /**
  * 最早可查的年份。
@@ -79,8 +125,33 @@ const MIN_YEAR = computed(() => {
   if (years.length === 0) return today.getFullYear()
   return Math.min(today.getFullYear(), ...years)
 })
+
+/**
+ * 最晚可查的年份 = 「今年」与「最后一次练习那一年」中较小的那个。
+ *
+ * 早先上限直接写 `today.getFullYear()`，于是跨年后「›」立刻可用 ——
+ * 点过去就是全新的空年份，一整张图全灰，正是用户报的那个画面。
+ * 收敛到「有数据的最晚年」之后，箭头不会再把人带进空白。
+ */
+const MAX_YEAR = computed(() => {
+  const k = latestPracticeKey.value
+  const latest = k ? Number(k.slice(0, 4)) : today.getFullYear()
+  return Math.min(today.getFullYear(), latest)
+})
 const canPrevYear = computed(() => year.value > MIN_YEAR.value)
-const canNextYear = computed(() => year.value < today.getFullYear())
+const canNextYear = computed(() => year.value < MAX_YEAR.value)
+
+/** 这一年里**最近**出现练习的那个半年；全年都没数据时返回 `null` */
+function latestHalfOf(yearValue) {
+  let maxMonth = 0
+  for (const [k, n] of Object.entries(props.stats)) {
+    if (!(n > 0)) continue
+    if (Number(k.slice(0, 4)) !== yearValue) continue
+    const m = Number(k.slice(5, 7))
+    if (m > maxMonth) maxMonth = m
+  }
+  return maxMonth ? halfOfMonth(maxMonth - 1) : null
+}
 
 /**
  * 把 `year` 收回到合法区间。
@@ -93,10 +164,54 @@ watch(MIN_YEAR, (min) => {
   if (year.value < min) year.value = min
 })
 
+/**
+ * 用户是否**手动操作过**年份 / 半年。
+ *
+ * 手动切过就不再自动改落点 —— 否则用户正看着 2025，后台回填一完成
+ * 就被拽回 2026，等于「我点的位置不算数」。
+ */
+const touched = ref(false)
+
+/**
+ * 数据晚到时自动跟过去（**仅在用户还没动过时**）。
+ *
+ * `main.js` 里 `study.backfillDailyStatsOnce()` 是 `bankReady.then(...)` 的
+ * 异步回填，组件很可能先挂载、`stats` 还是空对象，随后才拿到历史。
+ * 挂载时算出的 `anchor` 会停在「今年 + 当前半年」——
+ * 正是这次要修的那个空半年，只是晚一步才暴露。
+ *
+ * 所以监听「最近一次练习」这个键：它在数据到达时才会从空串变成真实日期。
+ */
+watch(latestPracticeKey, (k) => {
+  if (touched.value || !k) return
+  year.value = Number(k.slice(0, 4))
+  half.value = halfOfMonth(Number(k.slice(5, 7)) - 1)
+})
+
+/**
+ * 翻年。**半年要一起调**，否则会停在没数据的半年里。
+ *
+ * 用户手机上的实际画面：默认落在 2027（跨年后第一年，空的），
+ * 点「‹」退到 2026 —— 年份对了，但 `half` 还停在「上半年」，
+ * 而记录全在 7–12 月，所以还是一整片灰。统计行明明写着
+ * 「全年 72 题 · 坚持 6 天」，网格却一格不亮，看起来就像数据丢了。
+ *
+ * 现在翻到哪一年，就跳到**那一年最近出现练习的半年**；
+ * 那一年全年没数据时保持当前半年（用户自己选的位置不该被抢走）。
+ */
 function shiftYear(delta) {
   const next = year.value + delta
-  if (next < MIN_YEAR.value || next > today.getFullYear()) return
+  if (next < MIN_YEAR.value || next > MAX_YEAR.value) return
+  touched.value = true
   year.value = next
+  const target = latestHalfOf(next)
+  if (target) half.value = target
+}
+
+/** 手动切半年：同样标记为「用户已操作」，不再被自动跟走 */
+function switchHalf(h) {
+  touched.value = true
+  half.value = h
 }
 
 /**
@@ -326,7 +441,7 @@ const weekdayRows = computed(() =>
           class="heatmap__switch-btn"
           :class="{ 'heatmap__switch-btn--on': half === h }"
           :aria-pressed="half === h"
-          @click="half = h"
+          @click="switchHalf(h)"
         >{{ h === 1 ? '上半年' : '下半年' }}</button>
       </div>
     </div>
