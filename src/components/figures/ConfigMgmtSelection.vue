@@ -13,57 +13,57 @@
       <text x="6" y="12" font-size="9.5" fill="var(--fig-muted)">没有绝对最好的工具：先看规模与团队，再谈选型</text>
 
       <rect x="6" y="22" width="40" height="22" rx="3" fill="var(--fig-node-a)" opacity=".12" />
-      <text x="9" y="37" font-size="8" font-weight="700" fill="var(--fig-text)">对比项</text>
+      <text x="9" y="37" font-size="8.5" font-weight="700" fill="var(--fig-text)">对比项</text>
       <text x="84" y="37" font-size="8.5" font-weight="700" text-anchor="middle" fill="var(--fig-node-a)">Ansible</text>
       <text x="159" y="37" font-size="8.5" font-weight="700" text-anchor="middle" fill="var(--fig-node-b)">Puppet</text>
       <text x="233" y="37" font-size="8.5" font-weight="700" text-anchor="middle" fill="var(--fig-node-c)">Chef</text>
       <text x="303" y="37" font-size="8.5" font-weight="700" text-anchor="middle" fill="var(--fig-node-d)">Salt</text>
 
       <rect x="6" y="46" width="328" height="19" rx="3" fill="var(--fig-node-a)" opacity=".06" />
-      <text x="9" y="59" font-size="8" font-weight="700" fill="var(--fig-text)">架构</text>
-      <text x="52" y="59" font-size="8" fill="var(--fig-text)">无 agent</text>
-      <text x="128" y="59" font-size="8" fill="var(--fig-text)">agent</text>
-      <text x="202" y="59" font-size="8" fill="var(--fig-text)">agent</text>
-      <text x="276" y="59" font-size="8" fill="var(--fig-text)">agent/SSH</text>
+      <text x="9" y="59" font-size="8.5" font-weight="700" fill="var(--fig-text)">架构</text>
+      <text x="52" y="59" font-size="8.5" fill="var(--fig-text)">无 agent</text>
+      <text x="128" y="59" font-size="8.5" fill="var(--fig-text)">agent</text>
+      <text x="202" y="59" font-size="8.5" fill="var(--fig-text)">agent</text>
+      <text x="276" y="59" font-size="8.5" fill="var(--fig-text)">agent/SSH</text>
 
       <rect x="6" y="67" width="328" height="19" rx="3" fill="var(--fig-node-b)" opacity=".06" />
-      <text x="9" y="80" font-size="8" font-weight="700" fill="var(--fig-text)">语言</text>
-      <text x="52" y="80" font-size="8" fill="var(--fig-text)">YAML</text>
-      <text x="128" y="80" font-size="8" fill="var(--fig-text)">自有 DSL</text>
-      <text x="202" y="80" font-size="8" fill="var(--fig-text)">Ruby</text>
-      <text x="276" y="80" font-size="8" fill="var(--fig-text)">YAML+Py</text>
+      <text x="9" y="80" font-size="8.5" font-weight="700" fill="var(--fig-text)">语言</text>
+      <text x="52" y="80" font-size="8.5" fill="var(--fig-text)">YAML</text>
+      <text x="128" y="80" font-size="8.5" fill="var(--fig-text)">自有 DSL</text>
+      <text x="202" y="80" font-size="8.5" fill="var(--fig-text)">Ruby</text>
+      <text x="276" y="80" font-size="8.5" fill="var(--fig-text)">YAML+Py</text>
 
       <rect x="6" y="88" width="328" height="19" rx="3" fill="var(--fig-node-a)" opacity=".06" />
-      <text x="9" y="101" font-size="8" font-weight="700" fill="var(--fig-text)">学习</text>
-      <text x="52" y="101" font-size="8" fill="var(--fig-text)">低</text>
-      <text x="128" y="101" font-size="8" fill="var(--fig-text)">中</text>
-      <text x="202" y="101" font-size="8" fill="var(--fig-text)">高</text>
-      <text x="276" y="101" font-size="8" fill="var(--fig-text)">中</text>
+      <text x="9" y="101" font-size="8.5" font-weight="700" fill="var(--fig-text)">学习</text>
+      <text x="52" y="101" font-size="8.5" fill="var(--fig-text)">低</text>
+      <text x="128" y="101" font-size="8.5" fill="var(--fig-text)">中</text>
+      <text x="202" y="101" font-size="8.5" fill="var(--fig-text)">高</text>
+      <text x="276" y="101" font-size="8.5" fill="var(--fig-text)">中</text>
 
       <rect x="6" y="110" width="328" height="19" rx="3" fill="var(--fig-node-b)" opacity=".06" />
-      <text x="9" y="123" font-size="8" font-weight="700" fill="var(--fig-text)">大规模</text>
-      <text x="52" y="123" font-size="8" fill="var(--fig-text)">一般</text>
-      <text x="128" y="123" font-size="8" fill="var(--fig-text)">好</text>
-      <text x="202" y="123" font-size="8" fill="var(--fig-text)">好</text>
-      <text x="276" y="123" font-size="8" fill="var(--fig-text)">极好</text>
+      <text x="9" y="123" font-size="8.5" font-weight="700" fill="var(--fig-text)">大规模</text>
+      <text x="52" y="123" font-size="8.5" fill="var(--fig-text)">一般</text>
+      <text x="128" y="123" font-size="8.5" fill="var(--fig-text)">好</text>
+      <text x="202" y="123" font-size="8.5" fill="var(--fig-text)">好</text>
+      <text x="276" y="123" font-size="8.5" fill="var(--fig-text)">极好</text>
 
       <rect x="6" y="132" width="328" height="19" rx="3" fill="var(--fig-node-a)" opacity=".06" />
-      <text x="9" y="145" font-size="8" font-weight="700" fill="var(--fig-text)">幂等</text>
-      <text x="52" y="145" font-size="8" fill="var(--fig-text)">模块保证</text>
-      <text x="128" y="145" font-size="8" fill="var(--fig-text)">强制</text>
-      <text x="202" y="145" font-size="8" fill="var(--fig-text)">强制</text>
-      <text x="276" y="145" font-size="8" fill="var(--fig-text)">强制</text>
+      <text x="9" y="145" font-size="8.5" font-weight="700" fill="var(--fig-text)">幂等</text>
+      <text x="52" y="145" font-size="8.5" fill="var(--fig-text)">模块保证</text>
+      <text x="128" y="145" font-size="8.5" fill="var(--fig-text)">强制</text>
+      <text x="202" y="145" font-size="8.5" fill="var(--fig-text)">强制</text>
+      <text x="276" y="145" font-size="8.5" fill="var(--fig-text)">强制</text>
 
       <rect x="6" y="154" width="328" height="19" rx="3" fill="var(--fig-node-b)" opacity=".06" />
-      <text x="9" y="167" font-size="8" font-weight="700" fill="var(--fig-text)">生态</text>
-      <text x="52" y="167" font-size="8" fill="var(--fig-text)">最活跃</text>
-      <text x="128" y="167" font-size="8" fill="var(--fig-text)">成熟但降</text>
-      <text x="202" y="167" font-size="8" fill="var(--fig-text)">下降</text>
-      <text x="276" y="167" font-size="8" fill="var(--fig-text)">中等</text>
+      <text x="9" y="167" font-size="8.5" font-weight="700" fill="var(--fig-text)">生态</text>
+      <text x="52" y="167" font-size="8.5" fill="var(--fig-text)">最活跃</text>
+      <text x="128" y="167" font-size="8.5" fill="var(--fig-text)">成熟但降</text>
+      <text x="202" y="167" font-size="8.5" fill="var(--fig-text)">下降</text>
+      <text x="276" y="167" font-size="8.5" fill="var(--fig-text)">中等</text>
 
       <rect x="6" y="178" width="328" height="34" rx="4" fill="var(--fig-node-b)" opacity=".1" />
-      <text x="14" y="191" font-size="8" fill="var(--fig-text)">Ansible 大规模吃力：SSH 连接开销大、控制端成瓶颈（要调 forks / ControlPersist）</text>
-      <text x="14" y="203" font-size="8" fill="var(--fig-text)">Salt 用 ZeroMQ 长连接，几千台秒级响应；代价是必须装 agent</text>
+      <text x="14" y="191" font-size="8.5" fill="var(--fig-text)">Ansible 大规模吃力：SSH 开销大、控制端成瓶颈（要调 forks / ControlPersist）</text>
+      <text x="14" y="203" font-size="8.5" fill="var(--fig-text)">Salt 用 ZeroMQ 长连接，几千台秒级响应；代价是必须装 agent</text>
 
       <text x="6" y="228" font-size="9.5" font-weight="700" fill="var(--fig-node-a)">怎么选：先问规模、团队与是否在迁 K8s</text>
       <rect x="6" y="234" width="328" height="58" rx="4" fill="var(--fig-node-a)" opacity=".1" />

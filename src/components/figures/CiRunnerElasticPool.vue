@@ -25,13 +25,13 @@
       <rect x="6" y="126" width="328" height="76" rx="4" fill="var(--fig-node-b)" opacity=".1" />
       <rect x="12" y="134" width="150" height="44" rx="4" fill="var(--fig-node-a)" opacity=".15" />
       <text x="20" y="147" font-size="8.5" font-weight="700" fill="var(--fig-node-a)">常驻池 10 台</text>
-      <text x="20" y="159" font-size="8" fill="var(--fig-text)">日常构建、快速任务</text>
-      <text x="20" y="171" font-size="8" fill="var(--fig-text)">不做冷启动等待</text>
+      <text x="20" y="159" font-size="8.5" fill="var(--fig-text)">日常构建、快速任务</text>
+      <text x="20" y="171" font-size="8.5" fill="var(--fig-text)">不做冷启动等待</text>
       <rect x="170" y="134" width="152" height="44" rx="4" fill="var(--fig-node-c)" opacity=".15" />
       <text x="178" y="147" font-size="8.5" font-weight="700" fill="var(--fig-node-c)">弹性池 0~60 台</text>
-      <text x="178" y="159" font-size="8" fill="var(--fig-text)">高峰自动扩；长任务走这里</text>
-      <text x="178" y="171" font-size="8" fill="var(--fig-text)">Spot 容忍回收（省 70%）</text>
-      <text x="14" y="194" font-size="8" fill="var(--fig-text)">Kubernetes Executor：每个 job 起一个 Pod，跑完销毁；配 Cluster Autoscaler</text>
+      <text x="178" y="159" font-size="8.5" fill="var(--fig-text)">高峰自动扩；长任务走这里</text>
+      <text x="178" y="171" font-size="8.5" fill="var(--fig-text)">Spot 容忍回收（省 70%）</text>
+      <text x="14" y="194" font-size="8.5" fill="var(--fig-text)">Kubernetes Executor：每个 job 起一个 Pod，跑完销毁；配 Cluster Autoscaler</text>
 
       <text x="6" y="222" font-size="9.5" font-weight="700" fill="#e5484d">其他选项为什么不行</text>
       <rect x="6" y="228" width="328" height="60" rx="4" fill="#e5484d" opacity=".1" />
