@@ -35,7 +35,7 @@
       <rect x="6" y="208" width="328" height="18" rx="3" fill="#e5484d" opacity=".1" />
       <text x="14" y="221" font-size="8.5" fill="var(--fig-text)">关键理解：容器内 root ≠ 宿主 root，但 privileged 或挂宿主目录就会等同</text>
 
-      <text x="6" y="234" font-size="8.5" fill="var(--fig-muted)">最脆弱的通常是「CI/CD 凭据」—— 它权限大、又常被随意复制</text>
+      <text x="6" y="236" font-size="8.5" fill="var(--fig-muted)">最脆弱的通常是「CI/CD 凭据」—— 它权限大、又常被随意复制</text>
     </svg>
     <figcaption>五层：运行时隔离（非 root/去权限/只读）、RBAC 最小权限、镜像供应链、网络与密钥、审计检测</figcaption>
   </figure>

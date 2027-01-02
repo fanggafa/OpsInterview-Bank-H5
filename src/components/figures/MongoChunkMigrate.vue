@@ -36,7 +36,7 @@
       <rect x="6" y="216" width="328" height="20" rx="4" fill="var(--fig-node-c)" opacity=".1" />
       <text x="14" y="230" font-size="8.5" fill="var(--fig-text)">控制手段：设迁移窗口、限速、观察 sh.status() 与日志</text>
 
-      <text x="6" y="242" font-size="8.5" fill="var(--fig-muted)">预防：选好分片键（避免热点）+ 预先均衡，别等严重倾斜再补救</text>
+<text x="6" y="245" font-size="8.5" fill="var(--fig-muted)">预防：选好分片键（避免热点）+ 预先均衡，别等严重倾斜再补救</text>
     </svg>
     <figcaption>迁移五步由 balancer 驱动；风险是 IO 网络占用与查询抖动。用迁移窗口与限速控制，平时靠分片键避免倾斜</figcaption>
   </figure>

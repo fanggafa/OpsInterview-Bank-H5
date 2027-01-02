@@ -35,10 +35,10 @@
       <text x="6" y="190" font-size="8.5" font-weight="700" fill="var(--fig-node-c)">V2V：四个注意点</text>
 
       <rect x="6" y="196" width="328" height="52" rx="5" fill="var(--fig-node-c)" opacity=".1" />
-      <text x="14" y="210" font-size="8.5" fill="var(--fig-text)">① 磁盘格式：vmdk 与 qcow2 互转（qemu-img convert）</text>
-      <text x="14" y="222" font-size="8.5" fill="var(--fig-text)">② 驱动：VMware Tools 与 virtio 互换，旧工具要先卸</text>
-      <text x="14" y="234" font-size="8.5" fill="var(--fig-text)">③ 快照：迁移前先合并，否则转换可能直接失败</text>
-      <text x="14" y="246" font-size="8.5" fill="var(--fig-text)">④ 网卡：类型要匹配（e1000 → virtio）</text>
+<text x="14" y="209" font-size="8.5" fill="var(--fig-text)">① 磁盘格式：vmdk 与 qcow2 互转（qemu-img convert）</text>
+<text x="14" y="220" font-size="8.5" fill="var(--fig-text)">② 驱动：VMware Tools 与 virtio 互换，旧工具要先卸</text>
+<text x="14" y="231" font-size="8.5" fill="var(--fig-text)">③ 快照：迁移前先合并，否则转换可能直接失败</text>
+<text x="14" y="242" font-size="8.5" fill="var(--fig-text)">④ 网卡：类型要匹配（e1000 → virtio）</text>
 
       <text x="6" y="272" font-size="8.5" font-weight="700" fill="#e5484d">两者共同的铁律</text>
       <text x="6" y="286" font-size="8.5" fill="var(--fig-text)">先在测试环境完整跑一遍，验收五项：启动、网络、磁盘性能、服务、数据</text>

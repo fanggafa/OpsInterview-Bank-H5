@@ -37,7 +37,7 @@
       <rect x="6" y="230" width="328" height="20" rx="4" fill="var(--fig-node-c)" opacity=".1" />
       <text x="14" y="244" font-size="8.5" fill="var(--fig-node-c)">量化指标：记录 RPO/RTO 实测值，写进 SLA 与预案</text>
 
-      <text x="6" y="258" font-size="8.5" fill="var(--fig-muted)">自查：最近一次成功恢复是什么时候？耗多久？—— 答不出来就是没有备份</text>
+      <text x="6" y="260" font-size="8.5" fill="var(--fig-muted)">自查：最近一次成功恢复是什么时候？耗多久？—— 答不出来就是没有备份</text>
     </svg>
     <figcaption>备份方案四要素：范围（含配置与密钥）、频率（对应 RPO）、保留（覆盖发现延迟）、验证（真恢复过）</figcaption>
   </figure>

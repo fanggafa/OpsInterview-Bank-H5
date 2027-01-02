@@ -35,7 +35,7 @@
       <text x="14" y="217" font-size="8.5" font-weight="700" fill="#e5484d">三个杀手级操作</text>
       <text x="14" y="229" font-size="8.5" fill="var(--fig-text)">KEYS * / FLUSHALL / 大 key 的 DEL（用 UNLINK 异步删）—— 都会阻塞主线程</text>
 
-      <text x="6" y="246" font-size="8.5" fill="var(--fig-muted)">注意：Redis 单线程，任何 O(N) 命令在数据量大时都会让整个实例卡住</text>
+<text x="6" y="248" font-size="8.5" fill="var(--fig-muted)">注意：Redis 单线程，任何 O(N) 命令在数据量大时都会让整个实例卡住</text>
     </svg>
     <figcaption>按成本从低到高查：网络、慢查询、大 key、淘汰、持久化 fork、阻塞</figcaption>
   </figure>

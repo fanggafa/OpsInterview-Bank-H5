@@ -14,19 +14,19 @@
 
       <rect x="6" y="20" width="160" height="76" rx="5" fill="var(--fig-node-a)" opacity=".1" />
       <text x="14" y="33" font-size="8.5" font-weight="700" fill="var(--fig-node-a)">iptables 模式</text>
-      <text x="14" y="46" font-size="8.5" fill="var(--fig-text)">每条 Service 生成一串规则</text>
-      <text x="14" y="58" font-size="8.5" fill="var(--fig-text)">包要顺序遍历规则链</text>
-      <text x="14" y="70" font-size="8.5" fill="#e5484d">Service/Pod 多时明显变慢</text>
-      <text x="14" y="82" font-size="8.5" fill="var(--fig-text)">规则更新是全量刷新</text>
-      <text x="14" y="94" font-size="8.5" fill="var(--fig-node-c)">调度只支持随机</text>
+<text x="14" y="44" font-size="8.5" fill="var(--fig-text)">每条 Service 生成一串规则</text>
+<text x="14" y="56" font-size="8.5" fill="var(--fig-text)">包要顺序遍历规则链</text>
+<text x="14" y="68" font-size="8.5" fill="#e5484d">Service/Pod 多时明显变慢</text>
+<text x="14" y="80" font-size="8.5" fill="var(--fig-text)">规则更新是全量刷新</text>
+<text x="14" y="92" font-size="8.5" fill="var(--fig-node-c)">调度只支持随机</text>
 
       <rect x="174" y="20" width="160" height="76" rx="5" fill="var(--fig-node-b)" opacity=".12" />
       <text x="182" y="33" font-size="8.5" font-weight="700" fill="var(--fig-node-b)">IPVS 模式</text>
-      <text x="182" y="46" font-size="8.5" fill="var(--fig-text)">虚拟服务表 + 哈希查找</text>
-      <text x="182" y="58" font-size="8.5" fill="var(--fig-text)">O(1) 定位后端</text>
-      <text x="182" y="70" font-size="8.5" fill="var(--fig-node-b)">大规模集群性能稳定</text>
-      <text x="182" y="82" font-size="8.5" fill="var(--fig-text)">支持 rr / wrr / lc 等算法</text>
-      <text x="182" y="94" font-size="8.5" fill="var(--fig-node-c)">需要内核 ip_vs 模块</text>
+<text x="182" y="44" font-size="8.5" fill="var(--fig-text)">虚拟服务表 + 哈希查找</text>
+<text x="182" y="56" font-size="8.5" fill="var(--fig-text)">O(1) 定位后端</text>
+<text x="182" y="68" font-size="8.5" fill="var(--fig-node-b)">大规模集群性能稳定</text>
+<text x="182" y="80" font-size="8.5" fill="var(--fig-text)">支持 rr / wrr / lc 等算法</text>
+<text x="182" y="92" font-size="8.5" fill="var(--fig-node-c)">需要内核 ip_vs 模块</text>
 
       <!-- 排查 -->
       <rect x="6" y="106" width="328" height="42" rx="5" fill="var(--fig-node-c)" opacity=".1" />

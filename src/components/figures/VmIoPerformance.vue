@@ -37,7 +37,7 @@
       <rect x="6" y="222" width="328" height="20" rx="4" fill="#e5484d" opacity=".1" />
       <text x="14" y="236" font-size="8.5" fill="var(--fig-text)">结论：先用 fio 测「裸存储基线」，再和业务实际 IO 对比，才知道差在哪</text>
 
-      <text x="6" y="248" font-size="8.5" fill="var(--fig-muted)">优化：给关键 DB 独立 LUN/物理盘、开足够队列深度、避开与高 IO 业务同宿主机</text>
+<text x="6" y="252" font-size="8.5" fill="var(--fig-muted)">优化：给关键 DB 独立 LUN/物理盘、开足够队列深度、避开与高 IO 业务同宿主机</text>
     </svg>
     <figcaption>IO 差要看缓存策略、队列深度、存储后端与超分四层；用 fio 测裸存储基线再与业务 IO 对比定位</figcaption>
   </figure>

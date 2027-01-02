@@ -48,7 +48,7 @@
       <text x="70" y="241" font-size="8.5" fill="var(--fig-text)">碎片：activedefrag / 重启重建 · swap：关 swap 或加内存</text>
       <text x="14" y="253" font-size="8.5" fill="var(--fig-node-c)">监控：两个指标都要采，只盯 used_memory 会漏掉碎片与 swap</text>
 
-      <text x="6" y="264" font-size="8.5" fill="var(--fig-muted)">排查提示：used_memory 降了但 rss 没降，是分配器没归还 —— 属于正常现象</text>
+<text x="6" y="268" font-size="8.5" fill="var(--fig-muted)">排查提示：used_memory 降了但 rss 没降，是分配器没归还 —— 属于正常现象</text>
     </svg>
     <figcaption>used_memory 是逻辑占用、rss 是物理占用；比值 &gt;1.5 是碎片、&lt;1 是被 swap，后者更危险</figcaption>
   </figure>
