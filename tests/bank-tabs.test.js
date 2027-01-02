@@ -1164,3 +1164,98 @@ describe('题目元信息 · 三处同一组件（2026-12 重构）', () => {
     }
   })
 })
+
+/**
+ * 题库筛选面板视觉美化（2027-01）。
+ *
+ * 用户要求：「选择对应域进入，分类筛选这边也要优化ui，一定不要动尺寸高度排版，
+ * 这是之前优化了很久才定下的」。所以这里同时守两件事：
+ * 1. 尺寸 / 高度 / 字号 / 圆角 / 内边距这些定稿值一个都不能变；
+ * 2. 新加的只是观感（渐变底、内高光、投影、数量胶囊、动作类虚线描边）。
+ */
+describe('筛选面板视觉美化 · 只动观感不动尺寸（2027-01）', () => {
+  const SRC = read('src/views/BankView.vue')
+
+  it('知识域格子仍是 44px 高 / 14px 圆角 / 1px 边框，只加了渐变底 + 内高光 + 投影', () => {
+    const cell = SRC.match(/\.fbar__cell\s*\{([^}]*)\}/)
+    expect(cell).toBeTruthy()
+    expect(cell[1]).toMatch(/height:\s*44px/)
+    expect(cell[1]).toMatch(/border-radius:\s*14px/)
+    expect(cell[1]).toMatch(/border:\s*1px solid var\(--c-border\)/)
+    expect(cell[1]).toMatch(/background-image:\s*linear-gradient\(180deg, transparent 0%, var\(--fbar-cell-tint\) 100%\)/)
+    expect(cell[1]).toMatch(/box-shadow:\s*var\(--fbar-cell-shadow\), inset 0 1px 0 var\(--fbar-cell-shine\)/)
+    // 选中态：实心主色还在，加的是高光渐变与光晕
+    const on = SRC.match(/\.fbar__cell--on\s*\{([^}]*)\}/)
+    expect(on).toBeTruthy()
+    expect(on[1]).toMatch(/background-color:\s*var\(--c-primary\)/)
+    expect(on[1]).toMatch(/box-shadow:\s*0 4px 12px var\(--fbar-cell-glow\)/)
+  })
+
+  it('知识域组名加粗、题量做成小胶囊（字号仍是 14px / 12px）', () => {
+    const name = SRC.match(/\.fbar__cell-name\s*\{([^}]*)\}/)
+    expect(name).toBeTruthy()
+    expect(name[1]).toMatch(/font-size:\s*14px/)
+    expect(name[1]).toMatch(/font-weight:\s*600/)
+    const count = SRC.match(/\.fbar__cell-count\s*\{([^}]*)\}/)
+    expect(count).toBeTruthy()
+    expect(count[1]).toMatch(/font-size:\s*12px/)
+    expect(count[1]).toMatch(/padding:\s*1px 7px/)
+    expect(count[1]).toMatch(/border-radius:\s*999px/)
+    expect(count[1]).toMatch(/background:\s*var\(--fbar-cell-pill\)/)
+  })
+
+  it('二级分类 / 四组精选项沿用 chip--sm 尺寸（27px / 9px / 11.5px / 13px 不动）', () => {
+    const sm = SRC.match(/\.chip--sm\s*\{([^}]*)\}/)
+    expect(sm).toBeTruthy()
+    expect(sm[1]).toMatch(/height:\s*27px/)
+    expect(sm[1]).toMatch(/padding:\s*0 9px/)
+    expect(sm[1]).toMatch(/font-size:\s*11\.5px/)
+    expect(sm[1]).toMatch(/border-radius:\s*13px/)
+    // 美化规则里不许出现改尺寸的声明
+    const blocks = [
+      SRC.match(/\.fbar__body \.chip\s*\{([^}]*)\}/),
+      SRC.match(/\.fbar__body \.chip--active\s*\{([^}]*)\}/),
+      SRC.match(/\.fbar__body \.chip--back\s*\{([^}]*)\}/),
+      SRC.match(/\.fbar__body \.fbar__wrap \.chip--reset\s*\{([^}]*)\}/),
+    ]
+    for (const b of blocks) {
+      expect(b, '找不到美化规则').toBeTruthy()
+      expect(b[1]).not.toMatch(/\b(height|width|padding|margin|font-size|border-radius|line-height|gap)\s*:/)
+    }
+  })
+
+  it('二级分类与四组精选项用同一套轻卡片材质：渐变底 + 投影；选中态实心主色 + 光晕', () => {
+    const chip = SRC.match(/\.fbar__body \.chip\s*\{([^}]*)\}/)
+    expect(chip[1]).toMatch(/background-color:\s*var\(--c-card\)/)
+    expect(chip[1]).toMatch(/background-image:\s*linear-gradient\(180deg, transparent 0%, var\(--fbar-cell-tint\) 100%\)/)
+    expect(chip[1]).toMatch(/box-shadow:\s*var\(--fbar-cell-shadow\), inset 0 1px 0 var\(--fbar-cell-shine\)/)
+    const active = SRC.match(/\.fbar__body \.chip--active\s*\{([^}]*)\}/)
+    expect(active[1]).toMatch(/background-color:\s*var\(--c-primary\)/)
+    expect(active[1]).toMatch(/color:\s*#fff/)
+    expect(active[1]).toMatch(/box-shadow:\s*0 2px 8px var\(--fbar-cell-glow\)/)
+  })
+
+  it('动作类（← 返回 / 重置）用主色虚线描边，和可选筛选项区分开', () => {
+    const back = SRC.match(/\.fbar__body \.chip--back\s*\{([^}]*)\}/)
+    expect(back[1]).toMatch(/border-style:\s*dashed/)
+    expect(back[1]).toMatch(/color:\s*var\(--c-primary\)/)
+    // 重置的选择器必须压过 `.fbar__wrap .chip:not(.chip--active)` 的灰字
+    const reset = SRC.match(/\.fbar__body \.fbar__wrap \.chip--reset\s*\{([^}]*)\}/)
+    expect(reset, '重置要带 .fbar__wrap 前缀才压得住灰字').toBeTruthy()
+    expect(reset[1]).toMatch(/color:\s*var\(--c-primary\)/)
+    expect(reset[1]).toMatch(/background-color:\s*var\(--c-primary-weak\)/)
+  })
+
+  it('装饰变量浅色 / 深色各一套（不在组件里写死单一主题的颜色）', () => {
+    const lightStart = SRC.indexOf('\n.fbar {')
+    const darkStart = SRC.indexOf(":root[data-theme='dark'] .fbar")
+    expect(lightStart).toBeGreaterThan(-1)
+    expect(darkStart).toBeGreaterThan(lightStart)
+    const light = SRC.slice(lightStart, darkStart)
+    const dark = SRC.slice(darkStart, darkStart + 500)
+    for (const token of ['--fbar-cell-tint', '--fbar-cell-shine', '--fbar-cell-pill', '--fbar-cell-shadow', '--fbar-cell-glow']) {
+      expect(light, `浅色缺少 ${token}`).toContain(token + ':')
+      expect(dark, `深色缺少 ${token}`).toContain(token + ':')
+    }
+  })
+})

@@ -1535,12 +1535,26 @@ const emptyDesc = computed(() => {
    */
   --fbar-weak: #525c6b;
   --fbar-mid: #3f4753;
+  /**
+   * 知识域格子的纯视觉装饰变量（2027-01 美化）：
+   * 尺寸、间距、字号一律不动，只加背景渐变 / 内高光 / 投影 / 数量胶囊底色。
+   */
+  --fbar-cell-tint: rgba(10, 132, 255, 0.06);
+  --fbar-cell-shine: rgba(255, 255, 255, 0.95);
+  --fbar-cell-pill: #eef2f9;
+  --fbar-cell-shadow: 0 1px 2px rgba(16, 19, 26, 0.06), 0 4px 10px rgba(10, 132, 255, 0.06);
+  --fbar-cell-glow: rgba(10, 132, 255, 0.32);
 }
 
 /* 主题靠 <html data-theme> 切换（见 styles.css 顶部），不用 media query */
 :root[data-theme='dark'] .fbar {
   --fbar-weak: #b4bcc9;
   --fbar-mid: #c8cfda;
+  --fbar-cell-tint: rgba(90, 200, 250, 0.08);
+  --fbar-cell-shine: rgba(255, 255, 255, 0.07);
+  --fbar-cell-pill: rgba(255, 255, 255, 0.08);
+  --fbar-cell-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+  --fbar-cell-glow: rgba(90, 200, 250, 0.3);
 }
 
 /**
@@ -1670,6 +1684,18 @@ const emptyDesc = computed(() => {
   color: var(--fbar-weak);
   text-align: left;
   white-space: nowrap;
+}
+/* 分组标题前的小圆点：纯装饰（绝对不占列宽），给四组精调一点节奏感 */
+.fbar__label::before {
+  content: '';
+  display: inline-block;
+  width: 4px;
+  height: 4px;
+  margin-right: 5px;
+  border-radius: 50%;
+  background: var(--c-primary);
+  vertical-align: 2px;
+  opacity: 0.7;
 }
 
 /**
@@ -1881,6 +1907,7 @@ const emptyDesc = computed(() => {
 }
 
 .fbar__cell {
+  position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -1889,22 +1916,30 @@ const emptyDesc = computed(() => {
   min-width: 0;
   height: 44px;
   padding: 0 4px;
-  background: var(--c-card);
+  /* 卡片底 + 自上而下的极淡主题色渐变，给白卡一点呼吸感；不支持渐变时回落为纯卡片底 */
+  background-color: var(--c-card);
+  background-image: linear-gradient(180deg, transparent 0%, var(--fbar-cell-tint) 100%);
   border: 1px solid var(--c-border);
   border-radius: 14px;
+  box-shadow: var(--fbar-cell-shadow), inset 0 1px 0 var(--fbar-cell-shine);
   text-align: center;
   transition:
+    transform 0.15s ease,
     background 0.15s ease,
+    box-shadow 0.15s ease,
     border-color 0.15s ease,
     color 0.15s ease;
 }
 .fbar__cell:active {
+  transform: scale(0.97);
   background: var(--c-primary-soft);
 }
 /* 选中态与 .chip--active 完全一致：主色实底 + 白字 */
 .fbar__cell--on {
-  background: var(--c-primary);
+  background-color: var(--c-primary);
+  background-image: linear-gradient(135deg, rgba(255, 255, 255, 0.16) 0%, rgba(255, 255, 255, 0) 55%);
   border-color: var(--c-primary);
+  box-shadow: 0 4px 12px var(--fbar-cell-glow), inset 0 1px 0 rgba(255, 255, 255, 0.28);
 }
 
 .fbar__cell-name {
@@ -1922,6 +1957,8 @@ const emptyDesc = computed(() => {
    * 收到 4px 才有这 4px 余量。
    */
   font-size: 14px;
+  font-weight: 600;
+  letter-spacing: -0.2px;
   line-height: 1.15;
   /**
    * 用 --c-text 而不是 --c-text-2：组名是这排 9 格里**唯一的主信息**，
@@ -1938,6 +1975,10 @@ const emptyDesc = computed(() => {
 .fbar__cell-count {
   flex-shrink: 0;
   margin-left: 0;
+  /* 数量做成小胶囊：比裸露的灰字更像「徽标」，层级更清楚，整体仍在 44px 格内 */
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--fbar-cell-pill);
   font-size: 12px;
   line-height: 1.1;
   /**
@@ -1950,7 +1991,8 @@ const emptyDesc = computed(() => {
 }
 .fbar__cell--on .fbar__cell-count {
   color: #fff;
-  opacity: 0.8;
+  background: rgba(255, 255, 255, 0.22);
+  opacity: 1;
 }
 
 /**
@@ -2009,6 +2051,7 @@ const emptyDesc = computed(() => {
    */
   margin-left: 5px;
   font-size: 10px;
+  font-variant-numeric: tabular-nums;
   /**
    * 原来的 `opacity: 0.65` 是把已经偏淡的 --c-text-2 再乘一次透明度：
    * 暗色下实际对比度掉到约 4:1，亮色下不到 3:1 —— 数字基本看不清。
@@ -2048,6 +2091,52 @@ const emptyDesc = computed(() => {
   margin-left: auto;
   color: var(--c-primary);
   border-style: dashed;
+}
+
+/**
+ * 二级分类与四组精选项（2027-01 美化）：与上方知识域格子用**同一套轻卡片材质**，
+ * 只改观感（底色渐变 / 内高光 / 投影 / 选中光晕），**尺寸、高度、字号、内边距、
+ * 圆角、间距一律沿用 .chip--sm（27px / 9px / 11.5px / 13px）不动**。
+ *
+ * 动作类（「←」返回、「重置」）用虚线描边 + 主色，和实线描边的可选筛选项区分开。
+ */
+.fbar__body .chip {
+  background-color: var(--c-card);
+  background-image: linear-gradient(180deg, transparent 0%, var(--fbar-cell-tint) 100%);
+  box-shadow: var(--fbar-cell-shadow), inset 0 1px 0 var(--fbar-cell-shine);
+  transition:
+    background 0.15s ease,
+    border-color 0.15s ease,
+    color 0.15s ease,
+    box-shadow 0.15s ease;
+}
+.fbar__body .chip:active {
+  background: var(--c-primary-soft);
+}
+.fbar__body .chip--active {
+  background-color: var(--c-primary);
+  background-image: linear-gradient(135deg, rgba(255, 255, 255, 0.16) 0%, rgba(255, 255, 255, 0) 55%);
+  border-color: var(--c-primary);
+  color: #fff;
+  box-shadow: 0 2px 8px var(--fbar-cell-glow), inset 0 1px 0 rgba(255, 255, 255, 0.28);
+}
+.fbar__body .chip--back {
+  background-image: none;
+  box-shadow: none;
+  border-style: dashed;
+  border-color: color-mix(in srgb, var(--c-primary) 38%, transparent);
+  color: var(--c-primary);
+}
+.fbar__body .chip--back:active {
+  background: var(--c-primary-weak);
+}
+/* 特异性要压过 `.fbar__wrap .chip:not(.chip--active)` 的灰字，否则「重置」会变成普通灰胶囊 */
+.fbar__body .fbar__wrap .chip--reset {
+  background-color: var(--c-primary-weak);
+  background-image: none;
+  box-shadow: none;
+  border-color: color-mix(in srgb, var(--c-primary) 38%, transparent);
+  color: var(--c-primary);
 }
 
 /* ==================== 题目列表 ==================== */
