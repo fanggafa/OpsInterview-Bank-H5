@@ -60,10 +60,10 @@
 > 守卫测试：`tests/history-hygiene.test.js`（源码断言）+
 > `tests/back-navigation.test.js`（策略纯函数）。
 
-> **从列表进详情还要带「范围」**：`?scope=wrong|favorites&category=X`。
+> **从列表进详情还要带「范围」**：`?scope=bank|wrong|favorites&category=X`（题库另带 `backQuery` 与只选知识域时的 `group`）。
 > 详情页据此把左右滑动的上一题/下一题**限定在那一批题**内。
 >
-> 不带 scope 时按全库顺序切（题库页那种浏览场景）。**二级页内部跳转时要保留 scope**，
+> 不带 scope 时按全库顺序切。**二级页内部跳转时要保留 scope**，
 > 否则切一次就退回全库 —— 用户会看到「这个分类明明 6 题，滑两下就跑到别的分类」。
 >
 > 这个坑的本质是「**列表页呈现一批，切题却走另一批**」：
@@ -915,7 +915,9 @@ studyStore（records / favorites / progress）→ localStorage
 | 参数 | 校验方式 | 不校验的后果 |
 |---|---|---|
 | `?from=` | 只接受 `FROM_ROUTES` 内的**裸路径** | 可构造任意站外跳转 |
-| `?backQuery=` | `BACK_QUERY_ALLOWED` 逐项枚举校验；`page` 限整数 >1；`q` 限 100 字 | 任意参数注入到返回目标 |
+| `?backQuery=` | `BACK_QUERY_ALLOWED` 逐项枚举校验；`page` 限整数 >1；`q` 限 100 字 | 任意参数注入到返回目标（也用于 `scope=bank` 的滑动范围） |
+| `?scope=` | 只接受 `bank` / `wrong` / `favorites` / `daily` | 非法值回落到全库顺序 |
+| `?group=` | 仅 `scope=bank` 用；按当前题库的分组表反查，查不到当没传 | 仅用于过滤数组，不拼接进 DOM |
 
 `from` 与 `backQuery` **必须分开**：`from` 走整串白名单匹配，
 拼上 query 就匹配不上，返回目标会静默失效。

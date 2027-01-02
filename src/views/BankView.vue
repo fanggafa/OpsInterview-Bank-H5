@@ -1312,6 +1312,8 @@ const emptyDesc = computed(() => {
           :keyword="state.keyword"
           from="/bank"
           :back-query="backQuery"
+          scope="bank"
+          :group="groupFilter ? activeGroup : ''"
         />
       </li>
     </ul>
