@@ -21,6 +21,8 @@ import {
   TYPE_LABEL,
 } from '@/utils/constants'
 import { useStageSwipe } from '@/composables/useStageSwipe'
+import { applyFilters, parseQueryState } from '@/utils/filter'
+import { groupCategories } from '@/utils/categoryGroups'
 import {
   isShort,
   isMultiple,
@@ -63,10 +65,12 @@ const FROM_ROUTES = ['/', '/bank', '/favorites', '/wrong', '/me']
  * 弄反了不会报错，只会让 `includes()` 永远为 false，**筛选条件被静默丢掉**
  * （频率/难度就踩过这个坑）。
  */
+const TYPE_VALUES = TYPES.map((t) => t.value)
+const DIMENSION_VALUES = DIMENSIONS.map((d) => d.value)
 const BACK_QUERY_ALLOWED = {
   category: CATEGORIES,
-  type: TYPES.map((t) => t.value),
-  dimension: DIMENSIONS.map((d) => d.value),
+  type: TYPE_VALUES,
+  dimension: DIMENSION_VALUES,
   frequency: FREQUENCIES,
   difficulty: DIFFICULTIES,
   page: null,
@@ -96,6 +100,42 @@ function sanitizeBackQuery(raw) {
   const q = params.get('q')
   if (typeof q === 'string' && q.trim() && q.length <= 100) safe.set('q', q.trim())
   return safe.toString()
+}
+
+/**
+ * 题库页带过来的筛选条件（`backQuery`），解析成与 BankView 相同的筛选态。
+ * 校验沿用 `sanitizeBackQuery`，非法值直接丢弃。
+ */
+function bankScopeFilters() {
+  const params = new URLSearchParams(sanitizeBackQuery(route.query.backQuery))
+  return parseQueryState(
+    {
+      category: params.get('category') || '',
+      type: params.get('type') || '',
+      dimension: params.get('dimension') || '',
+      frequency: params.get('frequency') || '',
+      difficulty: params.get('difficulty') || '',
+      q: params.get('q') || '',
+    },
+    CATEGORIES,
+    FREQUENCIES,
+    DIFFICULTIES,
+    TYPE_VALUES,
+    DIMENSION_VALUES
+  )
+}
+
+/**
+ * 题库页只选了知识域（未选具体分类）时的组内分类集合。
+ * 用与 BankView 相同的 `groupCategories()` 从当前题库推导，
+ * 「未归类」兜底组也能正确还原。
+ */
+function bankScopeGroup() {
+  const name = route.query.group
+  if (typeof name !== 'string' || !name) return null
+  const available = Array.from(new Set(bank.questions.map((q) => q.category)))
+  const group = groupCategories(available).find((g) => g.name === name)
+  return group ? new Set(group.categories) : null
 }
 
 const backTo = computed(() => {
@@ -152,7 +192,10 @@ const optionStates = computed(() =>
  * 用户在「错题本 · MySQL」里看到「共 6 题」，左右滑动就该在这 6 题里走，
  * 而不是滑两下跳到别的分类、别的来源。
  *
- * URL 由入口带 `?scope=wrong|favorites|daily&category=X` 表达；
+ * URL 由入口带 `?scope=bank|wrong|favorites|daily` 表达：
+ * - `bank`：范围 = 题库页当前筛选结果（`backQuery` 里的全部条件，
+ *   外加只选知识域时的 `group`）；不按当前页码切，翻页前的题也留在范围内
+ * - `wrong` / `favorites`：`category=X` 再按分类收窄
  * 未带 scope 时才回落到全库。
  *
  * **`scope=daily`：单元素列表**。「每日一记」每天的定位就是**只有一道题**，
@@ -172,6 +215,24 @@ const scopedList = computed(() => {
    * 越界提示正常生效，滑动不会跳走。
    */
   if (scope === 'daily') return question.value ? [question.value] : []
+
+  /**
+   * 题库页筛选结果：与 BankView 的 list 用同一套规则（先按知识域预筛，
+   * 再走 applyFilters）。列表页呈现的是一批，滑动就必须是同一批 ——
+   * 早先这里不认 scope=bank、直接回落到全库，筛完 Go 语言 + 简答（8 题）
+   * 滑一下就会出现选择题。
+   */
+  if (scope === 'bank') {
+    const filters = bankScopeFilters()
+    const group = filters.category ? null : bankScopeGroup()
+    const source = group
+      ? bank.questions.filter((q) => group.has(q.category))
+      : bank.questions
+    const list = applyFilters(source, filters)
+    // 当前题不在筛选结果里（如手改 URL）→ 停在原地，不退回全库
+    if (!list.some((q) => q.id === id.value) && question.value) return [question.value]
+    return list
+  }
 
   if (scope !== 'wrong' && scope !== 'favorites') return bank.questions
 
@@ -363,10 +424,12 @@ function go(q) {
   const backQuery = sanitizeBackQuery(route.query.backQuery)
   if (backQuery) params.set('backQuery', backQuery)
   const scope = route.query.scope
-  if (scope === 'wrong' || scope === 'favorites' || scope === 'daily') {
+  if (scope === 'bank' || scope === 'wrong' || scope === 'favorites' || scope === 'daily') {
     params.set('scope', scope)
     const category = route.query.category
     if (typeof category === 'string' && category) params.set('category', category)
+    const group = route.query.group
+    if (scope === 'bank' && typeof group === 'string' && group) params.set('group', group)
   }
   const suffix = params.toString() ? `?${params.toString()}` : ''
   /**

@@ -21,12 +21,18 @@ const props = defineProps({
    */
   from: { type: String, default: '' },
   /**
-   * 滑动范围（`wrong` / `favorites`）与对应分类。
+   * 滑动范围（`bank` / `wrong` / `favorites`）与对应分类。
    * 详情页据此把左右滑动**限定在那一批题**里；
-   * 不传则按全库顺序切（题库页那种浏览场景）。
+   * 不传则按全库顺序切。
    */
   scope: { type: String, default: '' },
   category: { type: String, default: '' },
+  /**
+   * 仅 `scope="bank"` 用：题库页只选了知识域、没选具体分类时的组名。
+   * 知识域是题库页的本地状态，不在 URL 筛选条件里，所以单独透传；
+   * 详情页据此把滑动范围再按整组收窄。
+   */
+  group: { type: String, default: '' },
   /**
    * 来源页的完整查询串（如题库页的 `category=…&type=…`）。
    *
@@ -108,6 +114,7 @@ function open() {
   if (props.scope) {
     params.set('scope', props.scope)
     if (props.category) params.set('category', props.category)
+    if (props.scope === 'bank' && props.group) params.set('group', props.group)
   }
   const suffix = params.toString() ? `?${params.toString()}` : ''
   router.push(`/question/${props.question.id}${suffix}`)
