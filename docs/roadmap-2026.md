@@ -1040,6 +1040,36 @@ SQL Server 1 + AIOps 与智能运维 4 = **48 张**，全部为 7.5 / 8px（无 
 
 **剩余 154 张，全部含 7px**（下一批起要同时抬 `7 / 7.5 / 8` 三档字号，溢出与压框会比前六批都多）。
 
+#### 2027-01-02 存量图字号抬升 · 第 7 批 33 张（首批含 7px）
+
+从 154 张含 7px 的图里，选 13 个小分类共 **33 张**：Shell脚本 5 + DNS 2 + iptables/firewalld 1 +
+Nginx 5 + LVS/HAProxy 2 + CI/CD 2 + Git/GitLab 3 + 日志与ELK 2 + 自动化与配置管理 3 +
+安全与跳板机 2 + Oracle 2 + SQL Server 1 + AIOps 与智能运维 3。
+机械替换 `7 / 7.5 / 8 → 8.5px` **505 处**（其中 7px 132 处、7.5px 314 处、8px 59 处）。
+
+| 项 | 数值 |
+|---|---:|
+| 本批图数 | 33 |
+| 机械替换 | 505 处（7px 132 / 7.5px 314 / 8px 59） |
+| 静态守卫 `check:figures` 报溢出 | 6 张 / 6 处（AuditReplay、BastionAccess、DnsServerFaults、EsIndexPlanning、NginxStreamVsHttp、OpsDevVsOps） |
+| 渲染审计补出压框 / 重叠 | +3 张（GitCloneSlow、NginxTimingSplit 压框+文字重叠、OracleRacCacheFusion） |
+| 手工收尾 | 9 张 |
+| 改后渲染审计（13 个分类共 124 张 · 2150 段文字） | 五类问题全 0，本批 33 张最低字号 8.5px |
+
+手工收尾的 9 张（只改字号、空格/措辞压缩与措辞，技术点与语义保留）：
+
+- `AuditReplay`：「不可作为唯一证据」→「不能作唯一证据」，保留 `history -c` 与 `HISTFILE=/dev/null`。
+- `BastionAccess`：「堡垒机给的三样东西」→「堡垒机三样」。
+- `DnsServerFaults`：② 行去掉「现象：」前缀（`SERVFAIL 或特定域名解析失败；named-checkconf / named-checkzone 校验`）。
+- `EsIndexPlanning`：末行去掉「判断：」前缀。
+- `GitCloneSlow`：左卡「验证：git count-objects -vH 看 size-pack」→「git count-objects -vH 看 size-pack」。
+- `NginxTimingSplit`：upstream 标签「建连 → 读完上游响应（只算后端）」→「建连→读完响应（后端）」，同时消掉压在「回传」上的文字重叠。
+- `NginxStreamVsHttp`：末行「error.log 的连接记录」→「error.log 连接记录」。
+- `OpsDevVsOps`：「注意：… —— 」→「…——」（去掉「注意：」与破折号两侧空格）。
+- `OracleRacCacheFusion`：「来回 ping-pong 时，节点越多越慢 —— 这是…」→「来回 ping-pong，节点越多越慢——这是…」。
+
+**剩余 121 张，全部含 7px**，继续按分类分批。
+
 ---
 
 ## 九、这份文档怎么用
