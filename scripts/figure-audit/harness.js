@@ -68,6 +68,7 @@ function measureFigure(fig, isDark) {
   const all = [...svg.querySelectorAll('*')]
   const shapes = []
   const texts = []
+  const mctx = document.createElement('canvas').getContext('2d')
   const toSvgX = (v) => +((v - svgBox.left) / scale).toFixed(1)
   const toSvgY = (v) => +((v - svgBox.top) / scale).toFixed(1)
 
@@ -102,9 +103,18 @@ function measureFigure(fig, isDark) {
       const fill = parseColor(cs.fill) || { r: 0, g: 0, b: 0 }
       const op = parseFloat(cs.opacity) * parseFloat(cs.fillOpacity)
       const b = el.getBoundingClientRect()
+      const s = (el.textContent || '').replace(/\s+/g, ' ').trim()
+      // 真实墨迹范围：canvas measureText 的 ascent/descent 比 bbox 更贴近字形。
+      // bbox 含整行行高，直接拿 bbox 判「贴边」会把正常排版误报成贴边。
+      mctx.font = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`
+      const tm = mctx.measureText(s)
+      const asc = tm.actualBoundingBoxAscent || 0
+      const desc = tm.actualBoundingBoxDescent || 0
+      const yAttr = parseFloat(el.getAttribute('y'))
+      const baseY = Number.isFinite(yAttr) ? svgBox.top + yAttr * scale : b.bottom - desc
       texts.push({
         i,
-        s: (el.textContent || '').replace(/\s+/g, ' ').trim(),
+        s,
         fill,
         op,
         l: b.left,
@@ -120,6 +130,9 @@ function measureFigure(fig, isDark) {
         sx2: toSvgX(b.right),
         sy1: toSvgY(b.top),
         sy2: toSvgY(b.bottom),
+        baseY,
+        inkT: baseY - asc,
+        inkB: baseY + desc,
       })
     }
   })
@@ -131,6 +144,9 @@ function measureFigure(fig, isDark) {
     partial: [],
     severe: [],
     lowContrast: [],
+    tightCard: [],
+    tightLine: [],
+    graze: [],
   }
   const geo = []
   let minContrast = 99
@@ -163,6 +179,7 @@ function measureFigure(fig, isDark) {
       .filter((sh) => cx >= sh.l - 1 && cx <= sh.r + 1 && cy >= sh.t - 1 && cy <= sh.b + 1 && (sh.fill || sh.op > 0))
       .sort((p, q) => p.w * p.h - q.w * q.h)
     const host = cards[0]
+    tx.host = host || null
     if (host) {
       const ov = []
       if (tx.r > host.r + 1.5) ov.push({ dir: 'R', px: +(tx.r - host.r).toFixed(1) })
@@ -180,6 +197,15 @@ function measureFigure(fig, isDark) {
           host: { tag: host.tag, x: host.sx, y: host.sy, w: host.sw, h: host.sh },
         })
       }
+
+      // 严格留白：按真实墨迹框，卡片内文字到底边 ≥2px、到左右边 ≥1.5px。
+      const padB = (host.b - tx.inkB) / scale
+      const padR = (host.r - tx.r) / scale
+      const padL = (tx.l - host.l) / scale
+      const short = tx.s.slice(0, 40)
+      if (padB < 2) bad.tightCard.push(`底部留白 ${padB.toFixed(1)}px（需 ≥2）「${short}」`)
+      if (padR < 1.5) bad.tightCard.push(`右侧留白 ${padR.toFixed(1)}px（需 ≥1.5）「${short}」`)
+      if (padL < 1.5) bad.tightCard.push(`左侧留白 ${padL.toFixed(1)}px（需 ≥1.5）「${short}」`)
     }
   }
 
@@ -217,6 +243,24 @@ function measureFigure(fig, isDark) {
     }
   }
 
+  // 与其它图形上下贴边 / 压边：真实墨迹到图形边的净空 < 1px 即算过紧。
+  for (const tx of texts) {
+    const short = tx.s.slice(0, 40)
+    for (const sh of shapes) {
+      if (sh.w * sh.h < 40) continue
+      if (!sh.fill && !sh.stroke) continue
+      if (sh.op === 0) continue
+      const contained = tx.l >= sh.l - 1 && tx.r <= sh.r + 1 && tx.inkT >= sh.t - 1 && tx.inkB <= sh.b + 1
+      if (contained) continue
+      const ix = Math.min(tx.r, sh.r) - Math.max(tx.l, sh.l)
+      if (ix <= 2) continue
+      const gapBelow = (tx.inkT - sh.b) / scale
+      const gapAbove = (sh.t - tx.inkB) / scale
+      if (gapBelow > -6 && gapBelow < 1) bad.graze.push(`距上方图形 ${gapBelow.toFixed(1)}px（需 ≥1）「${short}」`)
+      if (gapAbove > -6 && gapAbove < 1) bad.graze.push(`距下方图形 ${gapAbove.toFixed(1)}px（需 ≥1）「${short}」`)
+    }
+  }
+
   for (let i = 0; i < texts.length; i++) {
     for (let j = i + 1; j < texts.length; j++) {
       const a = texts[i]
@@ -232,6 +276,24 @@ function measureFigure(fig, isDark) {
           other: b.s.slice(0, 30),
           tx2: { x: b.x, y: b.y, fs: b.fs, box: [b.sx1, b.sy1, b.sx2, b.sy2] },
         })
+      }
+    }
+  }
+
+  // 同一卡片内相邻文字行：按基线间距判，需 ≥ 字号 × 1.15。
+  // 8.5px 字号下 9px 行距（1.06×）不合格，10px（1.18×）合格。
+  for (let i = 0; i < texts.length; i++) {
+    for (let j = i + 1; j < texts.length; j++) {
+      const a = texts[i]
+      const b = texts[j]
+      const overlapX = Math.min(a.r, b.r) - Math.max(a.l, b.l)
+      if (overlapX <= 4) continue
+      if (!a.host && !b.host) continue
+      const dy = Math.abs(a.baseY - b.baseY) / scale
+      if (dy <= 0) continue
+      const ratio = dy / Math.max(a.fs, b.fs)
+      if (ratio < 1.15) {
+        bad.tightLine.push(`行距 ${dy.toFixed(1)}px = ${ratio.toFixed(2)}×字号（需 ≥1.15）「${a.s.slice(0, 22)}」×「${b.s.slice(0, 22)}」`)
       }
     }
   }

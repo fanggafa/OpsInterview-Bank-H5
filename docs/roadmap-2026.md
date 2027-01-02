@@ -1070,6 +1070,60 @@ Nginx 5 + LVS/HAProxy 2 + CI/CD 2 + Git/GitLab 3 + 日志与ELK 2 + 自动化与
 
 **剩余 121 张，全部含 7px**，继续按分类分批。
 
+#### 2027-01-02 存量图字号抬升 · 第 8 批 37 张（并收紧插图标准）
+
+范围：Linux基础 7 + 网络基础 7 + Tomcat/JVM 7 + MySQL 4 + Redis 6 + MongoDB 6 = **37 张**，全部含 7px。
+机械替换 `7 / 7.5 / 8 → 8.5px` **579 处**（7px 123 / 7.5px 374 / 8px 82）。
+
+| 项 | 数值 |
+|---|---:|
+| 本批图数 | 37 |
+| 机械替换 | 579 处（7px 123 / 7.5px 374 / 8px 82） |
+| 静态守卫 `check:figures` 报溢出 | 4 张 / 4 处（MongoOplogFlow、RedisSlot、SystemdFailure、Utf8VsUtf8mb4） |
+| 渲染审计补出压框 / 半压 | +3 张（AnsibleAgentless、MysqlIndexLookup、RedisReplication） |
+| 旧五类判据下手工收尾 | 7 张 |
+| 新增严格判据后再补 | 13 张，合计手工收尾 **20 张** |
+| 改后渲染审计（6 分类共 96 张 · 1660 段文字） | 旧五类全 0；严格三项本批 0 命中；本批最低字号 8.5px |
+
+本批同时把「贴边 / 行距过挤 / 与图形净空不足」纳入渲染审计（按 canvas `measureText`
+真实墨迹，不用含整行行高的 bbox）：
+
+- **卡片留白**：卡片内文字墨迹到底边 ≥2px、到左右边 ≥1.5px；
+- **卡内行距**：同一卡片内相邻文字行基线间距 ≥ 字号 × 1.15（8.5px 字号下 9px 不合格、10px 合格）；
+- **图形净空**：文字与其它图形上下净空 ≥1px（不压边、不贴边）。
+
+全库 489 张按严格判据扫描：卡片留白不足 118 张、卡内行距过紧 3 张、净空不足 53 张，
+去重后 **178 张**命中；本批修掉 20 张，其余 **158 张存量**记入
+`scripts/figure-audit/strict-baseline.json` 的 `tight` 基线（只减不增）：其中 46 张仍含 7px
+待后续批次抬字号时一并清理，112 张是前七批已抬字号、但按当时标准放行的图。
+`legacyFont` 基线同时登记剩余 84 张未抬字号的图，`tests/figure-overflow.test.js` 新增
+「新图字号不低于 8.5px」用例守住它；新图不得写入任一基线。
+
+手工收尾的 20 张（只改字号、换行与留白，技术点与语义保留）：
+
+- `AnsibleAgentless`：末行脚注 284 → 286，与上方卡片净空 ≥1px。
+- `CmsVsG1`：左右两卡末行 106 → 104（底留白 0~1 → 2~3px）。
+- `ConnStateTriage`：末行判断顺序 242 → 246，不再压进上方卡片。
+- `DnsResolutionChain`：SERVFAIL 行 224 → 222（与上一行行距 12 → 10）。
+- `JvmCpuHighChain`：arthas 脚注 276 → 278，viewBox 280 → 282。
+- `JvmOomTriage`：无报错卡 24 → 28 高、第二行 148 → 149；后续内容下移 4，viewBox 296 → 300。
+- `LinkInode`：硬链接说明行 100 → 102，避开上方 `b.txt` 与 inode 内框底边。
+- `LogrotateFlow`：配置写错卡内②③行 182/194 → 180/190（行距 8 → 10，末行不再压在卡底）。
+- `MongoNotWritable`：③ 卡 38 → 40 高，后续整体下移 2。
+- `MongoOplogFlow`：末行容量建议 266 → 270，viewBox 274 → 276（不再压上方卡片）。
+- `MongoReadConcern`：linearizable 卡 38 → 40 高，后续整体下移 2。
+- `MongoVsMysql`：左右两卡末行 106 → 104。
+- `MysqlIndexLookup`：左列两个行内框宽 144 → 148；回表卡 40 → 42 高；第一行 145 → 144（行距 9 → 10）。
+- `RedisSlot`：hash tag 卡内两行 169/179 → 168/178（行距 10，末行底留白 1 → 2）。
+- `SentinelVsCluster`：选型卡末行 162 → 160。
+- `SingleDomainSlow`：分段计时卡两行 198/210 → 196/206。
+- `SystemdFailure`：Type 卡末行 202 → 200。
+- `TcpipVsOsi`：OSI 七层每格高 24 → 26，副标签下移 1px（每格两行行距 9 → 10）。
+- `Utf8VsUtf8mb4`：迁移卡两行 150/162 → 148/158（行距 10，末行底留白 -2 → 2）。
+- `ZsetStructure`：普通链表卡两行 144/156 → 142/152（行距 10，末行底留白 -1 → 3）。
+
+**剩余 84 张，全部含 7px**，继续按分类分批。
+
 ---
 
 ## 九、这份文档怎么用

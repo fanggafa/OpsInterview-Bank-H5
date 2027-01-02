@@ -128,14 +128,25 @@ function getFreePort() {
   })
 }
 
-const FAIL_KEYS = ['overflowSvg', 'overflowCard', 'overlap', 'partial', 'severe']
+const STRICT_KEYS = ['tightCard', 'tightLine', 'graze']
+const FAIL_KEYS = ['overflowSvg', 'overflowCard', 'overlap', 'partial', 'severe', ...STRICT_KEYS]
 const LABELS = {
   overflowSvg: '文字超出画布',
   overflowCard: '文字压出所在卡片',
   overlap: '文字互相重叠',
   partial: '文字半压 / 被后绘图形遮挡',
   severe: '对比度 < 2.0',
+  tightCard: '卡片留白不足（底 <2px / 左右 <1.5px）',
+  tightLine: '卡内行距过紧（<1.15×字号）',
+  graze: '文字与其它图形净空不足（<1px）',
 }
+
+// 严格判据的存量基线：只减不增。新图或新改动不得新增；已修掉的从列表移除。
+const BASELINE_FILE = path.join(ROOT, 'scripts/figure-audit/strict-baseline.json')
+const baseline = fs.existsSync(BASELINE_FILE)
+  ? JSON.parse(fs.readFileSync(BASELINE_FILE, 'utf8'))
+  : { tight: [] }
+const baselineTight = new Set(baseline.tight || [])
 
 let server
 let browser
@@ -178,6 +189,7 @@ try {
   const errors = out.filter((r) => r.error)
   const ok = out.filter((r) => !r.error)
   const failFiles = new Map(FAIL_KEYS.map((k) => [k, new Set()]))
+  const knownFiles = new Map(STRICT_KEYS.map((k) => [k, new Set()]))
   const details = []
   let lowContrastItems = 0
   let textCount = 0
@@ -195,6 +207,10 @@ try {
       }
       for (const key of FAIL_KEYS) {
         for (const item of res.bad?.[key] || []) {
+          if (STRICT_KEYS.includes(key) && baselineTight.has(r.file)) {
+            knownFiles.get(key).add(r.file)
+            continue
+          }
           failFiles.get(key).add(r.file)
           details.push(`${r.file} [${themeName}色] ${LABELS[key]}：${item}`)
         }
@@ -207,7 +223,8 @@ try {
   console.log(`审计范围：${targets.length} 张图 · 390 视口 · 浅色/深色 · 用时 ${elapsed}s${jsonOut ? ` · JSON ${jsonOut}` : ''}`)
   console.log(`文字：${textCount} 段（每主题）`)
   for (const key of FAIL_KEYS) {
-    console.log(`  ${LABELS[key]}：${failFiles.get(key).size} 张`)
+    const known = knownFiles.get(key)?.size || 0
+    console.log(`  ${LABELS[key]}：${failFiles.get(key).size} 张${known ? `（另有基线内存量 ${known} 张，不阻断）` : ''}`)
   }
   console.log(`  提示：2.0 ≤ 对比度 < 4.5 的文字 ${lowContrastItems} 处（浅+深，属于既有插图风格，不计失败）`)
 
@@ -217,7 +234,7 @@ try {
     for (const e of errors) console.error(`  ${e.file || '?'}：${e.error}`)
     for (const d of details) console.error(`  ${d}`)
   } else {
-    console.log('\n✓ 渲染期审计通过：无越界、无压框、无重叠、无半压遮挡、无严重低对比度')
+    console.log('\n✓ 渲染期审计通过：无越界、无压框、无重叠、无半压遮挡、无严重低对比度、无新增贴边 / 行距过紧')
   }
 } catch (e) {
   exitCode = 1
