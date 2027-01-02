@@ -31,9 +31,9 @@
       <!-- 缓解手段 -->
       <rect x="6" y="112" width="328" height="52" rx="5" fill="var(--fig-node-c)" opacity=".1" />
       <text x="14" y="125" font-size="8.5" font-weight="700" fill="var(--fig-node-c)">四个缓解手段（按效果排序）</text>
-      <text x="14" y="138" font-size="8.5" fill="var(--fig-text)">① --depth 1 浅克隆（只要最新代码）　② --single-branch 只拉一个分支</text>
-      <text x="14" y="150" font-size="8.5" fill="var(--fig-text)">③ --filter=blob:none 部分克隆（按需取文件）　④ 用镜像/加速服务</text>
-      <text x="14" y="162" font-size="8.5" fill="var(--fig-node-c)">CI 里最适合用浅克隆，能显著缩短流水线时间</text>
+<text x="14" y="137" font-size="8.5" fill="var(--fig-text)">① --depth 1 浅克隆（只要最新代码）　② --single-branch 只拉一个分支</text>
+<text x="14" y="148" font-size="8.5" fill="var(--fig-text)">③ --filter=blob:none 部分克隆（按需取文件）　④ 用镜像/加速服务</text>
+<text x="14" y="158" font-size="8.5" fill="var(--fig-node-c)">CI 里最适合用浅克隆，能显著缩短流水线时间</text>
 
       <rect x="6" y="174" width="328" height="34" rx="4" fill="#e5484d" opacity=".1" />
       <text x="14" y="187" font-size="8.5" font-weight="700" fill="#e5484d">根因治理</text>
@@ -42,7 +42,7 @@
       <rect x="6" y="216" width="328" height="20" rx="4" fill="var(--fig-node-d)" opacity=".1" />
       <text x="14" y="230" font-size="8.5" fill="var(--fig-text)">定位技巧：GIT_TRACE=1 git clone 看每个阶段耗时（fetch/pack 各多久）</text>
 
-      <text x="6" y="242" font-size="8.5" fill="var(--fig-muted)">注意：浅克隆后无法直接查完整历史，需要时用 --unshallow 补全</text>
+<text x="6" y="246" font-size="8.5" fill="var(--fig-muted)">注意：浅克隆后无法直接查完整历史，需要时用 --unshallow 补全</text>
     </svg>
     <figcaption>clone 慢分仓库大（历史/大文件）与网络服务端慢两类；缓解靠浅克隆、单分支、部分克隆，根因是 LFS 与历史清理</figcaption>
   </figure>

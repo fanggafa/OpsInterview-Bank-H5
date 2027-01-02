@@ -27,9 +27,9 @@
       <!-- 常见失败 -->
       <rect x="6" y="134" width="328" height="52" rx="5" fill="#e5484d" opacity=".1" />
       <text x="14" y="147" font-size="8.5" font-weight="700" fill="#e5484d">「续期成功但仍报过期」的四个原因</text>
-      <text x="14" y="160" font-size="8.5" fill="var(--fig-text)">① 续了但没重载服务　② 续期写到另一个路径，配置指向旧的</text>
-      <text x="14" y="172" font-size="8.5" fill="var(--fig-text)">③ 证书链不完整（只换叶子证书，没更新中间证书）　④ 多节点只续了一台</text>
-      <text x="14" y="184" font-size="8.5" fill="var(--fig-node-c)">验证：openssl s_client 看实际下发的证书与链（不是看文件）</text>
+<text x="14" y="159" font-size="8.5" fill="var(--fig-text)">① 续了但没重载服务　② 续期写到另一个路径，配置指向旧的</text>
+<text x="14" y="170" font-size="8.5" fill="var(--fig-text)">③ 证书链不完整（只换叶子证书，没更新中间证书）　④ 多节点只续了一台</text>
+<text x="14" y="180" font-size="8.5" fill="var(--fig-node-c)">验证：openssl s_client 看实际下发的证书与链（不是看文件）</text>
 
       <rect x="6" y="192" width="328" height="44" rx="5" fill="var(--fig-node-a)" opacity=".1" />
       <text x="14" y="205" font-size="8.5" font-weight="700" fill="var(--fig-node-a)">排查路径</text>

@@ -13,19 +13,19 @@
       <text x="6" y="12" font-size="9.5" fill="var(--fig-muted)">三条路线按「运维投入 vs 性能与成本」权衡，多数场景 RDS 就够</text>
 
       <rect x="6" y="24" width="328" height="40" rx="5" fill="var(--fig-node-a)" opacity=".14" />
-      <text x="14" y="38" font-size="8.5" font-weight="700" fill="var(--fig-node-a)">① RDS 托管 —— 多数场景首选</text>
-      <text x="14" y="50" font-size="8.5" fill="var(--fig-text)">厂商管高可用、备份、升级；不能登机器，规格与插件有上限</text>
-      <text x="14" y="61" font-size="8.5" fill="var(--fig-node-a)">同规格约为自建 ECS 的 1.5~2 倍，买的是省下来的运维人力</text>
+<text x="14" y="37" font-size="8.5" font-weight="700" fill="var(--fig-node-a)">① RDS 托管 —— 多数场景首选</text>
+<text x="14" y="48" font-size="8.5" fill="var(--fig-text)">厂商管高可用、备份、升级；不能登机器，规格与插件有上限</text>
+<text x="14" y="59" font-size="8.5" fill="var(--fig-node-a)">同规格约为自建 ECS 的 1.5~2 倍，买的是省下来的运维人力</text>
 
       <rect x="6" y="70" width="328" height="40" rx="5" fill="var(--fig-node-b)" opacity=".12" />
-      <text x="14" y="84" font-size="8.5" font-weight="700" fill="var(--fig-node-b)">② ECS 自建 —— 完全可控</text>
-      <text x="14" y="96" font-size="8.5" fill="var(--fig-text)">适合特定版本分支、特殊插件、需要 SUPER 权限的场景</text>
-      <text x="14" y="107" font-size="8.5" fill="var(--fig-node-b)">团队没有 DBA 就别自建，运维负担会压垮人</text>
+<text x="14" y="82" font-size="8.5" font-weight="700" fill="var(--fig-node-b)">② ECS 自建 —— 完全可控</text>
+<text x="14" y="93" font-size="8.5" fill="var(--fig-text)">适合特定版本分支、特殊插件、需要 SUPER 权限的场景</text>
+<text x="14" y="104" font-size="8.5" fill="var(--fig-node-b)">团队没有 DBA 就别自建，运维负担会压垮人</text>
 
       <rect x="6" y="116" width="328" height="40" rx="5" fill="var(--fig-node-c)" opacity=".12" />
-      <text x="14" y="130" font-size="8.5" font-weight="700" fill="var(--fig-node-c)">③ 云原生（PolarDB / TiDB / OB）</text>
-      <text x="14" y="142" font-size="8.5" fill="var(--fig-text)">存算分离、一写多读、水平扩展，能突破单机上限</text>
-      <text x="14" y="153" font-size="8.5" fill="var(--fig-node-c)">成本高、迁移复杂、生态不如 MySQL —— 别为未来提前上</text>
+<text x="14" y="128" font-size="8.5" font-weight="700" fill="var(--fig-node-c)">③ 云原生（PolarDB / TiDB / OB）</text>
+<text x="14" y="139" font-size="8.5" fill="var(--fig-text)">存算分离、一写多读、水平扩展，能突破单机上限</text>
+<text x="14" y="150" font-size="8.5" fill="var(--fig-node-c)">成本高、迁移复杂、生态不如 MySQL —— 别为未来提前上</text>
 
       <text x="6" y="176" font-size="8.5" font-weight="700" fill="var(--fig-text)">四个选型判断（按顺序问）</text>
 

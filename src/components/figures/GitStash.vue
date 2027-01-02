@@ -35,8 +35,8 @@
       <!-- 命令 -->
       <rect x="6" y="162" width="328" height="40" rx="5" fill="var(--fig-node-d)" opacity=".1" />
       <text x="14" y="175" font-size="8.5" font-weight="700" fill="var(--fig-node-d)">常用命令</text>
-      <text x="14" y="188" font-size="8.5" fill="var(--fig-text)">stash/stash list/stash pop/stash apply（保留记录）/ stash -u（含未跟踪）</text>
-      <text x="14" y="200" font-size="8.5" fill="var(--fig-node-c)">pop = apply + drop；只想恢复不想删记录就用 apply</text>
+<text x="14" y="187" font-size="8.5" fill="var(--fig-text)">stash/stash list/stash pop/stash apply（保留记录）/ stash -u（含未跟踪）</text>
+<text x="14" y="197" font-size="8.5" fill="var(--fig-node-c)">pop = apply + drop；只想恢复不想删记录就用 apply</text>
 
       <rect x="6" y="210" width="328" height="24" rx="4" fill="#e5484d" opacity=".1" />
       <text x="14" y="226" font-size="8.5" fill="var(--fig-text)">风险：stash 只在本地 reflog 里，重装/换机就没了</text>

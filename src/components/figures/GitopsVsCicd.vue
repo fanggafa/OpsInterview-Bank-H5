@@ -31,9 +31,9 @@
       <!-- 关键差别 -->
       <rect x="6" y="112" width="328" height="50" rx="5" fill="var(--fig-node-c)" opacity=".1" />
       <text x="14" y="125" font-size="8.5" font-weight="700" fill="var(--fig-node-c)">三个本质差别</text>
-      <text x="14" y="138" font-size="8.5" fill="var(--fig-text)">① 凭据方向：不用把 kubeconfig 塞进 CI（减少泄露面）</text>
-      <text x="14" y="150" font-size="8.5" fill="var(--fig-text)">② 漂移检测：集群自己和对账，手动改动会被覆盖</text>
-      <text x="14" y="162" font-size="8.5" fill="var(--fig-text)">③ 回滚=改 Git：回退一个 commit 即回到该状态</text>
+<text x="14" y="136" font-size="8.5" fill="var(--fig-text)">① 凭据方向：不用把 kubeconfig 塞进 CI（减少泄露面）</text>
+<text x="14" y="146" font-size="8.5" fill="var(--fig-text)">② 漂移检测：集群自己和对账，手动改动会被覆盖</text>
+<text x="14" y="156" font-size="8.5" fill="var(--fig-text)">③ 回滚=改 Git：回退一个 commit 即回到该状态</text>
 
       <rect x="6" y="170" width="328" height="34" rx="4" fill="var(--fig-node-d)" opacity=".1" />
       <text x="14" y="183" font-size="8.5" font-weight="700" fill="var(--fig-node-d)">常见工具</text>

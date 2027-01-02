@@ -14,10 +14,10 @@
 
       <text x="6" y="32" font-size="8.5" font-weight="700" fill="var(--fig-node-a)">先算这笔账：利用率只有 33%</text>
       <rect x="6" y="38" width="328" height="54" rx="5" fill="var(--fig-node-a)" opacity=".1" />
-      <text x="14" y="52" font-size="8.5" fill="var(--fig-text)">8C16G 包月约 800 元/月，24h × 30 天 = 720 小时在线</text>
-      <text x="14" y="65" font-size="8.5" fill="var(--fig-text)">实际使用 8h × 30 = 240 小时 → 利用率 = 240 / 720 = 33%</text>
-      <text x="14" y="78" font-size="8.5" fill="var(--fig-text)">按量约 1.6 元/小时：240 × 1.6 = 384 元/月 → 比包月省 52%</text>
-      <text x="14" y="91" font-size="8.5" fill="var(--fig-node-a)">经验判断：利用率低于 40% 时，按量通常比包月便宜</text>
+<text x="14" y="51" font-size="8.5" fill="var(--fig-text)">8C16G 包月约 800 元/月，24h × 30 天 = 720 小时在线</text>
+<text x="14" y="63" font-size="8.5" fill="var(--fig-text)">实际使用 8h × 30 = 240 小时 → 利用率 = 240 / 720 = 33%</text>
+<text x="14" y="75" font-size="8.5" fill="var(--fig-text)">按量约 1.6 元/小时：240 × 1.6 = 384 元/月 → 比包月省 52%</text>
+<text x="14" y="87" font-size="8.5" fill="var(--fig-node-a)">经验判断：利用率低于 40% 时，按量通常比包月便宜</text>
 
       <text x="6" y="120" font-size="8.5" font-weight="700" fill="var(--fig-node-b)">三个递进的方案</text>
       <rect x="6" y="126" width="328" height="66" rx="5" fill="var(--fig-node-b)" opacity=".1" />

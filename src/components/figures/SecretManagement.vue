@@ -37,7 +37,7 @@
       <rect x="6" y="222" width="328" height="20" rx="4" fill="#e5484d" opacity=".1" />
       <text x="14" y="236" font-size="8.5" fill="var(--fig-text)">反模式：把密钥和备份放一起 —— 备份被拿走时密钥一起泄露</text>
 
-      <text x="6" y="248" font-size="8.5" fill="var(--fig-muted)">起步建议：先消灭硬编码（密钥扫描钩子），再逐步迁到密钥平台</text>
+<text x="6" y="252" font-size="8.5" fill="var(--fig-muted)">起步建议：先消灭硬编码（密钥扫描钩子），再逐步迁到密钥平台</text>
     </svg>
     <figcaption>四种做法安全度递增：硬编码最危、环境变量会落 inspect、加密配置轮换弱、密钥平台可轮换可审计且支持短期凭证</figcaption>
   </figure>

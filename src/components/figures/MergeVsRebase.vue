@@ -37,7 +37,7 @@
       <text x="14" y="220" font-size="8.5" fill="var(--fig-node-c)">无论哪种：合并前跑 CI，冲突要在本地解决而不是在远端</text>
 
       <rect x="6" y="236" width="328" height="20" rx="4" fill="var(--fig-node-d)" opacity=".12" />
-      <text x="14" y="250" font-size="8.5" fill="var(--fig-node-d)">本仓库实践：每个改动一个短分支 → PR → 合并（squash 或 merge 由保护规则定）</text>
+<text x="14" y="250" font-size="8.5" fill="var(--fig-node-d)">本仓库：每个改动一个短分支 → PR → 合并（squash 或 merge 由保护规则定）</text>
     </svg>
     <figcaption>merge 保留分叉与真实协作史，rebase 让历史变干净但改写了提交；共享分支上禁止 rebase</figcaption>
   </figure>

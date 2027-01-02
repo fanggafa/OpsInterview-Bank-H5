@@ -32,9 +32,9 @@
       <!-- 排查要点 -->
       <rect x="6" y="160" width="328" height="50" rx="5" fill="#e5484d" opacity=".1" />
       <text x="14" y="173" font-size="8.5" font-weight="700" fill="#e5484d">最常见的四个坑</text>
-      <text x="14" y="186" font-size="8.5" fill="var(--fig-text)">① job 名重复被覆盖　② rules 全不匹配 → job 不跑（没报错，很隐蔽）</text>
-      <text x="14" y="198" font-size="8.5" fill="var(--fig-text)">③ artifacts 没传 → 下一阶段找不到产物　④ cache 与 artifacts 混用（用途不同）</text>
-      <text x="14" y="210" font-size="8.5" fill="var(--fig-node-c)">最隐蔽的是 ②：流水线「成功」但某一步根本没执行</text>
+<text x="14" y="183" font-size="8.5" fill="var(--fig-text)">① job 名重复被覆盖　② rules 全不匹配 → job 不跑（没报错，很隐蔽）</text>
+<text x="14" y="194" font-size="8.5" fill="var(--fig-text)">③ artifacts 没传 → 下一阶段找不到产物　④ cache 与 artifacts 混用（用途不同）</text>
+<text x="14" y="205" font-size="8.5" fill="var(--fig-node-c)">最隐蔽的是 ②：流水线「成功」但某一步根本没执行</text>
 
       <rect x="6" y="218" width="328" height="16" rx="3" fill="var(--fig-node-a)" opacity=".1" />
       <text x="14" y="230" font-size="8.5" fill="var(--fig-text)">调试：CI Lint（项目内的 CI/CD → Editor）能静态校验并看合并后的配置</text>

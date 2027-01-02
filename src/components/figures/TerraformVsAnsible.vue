@@ -31,8 +31,8 @@
       <!-- 组合 -->
       <rect x="6" y="114" width="328" height="40" rx="5" fill="var(--fig-node-c)" opacity=".1" />
       <text x="14" y="127" font-size="8.5" font-weight="700" fill="var(--fig-node-c)">典型组合：Terraform 开资源 → Ansible 配机器</text>
-      <text x="14" y="140" font-size="8.5" fill="var(--fig-text)">Terraform 创建 VM/网络/安全组 → Ansible 装软件、下发配置、启服务</text>
-      <text x="14" y="151" font-size="8.5" fill="var(--fig-node-c)">容器时代：镜像构建（Dockerfile）+ K8s 编排，两者更多用于基础设施层</text>
+<text x="14" y="138" font-size="8.5" fill="var(--fig-text)">Terraform 创建 VM/网络/安全组 → Ansible 装软件、下发配置、启服务</text>
+<text x="14" y="149" font-size="8.5" fill="var(--fig-node-c)">容器时代：镜像构建（Dockerfile）+ K8s 编排，两者更多用于基础设施层</text>
 
       <!-- 选择 -->
       <rect x="6" y="162" width="328" height="46" rx="5" fill="var(--fig-node-d)" opacity=".1" />

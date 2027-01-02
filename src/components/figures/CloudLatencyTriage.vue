@@ -36,7 +36,7 @@
       <rect x="6" y="216" width="328" height="20" rx="4" fill="var(--fig-node-a)" opacity=".1" />
       <text x="14" y="230" font-size="8.5" fill="var(--fig-text)">辅助：mtr 看丢包、ss -i 看 RTT/重传、云监控看带宽与包量</text>
 
-      <text x="6" y="244" font-size="8.5" fill="var(--fig-muted)">注意：云上「延迟」常是「丢包引发重传」造成，看重传率比看平均延迟更有效</text>
+<text x="6" y="246" font-size="8.5" fill="var(--fig-muted)">注意：云上「延迟」常是「丢包引发重传」造成，看重传率比看平均延迟更有效</text>
     </svg>
     <figcaption>把耗时拆成 DNS/建连/TTFB/传输四段，再用「同机房 vs 跨机房」两端对照，判断是网络还是代码</figcaption>
   </figure>

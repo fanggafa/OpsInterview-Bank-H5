@@ -37,7 +37,7 @@
       <rect x="6" y="226" width="328" height="24" rx="4" fill="#e5484d" opacity=".1" />
       <text x="14" y="242" font-size="8.5" fill="var(--fig-text)">最常见破坏者：CI/CD 的部署凭据同时拥有「发布」和「删库」权限</text>
 
-      <text x="6" y="256" font-size="8.5" fill="var(--fig-muted)">验证手段：定期扫 authorized_keys、sudoers、云 IAM，找出超出所需的授权</text>
+<text x="6" y="260" font-size="8.5" fill="var(--fig-muted)">验证手段：定期扫 authorized_keys、sudoers、云 IAM，找出超出所需的授权</text>
     </svg>
     <figcaption>最小权限分四层：账号分层、按角色授权、JIT 临时提权、服务账户隔离；容器还要非 root + 限能力</figcaption>
   </figure>

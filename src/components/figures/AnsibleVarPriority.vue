@@ -32,9 +32,9 @@
 
       <!-- 排查 -->
       <rect x="6" y="182" width="328" height="40" rx="5" fill="var(--fig-node-a)" opacity=".1" />
-      <text x="14" y="195" font-size="8.5" font-weight="700" fill="var(--fig-node-a)">怎么确认变量最终值</text>
-      <text x="14" y="208" font-size="8.5" fill="var(--fig-text)">ansible -m debug -a \"var=变量名\" 或 play 里 debug: var=…</text>
-      <text x="14" y="220" font-size="8.5" fill="var(--fig-node-c)">-vvv 能看到变量来源与覆盖过程</text>
+      <text x="14" y="194" font-size="8.5" font-weight="700" fill="var(--fig-node-a)">怎么确认变量最终值</text>
+      <text x="14" y="205" font-size="8.5" fill="var(--fig-text)">ansible -m debug -a \"var=变量名\" 或 play 里 debug: var=…</text>
+      <text x="14" y="216" font-size="8.5" fill="var(--fig-node-c)">-vvv 能看到变量来源与覆盖过程</text>
 
       <!-- 原则 -->
       <rect x="6" y="230" width="328" height="20" rx="4" fill="var(--fig-node-c)" opacity=".12" />

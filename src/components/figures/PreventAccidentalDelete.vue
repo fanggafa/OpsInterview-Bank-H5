@@ -37,7 +37,7 @@
       <rect x="6" y="214" width="328" height="18" rx="3" fill="var(--fig-node-a)" opacity=".1" />
       <text x="14" y="227" font-size="8.5" fill="var(--fig-text)">另一类风险：命令行 rm -rf / 通配符误伤 —— 脚本里先 echo 再执行</text>
 
-      <text x="6" y="240" font-size="8.5" fill="var(--fig-muted)">注意：备份与资源同账号同权限时，误删账号会一起丢 —— 要跨账号/异地</text>
+<text x="6" y="243" font-size="8.5" fill="var(--fig-muted)">注意：备份与资源同账号同权限时，误删账号会一起丢 —— 要跨账号/异地</text>
     </svg>
     <figcaption>四层防护：最小权限与职责分离、删除保护开关、回收站与备份、变更流程二次确认；最实用是删除保护 + 回收站</figcaption>
   </figure>

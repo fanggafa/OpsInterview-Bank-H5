@@ -23,9 +23,9 @@
 
       <rect x="6" y="114" width="328" height="52" rx="5" fill="var(--fig-node-b)" opacity=".1" />
       <text x="14" y="127" font-size="8.5" font-weight="700" fill="var(--fig-node-b)">运维侧的四道降损措施</text>
-      <text x="14" y="140" font-size="8.5" fill="var(--fig-text)">① 最小权限：应用账号只给必需库表的 CRUD，禁止 DROP/GRANT/FILE</text>
-      <text x="14" y="152" font-size="8.5" fill="var(--fig-text)">② 读写分离/只读账号：查询走只读实例，限制写破坏面</text>
-      <text x="14" y="164" font-size="8.5" fill="var(--fig-node-c)">③ WAF 规则拦截常见注入特征 ④ 审计与告警（异常 SQL、异常导出）</text>
+<text x="14" y="139" font-size="8.5" fill="var(--fig-text)">① 最小权限：应用账号只给必需库表的 CRUD，禁止 DROP/GRANT/FILE</text>
+<text x="14" y="150" font-size="8.5" fill="var(--fig-text)">② 读写分离/只读账号：查询走只读实例，限制写破坏面</text>
+<text x="14" y="160" font-size="8.5" fill="var(--fig-node-c)">③ WAF 规则拦截常见注入特征 ④ 审计与告警（异常 SQL、异常导出）</text>
 
       <rect x="6" y="170" width="328" height="30" rx="4" fill="var(--fig-node-c)" opacity=".1" />
       <text x="14" y="183" font-size="8.5" font-weight="700" fill="var(--fig-node-c)">再加两条纵深</text>

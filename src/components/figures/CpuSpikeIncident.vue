@@ -37,7 +37,7 @@
       <text x="14" y="205" font-size="8.5" font-weight="700" fill="var(--fig-node-a)">定位陌生进程的三条命令</text>
       <text x="14" y="217" font-size="8.5" fill="var(--fig-text)">top -Hp 找线程 → ps 看进程路径与启动人 → lsof/ss 看它连了谁</text>
 
-      <text x="6" y="230" font-size="8.5" fill="var(--fig-muted)">两个致命错误：直接 reboot（丢内存证据）；直接 kill（丢现场且可能被拉起）</text>
+<text x="6" y="233" font-size="8.5" fill="var(--fig-muted)">两个致命错误：直接 reboot（丢内存证据）；直接 kill（丢现场且可能被拉起）</text>
     </svg>
     <figcaption>五步：隔离止损、取证（重启即丢）、查持久化与入口、清除并轮换凭据、复盘加固；忌直接 reboot 或 kill</figcaption>
   </figure>

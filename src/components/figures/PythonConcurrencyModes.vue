@@ -27,15 +27,15 @@
       <!-- 错误 -->
       <rect x="6" y="138" width="328" height="52" rx="5" fill="#e5484d" opacity=".12" />
       <text x="14" y="151" font-size="8.5" font-weight="700" fill="#e5484d">四个最常见的错</text>
-      <text x="14" y="164" font-size="8.5" fill="var(--fig-text)">① 多线程做 CPU 计算 → 抢 GIL，比单线程还慢</text>
-      <text x="14" y="176" font-size="8.5" fill="var(--fig-text)">② 协程里调同步库（requests/time.sleep）→ 阻塞整个事件循环</text>
-      <text x="14" y="188" font-size="8.5" fill="var(--fig-text)">③ 线程开太多（~8MB 栈/线程）④ 多进程共享大对象 → 每进程一份</text>
+<text x="14" y="162" font-size="8.5" fill="var(--fig-text)">① 多线程做 CPU 计算 → 抢 GIL，比单线程还慢</text>
+<text x="14" y="172" font-size="8.5" fill="var(--fig-text)">② 协程里调同步库（requests/time.sleep）→ 阻塞整个事件循环</text>
+<text x="14" y="182" font-size="8.5" fill="var(--fig-text)">③ 线程开太多（~8MB 栈/线程）④ 多进程共享大对象 → 每进程一份</text>
 
       <rect x="6" y="198" width="328" height="28" rx="4" fill="var(--fig-node-d)" opacity=".1" />
       <text x="14" y="211" font-size="8.5" font-weight="700" fill="var(--fig-node-d)">混合场景的标准做法</text>
-      <text x="14" y="223" font-size="8.5" fill="var(--fig-text)">协程里做 CPU 密集 → loop.run_in_executor 丢给进程池</text>
+<text x="14" y="221" font-size="8.5" fill="var(--fig-text)">协程里做 CPU 密集 → loop.run_in_executor 丢给进程池</text>
 
-      <text x="6" y="232" font-size="8.5" fill="var(--fig-muted)">口诀：CPU 密集 → 进程；I/O 密集 → 线程或协程</text>
+<text x="6" y="236" font-size="8.5" fill="var(--fig-muted)">口诀：CPU 密集 → 进程；I/O 密集 → 线程或协程</text>
     </svg>
     <figcaption>线程适 I/O、进程适 CPU、协程适高并发；最常错在协程里调同步库</figcaption>
   </figure>

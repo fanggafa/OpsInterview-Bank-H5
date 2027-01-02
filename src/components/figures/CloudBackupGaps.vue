@@ -29,9 +29,9 @@
       <text x="6" y="166" font-size="8.5" font-weight="700" fill="var(--fig-text)">必须自己补的五件事</text>
 
       <rect x="6" y="172" width="328" height="40" rx="5" fill="var(--fig-node-c)" opacity=".1" />
-      <text x="14" y="186" font-size="8.5" fill="var(--fig-text)">① 跨区域备份 ② 每季度真恢复演练 ③ 多时间点保留</text>
-      <text x="14" y="198" font-size="8.5" fill="var(--fig-text)">④ 逻辑备份兜底单表恢复 ⑤ 备份时间超期就告警</text>
-      <text x="14" y="210" font-size="8.5" fill="var(--fig-node-c)">少一件，备份就只是「文件在」，不是「能恢复」</text>
+<text x="14" y="185" font-size="8.5" fill="var(--fig-text)">① 跨区域备份 ② 每季度真恢复演练 ③ 多时间点保留</text>
+<text x="14" y="196" font-size="8.5" fill="var(--fig-text)">④ 逻辑备份兜底单表恢复 ⑤ 备份时间超期就告警</text>
+<text x="14" y="206" font-size="8.5" fill="var(--fig-node-c)">少一件，备份就只是「文件在」，不是「能恢复」</text>
 
       <text x="6" y="232" font-size="8.5" font-weight="700" fill="var(--fig-text)">3-2-1 原则在云上</text>
 

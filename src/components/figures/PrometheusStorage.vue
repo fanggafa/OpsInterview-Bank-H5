@@ -30,13 +30,13 @@
 
       <rect x="6" y="160" width="328" height="46" rx="5" fill="#e5484d" opacity=".1" />
       <text x="14" y="173" font-size="8.5" font-weight="700" fill="#e5484d">由此带来的限制</text>
-      <text x="14" y="186" font-size="8.5" fill="var(--fig-text)">① 不适合长期高精度保留（要降采样或远程写）② 不支持任意打点（无法补写历史）</text>
+<text x="14" y="186" font-size="8.5" fill="var(--fig-text)">① 不适合长期高精度保留（降采样或远程写）② 不支持任意打点（无法补写历史）</text>
       <text x="14" y="198" font-size="8.5" fill="var(--fig-text)">③ 单实例规模受内存与磁盘限制（见扩展方案）</text>
 
       <rect x="6" y="210" width="328" height="24" rx="4" fill="var(--fig-node-a)" opacity=".1" />
       <text x="14" y="226" font-size="8.5" fill="var(--fig-text)">推论：指标是「统计视角」，不是「事件日志」——明细请放日志/追踪</text>
 
-      <text x="6" y="242" font-size="8.5" fill="var(--fig-muted)">容量估算：序列数 × (86400/15) × 保留天数 × 2 字节 ≈ 日增存储</text>
+<text x="6" y="245" font-size="8.5" fill="var(--fig-muted)">容量估算：序列数 × (86400/15) × 保留天数 × 2 字节 ≈ 日增存储</text>
     </svg>
     <figcaption>Prometheus 按固定间隔采样、2 小时切成只读 block、XOR 压缩高效；但不适合长期高精度，也不支持补写历史</figcaption>
   </figure>

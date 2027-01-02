@@ -42,7 +42,7 @@
       <text x="14" y="225" font-size="8.5" font-weight="700" fill="#e5484d">常见误判</text>
       <text x="14" y="237" font-size="8.5" fill="var(--fig-text)">「有 Ansible 就不用配置中心」——业务开关改一次要跑一遍 playbook</text>
 
-      <text x="6" y="250" font-size="8.5" fill="var(--fig-muted)">判断标准：这份配置需要「运行时不重启就生效」吗？需要就归配置中心</text>
+<text x="6" y="252" font-size="8.5" fill="var(--fig-muted)">判断标准：这份配置需要「运行时不重启就生效」吗？需要就归配置中心</text>
     </svg>
     <figcaption>Ansible 推送式、执行完即结束，靠幂等收敛；配置中心拉取式、可实时生效，有版本与灰度。生产两者组合使用</figcaption>
   </figure>

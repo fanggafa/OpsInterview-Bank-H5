@@ -34,7 +34,7 @@
       <text x="14" y="211" font-size="8.5" font-weight="700" fill="var(--fig-node-a)">最快的定位方式</text>
       <text x="14" y="223" font-size="8.5" fill="var(--fig-text)">ansible -i 主机 -m ping -vvv：-vvv 会打印实际执行的 SSH 命令与错误</text>
 
-      <text x="6" y="236" font-size="8.5" fill="var(--fig-muted)">常见解法：装 python3 或用 raw 模块引导、ansible_python_interpreter 指定路径</text>
+<text x="6" y="239" font-size="8.5" fill="var(--fig-muted)">常见解法：装 python3 或用 raw 模块引导、ansible_python_interpreter 指定路径</text>
     </svg>
     <figcaption>UNREACHABLE 是连接或解释器层问题，区别于任务 FAILED；用 -vvv 看</figcaption>
   </figure>
