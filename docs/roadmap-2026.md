@@ -979,6 +979,33 @@ SQL Server 1 + AIOps 与智能运维 4 = **48 张**，全部为 7.5 / 8px（无 
 的分类里（容器与K8s、存储与备份、虚拟化、监控告警、云与高可用、综合场景题 等），之前按「整个分类
 无 7px」筛批时被一并跳过；下一批起按「单张图是否含 7px」逐张筛，不再按分类。
 
+#### 2027-01-02 存量图字号抬升 · 第 5 批 48 张（逐张筛选，仍不含 7px）
+
+从剩余 113 张不含 7px 的图里，选 4 个分类共 **48 张**：
+存储与备份 12 + 虚拟化 11 + 监控告警 11 + 云与高可用 14（全部为 7.5 / 8px）。
+机械替换 7.5 / 8 → 8.5px **554 处**。
+
+| 项 | 数值 |
+|---|---:|
+| 本批图数 | 48 |
+| 机械替换 | 554 处 |
+| 静态守卫 `check:figures` 报溢出 | 5 张 / 5 处（CephComponents、KvmVsXenVmware、LiveMigrationPhases、ObservabilityPillars、K8sMetricsSources） |
+| 渲染审计补出压框 / 半压 | +1 张（VirtualizationPlan） |
+| 手工收尾 | 6 张 |
+| 改后渲染审计（4 个分类共 67 张 · 1068 段文字） | 五类问题全 0，本批 48 张最低字号 8.5px |
+
+手工收尾的 6 张（只改字号、拆行与措辞压缩，技术点与语义保留）：
+
+- `CephComponents`：末行拆两行（`ceph -s` / `ceph osd tree` 一条，`ceph health detail` 一条），viewBox 250 → 262。
+- `KvmVsXenVmware`：末行「排查提示：…先看宿主 …、CPU steal、以及是否超分过度」→
+  「排查：…先看宿主 …、CPU steal、是否超分过度」，去掉「提示」「以及」。
+- `LiveMigrationPhases`：③ 行「又改了内存 → 只拷变化的部分」→「又改内存→只拷变化部分」。
+- `ObservabilityPillars`：「指标发现异常」→「指标异常」、「追踪定位环节」→「追踪定位」。
+- `VirtualizationPlan`：① 行「内存容量、网卡与 RAID 卡」→「内存、网卡与 RAID 卡」（省 6px 压进卡片）。
+- `K8sMetricsSources`：告警组合行「容器内存接近 limit」→「容器内存近 limit」。
+
+**剩余 219 张** = 含 7px 的 154 张 + 不含 7px 的 65 张（容器与K8s 30、综合场景题 35）。
+
 ---
 
 ## 九、这份文档怎么用

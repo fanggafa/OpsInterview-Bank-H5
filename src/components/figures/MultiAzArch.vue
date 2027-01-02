@@ -36,9 +36,9 @@
       <text x="89" y="122" text-anchor="middle" font-size="8.5" fill="#fff" font-weight="600">DB 主（可写）</text>
 
       <rect x="26" y="134" width="126" height="18" rx="4" fill="var(--fig-card)" stroke="var(--fig-node-d)" stroke-width="1.1" stroke-dasharray="3 2" />
-      <text x="89" y="146" text-anchor="middle" font-size="8" fill="var(--fig-node-d)">云盘 PV（AZ 级资源）</text>
+      <text x="89" y="146" text-anchor="middle" font-size="8.5" fill="var(--fig-node-d)">云盘 PV（AZ 级资源）</text>
 
-      <text x="26" y="166" font-size="7.5" fill="var(--fig-muted)">该 AZ 整体失联时不可用</text>
+      <text x="26" y="166" font-size="8.5" fill="var(--fig-muted)">该 AZ 整体失联时不可用</text>
 
       <!-- AZ2 -->
       <rect x="178" y="62" width="146" height="112" rx="8" fill="var(--fig-node-c)" opacity=".07" />
@@ -49,12 +49,12 @@
       <text x="251" y="98" text-anchor="middle" font-size="8.5" fill="var(--fig-text)">应用实例（承接全量）</text>
 
       <rect x="188" y="110" width="126" height="18" rx="4" fill="var(--fig-card)" stroke="var(--fig-node-c)" stroke-width="1.1" stroke-dasharray="3 2" />
-      <text x="251" y="122" text-anchor="middle" font-size="8" fill="var(--fig-node-c)">DB 备（同步，不可读）</text>
+      <text x="251" y="122" text-anchor="middle" font-size="8.5" fill="var(--fig-node-c)">DB 备（同步，不可读）</text>
 
       <rect x="188" y="134" width="126" height="18" rx="4" fill="var(--fig-card)" stroke="var(--fig-node-d)" stroke-width="1.1" stroke-dasharray="3 2" />
-      <text x="251" y="146" text-anchor="middle" font-size="8" fill="var(--fig-node-d)">云盘 PV（另一 AZ）</text>
+      <text x="251" y="146" text-anchor="middle" font-size="8.5" fill="var(--fig-node-d)">云盘 PV（另一 AZ）</text>
 
-      <text x="188" y="166" font-size="7.5" fill="var(--fig-muted)">容量要能承接 2 倍流量</text>
+      <text x="188" y="166" font-size="8.5" fill="var(--fig-muted)">容量要能承接 2 倍流量</text>
 
       <!-- 关键提醒 -->
       <text x="6" y="192" font-size="9.5" font-weight="700" fill="var(--fig-node-d)">最常见的「伪双活」——任一单 AZ 组件都会让整体变单 AZ</text>
