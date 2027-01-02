@@ -1171,6 +1171,48 @@ Nginx 5 + LVS/HAProxy 2 + CI/CD 2 + Git/GitLab 3 + 日志与ELK 2 + 自动化与
 存量基线更新：`tight` 158 → **135 张**（本批清掉 23 张），`legacyFont` 84 → **51 张**（本批 33 张全部移出）。
 剩余 51 张全部集中在「容器与K8s 23 + 综合场景题 28」，均含 7px。
 
+#### 2027-01-02 存量图字号抬升 · 第 10 批 23 张（容器与K8s 收尾）
+
+范围：容器与K8s **23 张**，全部含 7px。机械替换 `7 / 7.5 / 8 → 8.5px` **284 处**
+（7px 41 / 7.5px 206 / 8px 37）。
+
+| 项 | 数值 |
+|---|---:|
+| 本批图数 | 23 |
+| 机械替换 | 284 处（7px 41 / 7.5px 206 / 8px 37） |
+| 静态守卫 `check:figures` 报溢出 | 5 张 / 6 处（CronjobVsJob×2、DaemonsetTraits、K8sInstallSteps、KubeadmVsBinary、NetworkPolicyMechanism） |
+| 渲染审计补出压框 / 半压 | +1 张（PodCreateFlow） |
+| 严格判据命中（卡片留白 23 / 净空 10，去重） | 并集 21 张 |
+| 手工收尾 | **21 张**（6 张旧判据 + 15 张仅严格判据） |
+| 改后渲染审计（容器与K8s 共 55 张 · 838 段文字） | 旧五类全 0；严格三项本批 0 命中；本批最低字号 8.5px |
+
+手工收尾的 21 张（只改字号、留白、换行与必要措辞压缩，技术点与语义保留）：
+
+- `AffinityTypes`：硬约束卡末行 148 → 146。
+- `AutoRecoveryLayers`：关键澄清卡末行 226 → 224。
+- `CanaryMethods`：必须配套卡末行 208 → 206；末行脚注 238 → 241（不再贴上「两版共享 DB schema」条）。
+- `CronjobVsJob`：四个坑卡 52 → 62 高，④ 拆两行（146 对象堆积 / 156「设 historyLimit 与 ttlSecondsAfterFinished 即可清理」）；并发策略卡 34 → 44 高，Forbid/Allow 与 Replace 拆两行（193/204）；实践条与末行整体下移，viewBox 240 → 262。
+- `DaemonsetTraits`：「网络插件（calico-node）」→「CNI（calico-node）」；末行 234 → 237。
+- `DeploymentYaml`：四个易错点三行 190/202/214 → 189/199/210。
+- `DockerImageOptimize`：三处卡片末行 58 → 56、104 → 102、162 → 160。
+- `DockerLayers`：正确顺序卡内两行 188/199 → 186/196。
+- `FiveXxTriage`：第二步卡末行 121 → 120；第三步卡末行 180 → 178。
+- `FlannelModes`：VXLAN / host-gw / 怎么选三处末行 58 → 56、104 → 102、188 → 186；末行脚注 234 → 237。
+- `FlannelVsCalico`：左右两卡末两行 94/104 → 92/102。
+- `HpaMechanism`：最关键前提卡两行 107/118 → 106/116；五个常见问题卡末行 176 → 174。
+- `K8sComponentHa`：三类卡末行 60 → 58、108 → 106、168 → 166。
+- `K8sInstallSteps`：前置准备卡两行 61/71 → 60/70；装组件卡两行 121/131 → 120/130；③ 行「装 CNI 插件」→「装 CNI」。
+- `K8sRollingUpdate`：「终止中」虚线框宽 30 → 32、文字 x 21 → 22（左侧留白 1.3 → 2.3）。
+- `KubeadmVsBinary`：左右两卡末行 94 → 92；「journalctl -u kube-apiserver」→「journalctl -u 同名服务」。
+- `NetworkPolicyMechanism`：白名单语义卡末行 138 → 136；末行「flannel 就是如此」→「flannel 即如此」。
+- `NodeMaintenanceFlow`：正确流程卡末行 184 → 182。
+- `PodCreateFlow`：卡点对照拆两行（225 Pending 卡在 ④ / 236 ContainerCreating 卡在 ⑤），viewBox 256 不变；末行 248 → 252（不再贴上对照条）。
+- `PodDeleteFlow`：末行 246 → 250（不再贴上「卡在 Terminating」卡）。
+- `PodTypes`：静态 / 自主式 / 动态 / 关键对比四卡内行距收紧到 10px（66/56、110/120、164/174、209/220）。
+
+存量基线更新：`tight` 135 → **116 张**（本批清掉 19 张），`legacyFont` 51 → **28 张**（本批 23 张全部移出）。
+剩余 28 张全部集中在「综合场景题」，均含 7px。
+
 ---
 
 ## 九、这份文档怎么用
