@@ -33,7 +33,7 @@
       <!-- 中间传递 -->
       <path d="M126 91 L188 91" stroke="var(--fig-node-a)" stroke-width="1.8" marker-end="url(#arrRepl)" />
       <text x="157" y="84" text-anchor="middle" font-size="8.5" fill="var(--fig-node-a)" font-weight="600">网络传输</text>
-      <text x="157" y="104" text-anchor="middle" font-size="8" fill="var(--fig-muted)">半同步在此确认</text>
+      <text x="157" y="104" text-anchor="middle" font-size="8.5" fill="var(--fig-muted)">半同步在此确认</text>
 
       <!-- 从库 -->
       <rect x="192" y="20" width="142" height="86" rx="8" fill="var(--fig-node-c)" opacity=".08" />
@@ -46,7 +46,7 @@
       <path d="M262 54 L280 54" stroke="var(--fig-node-c)" stroke-width="1.6" marker-end="url(#arrRepl2)" />
 
       <rect x="284" y="44" width="42" height="20" rx="4" fill="var(--fig-card)" stroke="var(--fig-node-c)" stroke-width="1.2" />
-      <text x="305" y="57" text-anchor="middle" font-size="7.5" fill="var(--fig-node-c)" font-weight="600">relay log</text>
+      <text x="305" y="57" text-anchor="middle" font-size="8.5" fill="var(--fig-node-c)" font-weight="600">relay log</text>
 
       <rect x="202" y="72" width="58" height="18" rx="4" fill="var(--fig-chip-b)" />
       <text x="231" y="84" text-anchor="middle" font-size="8.5" fill="#fff" font-weight="600">SQL 线程</text>

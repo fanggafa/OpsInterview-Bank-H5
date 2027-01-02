@@ -918,6 +918,37 @@ PostgreSQL 3 + 国产数据库 3 = 53 张**（全部是 7.5 / 8px，无 7px，�
 
 **剩余 364 张**（其中含 7px 的 154 张）继续按分类分批，流程同上。
 
+#### 2027-01-02 存量图字号抬升 · 第 3 批 49 张（7 个分类，仍不含 7px）
+
+范围：Nginx 6 + LVS/HAProxy 8 + Tomcat/JVM 7 + MySQL 7 + Redis 7 + MongoDB 6 +
+消息队列 8 = **49 张**，全部为 7.5 / 8px（无 7px）。机械替换 7.5 / 8 → 8.5px **587 处**。
+
+| 项 | 数值 |
+|---|---:|
+| 本批图数 | 49 |
+| 机械替换 | 587 处 |
+| 静态守卫 `check:figures` 报溢出 | 5 张 / 5 处 |
+| 渲染审计补出压框 / 半压 | +7 张（JvmMemoryAreas、KafkaIsrMechanism、LeftmostPrefix、MqDelivery、Nginx502504、NginxAccessLog、ProxySelectionTree） |
+| 手工收尾 | 12 张 |
+| 改后渲染审计（7 个分类共 90 张 · 1611 段文字） | 五类问题全 0，本批 49 张最低字号 8.5px |
+
+手工收尾的 12 张（只改字号、空格/措辞压缩与必要的高度/拆行，技术点与语义保留）：
+
+- `JvmMemoryAreas`：「堆放不下/泄漏」「容器常见」压进左列卡片。
+- `KafkaIsrMechanism`：ISR 高亮条 216 → 250 宽。
+- `LeftmostPrefix`：三个 WHERE 样例分隔符收紧（`?·WHERE`）、「全用上」。
+- `MongoReplSetSetup`：末行「导致启动失败」去「导致」、「被当数据节点」→「当数据节点」。
+- `MqDelivery`：「丢：acks=0 发出即忘」去「时」压进生产者卡片。
+- `MysqlIsolationLevels`：当前读 `FOR UPDATE/UPDATE/DELETE` 去斜杠两侧空格。
+- `Nginx502504`：「④ upstream 地址/协议错（http(s)）」压进 502 卡片。
+- `NginxAccessLog`：`$upstream_response_time` 行改为「区分网络慢/后端慢」。
+- `NginxVsApacheModel`：`.htaccess 不生效（手写进 location）、rewrite 语法不同、mod_php 改 php-fpm`。
+- `PartialUsersFail`：「某台漏规则」。
+- `ProxySelectionTree`：首行全角空格去掉（`双机｜中大`）。
+- `TomcatRequestFlow`：末行拆两行（404 一条、慢请求一条），viewBox 276 → 290。
+
+**剩余 315 张**（其中含 7px 的 154 张）继续按分类分批，流程同上。
+
 ---
 
 ## 九、这份文档怎么用

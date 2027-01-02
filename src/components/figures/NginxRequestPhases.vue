@@ -15,30 +15,30 @@
       <text x="6" y="32" font-size="8.5" font-weight="700" fill="var(--fig-text)">请求怎么进来</text>
 
       <rect x="6" y="38" width="328" height="24" rx="4" fill="var(--fig-node-a)" opacity=".12" />
-      <text x="14" y="53" font-size="7.5" fill="var(--fig-text)">① master 早已 bind/listen，worker 用 epoll 收到可读事件</text>
+      <text x="14" y="53" font-size="8.5" fill="var(--fig-text)">① master 早已 bind/listen，worker 用 epoll 收到可读事件</text>
 
       <rect x="6" y="68" width="328" height="24" rx="4" fill="var(--fig-node-a)" opacity=".12" />
-      <text x="14" y="83" font-size="7.5" fill="var(--fig-text)">② 读并解析请求行 / 头 / 体，按 Host + 端口匹配 server 块</text>
+      <text x="14" y="83" font-size="8.5" fill="var(--fig-text)">② 读并解析请求行 / 头 / 体，按 Host + 端口匹配 server 块</text>
 
       <rect x="6" y="98" width="328" height="24" rx="4" fill="var(--fig-node-b)" opacity=".12" />
-      <text x="14" y="113" font-size="7.5" fill="var(--fig-text)">③ 按 URI 匹配 location（最长前缀 / 正则 / 精确）</text>
+      <text x="14" y="113" font-size="8.5" fill="var(--fig-text)">③ 按 URI 匹配 location（最长前缀 / 正则 / 精确）</text>
 
       <text x="6" y="142" font-size="8.5" font-weight="700" fill="var(--fig-node-c)">关键：按 phase 顺序处理（共 11 个，这里列主要的）</text>
 
       <rect x="6" y="148" width="328" height="24" rx="4" fill="var(--fig-node-c)" opacity=".1" />
-      <text x="14" y="163" font-size="7.5" fill="var(--fig-text)">POST_READ 读完头（realip 取真实 IP）→ SERVER_REWRITE</text>
+      <text x="14" y="163" font-size="8.5" fill="var(--fig-text)">POST_READ 读完头（realip 取真实 IP）→ SERVER_REWRITE</text>
 
       <rect x="6" y="178" width="328" height="24" rx="4" fill="var(--fig-node-b)" opacity=".12" />
-      <text x="14" y="193" font-size="7.5" fill="var(--fig-node-b)">FIND_CONFIG 选 location → REWRITE 改写 URI</text>
+      <text x="14" y="193" font-size="8.5" fill="var(--fig-node-b)">FIND_CONFIG 选 location → REWRITE 改写 URI</text>
 
       <rect x="6" y="208" width="328" height="24" rx="4" fill="var(--fig-node-a)" opacity=".14" />
-      <text x="14" y="223" font-size="7.5" fill="var(--fig-node-a)">ACCESS 访问控制（allow/deny、auth）→ CONTENT 生成内容</text>
+      <text x="14" y="223" font-size="8.5" fill="var(--fig-node-a)">ACCESS 访问控制（allow/deny、auth）→ CONTENT 生成内容</text>
 
       <rect x="6" y="238" width="328" height="24" rx="4" fill="var(--fig-node-c)" opacity=".1" />
-      <text x="14" y="253" font-size="7.5" fill="var(--fig-text)">LOG 记录日志；CONTENT 里要么 proxy_pass，要么读静态文件</text>
+      <text x="14" y="253" font-size="8.5" fill="var(--fig-text)">LOG 记录日志；CONTENT 里要么 proxy_pass，要么读静态文件</text>
 
       <text x="6" y="278" font-size="8.5" font-weight="700" fill="#e5484d">为什么 deny 能拦住 proxy_pass</text>
-      <text x="6" y="292" font-size="7.5" fill="var(--fig-text)">因为 ACCESS 在 CONTENT 之前 —— 顺序就是答案</text>
+      <text x="6" y="292" font-size="8.5" fill="var(--fig-text)">因为 ACCESS 在 CONTENT 之前 —— 顺序就是答案</text>
     </svg>
     <figcaption>请求按 phase 依次处理，ACCESS 在 CONTENT 之前，所以访问控制总能拦住代理转发</figcaption>
   </figure>
