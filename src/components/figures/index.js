@@ -7,7 +7,7 @@
  *
  * ## 为什么是「异步组件」
  *
- * 这里共 483 张图。早先是 379 条**同步** `import`，Rollup 会把它们
+ * 这里共 489 张图。早先是 379 条**同步** `import`，Rollup 会把它们
  * 全部塞进同一个共享 chunk —— 实测产出 `gestures-*.js` **1293.9 KB**，
  * 占全部 JS（1522 KB）的 **85%**，而且被首屏同步依赖：
  * 用户只想看一道题，却要先下完 379 个 SVG。
@@ -26,6 +26,30 @@
  */
 import { defineAsyncComponent } from 'vue'
 
+const IdpFourLayers = defineAsyncComponent({
+  loader: () => import('./IdpFourLayers.vue'),
+  suspensible: false,
+})
+const PlatformBuildBuyTco = defineAsyncComponent({
+  loader: () => import('./PlatformBuildBuyTco.vue'),
+  suspensible: false,
+})
+const EaaSProvisionFlow = defineAsyncComponent({
+  loader: () => import('./EaaSProvisionFlow.vue'),
+  suspensible: false,
+})
+const PlatformTenantIsolation = defineAsyncComponent({
+  loader: () => import('./PlatformTenantIsolation.vue'),
+  suspensible: false,
+})
+const PlatformDriftGovernance = defineAsyncComponent({
+  loader: () => import('./PlatformDriftGovernance.vue'),
+  suspensible: false,
+})
+const PlatformMigrationDualTrack = defineAsyncComponent({
+  loader: () => import('./PlatformMigrationDualTrack.vue'),
+  suspensible: false,
+})
 const RegistryDownFallback = defineAsyncComponent({
   loader: () => import('./RegistryDownFallback.vue'),
   suspensible: false,
@@ -1960,6 +1984,12 @@ const LowImpactBugDecision = defineAsyncComponent({
 })
 
 export const FIGURES = {
+  'idp-four-layers': IdpFourLayers,
+  'platform-build-buy-tco': PlatformBuildBuyTco,
+  'eaas-provision-flow': EaaSProvisionFlow,
+  'platform-tenant-isolation': PlatformTenantIsolation,
+  'platform-drift-governance': PlatformDriftGovernance,
+  'platform-migration-dual-track': PlatformMigrationDualTrack,
   'registry-down-fallback': RegistryDownFallback,
   'discovery-reliability-factors': DiscoveryReliabilityFactors,
   'gateway-large-upload': GatewayLargeUpload,
