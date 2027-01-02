@@ -53,9 +53,6 @@
       <text x="13" y="325" font-size="7.5" font-weight="700" fill="#e5484d">最重要的前提：先解决「平台团队 vs 业务团队」的归属问题</text>
       <text x="13" y="338" font-size="7" fill="var(--fig-text)">没有明确分工时，任何技术方案都会在实践中变形</text>
     </svg>
-    <figcaption>
-      统一平台的难点不在技术选型，而在「统一到什么程度」的持续权衡。<br />
-      四对矛盾的共同解法：平台提供标准化的「积木」，把组装权交给业务团队。
-    </figcaption>
+    <figcaption>难点不在选型，而在统一到什么程度；平台给积木，组装权交给业务</figcaption>
   </figure>
 </template>

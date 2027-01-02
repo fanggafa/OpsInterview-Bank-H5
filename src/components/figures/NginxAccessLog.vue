@@ -36,6 +36,6 @@
 
       <text x="6" y="240" font-size="7.5" fill="var(--fig-muted)">注意：日志量大时要配轮转与索引，别让它本身成为磁盘瓶颈</text>
     </svg>
-    <figcaption>status 看失败、request_time 看体感、upstream 看后端；两耗时相减即可区分网络慢与后端慢，但需自定义 log_format</figcaption>
+    <figcaption>status 看失败、request_time 看体感、upstream 看后端；两耗时相减定责</figcaption>
   </figure>
 </template>

@@ -39,6 +39,6 @@
 
       <text x="6" y="258" font-size="7.5" fill="var(--fig-muted)">顺序别搞反：先给事实，再谈提示词技巧</text>
     </svg>
-    <figcaption>幻觉源于「优化流畅而非真值」，加上知识截止与分布外猜补；缓解优先级是先给外部事实（RAG＋引用），再降温、加校验、人工复核</figcaption>
+    <figcaption>先给外部事实（RAG + 引用），再降温、加校验、人工复核 —— 顺序不能反</figcaption>
   </figure>
 </template>

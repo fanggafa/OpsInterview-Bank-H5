@@ -76,9 +76,6 @@
       <text x="12" y="315" font-size="7.5" font-weight="700" fill="#e5484d">③ 采样一致</text>
       <text x="86" y="315" font-size="7" fill="var(--fig-text)">链路采样 1%、日志全量 → 有 ID 但查不到 Trace</text>
     </svg>
-    <figcaption>
-      日志与链路靠同一个 trace_id 关联；两侧都要建索引，跳转 URL 要带时间范围。<br />
-      最容易踩的坑：链路采样了但日志没标，用户点过去看到「查无此 Trace」。
-    </figcaption>
+    <figcaption>两侧都靠 trace_id 关联并建索引；最常见的坑是链路采样了但日志没标</figcaption>
   </figure>
 </template>

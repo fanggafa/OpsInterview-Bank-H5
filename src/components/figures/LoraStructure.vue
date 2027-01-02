@@ -56,6 +56,6 @@
 
       <text x="6" y="250" font-size="7.5" fill="var(--fig-muted)">便宜不是魔法：省的是「重训整个模型」那部分开销</text>
     </svg>
-    <figcaption>W 冻结不动，只在旁路上训低秩 A/B 构成 ΔW=B×A（参数量从 d×d 降到 r×d 量级），故省显存、还能一个底座挂多套 LoRA</figcaption>
+    <figcaption>冻结原权重，只训低秩 A/B 旁路；省显存，且一个底座可挂多套 LoRA</figcaption>
   </figure>
 </template>

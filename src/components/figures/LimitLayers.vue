@@ -39,6 +39,6 @@
 
       <text x="6" y="242" font-size="7.5" fill="var(--fig-muted)">注意：根因常在应用泄漏 fd（没 close），调大上限只是掩盖问题</text>
     </svg>
-    <figcaption>限制分四层：sysctl 天花板、systemd LimitNOFILE、limits.conf 会话、ulimit 进程；服务由 systemd 启动时改 limits.conf 无效</figcaption>
+    <figcaption>四层限制：sysctl、systemd、limits.conf、ulimit；改错层就不生效</figcaption>
   </figure>
 </template>

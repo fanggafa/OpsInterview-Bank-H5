@@ -41,6 +41,6 @@
 
       <text x="6" y="262" font-size="7.5" fill="var(--fig-muted)">本仓库实践：main 受保护、每次改动一个短分支 + PR，合并后立即删分支</text>
     </svg>
-    <figcaption>Git Flow 适合版本化交付、GitHub Flow 是 Web 服务主流、Trunk Based 需要强 CI 与开关能力；无论哪种，分支越快合越好</figcaption>
+    <figcaption>Git Flow 管版本化交付、GitHub Flow 是 Web 主流、Trunk Based 靠强 CI</figcaption>
   </figure>
 </template>

@@ -89,6 +89,6 @@
 
       <text x="6" y="289" font-size="7.5" fill="var(--fig-node-d)">消费堆积先加分区再扩消费者；只扩消费者会空转</text>
     </svg>
-    <figcaption>三段链路：Producer 序列化分区后攒批发送、Broker 追加段文件加索引并按大小时间滚动、Consumer Group 分摊分区并处理完再提交 offset；每段旁标该段唯一该调的参数</figcaption>
+    <figcaption>三段各有唯一该调的参数：分区攒批、段文件滚动、处理完再提交 offset</figcaption>
   </figure>
 </template>

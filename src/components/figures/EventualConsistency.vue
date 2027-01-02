@@ -90,6 +90,6 @@
       <rect x="6" y="318" width="328" height="20" rx="4" fill="#e5484d" opacity=".1" />
       <text x="14" y="331" font-size="7" fill="#e5484d">四方案都靠幂等 + 补偿 + 对账；不一致窗口必然存在</text>
     </svg>
-    <figcaption>四种方案的差别只有「保证点落在哪」：本地消息表靠同库同事务、事务消息靠 MQ 回查、TCC 靠预留、Saga 靠补偿；幂等与对账是共同前提</figcaption>
+    <figcaption>四方案只差保证点落在哪：同库事务、MQ 回查、预留、补偿；幂等是前提</figcaption>
   </figure>
 </template>

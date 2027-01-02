@@ -44,6 +44,6 @@
 
       <text x="6" y="248" font-size="7.5" fill="var(--fig-muted)">经验：泄漏多是「生命周期没对上」——请求建的对象活到了进程结束</text>
     </svg>
-    <figcaption>先确认是否真泄漏（重启回落），tracemalloc 定位分配行、objgraph 定位持有者；RSS 涨而 tracemalloc 平 → 碎片或 C 层</figcaption>
+    <figcaption>先确认真泄漏（重启回落），再用 tracemalloc 定位行、objgraph 找持有者</figcaption>
   </figure>
 </template>

@@ -84,9 +84,6 @@
       <rect x="6" y="316" width="328" height="24" rx="4" fill="var(--fig-node-c)" opacity=".1" />
       <text x="14" y="332" font-size="7.5" fill="var(--fig-text)">收尾用具体场景：「下次大促再出一次 P0，按上次 35 分钟算，约 8 万笔订单失败」</text>
     </svg>
-    <figcaption>
-      说服管理层的关键不是讲技术风险，而是把风险翻译成「期望损失 vs 投入」的对比；<br />
-      并且平时就要维护「稳定性风险台账」，随时能拿出数字。
-    </figcaption>
+    <figcaption>把风险翻译成「期望损失 vs 投入」，并且平时就维护好风险台账</figcaption>
   </figure>
 </template>

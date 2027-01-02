@@ -33,6 +33,6 @@
 
       <text x="6" y="230" font-size="7.5" fill="var(--fig-muted)">排查「改了镜像但还是旧的」：查 Image ID 与 registry 里该 tag 的实际 digest</text>
     </svg>
-    <figcaption>Always 始终拉、IfNotPresent 有就不拉、Never 从不拉；latest 默认 Always、固定 tag 默认 IfNotPresent；发布应换 tag</figcaption>
+    <figcaption>Always 必拉、IfNotPresent 有就不拉、Never 不拉；发布必须换 tag</figcaption>
   </figure>
 </template>

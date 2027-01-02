@@ -38,6 +38,6 @@
 
       <text x="6" y="248" font-size="7.5" fill="var(--fig-muted)">区别一句话：谁决定下一步 —— 人写死，还是模型自己判断</text>
     </svg>
-    <figcaption>普通调用一次前向就结束；Agent 用 ReAct 循环「思考→行动→观察→再思考」，工具返回真实结果参与决策，因此要限最大轮数</figcaption>
+    <figcaption>普通调用一次前向就结束；Agent 循环「思考→行动→观察」直到收敛，要限轮数</figcaption>
   </figure>
 </template>

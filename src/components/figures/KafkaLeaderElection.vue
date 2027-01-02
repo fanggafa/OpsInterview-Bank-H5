@@ -40,6 +40,6 @@
 
       <text x="6" y="244" font-size="7.5" fill="var(--fig-muted)">分区不可用 = ISR 里没有存活副本；先恢复 broker 再谈其他</text>
     </svg>
-    <figcaption>频繁选举多为 controller 不稳、broker 心跳超时、磁盘慢、副本滞后；查 broker 日志的 isr shrink 与 leader election 关键字</figcaption>
+    <figcaption>频繁选举先查 controller 稳定性、心跳超时、磁盘慢与副本滞后</figcaption>
   </figure>
 </template>

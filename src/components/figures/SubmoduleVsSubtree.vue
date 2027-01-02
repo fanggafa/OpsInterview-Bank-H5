@@ -45,6 +45,6 @@
 
       <text x="6" y="240" font-size="7.5" fill="var(--fig-muted)">替代方案：用包管理器（npm/maven/go module）管依赖，比两者都省事</text>
     </svg>
-    <figcaption>submodule 只存 commit 指针、代码在独立仓库（clone 需再初始化，CI 易漏）；subtree 复制代码本仓库可 clone 即用但历史混入</figcaption>
+    <figcaption>submodule 存指针、CI 易漏初始化；subtree 复制代码，clone 即用</figcaption>
   </figure>
 </template>

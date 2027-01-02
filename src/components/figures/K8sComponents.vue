@@ -37,6 +37,6 @@
 
       <text x="6" y="248" font-size="7.5" fill="var(--fig-muted)">常被追问：哪些是单点 → etcd 与 apiserver 的多副本是重点</text>
     </svg>
-    <figcaption>控制面：apiserver（唯一入口、无状态）、etcd（唯一真相源、有状态）、scheduler、controller-manager；节点侧 kubelet/kube-proxy/运行时</figcaption>
+    <figcaption>控制面四件套管期望状态，节点侧 kubelet 与 kube-proxy 管落地</figcaption>
   </figure>
 </template>

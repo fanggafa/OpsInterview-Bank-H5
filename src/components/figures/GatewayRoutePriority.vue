@@ -73,9 +73,6 @@
       <text x="13" y="326" font-size="7.5" font-weight="700" fill="#e5484d">陷③ 正则贪婪</text>
       <text x="13" y="339" font-size="7" fill="var(--fig-text)">/api/(.*) 会吞掉全部路径段；用 /api/([^/]+) 只匹配一段</text>
     </svg>
-    <figcaption>
-      匹配优先级：精确 → 长前缀 → 正则 → 兜底。<br />
-      顺序、尾斜杠、贪婪正则三处细节会静默改变命中结果 —— 加 X-Matched-Route 响应头可一眼看出走了哪条。
-    </figcaption>
+    <figcaption>精确 → 长前缀 → 正则 → 兜底；顺序与尾斜杠会静默改变命中结果</figcaption>
   </figure>
 </template>

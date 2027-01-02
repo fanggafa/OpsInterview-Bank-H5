@@ -40,6 +40,6 @@
 
       <text x="6" y="220" font-size="7.5" fill="var(--fig-muted)">所以「要 GPU」= 要并行算力 + 要高带宽，两样 CPU 都给不了</text>
     </svg>
-    <figcaption>CPU 少核强单核擅长串行，GPU 数千核适合同构并行；大模型需要矩阵乘法（并行）与显存带宽（搬权重），缺了 GPU 会慢几十倍</figcaption>
+    <figcaption>CPU 少核强单核管串行，GPU 数千核管并行；大模型卡在矩阵乘法与显存带宽</figcaption>
   </figure>
 </template>

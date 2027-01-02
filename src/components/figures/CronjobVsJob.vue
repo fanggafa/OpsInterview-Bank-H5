@@ -42,6 +42,6 @@
 
       <text x="6" y="230" font-size="7.5" fill="var(--fig-muted)">排查：kubectl get jobs --watch 看是否卡在未完成；describe 看失败原因</text>
     </svg>
-    <figcaption>Job 跑完即完成、CronJob 按时建 Job；坑在上一轮未完成、调度延迟、UTC 时区、历史对象堆积，需配并发策略与 historyLimit</figcaption>
+    <figcaption>Job 跑完即完成，CronJob 按时建 Job；坑在上一轮未完成、UTC 时区与堆积</figcaption>
   </figure>
 </template>

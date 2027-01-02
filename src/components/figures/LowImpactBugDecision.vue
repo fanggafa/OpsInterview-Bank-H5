@@ -106,9 +106,6 @@
       <rect x="6" y="324" width="328" height="20" rx="3" fill="var(--fig-node-c)" opacity=".1" />
       <text x="14" y="338" font-size="7.5" fill="var(--fig-node-c)">最忌讳的回答：「只有 1%，先不管」—— 要说出判断依据，而不是凭数字大小</text>
     </svg>
-    <figcaption>
-      1% 不是决策依据。真正决定优先级的是：影响的是谁（付费/VIP？）、有没有退路（能绕开？）、修起来风险多大。<br />
-      三者都不利时，先创造「绕行」把它降级，而不是硬修。
-    </figcaption>
+    <figcaption>1% 不是决策依据；看影响的是谁、有没有退路、修起来风险多大</figcaption>
   </figure>
 </template>

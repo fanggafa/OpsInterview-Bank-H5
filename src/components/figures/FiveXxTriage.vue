@@ -34,6 +34,6 @@
 
       <text x="6" y="228" font-size="7.5" fill="var(--fig-muted)">口诀：502 查连得上，504 查后端慢，500 查应用抛错，503 查限流/无后端</text>
     </svg>
-    <figcaption>先分 5xx 来源（网关 502/504/503、应用 500），再按链路逐层查，最快三招是 access.log、curl 直连后端、看 Pod 状态</figcaption>
+    <figcaption>先分 5xx 来源（网关 502/504、应用 500），再查 access.log 与直连后端</figcaption>
   </figure>
 </template>

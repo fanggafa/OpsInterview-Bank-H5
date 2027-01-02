@@ -36,6 +36,6 @@
 
       <text x="6" y="252" font-size="7.5" fill="var(--fig-muted)">记住：会流畅地编，是训练目标决定的</text>
     </svg>
-    <figcaption>传统 ML 一个任务一个专用模型、输出确定；LLM 用同一套参数预测下一个 token，靠海量文本自监督训练，能通吃任务但输出是概率采样</figcaption>
+    <figcaption>ML 一任务一模型且输出确定；LLM 用一套参数通吃任务，输出却是概率采样</figcaption>
   </figure>
 </template>

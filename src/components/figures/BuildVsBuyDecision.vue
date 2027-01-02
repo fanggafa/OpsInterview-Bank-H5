@@ -69,9 +69,6 @@
       <text x="13" y="324" font-size="7" fill="var(--fig-text)">日志：SaaS（体积大、自建存储贵、查询灵活）</text>
       <text x="13" y="336" font-size="7" fill="var(--fig-text)">链路：看流量定（大流量自建，小流量 SaaS）</text>
     </svg>
-    <figcaption>
-      先看硬约束（数据能否出域往往一票否决），再算三年 TCO（自建的人力、SaaS 的增长曲线），<br />
-      最后按真实需求给能力打分 —— 结论常常是「指标自建 + 日志 SaaS」的混合。
-    </figcaption>
+    <figcaption>先看硬约束（数据能否出域），再算三年 TCO，最后按需求打分 —— 多为混合</figcaption>
   </figure>
 </template>

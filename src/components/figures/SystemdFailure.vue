@@ -37,6 +37,6 @@
 
       <text x="6" y="252" font-size="7.5" fill="var(--fig-muted)">注意：Restart=always 会让「配置错误」变成无限重启，配合 StartLimitIntervalSec 限流</text>
     </svg>
-    <figcaption>排查顺序：status 看退出码、journalctl 看应用报错、手动跑命令、查环境变量；Type= 配错会让 simple 服务被误判反复重启</figcaption>
+    <figcaption>status 看退出码、journalctl 看报错、手动跑一遍；Type 配错会反复重启</figcaption>
   </figure>
 </template>

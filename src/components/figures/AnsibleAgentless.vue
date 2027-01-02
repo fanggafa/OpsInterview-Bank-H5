@@ -68,6 +68,6 @@
 
       <text x="6" y="284" font-size="7.5" fill="var(--fig-muted)">嫌慢：开 pipelining、调大 forks；再大的量级才换方案</text>
     </svg>
-    <figcaption>控制机读 inventory → 经 SSH 把临时脚本推到被控机 → 执行后即删除收集结果；被控端不需要任何 agent，配合幂等可随时重跑</figcaption>
+    <figcaption>SSH 推临时脚本、执行完即删；被控端不需要 agent，配合幂等可随时重跑</figcaption>
   </figure>
 </template>

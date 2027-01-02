@@ -75,9 +75,6 @@
       <rect x="6" y="320" width="328" height="20" rx="3" fill="var(--fig-node-c)" opacity=".1" />
       <text x="14" y="334" font-size="7.5" fill="var(--fig-node-c)">宁可多叫醒一个人，也不要等对方上班 —— 前提是有明确的升级规则</text>
     </svg>
-    <figcaption>
-      跨时区协作的两个机制：主责时区全权负责（避免双重操作），活人语音交接（避免信息断层）。<br />
-      比「等对方上班」更便宜的是一次不愉快的电话。
-    </figcaption>
+    <figcaption>主责时区全权负责，活人语音交接；比等对方上班更便宜的是一次电话</figcaption>
   </figure>
 </template>

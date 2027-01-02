@@ -38,6 +38,6 @@
 
       <text x="6" y="248" font-size="7.5" fill="var(--fig-muted)">治的是「不知道新知识」；检索不到时它照样编，所以还得配引用</text>
     </svg>
-    <figcaption>RAG 分离线与在线两条链路：离线把文档切块、向量化、入库；在线先检索相关片段再拼进上下文让模型生成，用外部知识压住幻觉</figcaption>
+    <figcaption>离线切块入库，在线检索片段再拼进上下文；用外部知识压住幻觉</figcaption>
   </figure>
 </template>

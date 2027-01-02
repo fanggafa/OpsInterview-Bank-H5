@@ -62,6 +62,6 @@
       <text x="6" y="262" font-size="7.5" fill="var(--fig-text)">对比 su：要 root 密码、全有或全无；sudo 按命令授权</text>
       <text x="6" y="276" font-size="7.5" fill="var(--fig-muted)">所以生产规范是「用 sudo，别直接 su 到 root」</text>
     </svg>
-    <figcaption>sudo 靠 SUID 位以 root 身份运行、再查 sudoers 授权；它只放大「被允许的那条命令」，所以别授权 vim/less/find 这类能拿到 shell 的程序</figcaption>
+    <figcaption>只放大被允许的那条命令；授权 vim/less 这类能起 shell 的程序等于给 root</figcaption>
   </figure>
 </template>

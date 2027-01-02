@@ -35,6 +35,6 @@
 
       <text x="6" y="228" font-size="7.5" fill="var(--fig-muted)">验证方式：随机停一台 apiserver，kubectl 应照常工作（说明配置指向了 VIP）</text>
     </svg>
-    <figcaption>apiserver 多副本并行、etcd 靠 Raft 多数派、controller-manager/scheduler 选主只 leader 干活；kubelet 非 HA 对象</figcaption>
+    <figcaption>apiserver 多副本并行、etcd 靠 Raft 多数派、controller 与 scheduler 选主</figcaption>
   </figure>
 </template>

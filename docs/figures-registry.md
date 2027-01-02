@@ -1,6 +1,6 @@
 # 插图注册表（figures registry）
 
-> 共 **444 张**插图，按**实际挂载的题目分类**分组。
+> 共 **453 张**插图，按**实际挂载的题目分类**分组。
 > 新增插图后请在此表追加一行、并把上面汇总表和分类标题的数字一起改掉。
 > 三处数字必须一致（汇总表合计 = 各分类明细行数 = 实际 `.vue` 文件数），
 > `npm run check:registry-counts` 会校验，不一致即失败。
@@ -21,12 +21,12 @@
 
 | 分类 | 张数 |
 |---|---|
-| Linux基础 | 18 |
-| Shell脚本 | 12 |
-| 网络基础 | 23 |
+| Linux基础 | 21 |
+| Shell脚本 | 13 |
+| 网络基础 | 25 |
 | DNS | 7 |
 | iptables/firewalld | 8 |
-| Nginx | 11 |
+| Nginx | 13 |
 | LVS/HAProxy | 9 |
 | Tomcat/JVM | 14 |
 | MySQL | 11 |
@@ -38,7 +38,7 @@
 | 虚拟化 | 15 |
 | CI/CD | 9 |
 | Git/GitLab | 7 |
-| 监控告警 | 15 |
+| 监控告警 | 16 |
 | 日志与ELK | 13 |
 | 自动化与配置管理 | 9 |
 | 安全与跳板机 | 11 |
@@ -53,11 +53,11 @@
 | 国产数据库 | 3 |
 | AIOps 与智能运维 | 6 |
 | Go 语言 | 5 |
-| **合计** | **444** |
+| **合计** | **453** |
 
 ---
 
-## Linux基础（18 张）
+## Linux基础（21 张）
 
 | id | 内容 | 用在哪 |
 |---|---|---|
@@ -79,9 +79,12 @@
 | `sudo-privilege` | SUID → sudoers → 执行的提权链路与授权陷阱 | 题 8646 Linux 中如何做权限提升与命令委托？sudo 的 |
 | `ansible-agentless` | 控制机经 SSH 推送临时脚本，被控端无需 agent | 题 8656 Linux 中如何做远程批量执行与配置管理？Ansi |
 | `link-inode` | 目录项→inode→数据块；软硬链接差异与跨分区限制 | 题 8639 Linux 文件系统中，软链接和硬链接的实现原理有什 |
+| `proc-memory-growth-triage` | 进程内存增长四步：先判趋势再判构成，最后排系统级因素 | 题 8506 |
+| `disk-io-triage` | IO 高四步定位；单看 %util 会误判，await 与队列长度为主 | 题 8508 |
+| `free-used-vs-available` | used 含缓存所以偏高正常；四个关键判读与不清缓存的理由 | 题 8664 |
 
 
-## Shell脚本（12 张）
+## Shell脚本（13 张）
 
 | id | 内容 | 用在哪 |
 |---|---|---|
@@ -97,8 +100,9 @@
 | `shell-dialects` | sh/bash/dash/zsh 与 shebang | 题 4226 |
 | `positional-params` | 位置参数与 $@ vs $* | 题 4325 |
 | `grep-sed-awk` | grep/sed/awk 的分工 | 题 4328 |
+| `log-scan-structure` | 50 分钟跑一次是结构问题：串行 + 全量遍历，换语言不解决 | 题 9146 |
 
-## 网络基础（23 张）
+## 网络基础（25 张）
 
 | id | 内容 | 用在哪 |
 |---|---|---|
@@ -125,6 +129,8 @@
 | `tcpip-vs-osi` | 七层与四层的合并关系连线（5~7→应用、1~2→接口） | 题 9632 TCP/IP 四层模型分别是哪四层？与 OSI 七层 |
 | `nat-workflow` | NAT 改写→映射表→公网→回包查表还原；SNAT/DNAT | 题 9629 什么是网络地址转换（NAT）？描述其工作原理。 |
 | `tcp-state-machine` | 左右两列状态时间线；TIME_WAIT vs CLOSE_WAIT | 题 9633 TCP 状态转换图中，有哪些关键状态？它们分别什么含 |
+| `vlan-same-cross` | 同 VLAN 二层直转、跨 VLAN 必过三层；四个高频故障 | 题 9516 |
+| `egress-bandwidth-impact` | 带宽满会伪装成应用慢、拖累同机服务、触发 TCP 降窗 | 题 9534 |
 
 
 ## DNS（7 张）
@@ -152,7 +158,7 @@
 | `security-group-vs-iptables` | 安全组与 iptables 的排查顺序 | 题 1220 |
 | `k8s-node-iptables` | K8s 节点上的 iptables 规则 | 题 1230 |
 
-## Nginx（11 张）
+## Nginx（13 张）
 
 | id | 内容 | 用在哪 |
 |---|---|---|
@@ -167,6 +173,8 @@
 | `nginx-change-flow` | Nginx 改配置的标准流程 | 题 1409 |
 | `nginx-access-log` | access.log 关键字段与排查 | 题 1434 |
 | `nginx-modules` | 核心模块内嵌于 worker；并发上限公式 | 题 2118 Nginx 的核心模块有哪些？分别起什么作用？ |
+| `nginx-error-log-keys` | error.log 八类关键字分诊：后端类查后端，配置类改参数 | 题 2027 |
+| `nginx-request-phases` | 请求链路与 phase 顺序；ACCESS 在 CONTENT 之前 | 题 2103 |
 
 
 ## LVS/HAProxy（9 张）
@@ -402,7 +410,7 @@
 | `gitlab-ci-structure` | GitLab CI 的三要素 | 题 2828 |
 | `submodule-vs-subtree` | submodule 与 subtree | 题 2830 |
 
-## 监控告警（15 张）
+## 监控告警（16 张）
 
 | id | 内容 | 用在哪 |
 |---|---|---|
@@ -421,6 +429,7 @@
 | `tracing-concepts` | Tracing 的 trace/span 与落地 | 题 5018 |
 | `capacity-planning` | 用监控数据做容量规划 | 题 5019 |
 | `monitor-triage-path` | 用监控定位故障的五步 | 题 5020 |
+| `grafana-role-practices` | Grafana 只做查询与展示；七条实践 + 三个常见坑 | 题 11115 |
 
 ## 日志与ELK（13 张）
 

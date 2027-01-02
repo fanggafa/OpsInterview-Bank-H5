@@ -47,6 +47,6 @@
       <text x="6" y="258" font-size="7.5" fill="var(--fig-muted)">容量提示：容器里「可用内存」可能按宿主机算，要显式配 cacheSizeGB</text>
       <text x="6" y="270" font-size="7.5" fill="var(--fig-muted)">易混点：journal 决定「丢多少」，checkpoint 决定「恢复起点」，两者互补</text>
     </svg>
-    <figcaption>WiredTiger 用文档级并发、MVCC、WAL、checkpoint 四点取代 MMAPv1 库级锁；dirty bytes 与 cache used 是两个必看指标</figcaption>
+    <figcaption>文档级并发、MVCC、WAL、checkpoint 取代库级锁；必看 dirty 与 cache</figcaption>
   </figure>
 </template>

@@ -38,6 +38,6 @@
 
       <text x="6" y="258" font-size="7.5" fill="var(--fig-muted)">排查：curl -I 看响应头；改了资源但用户还是旧的 → 先查是否哈希变了</text>
     </svg>
-    <figcaption>强缓存命中不发请求、协商缓存回 304、no-store 才是不存；Cache-Control 优先于 Expires，静态资源靠文件名哈希破缓存</figcaption>
+    <figcaption>强缓存不发请求、协商缓存回 304、no-store 才不存；静态资源靠哈希破缓存</figcaption>
   </figure>
 </template>

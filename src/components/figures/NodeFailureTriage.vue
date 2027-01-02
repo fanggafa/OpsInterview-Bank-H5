@@ -36,6 +36,6 @@
 
       <text x="6" y="240" font-size="7.5" fill="var(--fig-muted)">高频真相：多数「宕机」是磁盘满或 kubelet 崩溃，先查这两个最快定论</text>
     </svg>
-    <figcaption>分两类：OS 不可用（硬件/panic/磁盘满/网络）与机器在但 NotReady（kubelet/containerd/压力/证书）；先查磁盘与 kubelet</figcaption>
+    <figcaption>两类：OS 不可用，或机器在但 NotReady；后者先查磁盘与 kubelet</figcaption>
   </figure>
 </template>

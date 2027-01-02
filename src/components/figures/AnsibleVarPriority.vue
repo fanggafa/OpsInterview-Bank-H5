@@ -42,6 +42,6 @@
 
       <text x="6" y="260" font-size="7.5" fill="var(--fig-muted)">易混点：role defaults 最低、role vars 很高 —— 同一角色内两者差别很大</text>
     </svg>
-    <figcaption>优先级从低到高：role defaults → inventory → play vars → set_fact → role vars → 命令行 -e；用 debug 确认最终值</figcaption>
+    <figcaption>从低到高：defaults → inventory → play → set_fact → role vars → -e</figcaption>
   </figure>
 </template>

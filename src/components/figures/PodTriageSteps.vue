@@ -37,6 +37,6 @@
 
       <text x="6" y="244" font-size="7.5" fill="var(--fig-muted)">137 与 143 都是「正常机制」，别误当成应用 bug</text>
     </svg>
-    <figcaption>四步定位：状态定方向、Events 看原因、日志（CrashLoop 加 --previous）、核对资源；先看退出码 137/143 可快速分流</figcaption>
+    <figcaption>状态定方向、Events 看原因、日志、核对资源；137 与 143 能快速分流</figcaption>
   </figure>
 </template>

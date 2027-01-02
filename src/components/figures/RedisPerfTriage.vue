@@ -37,6 +37,6 @@
 
       <text x="6" y="246" font-size="7.5" fill="var(--fig-muted)">注意：Redis 单线程，任何 O(N) 命令在数据量大时都会让整个实例卡住</text>
     </svg>
-    <figcaption>按成本从低到高：排除网络/客户端→慢查询→大key→内存淘汰→持久化 fork→CPU阻塞；KEYS/FLUSHALL/大key DEL 是杀手</figcaption>
+    <figcaption>按成本从低到高查：网络、慢查询、大 key、淘汰、持久化 fork、阻塞</figcaption>
   </figure>
 </template>
