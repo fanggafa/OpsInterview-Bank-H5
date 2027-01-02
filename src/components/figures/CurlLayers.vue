@@ -42,7 +42,7 @@
       <rect x="6" y="242" width="328" height="22" rx="4" fill="var(--fig-node-c)" opacity=".1" />
       <text x="14" y="256" font-size="8.5" fill="var(--fig-text)">-w 格式化输出各阶段耗时（DNS/连接/TLS/TTFB）→ 量化慢在哪一段</text>
 
-      <text x="6" y="272" font-size="8.5" fill="var(--fig-muted)">进阶：--trace 看完整字节流，适合排查协议级怪问题（编码、分块、HTTP/2）</text>
+<text x="6" y="274" font-size="8.5" fill="var(--fig-muted)">进阶：--trace 看完整字节流，适合排查协议级怪问题（编码、分块、HTTP/2）</text>
     </svg>
     <figcaption>curl 按 DNS→TCP→TLS→HTTP 分层输出：卡在哪一层就是哪一层的故障；-w 能把耗时量化到各阶段</figcaption>
   </figure>

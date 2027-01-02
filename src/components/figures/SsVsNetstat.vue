@@ -13,16 +13,16 @@
       <text x="6" y="12" font-size="9.5" fill="var(--fig-muted)">ss 直读内核，netstat 遍历 /proc —— 大连接数时差距明显</text>
 
       <rect x="6" y="20" width="160" height="52" rx="5" fill="var(--fig-node-a)" opacity=".12" />
-      <text x="14" y="33" font-size="8.5" font-weight="700" fill="var(--fig-node-a)">ss</text>
-      <text x="14" y="46" font-size="8.5" fill="var(--fig-text)">netlink 直接读内核</text>
-      <text x="14" y="58" font-size="8.5" fill="var(--fig-text)">快、默认已安装</text>
-      <text x="14" y="70" font-size="8.5" fill="var(--fig-node-c)">iproute2 包内</text>
+<text x="14" y="32" font-size="8.5" font-weight="700" fill="var(--fig-node-a)">ss</text>
+<text x="14" y="44" font-size="8.5" fill="var(--fig-text)">netlink 直接读内核</text>
+<text x="14" y="55" font-size="8.5" fill="var(--fig-text)">快、默认已安装</text>
+<text x="14" y="66" font-size="8.5" fill="var(--fig-node-c)">iproute2 包内</text>
 
       <rect x="174" y="20" width="160" height="52" rx="5" fill="var(--fig-node-b)" opacity=".1" />
-      <text x="182" y="33" font-size="8.5" font-weight="700" fill="var(--fig-node-b)">netstat</text>
-      <text x="182" y="46" font-size="8.5" fill="var(--fig-text)">遍历 /proc/net/*</text>
-      <text x="182" y="58" font-size="8.5" fill="var(--fig-text)">连接多时明显变慢</text>
-      <text x="182" y="70" font-size="8.5" fill="var(--fig-node-c)">net-tools 已逐步淘汰</text>
+<text x="182" y="32" font-size="8.5" font-weight="700" fill="var(--fig-node-b)">netstat</text>
+<text x="182" y="44" font-size="8.5" fill="var(--fig-text)">遍历 /proc/net/*</text>
+<text x="182" y="55" font-size="8.5" fill="var(--fig-text)">连接多时明显变慢</text>
+<text x="182" y="66" font-size="8.5" fill="var(--fig-node-c)">net-tools 已逐步淘汰</text>
 
       <text x="6" y="92" font-size="9" font-weight="700" fill="var(--fig-text)">常用参数对应</text>
 

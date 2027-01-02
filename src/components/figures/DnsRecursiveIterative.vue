@@ -12,7 +12,7 @@
     <svg viewBox="0 0 340 244" role="img" aria-label="递归查询由服务器代劳完成全部解析，迭代查询由客户端逐级去问">
       <text x="6" y="12" font-size="9.5" fill="var(--fig-muted)">核心差别：递归是「服务器替你跑腿」，迭代是「告诉你下一步问谁」</text>
 
-      <rect x="6" y="20" width="160" height="86" rx="5" fill="var(--fig-node-a)" opacity=".12" />
+<rect x="6" y="20" width="160" height="90" rx="5" fill="var(--fig-node-a)" opacity=".12" />
       <text x="14" y="33" font-size="8.5" font-weight="700" fill="var(--fig-node-a)">递归查询</text>
       <text x="14" y="46" font-size="8.5" fill="var(--fig-text)">客户端只发出一次请求</text>
       <text x="14" y="58" font-size="8.5" fill="var(--fig-text)">服务器负责问到底</text>
@@ -21,7 +21,7 @@
       <text x="14" y="94" font-size="8.5" fill="var(--fig-node-c)">服务器负担重，但客户端简单</text>
       <text x="14" y="104" font-size="8.5" fill="var(--fig-node-c)">dig 默认就是递归（+rec）</text>
 
-      <rect x="174" y="20" width="160" height="86" rx="5" fill="var(--fig-node-b)" opacity=".12" />
+<rect x="174" y="20" width="160" height="90" rx="5" fill="var(--fig-node-b)" opacity=".12" />
       <text x="182" y="33" font-size="8.5" font-weight="700" fill="var(--fig-node-b)">迭代查询</text>
       <text x="182" y="46" font-size="8.5" fill="var(--fig-text)">服务器只返回「下一步」</text>
       <text x="182" y="58" font-size="8.5" fill="var(--fig-text)">请求方逐级继续去问</text>
@@ -32,10 +32,10 @@
 
       <!-- 解析链路 -->
       <rect x="6" y="116" width="328" height="50" rx="5" fill="var(--fig-node-c)" opacity=".1" />
-      <text x="14" y="129" font-size="8.5" font-weight="700" fill="var(--fig-node-c)">一次完整解析的实际组合</text>
-      <text x="14" y="142" font-size="8.5" fill="var(--fig-text)">客户端 → 本地递归服务器：递归（一次问完）</text>
-      <text x="14" y="154" font-size="8.5" fill="var(--fig-text)">本地服务器 → 根/顶级/权威：迭代（逐级拿到下一步地址）</text>
-      <text x="14" y="166" font-size="8.5" fill="var(--fig-node-c)">所以「递归」与「迭代」不是互斥，而是分工</text>
+<text x="14" y="128" font-size="8.5" font-weight="700" fill="var(--fig-node-c)">一次完整解析的实际组合</text>
+<text x="14" y="138" font-size="8.5" fill="var(--fig-text)">客户端 → 本地递归服务器：递归（一次问完）</text>
+<text x="14" y="148" font-size="8.5" fill="var(--fig-text)">本地服务器 → 根/顶级/权威：迭代（逐级拿到下一步地址）</text>
+<text x="14" y="158" font-size="8.5" fill="var(--fig-node-c)">所以「递归」与「迭代」不是互斥，而是分工</text>
 
       <rect x="6" y="174" width="328" height="34" rx="4" fill="#e5484d" opacity=".1" />
       <text x="14" y="187" font-size="8.5" font-weight="700" fill="#e5484d">常见误解</text>

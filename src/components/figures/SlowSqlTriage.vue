@@ -34,7 +34,7 @@
       <text x="14" y="219" font-size="8.5" font-weight="700" fill="var(--fig-node-a)">优化后必须验证</text>
       <text x="14" y="231" font-size="8.5" fill="var(--fig-text)">对比优化前后的 rows 与耗时；在<tspan font-weight="700">生产数据量级</tspan>下验证，别只在小表试</text>
 
-      <text x="6" y="248" font-size="8.5" fill="var(--fig-muted)">注意：加索引会拖慢写入与占空间 —— 优化是权衡，不是「索引越多越好」</text>
+<text x="6" y="250" font-size="8.5" fill="var(--fig-muted)">注意：加索引会拖慢写入与占空间 —— 优化是权衡，不是「索引越多越好」</text>
     </svg>
     <figcaption>五步：确认是否偶发、EXPLAIN、耗时分布、锁与 IO、验证；多为索引失效</figcaption>
   </figure>

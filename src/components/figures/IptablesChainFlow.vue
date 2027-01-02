@@ -36,9 +36,9 @@
         <text x="184" y="136" text-anchor="middle" font-size="9" fill="var(--fig-muted)">是否给本机</text>
 
         <!-- 上：FORWARD 紫 -->
-        <path d="M198 92 C216 92, 216 56, 232 56" stroke="var(--fig-muted)" stroke-width="1.6" fill="none" marker-end="url(#arrow)" />
-        <rect x="232" y="36" width="76" height="42" rx="8" fill="var(--fig-node-b)" opacity=".14" />
-        <rect x="232" y="36" width="76" height="42" rx="8" fill="none" stroke="var(--fig-node-b)" stroke-width="1.6" />
+<path d="M198 92 C216 92, 216 56, 228 56" stroke="var(--fig-muted)" stroke-width="1.6" fill="none" marker-end="url(#arrow)" />
+<rect x="228" y="36" width="84" height="42" rx="8" fill="var(--fig-node-b)" opacity=".14" />
+<rect x="228" y="36" width="84" height="42" rx="8" fill="none" stroke="var(--fig-node-b)" stroke-width="1.6" />
         <text x="270" y="54" text-anchor="middle" font-weight="700" fill="var(--fig-node-b)">FORWARD</text>
         <text x="270" y="68" text-anchor="middle" font-size="9" fill="var(--fig-muted)">转发（做网关时）</text>
 

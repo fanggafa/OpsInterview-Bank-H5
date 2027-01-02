@@ -17,7 +17,7 @@
       <text x="14" y="46" font-size="8.5" fill="var(--fig-text)">每个连接占一个进程/线程</text>
       <text x="14" y="58" font-size="8.5" fill="var(--fig-text)">内存随并发线性增长</text>
       <text x="14" y="70" font-size="8.5" fill="var(--fig-text)">C10K 后内存压力明显</text>
-      <text x="14" y="82" font-size="8.5" fill="var(--fig-node-c)">优势：mod_php 嵌入式、模块生态成熟</text>
+<text x="14" y="82" font-size="8.5" fill="var(--fig-node-c)">优势：mod_php 嵌入式、模块生态强</text>
 
       <rect x="174" y="20" width="160" height="76" rx="5" fill="var(--fig-node-a)" opacity=".12" />
       <text x="182" y="33" font-size="8.5" font-weight="700" fill="var(--fig-node-a)">Nginx（事件驱动）</text>
@@ -40,7 +40,7 @@
       <text x="14" y="225" font-size="8.5" font-weight="700" fill="var(--fig-node-d)">现代架构</text>
       <text x="14" y="238" font-size="8.5" fill="var(--fig-text)">Nginx 在前（抗并发/静态/代理）+ 应用服务在后，Apache 多见于历史系统</text>
 
-      <text x="6" y="254" font-size="8.5" fill="var(--fig-muted)">排查提示：压测对比 QPS/内存/CPU，比凭印象判断靠谱得多</text>
+<text x="6" y="256" font-size="8.5" fill="var(--fig-muted)">排查提示：压测对比 QPS/内存/CPU，比凭印象判断靠谱得多</text>
     </svg>
     <figcaption>Apache 每连接占进程线程、内存随并发线性增长；Nginx 靠事件循环省内存，但阻塞操作会拖住整个 worker</figcaption>
   </figure>

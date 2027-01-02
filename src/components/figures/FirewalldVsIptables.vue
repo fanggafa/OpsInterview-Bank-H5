@@ -39,7 +39,7 @@
       <!-- 共存风险 -->
       <rect x="6" y="222" width="328" height="28" rx="4" fill="#e5484d" opacity=".12" />
       <text x="14" y="235" font-size="8.5" font-weight="700" fill="#e5484d">同时使用的后果</text>
-      <text x="14" y="247" font-size="8.5" fill="var(--fig-text)">谁最后写谁生效；firewalld --reload 会覆盖手工 iptables 规则</text>
+<text x="14" y="245" font-size="8.5" fill="var(--fig-text)">谁最后写谁生效；firewalld --reload 会覆盖手工 iptables 规则</text>
 
       <text x="6" y="268" font-size="8.5" fill="var(--fig-muted)">建议：一台机器只选一套；用 iptables 就先 stop + disable firewalld</text>
     </svg>

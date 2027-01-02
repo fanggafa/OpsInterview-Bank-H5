@@ -30,10 +30,10 @@
 
       <!-- 为什么等 2MSL -->
       <rect x="6" y="148" width="328" height="52" rx="5" fill="#e5484d" opacity=".12" />
-      <text x="14" y="161" font-size="8.5" font-weight="700" fill="#e5484d">为什么必须等 2MSL（不是「随便等等」）</text>
-      <text x="14" y="174" font-size="8.5" fill="var(--fig-text)">① 若最后一个 ACK 丢了，对方会重传 FIN → 我方还能再回 ACK</text>
-      <text x="14" y="186" font-size="8.5" fill="var(--fig-text)">② 让本次连接的「延迟/重复报文」在网络中消亡，避免污染新连接</text>
-      <text x="14" y="198" font-size="8.5" fill="var(--fig-node-c)">2MSL ≈ 一来一回的最大生存时间（通常 60s 左右）</text>
+<text x="14" y="160" font-size="8.5" font-weight="700" fill="#e5484d">为什么必须等 2MSL（不是「随便等等」）</text>
+<text x="14" y="172" font-size="8.5" fill="var(--fig-text)">① 若最后一个 ACK 丢了，对方会重传 FIN → 我方还能再回 ACK</text>
+<text x="14" y="183" font-size="8.5" fill="var(--fig-text)">② 让本次连接的「延迟/重复报文」在网络中消亡，避免污染新连接</text>
+<text x="14" y="193" font-size="8.5" fill="var(--fig-node-c)">2MSL ≈ 一来一回的最大生存时间（通常 60s 左右）</text>
 
       <!-- 运维含义 -->
       <rect x="6" y="208" width="328" height="46" rx="5" fill="var(--fig-node-c)" opacity=".1" />

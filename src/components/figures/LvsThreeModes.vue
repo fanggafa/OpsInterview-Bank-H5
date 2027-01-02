@@ -69,7 +69,7 @@
       <path d="M158 154 L244 154" stroke="var(--fig-node-a)" stroke-width="1.5" marker-end="url(#mReq)" />
       <path d="M286 168 L286 180 L124 180 L124 168" fill="none" stroke="#e5484d" stroke-width="1.4" marker-end="url(#mBad)" />
       <path d="M100 168 L100 180 L40 180 L40 168" fill="none" stroke="#e5484d" stroke-width="1.4" marker-end="url(#mBad)" />
-      <text x="150" y="173" font-size="8.5" fill="#e5484d">回包必先回 LB 改写</text>
+<text x="150" y="176" font-size="8.5" fill="#e5484d">回包必先回 LB 改写</text>
 
       <text x="14" y="192" font-size="8.5" fill="var(--fig-text)">双向流量都压 LB，它成了瓶颈，也因此能跨网段</text>
       <text x="14" y="204" font-size="8.5" fill="var(--fig-muted)">配置最简单，适合后端不在同一二层的小规模场景</text>

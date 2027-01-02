@@ -26,11 +26,11 @@
       <text x="14" y="101" font-size="8.5" font-weight="700" fill="var(--fig-node-b)">B 树</text>
       <text x="14" y="113" font-size="8.5" fill="var(--fig-text)">非叶子节点也存数据 → 单页放的 key 少 → 扇出小、树更高</text>
 
-      <rect x="6" y="126" width="328" height="52" rx="5" fill="var(--fig-node-a)" opacity=".14" />
+<rect x="6" y="126" width="328" height="54" rx="5" fill="var(--fig-node-a)" opacity=".14" />
       <text x="14" y="139" font-size="8.5" font-weight="700" fill="var(--fig-node-a)">B+ 树（InnoDB 的选择）</text>
       <text x="14" y="152" font-size="8.5" fill="var(--fig-text)">① 非叶子只存 key → 一页放几百个 key → 扇出大、树高仅 3~4 层</text>
       <text x="14" y="164" font-size="8.5" fill="var(--fig-text)">② 数据全在叶子 + 叶子用双向链表串联 → 范围扫描顺序读，无需中序跳转</text>
-      <text x="14" y="176" font-size="8.5" fill="var(--fig-node-c)">③ 所有查询都要走到叶子（路径等长，性能稳定可预测）</text>
+<text x="14" y="174" font-size="8.5" fill="var(--fig-node-c)">③ 所有查询都要走到叶子（路径等长，性能稳定可预测）</text>
 
       <!-- 量化 -->
       <rect x="6" y="186" width="328" height="34" rx="4" fill="var(--fig-node-c)" opacity=".1" />

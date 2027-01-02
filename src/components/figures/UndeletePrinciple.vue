@@ -37,7 +37,7 @@
       <rect x="6" y="214" width="328" height="18" rx="3" fill="#e5484d" opacity=".1" />
       <text x="14" y="227" font-size="8.5" fill="var(--fig-text)">三个限制：SSD 的 TRIM 会真抹数据 · XFS 工具支持差 · 覆盖后无解</text>
 
-      <text x="6" y="240" font-size="8.5" fill="var(--fig-muted)">结论：恢复成功率很低，生产上依赖备份远比依赖恢复靠谱</text>
+<text x="6" y="242" font-size="8.5" fill="var(--fig-muted)">结论：恢复成功率很低，生产上依赖备份远比依赖恢复靠谱</text>
     </svg>
     <figcaption>rm 只标记 inode 与数据块空闲、不清零内容；能否恢复取决于是否被覆盖，抢救要立刻停写并做镜像</figcaption>
   </figure>

@@ -14,10 +14,10 @@
 
       <text x="6" y="32" font-size="8.5" font-weight="700" fill="#e5484d">三个连带影响（最容易误判）</text>
 
-      <rect x="6" y="38" width="328" height="40" rx="5" fill="#e5484d" opacity=".1" />
+<rect x="6" y="38" width="328" height="42" rx="5" fill="#e5484d" opacity=".1" />
       <text x="14" y="52" font-size="8.5" font-weight="700" fill="#e5484d">① 伪装成 CPU 或应用问题</text>
       <text x="14" y="64" font-size="8.5" fill="var(--fig-text)">发送缓冲堆积 → write 变慢 → 线程阻塞 → 请求排队</text>
-      <text x="14" y="75" font-size="8.5" fill="var(--fig-text)">表现是「CPU 不高、内存不高，但就是响应慢」</text>
+<text x="14" y="74" font-size="8.5" fill="var(--fig-text)">表现是「CPU 不高、内存不高，但就是响应慢」</text>
 
       <rect x="6" y="84" width="328" height="34" rx="5" fill="var(--fig-node-a)" opacity=".1" />
       <text x="14" y="98" font-size="8.5" font-weight="700" fill="var(--fig-node-a)">② 拖累同机其他不相关的服务</text>
