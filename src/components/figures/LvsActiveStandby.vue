@@ -31,9 +31,9 @@
       <!-- 主主注意事项 -->
       <rect x="6" y="110" width="328" height="50" rx="5" fill="var(--fig-node-c)" opacity=".1" />
       <text x="14" y="123" font-size="8.5" font-weight="700" fill="var(--fig-node-c)">主主要额外想清楚三件事</text>
-      <text x="14" y="136" font-size="8.5" fill="var(--fig-text)">① 容量：一台挂了，另一台能不能扛住全部流量</text>
-      <text x="14" y="148" font-size="8.5" fill="var(--fig-text)">② 脑裂：两台都以为自己该持有两个 VIP（靠心跳与仲裁防）</text>
-      <text x="14" y="160" font-size="8.5" fill="var(--fig-node-c)">③ 会话/状态：如果业务有粘性会话，切过去可能失效</text>
+<text x="14" y="134" font-size="8.5" fill="var(--fig-text)">① 容量：一台挂了，另一台能不能扛住全部流量</text>
+<text x="14" y="145" font-size="8.5" fill="var(--fig-text)">② 脑裂：两台都以为自己该持有两个 VIP（靠心跳与仲裁防）</text>
+<text x="14" y="155" font-size="8.5" fill="var(--fig-node-c)">③ 会话/状态：如果业务有粘性会话，切过去可能失效</text>
 
       <rect x="6" y="176" width="328" height="34" rx="4" fill="var(--fig-node-d)" opacity=".1" />
       <text x="14" y="189" font-size="8.5" font-weight="700" fill="var(--fig-node-d)">怎么选</text>
@@ -42,7 +42,7 @@
       <rect x="6" y="216" width="328" height="20" rx="4" fill="#e5484d" opacity=".1" />
       <text x="14" y="230" font-size="8.5" fill="var(--fig-text)">验证：演练「杀掉一台」看 VIP 漂移时间与业务是否无感，别只看配置</text>
 
-      <text x="6" y="244" font-size="8.5" fill="var(--fig-muted)">Keepalived 的同步：unicast 心跳比 multicast 更可控（避免组播被交换机丢弃）</text>
+<text x="6" y="247" font-size="8.5" fill="var(--fig-muted)">Keepalived 的同步：unicast 心跳比 multicast 更可控（避免组播被交换机丢弃）</text>
     </svg>
     <figcaption>主备用一半资源但简单可靠，主主全用上但需保证单台能扛全量与防脑裂；优先主备，演练漂移才算验证</figcaption>
   </figure>

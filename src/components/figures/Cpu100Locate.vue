@@ -29,11 +29,11 @@
       <text x="14" y="153" font-size="8.5" fill="var(--fig-text)">忽略 JDK 底层帧，找到第一个你自己的类名 + 行号</text>
 
       <!-- 常见原因 -->
-      <rect x="6" y="164" width="328" height="52" rx="5" fill="#e5484d" opacity=".1" />
+<rect x="6" y="164" width="328" height="54" rx="5" fill="#e5484d" opacity=".1" />
       <text x="14" y="177" font-size="8.5" font-weight="700" fill="#e5484d">CPU 高的四类常见原因</text>
       <text x="14" y="190" font-size="8.5" fill="var(--fig-text)">① 死循环 / 正则回溯（栈停在同一个方法不变）</text>
       <text x="14" y="202" font-size="8.5" fill="var(--fig-text)">② 频繁 GC（多个线程都在 GC 任务里）　③ 计算密集/序列化大对象</text>
-      <text x="14" y="214" font-size="8.5" fill="var(--fig-text)">④ 线程数暴涨（上下文切换多，看 vmstat 的 cs）</text>
+<text x="14" y="212" font-size="8.5" fill="var(--fig-text)">④ 线程数暴涨（上下文切换多，看 vmstat 的 cs）</text>
 
       <rect x="6" y="226" width="328" height="30" rx="4" fill="var(--fig-node-a)" opacity=".1" />
       <text x="14" y="239" font-size="8.5" font-weight="700" fill="var(--fig-node-a)">确认是不是 GC 造成的</text>

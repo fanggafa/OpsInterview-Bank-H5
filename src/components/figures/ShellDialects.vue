@@ -26,10 +26,10 @@
 
       <!-- shebang -->
       <rect x="6" y="144" width="328" height="50" rx="5" fill="#e5484d" opacity=".1" />
-      <text x="14" y="157" font-size="8.5" font-weight="700" fill="#e5484d">shebang 决定用哪个解释器</text>
-      <text x="14" y="170" font-size="8.5" fill="var(--fig-text)">写 #!/bin/sh 却用 [[ ]] 或数组 → 在某些系统上报语法错误（本机却不报）</text>
-      <text x="14" y="182" font-size="8.5" fill="var(--fig-text)">写 #!/bin/bash 才能安全使用 bash 扩展；要可移植就只写 POSIX 子集</text>
-      <text x="14" y="194" font-size="8.5" fill="var(--fig-node-c)">也可用 #!/usr/bin/env bash 来适配不同前缀的系统</text>
+<text x="14" y="156" font-size="8.5" font-weight="700" fill="#e5484d">shebang 决定用哪个解释器</text>
+<text x="14" y="168" font-size="8.5" fill="var(--fig-text)">写 #!/bin/sh 却用 [[ ]] 或数组 → 在某些系统上报语法错误（本机却不报）</text>
+<text x="14" y="179" font-size="8.5" fill="var(--fig-text)">写 #!/bin/bash 才能安全使用 bash 扩展；要可移植就只写 POSIX 子集</text>
+<text x="14" y="189" font-size="8.5" fill="var(--fig-node-c)">也可用 #!/usr/bin/env bash 来适配不同前缀的系统</text>
 
       <rect x="6" y="204" width="328" height="28" rx="4" fill="var(--fig-node-a)" opacity=".1" />
       <text x="14" y="221" font-size="8.5" fill="var(--fig-text)">排查：ls -l /bin/sh 看它是指向哪个；用 sh -x 跑一遍可暴露不兼容语法</text>

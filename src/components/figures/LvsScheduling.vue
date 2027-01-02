@@ -36,7 +36,7 @@
 
       <rect x="6" y="210" width="328" height="28" rx="4" fill="var(--fig-node-a)" opacity=".1" />
       <text x="14" y="223" font-size="8.5" font-weight="700" fill="var(--fig-node-a)">怎么验证效果</text>
-      <text x="14" y="235" font-size="8.5" fill="var(--fig-text)">ipvsadm -Ln --stats 看各 RS 的 Conns/InBytes 是否均匀</text>
+<text x="14" y="233" font-size="8.5" fill="var(--fig-text)">ipvsadm -Ln --stats 看各 RS 的 Conns/InBytes 是否均匀</text>
 
       <text x="6" y="250" font-size="8.5" fill="var(--fig-muted)">还有：sed（最短预期延迟）、nq（最短队列）、dh（目标地址哈希）等较少使用</text>
     </svg>

@@ -35,7 +35,7 @@
       <rect x="6" y="226" width="328" height="16" rx="3" fill="var(--fig-node-c)" opacity=".1" />
       <text x="14" y="238" font-size="8.5" fill="var(--fig-text)">CPU 高先用 top -Hp 找线程号，再把线程号转 16 进制在 jstack 里搜索</text>
 
-      <text x="6" y="248" font-size="8.5" fill="var(--fig-muted)">注意：jmap -dump 与 jstack 都有 STW 成本，生产低峰执行</text>
+<text x="6" y="252" font-size="8.5" fill="var(--fig-muted)">注意：jmap -dump 与 jstack 都有 STW 成本，生产低峰执行</text>
     </svg>
     <figcaption>按症状选工具：jstack 线程、jmap 堆对象、jstat GC 行为、jcmd 综合入口、arthas 在线诊断；jmap 静态 jstat 动态</figcaption>
   </figure>

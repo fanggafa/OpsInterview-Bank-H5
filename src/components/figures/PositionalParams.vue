@@ -27,14 +27,14 @@
       <!-- @ vs * -->
       <rect x="6" y="144" width="328" height="52" rx="5" fill="#e5484d" opacity=".12" />
       <text x="14" y="157" font-size="8.5" font-weight="700" fill="#e5484d">$@ 与 $* 的关键区别（加引号才显现）</text>
-      <text x="14" y="170" font-size="8.5" fill="var(--fig-text)">"$@"　→ 每个参数各自保留（"a b" "c" 仍是两项）</text>
-      <text x="14" y="182" font-size="8.5" fill="var(--fig-text)">"$*"　→ 所有参数合并成一项（"a b c"），循环时只跑一次</text>
-      <text x="14" y="194" font-size="8.5" fill="var(--fig-node-c)">不加引号时两者行为相同（都会按空白拆分）→ 这才是坑的隐蔽之处</text>
+<text x="14" y="168" font-size="8.5" fill="var(--fig-text)">"$@"　→ 每个参数各自保留（"a b" "c" 仍是两项）</text>
+<text x="14" y="178" font-size="8.5" fill="var(--fig-text)">"$*"　→ 所有参数合并成一项（"a b c"），循环时只跑一次</text>
+<text x="14" y="188" font-size="8.5" fill="var(--fig-node-c)">不加引号时两者行为相同（都会按空白拆分）→ 这才是坑的隐蔽之处</text>
 
       <rect x="6" y="206" width="328" height="26" rx="4" fill="var(--fig-node-a)" opacity=".1" />
       <text x="14" y="223" font-size="8.5" fill="var(--fig-text)">实践：要遍历参数一律用 for arg in "$@"，绝不用 "$*"</text>
 
-      <text x="6" y="240" font-size="8.5" fill="var(--fig-muted)">补充：shift 会消耗参数；set -- 可重置参数列表</text>
+<text x="6" y="242" font-size="8.5" fill="var(--fig-muted)">补充：shift 会消耗参数；set -- 可重置参数列表</text>
     </svg>
     <figcaption>$0 脚本名、$# 个数、$? 退出码；"$@" 保持多项而 "$*" 合并成一项，遍历参数必须用 "$@"</figcaption>
   </figure>

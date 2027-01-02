@@ -35,7 +35,7 @@
       <rect x="6" y="218" width="328" height="22" rx="4" fill="var(--fig-node-d)" opacity=".12" />
       <text x="14" y="233" font-size="8.5" fill="var(--fig-node-d)">安全习惯：先换成 echo 跑一遍，看清参数怎么被拆，再换 rm</text>
 
-      <text x="6" y="246" font-size="8.5" fill="var(--fig-muted)">性能对比：{} + 最快、xargs -0 次之、{} \; 最慢（大目录差距明显）</text>
+<text x="6" y="250" font-size="8.5" fill="var(--fig-muted)">性能对比：{} + 最快、xargs -0 次之、{} \; 最慢（大目录差距明显）</text>
     </svg>
     <figcaption>-exec {} + 批量传参（快）、{} \; 逐个（慢但安全）、xargs 走管道必须 -0 才能处理空格与特殊字符</figcaption>
   </figure>

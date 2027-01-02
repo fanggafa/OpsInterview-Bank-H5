@@ -30,10 +30,10 @@
 
       <!-- 排查 -->
       <rect x="6" y="160" width="328" height="50" rx="5" fill="var(--fig-node-d)" opacity=".1" />
-      <text x="14" y="173" font-size="8.5" font-weight="700" fill="var(--fig-node-d)">排查顺序（从服务端到客户端）</text>
-      <text x="14" y="186" font-size="8.5" fill="var(--fig-text)">① 本机 dig 直连（dig @127.0.0.1 域名）—— 排除网络因素</text>
-      <text x="14" y="198" font-size="8.5" fill="var(--fig-text)">② 看日志（Bind 的 query-errors / 系统 syslog）　③ dig +trace 看哪一级断</text>
-      <text x="14" y="210" font-size="8.5" fill="var(--fig-node-c)">④ 对比「其他递归服务器」是否同样失败 → 判断是本地还是上游</text>
+<text x="14" y="171" font-size="8.5" font-weight="700" fill="var(--fig-node-d)">排查顺序（从服务端到客户端）</text>
+<text x="14" y="182" font-size="8.5" fill="var(--fig-text)">① 本机 dig 直连（dig @127.0.0.1 域名）—— 排除网络因素</text>
+<text x="14" y="193" font-size="8.5" fill="var(--fig-text)">② 看日志（Bind 的 query-errors / 系统 syslog）　③ dig +trace 看哪一级断</text>
+<text x="14" y="204" font-size="8.5" fill="var(--fig-node-c)">④ 对比「其他递归服务器」是否同样失败 → 判断是本地还是上游</text>
 
       <rect x="6" y="218" width="328" height="18" rx="3" fill="var(--fig-node-a)" opacity=".1" />
       <text x="14" y="231" font-size="8.5" fill="var(--fig-text)">注意：DNSSEC 验证失败也会表现成 SERVFAIL，排查时别漏这项</text>

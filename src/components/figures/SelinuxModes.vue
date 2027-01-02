@@ -26,9 +26,9 @@
       <!-- 排查 -->
       <rect x="6" y="118" width="328" height="52" rx="5" fill="var(--fig-node-d)" opacity=".12" />
       <text x="14" y="131" font-size="8.5" font-weight="700" fill="var(--fig-node-d)">「莫名被拒」的排查顺序</text>
-      <text x="14" y="144" font-size="8.5" fill="var(--fig-text)">① getenforce 看是否 enforcing ② 查 audit 日志：ausearch -m AVC -ts recent</text>
-      <text x="14" y="156" font-size="8.5" fill="var(--fig-text)">③ 用 audit2why / audit2allow 看原因与修复建议</text>
-      <text x="14" y="168" font-size="8.5" fill="var(--fig-node-c)">④ 改标签（chcon/semanage fcontext）或用 setsebool 开对应布尔值</text>
+<text x="14" y="142" font-size="8.5" fill="var(--fig-text)">① getenforce 看是否 enforcing ② 查 audit 日志：ausearch -m AVC -ts recent</text>
+<text x="14" y="153" font-size="8.5" fill="var(--fig-text)">③ 用 audit2why / audit2allow 看原因与修复建议</text>
+<text x="14" y="164" font-size="8.5" fill="var(--fig-node-c)">④ 改标签（chcon/semanage fcontext）或用 setsebool 开对应布尔值</text>
 
       <rect x="6" y="186" width="328" height="30" rx="4" fill="var(--fig-node-a)" opacity=".1" />
       <text x="14" y="199" font-size="8.5" font-weight="700" fill="var(--fig-node-a)">最常见的四类触发</text>

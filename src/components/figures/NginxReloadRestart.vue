@@ -42,7 +42,7 @@
       <text x="14" y="219" font-size="8.5" font-weight="700" fill="var(--fig-node-d)">reload 后配置「没生效」</text>
       <text x="14" y="231" font-size="8.5" fill="var(--fig-text)">多为改错了文件（include 有多份）、或被后加载的配置覆盖</text>
 
-      <text x="6" y="244" font-size="8.5" fill="var(--fig-muted)">验证技巧：nginx -T 打印「最终合并后的配置」，确认你改的那份确实生效了</text>
+<text x="6" y="246" font-size="8.5" fill="var(--fig-muted)">验证技巧：nginx -T 打印「最终合并后的配置」，确认你改的那份确实生效了</text>
     </svg>
     <figcaption>reload 启新 worker 等旧 worker 处理完再退（不丢连接），restart 有中断窗口；改配置先 nginx -t 再 reload</figcaption>
   </figure>

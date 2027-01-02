@@ -48,7 +48,7 @@
       <text x="206" y="175" font-size="9" fill="var(--fig-muted)">（后端不需要 /api 前缀时用）</text>
 
       <!-- 结论 -->
-      <rect x="8" y="190" width="324" height="12" rx="4" fill="var(--fig-node-c)" opacity=".16" />
+<rect x="8" y="190" width="324" height="15" rx="4" fill="var(--fig-node-c)" opacity=".16" />
       <text x="16" y="199" font-size="9.5" font-weight="600" fill="var(--fig-node-c)">
         口诀：带斜杠 = 截断前缀，不带斜杠 = 原样透传
       </text>

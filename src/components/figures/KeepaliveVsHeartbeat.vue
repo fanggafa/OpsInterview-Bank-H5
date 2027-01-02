@@ -35,9 +35,9 @@
       <text x="14" y="154" font-size="8.5" fill="var(--fig-text)">要发现「进程假死」→ 应用心跳；长连接业务通常两者都配</text>
 
       <rect x="6" y="170" width="328" height="40" rx="5" fill="#e5484d" opacity=".1" />
-      <text x="14" y="183" font-size="8.5" font-weight="700" fill="#e5484d">实践要点</text>
-      <text x="14" y="196" font-size="8.5" fill="var(--fig-text)">心跳间隔要小于「中间设备的空闲超时」（如 LB 默认 60s 断空闲连接）</text>
-      <text x="14" y="208" font-size="8.5" fill="var(--fig-text)">否则连接被静默回收，表现为「偶发 first-write 失败」</text>
+<text x="14" y="181" font-size="8.5" font-weight="700" fill="#e5484d">实践要点</text>
+<text x="14" y="192" font-size="8.5" fill="var(--fig-text)">心跳间隔要小于「中间设备的空闲超时」（如 LB 默认 60s 断空闲连接）</text>
+<text x="14" y="202" font-size="8.5" fill="var(--fig-text)">否则连接被静默回收，表现为「偶发 first-write 失败」</text>
 
       <text x="6" y="228" font-size="8.5" fill="var(--fig-muted)">排查：ss -o 看 timer 状态；抓包看是否定期有探测包</text>
       <text x="6" y="240" font-size="8.5" fill="var(--fig-muted)">易混点：keepalive 不能替代心跳，两者探测的层次不同</text>

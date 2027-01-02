@@ -34,7 +34,7 @@
 
       <rect x="6" y="214" width="328" height="34" rx="4" fill="var(--fig-node-d)" opacity=".1" />
       <text x="14" y="227" font-size="8.5" font-weight="700" fill="var(--fig-node-d)">前端实践</text>
-      <text x="14" y="240" font-size="8.5" fill="var(--fig-text)">静态资源用「文件名哈希 + 长 max-age + immutable」；index.html 用 no-cache</text>
+<text x="13" y="240" font-size="8.5" fill="var(--fig-text)">静态资源用「文件名哈希 + 长 max-age + immutable」；index.html 用 no-cache</text>
 
       <text x="6" y="258" font-size="8.5" fill="var(--fig-muted)">排查：curl -I 看响应头；改了资源但用户还是旧的 → 先查是否哈希变了</text>
     </svg>

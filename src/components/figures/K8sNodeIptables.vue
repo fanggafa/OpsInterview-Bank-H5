@@ -28,9 +28,9 @@
       <!-- 排查方法 -->
       <rect x="6" y="148" width="328" height="52" rx="5" fill="var(--fig-node-a)" opacity=".1" />
       <text x="14" y="161" font-size="8.5" font-weight="700" fill="var(--fig-node-a)">正确的排查方式（三条）</text>
-      <text x="14" y="174" font-size="8.5" fill="var(--fig-text)">① 从 KUBE-SERVICES 顺着链名往下找（iptables -L KUBE-SERVICES -n）</text>
-      <text x="14" y="186" font-size="8.5" fill="var(--fig-text)">② xtables-monitor / iptables -j TRACE 看「包实际命中哪条」</text>
-      <text x="14" y="198" font-size="8.5" fill="var(--fig-text)">③ 用 kubectl 看 Service/Endpoint 与 ipvsadm -Ln（若为 IPVS 模式）</text>
+<text x="14" y="172" font-size="8.5" fill="var(--fig-text)">① 从 KUBE-SERVICES 顺着链名往下找（iptables -L KUBE-SERVICES -n）</text>
+<text x="14" y="183" font-size="8.5" fill="var(--fig-text)">② xtables-monitor / iptables -j TRACE 看「包实际命中哪条」</text>
+<text x="14" y="194" font-size="8.5" fill="var(--fig-text)">③ 用 kubectl 看 Service/Endpoint 与 ipvsadm -Ln（若为 IPVS 模式）</text>
 
       <rect x="6" y="208" width="328" height="30" rx="4" fill="#e5484d" opacity=".1" />
       <text x="14" y="221" font-size="8.5" font-weight="700" fill="#e5484d">两条禁令</text>

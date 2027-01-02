@@ -37,7 +37,7 @@
       <rect x="6" y="224" width="328" height="20" rx="4" fill="var(--fig-node-d)" opacity=".12" />
       <text x="14" y="238" font-size="8.5" fill="var(--fig-node-d)">排查提示：dig 多次看返回顺序是否变化；客户端行为要看具体实现</text>
 
-      <text x="6" y="252" font-size="8.5" fill="var(--fig-muted)">易混点：多 A ≠ 负载均衡；它连「避开坏点」都做不到</text>
+<text x="6" y="254" font-size="8.5" fill="var(--fig-muted)">易混点：多 A ≠ 负载均衡；它连「避开坏点」都做不到</text>
     </svg>
     <figcaption>多 A 记录只提供简单冗余：客户端通常只用一个 IP、坏点不会跳过；真正的均衡与健康检查要交给 LB</figcaption>
   </figure>

@@ -44,7 +44,7 @@
 
       <!-- CLOSED → SYN_SENT -->
       <path d="M44 50 V65" stroke="var(--fig-node-a)" stroke-width="1.4" fill="none" marker-end="url(#arrSmA)" />
-      <text x="50" y="58" font-size="8.5" fill="var(--fig-node-a)">主动发 SYN</text>
+<text x="50" y="60" font-size="8.5" fill="var(--fig-node-a)">主动发 SYN</text>
 
       <!-- SYN_SENT -->
       <rect x="6" y="66" width="76" height="16" rx="8" fill="var(--fig-node-a)" opacity=".14" />
@@ -53,7 +53,7 @@
 
       <!-- SYN_SENT → ESTABLISHED -->
       <path d="M44 82 V97" stroke="var(--fig-node-a)" stroke-width="1.4" fill="none" marker-end="url(#arrSmA)" />
-      <text x="50" y="90" font-size="8.5" fill="var(--fig-node-a)">收 SYN+ACK，回 ACK</text>
+<text x="50" y="92" font-size="8.5" fill="var(--fig-node-a)">收 SYN+ACK，回 ACK</text>
 
       <!-- ESTABLISHED -->
       <rect x="6" y="98" width="76" height="16" rx="8" fill="var(--fig-node-c)" opacity=".14" />
@@ -62,7 +62,7 @@
 
       <!-- ESTABLISHED → FIN_WAIT_1 -->
       <path d="M44 114 V129" stroke="var(--fig-node-b)" stroke-width="1.4" fill="none" marker-end="url(#arrSmB)" />
-      <text x="50" y="122" font-size="8.5" fill="var(--fig-node-b)">主动关闭：发 FIN</text>
+<text x="50" y="124" font-size="8.5" fill="var(--fig-node-b)">主动关闭：发 FIN</text>
 
       <!-- FIN_WAIT_1 -->
       <rect x="6" y="130" width="76" height="16" rx="8" fill="var(--fig-node-b)" opacity=".14" />
@@ -71,7 +71,7 @@
 
       <!-- FIN_WAIT_1 → FIN_WAIT_2 -->
       <path d="M44 146 V161" stroke="var(--fig-node-b)" stroke-width="1.4" fill="none" marker-end="url(#arrSmB)" />
-      <text x="50" y="154" font-size="8.5" fill="var(--fig-node-b)">收对方 ACK</text>
+<text x="50" y="156" font-size="8.5" fill="var(--fig-node-b)">收对方 ACK</text>
 
       <!-- FIN_WAIT_2 -->
       <rect x="6" y="162" width="76" height="16" rx="8" fill="var(--fig-node-b)" opacity=".14" />
@@ -80,7 +80,7 @@
 
       <!-- FIN_WAIT_2 → TIME_WAIT -->
       <path d="M44 178 V193" stroke="var(--fig-node-b)" stroke-width="1.4" fill="none" marker-end="url(#arrSmB)" />
-      <text x="50" y="186" font-size="8.5" fill="var(--fig-node-b)">收对方 FIN，回 ACK</text>
+<text x="50" y="188" font-size="8.5" fill="var(--fig-node-b)">收对方 FIN，回 ACK</text>
 
       <!-- TIME_WAIT -->
       <rect x="6" y="194" width="76" height="16" rx="8" fill="var(--fig-node-b)" opacity=".14" />
@@ -89,7 +89,7 @@
 
       <!-- TIME_WAIT → CLOSED -->
       <path d="M44 210 V225" stroke="var(--fig-node-d)" stroke-width="1.4" fill="none" marker-end="url(#arrSmD)" />
-      <text x="50" y="218" font-size="8.5" fill="var(--fig-node-d)">等满 2MSL 才释放</text>
+<text x="50" y="220" font-size="8.5" fill="var(--fig-node-d)">等满 2MSL 才释放</text>
 
       <!-- CLOSED（终态）-->
       <rect x="6" y="226" width="76" height="16" rx="8" fill="var(--fig-stroke)" opacity=".18" />
@@ -104,16 +104,16 @@
 
       <!-- LISTEN → SYN_RECEIVED -->
       <path d="M296 50 V65" stroke="var(--fig-node-a)" stroke-width="1.4" fill="none" marker-end="url(#arrSmA)" />
-      <text x="290" y="58" font-size="8.5" fill="var(--fig-node-a)" text-anchor="end">收 SYN，回 SYN+ACK</text>
+<text x="290" y="60" font-size="8.5" fill="var(--fig-node-a)" text-anchor="end">收 SYN，回 SYN+ACK</text>
 
       <!-- SYN_RECEIVED -->
-      <rect x="258" y="66" width="76" height="16" rx="8" fill="var(--fig-node-a)" opacity=".14" />
+<rect x="254" y="66" width="84" height="16" rx="8" fill="var(--fig-node-a)" opacity=".14" />
       <text x="296" y="76.5" font-size="8.5" font-weight="700" text-anchor="middle" fill="var(--fig-node-a)">SYN_RECEIVED ★</text>
       <text x="250" y="76.5" font-size="8.5" fill="var(--fig-text)" text-anchor="end">半连接队列</text>
 
       <!-- SYN_RECEIVED → ESTABLISHED -->
       <path d="M296 82 V97" stroke="var(--fig-node-a)" stroke-width="1.4" fill="none" marker-end="url(#arrSmA)" />
-      <text x="290" y="90" font-size="8.5" fill="var(--fig-node-a)" text-anchor="end">收 ACK</text>
+<text x="290" y="92" font-size="8.5" fill="var(--fig-node-a)" text-anchor="end">收 ACK</text>
 
       <!-- ESTABLISHED -->
       <rect x="258" y="98" width="76" height="16" rx="8" fill="var(--fig-node-c)" opacity=".14" />
@@ -122,7 +122,7 @@
 
       <!-- ESTABLISHED → CLOSE_WAIT -->
       <path d="M296 114 V129" stroke="var(--fig-node-d)" stroke-width="1.4" fill="none" marker-end="url(#arrSmD)" />
-      <text x="290" y="122" font-size="8.5" fill="var(--fig-node-d)" text-anchor="end">收 FIN，回 ACK</text>
+<text x="290" y="124" font-size="8.5" fill="var(--fig-node-d)" text-anchor="end">收 FIN，回 ACK</text>
 
       <!-- CLOSE_WAIT -->
       <rect x="258" y="130" width="76" height="16" rx="8" fill="#e5484d" opacity=".14" />
@@ -131,7 +131,7 @@
 
       <!-- CLOSE_WAIT → LAST_ACK -->
       <path d="M296 146 V161" stroke="var(--fig-node-d)" stroke-width="1.4" fill="none" marker-end="url(#arrSmD)" />
-      <text x="290" y="154" font-size="8.5" fill="var(--fig-node-d)" text-anchor="end">应用 close()，发 FIN</text>
+<text x="290" y="156" font-size="8.5" fill="var(--fig-node-d)" text-anchor="end">应用 close()，发 FIN</text>
 
       <!-- LAST_ACK -->
       <rect x="258" y="162" width="76" height="16" rx="8" fill="var(--fig-node-d)" opacity=".14" />
@@ -140,7 +140,7 @@
 
       <!-- LAST_ACK → CLOSED -->
       <path d="M296 178 V193" stroke="var(--fig-node-d)" stroke-width="1.4" fill="none" marker-end="url(#arrSmD)" />
-      <text x="290" y="186" font-size="8.5" fill="var(--fig-node-d)" text-anchor="end">收 ACK 后关闭</text>
+<text x="290" y="188" font-size="8.5" fill="var(--fig-node-d)" text-anchor="end">收 ACK 后关闭</text>
 
       <!-- CLOSED（被动方终态）-->
       <rect x="258" y="194" width="76" height="16" rx="8" fill="var(--fig-stroke)" opacity=".18" />
