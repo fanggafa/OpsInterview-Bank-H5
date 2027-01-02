@@ -1,6 +1,6 @@
 # 插图注册表（figures registry）
 
-> 共 **453 张**插图，按**实际挂载的题目分类**分组。
+> 共 **464 张**插图，按**实际挂载的题目分类**分组。
 > 新增插图后请在此表追加一行、并把上面汇总表和分类标题的数字一起改掉。
 > 三处数字必须一致（汇总表合计 = 各分类明细行数 = 实际 `.vue` 文件数），
 > `npm run check:registry-counts` 会校验，不一致即失败。
@@ -33,14 +33,14 @@
 | Redis | 13 |
 | MongoDB | 12 |
 | 消息队列 | 16 |
-| 容器与K8s | 52 |
+| 容器与K8s | 55 |
 | 存储与备份 | 17 |
 | 虚拟化 | 15 |
-| CI/CD | 9 |
-| Git/GitLab | 7 |
+| CI/CD | 12 |
+| Git/GitLab | 9 |
 | 监控告警 | 16 |
 | 日志与ELK | 13 |
-| 自动化与配置管理 | 9 |
+| 自动化与配置管理 | 12 |
 | 安全与跳板机 | 11 |
 | 云与高可用 | 19 |
 | Python | 7 |
@@ -53,7 +53,7 @@
 | 国产数据库 | 3 |
 | AIOps 与智能运维 | 6 |
 | Go 语言 | 5 |
-| **合计** | **453** |
+| **合计** | **464** |
 
 ---
 
@@ -285,10 +285,13 @@
 | `kafka-ordering` | 同 key→同分区→单消费者链路 + 三个破坏顺序的坑 | 题 4132 Kafka 如何保证消息顺序性？什么场景下顺序性是必 |
 
 
-## 容器与K8s（52 张）
+## 容器与K8s（55 张）
 
 | id | 内容 | 用在哪 |
 |---|---|---|
+| `cicd-release-flow` | 发布全链路：CI 不可变镜像 → CD 灰度验证；推/拉两种形态、可回滚可观测 | 题 10149 |
+| `k8s-upgrade-migration` | 逐版升级、原地 vs 新建集群蓝绿、迁移六步与存储 | 题 10160 |
+| `hpa-lag-triage` | 扩容 6 分钟逐段计时；CPU 不灵敏与五条优化 | 题 10181 |
 | `k8s-rolling-update` | K8s 滚动更新与三种探针 | 题 47 |
 | `container-vs-vm` | 容器与虚拟机的隔离层次 | 题 41 |
 | `docker-layers` | 镜像分层与构建缓存顺序 | 题 42 |
@@ -384,10 +387,13 @@
 | `p2v-v2v-pitfalls` | P2V 死在驱动、V2V 死在格式与驱动 | 题 5019 |
 | `vm-cpu-overcommit-ratio` | 超分比计算、分负载经验区间、CPU Ready 判据 | 题 5108 |
 
-## CI/CD（9 张）
+## CI/CD（12 张）
 
 | id | 内容 | 用在哪 |
 |---|---|---|
+| `semver-vs-commit-hash` | SemVer 与 commit hash 互补；镜像 tag 用 2.4.1-a1b2c3d，latest 是灾难 | 题 10513 |
+| `major-upgrade-shadow` | 大版本升级五阶段：双版本并行 + 影子流量对比验证 | 题 10528 |
+| `cicd-concepts-toolchain` | CI / 持续交付 / 持续部署的边界与工具链 | 题 10611 |
 | `deploy-strategies` | 滚动/蓝绿/灰度三种发布策略 | 题 49 |
 | `ci-pipeline-stages` | 流水线阶段与每道质量门禁 | 题 48 |
 | `test-pyramid` | 测试金字塔与流水线分层 | 题 109 |
@@ -398,10 +404,12 @@
 | `artifact-registry-plan` | 制品仓库规划 | 题 4805 |
 | `zero-downtime-upgrade` | 零停机依赖升级四阶段 | 题 4832 |
 
-## Git/GitLab（7 张）
+## Git/GitLab（9 张）
 
 | id | 内容 | 用在哪 |
 |---|---|---|
+| `mr-quality-gates` | GitLab MR 五个基础门禁 + 覆盖率/安全扫描 + 落地三条 | 题 5513 |
+| `ci-runner-elastic-pool` | Runner 峰谷错配：常驻池 + 弹性池；升规格/串行/减机器为何不行 | 题 5603 |
 | `git-areas` | Git 四层区域与常用命令流向 | 题 2800 |
 | `merge-vs-rebase` | merge 与 rebase 的历史形状 | 题 2801 |
 | `gitlab-components` | 自建 GitLab 的组件分层排查 | 题 2810 |
@@ -449,10 +457,13 @@
 | `log-platform-design` | 日写 100GB 日志平台设计 | 题 3035 |
 | `kibana-error-spike` | Kibana 错误突增排查 | 题 3017 |
 
-## 自动化与配置管理（9 张）
+## 自动化与配置管理（12 张）
 
 | id | 内容 | 用在哪 |
 |---|---|---|
+| `terraform-state-lock` | Terraform state 的四大坑、远程后端 + 加锁、rm/import 修复 | 题 6508 |
+| `ansible-vault-key` | Vault 三种用法、密钥怎么管与四个局限 | 题 6514 |
+| `config-mgmt-selection` | Ansible/Puppet/Chef/Salt 对比矩阵与选型 | 题 6525 |
 | `automation-flow` | Ansible 执行链路与幂等判断点 | 题 3201 |
 | `terraform-vs-ansible` | Terraform 与 Ansible 的定位差异 | 题 3207 |
 | `ansible-var-priority` | Ansible 变量优先级顺序 | 题 3202 |

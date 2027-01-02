@@ -7,7 +7,7 @@
  *
  * ## 为什么是「异步组件」
  *
- * 这里共 453 张图。早先是 379 条**同步** `import`，Rollup 会把它们
+ * 这里共 464 张图。早先是 379 条**同步** `import`，Rollup 会把它们
  * 全部塞进同一个共享 chunk —— 实测产出 `gestures-*.js` **1293.9 KB**，
  * 占全部 JS（1522 KB）的 **85%**，而且被首屏同步依赖：
  * 用户只想看一道题，却要先下完 379 个 SVG。
@@ -26,6 +26,50 @@
  */
 import { defineAsyncComponent } from 'vue'
 
+const CicdReleaseFlow = defineAsyncComponent({
+  loader: () => import('./CicdReleaseFlow.vue'),
+  suspensible: false,
+})
+const K8sUpgradeMigration = defineAsyncComponent({
+  loader: () => import('./K8sUpgradeMigration.vue'),
+  suspensible: false,
+})
+const HpaLagTriage = defineAsyncComponent({
+  loader: () => import('./HpaLagTriage.vue'),
+  suspensible: false,
+})
+const SemverVsCommitHash = defineAsyncComponent({
+  loader: () => import('./SemverVsCommitHash.vue'),
+  suspensible: false,
+})
+const MajorUpgradeShadow = defineAsyncComponent({
+  loader: () => import('./MajorUpgradeShadow.vue'),
+  suspensible: false,
+})
+const CicdConceptsToolchain = defineAsyncComponent({
+  loader: () => import('./CicdConceptsToolchain.vue'),
+  suspensible: false,
+})
+const MrQualityGates = defineAsyncComponent({
+  loader: () => import('./MrQualityGates.vue'),
+  suspensible: false,
+})
+const CiRunnerElasticPool = defineAsyncComponent({
+  loader: () => import('./CiRunnerElasticPool.vue'),
+  suspensible: false,
+})
+const TerraformStateLock = defineAsyncComponent({
+  loader: () => import('./TerraformStateLock.vue'),
+  suspensible: false,
+})
+const AnsibleVaultKeyFlow = defineAsyncComponent({
+  loader: () => import('./AnsibleVaultKeyFlow.vue'),
+  suspensible: false,
+})
+const ConfigMgmtSelection = defineAsyncComponent({
+  loader: () => import('./ConfigMgmtSelection.vue'),
+  suspensible: false,
+})
 const ProcMemoryGrowthTriage = defineAsyncComponent({
   loader: () => import('./ProcMemoryGrowthTriage.vue'),
   suspensible: false,
@@ -1840,6 +1884,17 @@ const LowImpactBugDecision = defineAsyncComponent({
 })
 
 export const FIGURES = {
+  'cicd-release-flow': CicdReleaseFlow,
+  'k8s-upgrade-migration': K8sUpgradeMigration,
+  'hpa-lag-triage': HpaLagTriage,
+  'semver-vs-commit-hash': SemverVsCommitHash,
+  'major-upgrade-shadow': MajorUpgradeShadow,
+  'cicd-concepts-toolchain': CicdConceptsToolchain,
+  'mr-quality-gates': MrQualityGates,
+  'ci-runner-elastic-pool': CiRunnerElasticPool,
+  'terraform-state-lock': TerraformStateLock,
+  'ansible-vault-key': AnsibleVaultKeyFlow,
+  'config-mgmt-selection': ConfigMgmtSelection,
   'proc-memory-growth-triage': ProcMemoryGrowthTriage,
   'disk-io-triage': DiskIoTriage,
   'free-used-vs-available': FreeUsedVsAvailable,
