@@ -1,7 +1,7 @@
 {
   "name": "ops-interview-h5",
   "private": true,
-  "version": "1.13.9",
+  "version": "1.13.10",
   "type": "module",
   "description": "运维面试题库 H5 应用（OpsInterview Bank）",
   "scripts": {
@@ -14,10 +14,11 @@
     "validate:data": "node scripts/validate-data.mjs",
     "check:encoding": "node scripts/check-encoding.mjs",
     "check:figures": "node scripts/check-figure-text.mjs",
-    "verify": "npm run check:encoding && npm run validate:data && npm run check:figures && npm run check:import-case && npm run check:figure-sfc && npm run check:figure-placement && npm run check:registry-counts && npm run test && npm run build",
+    "verify": "npm run check:encoding && npm run validate:data && npm run check:figures && npm run check:import-case && npm run check:figure-sfc && npm run check:figure-caption && npm run check:figure-placement && npm run check:registry-counts && npm run test && npm run build",
     "check:import-case": "node scripts/check-import-case.mjs",
     "check:figure-sfc": "node scripts/check-figure-sfc.mjs",
     "check:figure-placement": "node scripts/check-figure-placement.mjs",
+    "check:figure-caption": "node scripts/check-figure-caption.mjs",
     "check:registry-counts": "node scripts/check-registry-counts.mjs",
     "split:data": "node scripts/split-data.mjs",
     "next-version": "node scripts/next-version.mjs"

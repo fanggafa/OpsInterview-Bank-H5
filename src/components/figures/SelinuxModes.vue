@@ -39,6 +39,6 @@
 
       <text x="6" y="242" font-size="7.5" fill="var(--fig-muted)">定位：ls -Z 看文件 context；restorecon -Rv 恢复默认标签（拷贝文件后常用）</text>
     </svg>
-    <figcaption>enforcing 拒绝并记日志、permissive 只记不拦（排障用）、disabled 关闭；被拒先查 ausearch 的 AVC 记录再看 audit2why</figcaption>
+    <figcaption>enforcing 拒并记、permissive 只记、disabled 关；被拒先看 AVC 记录</figcaption>
   </figure>
 </template>

@@ -37,6 +37,6 @@
 
       <text x="6" y="242" font-size="7.5" fill="var(--fig-muted)">排查提示：数据倾斜多半是 hash tag 用得太集中，或 slot 分配不均</text>
     </svg>
-    <figcaption>key 经 CRC16 落 slot、slot 归属主节点；跨 slot 报 CROSSSLOT，用 {hash tag} 让相关 key 落同 slot（代价是热点集中）</figcaption>
+    <figcaption>key 经 CRC16 落 slot；跨 slot 报 CROSSSLOT，用 {hash tag} 强制同槽</figcaption>
   </figure>
 </template>

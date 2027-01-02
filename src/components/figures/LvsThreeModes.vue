@@ -104,6 +104,6 @@
       <text x="14" y="348" font-size="7.5" fill="var(--fig-text)">同机房要性能用 DR；跨网段用 NAT；跨机房用 TUN</text>
       <text x="14" y="360" font-size="7" fill="var(--fig-muted)">不抑制 ARP，客户端会绕过 LB 直接找到 RS</text>
     </svg>
-    <figcaption>DR 改 MAC、TUN 加一层 IP 头，回包都直达客户端；只有 NAT 改 IP，所以回包也得回 LB —— 它是瓶颈，也是唯一能跨网段的</figcaption>
+    <figcaption>DR 改 MAC、TUN 加 IP 头，回包都直达客户端；只有 NAT 回包也得过 LB</figcaption>
   </figure>
 </template>

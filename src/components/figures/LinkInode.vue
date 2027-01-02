@@ -93,6 +93,6 @@
 
       <text x="6" y="310" font-size="7.5" fill="var(--fig-muted)">坑：rm 后空间没释放 → 进程还持有句柄，lsof | grep deleted</text>
     </svg>
-    <figcaption>硬链接 = 多个目录项指向同一 inode（Links 计数）；软链接 = 独立 inode 存路径；跨分区不行因为 inode 编号按文件系统独立</figcaption>
+    <figcaption>硬链接多个目录项共享 inode，软链接存路径；跨分区不行因为 inode 独立</figcaption>
   </figure>
 </template>

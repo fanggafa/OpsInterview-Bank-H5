@@ -35,6 +35,6 @@
 
       <text x="6" y="240" font-size="7.5" fill="var(--fig-muted)">抓包：宿主 tcpdump -i any port 8472 看隧道包有没有发出</text>
     </svg>
-    <figcaption>五层排查：Pod 内地址、同节点互通、跨节点隧道、Service Endpoints、NetworkPolicy；同节点通而跨节点不通优先查 CNI</figcaption>
+    <figcaption>五层：Pod 内、同节点、跨节点隧道、Endpoints、NetworkPolicy；跨节点查 CNI</figcaption>
   </figure>
 </template>

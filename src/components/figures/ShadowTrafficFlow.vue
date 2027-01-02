@@ -93,9 +93,6 @@
       <text x="6" y="321" font-size="7" fill="var(--fig-text)">核心接口重构（验证等价性）· 数据库迁移 · 性能优化验证</text>
       <text x="6" y="333" font-size="7" fill="var(--fig-muted)">不值得：简单新增接口、前端改动、小改动（成本大于收益）</text>
     </svg>
-    <figcaption>
-      影子流量让新版本「先跑一遍真实流量，但不影响用户」。<br />
-      五处必须处理：写操作污染、容量、超时、副作用、响应比对基准。
-    </figcaption>
+    <figcaption>复制真实流量打新版本、丢弃响应只做对比；五处必须处理，写操作最先</figcaption>
   </figure>
 </template>

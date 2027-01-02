@@ -34,6 +34,6 @@
       <rect x="6" y="214" width="328" height="26" rx="4" fill="var(--fig-node-d)" opacity=".12" />
       <text x="14" y="231" font-size="7.5" fill="var(--fig-node-d)">两者叠加，常见结果是同卡吞吐提升数倍，而单请求质量不变</text>
     </svg>
-    <figcaption>vLLM 的两大机制：PagedAttention 把 KV Cache 分块按需分配（消碎片、可共享前缀），连续批处理让请求逐步进出 batch；对比朴素推理的预占浪费与静态等待</figcaption>
+    <figcaption>PagedAttention 消碎片且可共享前缀，连续批处理让请求逐步进出 batch</figcaption>
   </figure>
 </template>

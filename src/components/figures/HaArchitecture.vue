@@ -77,6 +77,6 @@
       <text x="14" y="303" font-size="7.5" fill="var(--fig-text)">① 先消关键单点：DB 主从、LB 主备</text>
       <text x="14" y="315" font-size="7.5" fill="var(--fig-text)">② 再做自动切换 → ③ 最后才是多活</text>
     </svg>
-    <figcaption>高可用是逐层消除单点：入口 DNS/CDN → LB 主备 VIP → 无状态多实例 → 缓存与 DB 主从 → 多副本存储；每层都先问「这层的单点是什么」</figcaption>
+    <figcaption>逐层消除单点：入口 → LB → 无状态多实例 → 缓存与 DB → 多副本存储</figcaption>
   </figure>
 </template>

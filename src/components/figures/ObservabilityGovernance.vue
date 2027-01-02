@@ -73,9 +73,6 @@
       <text x="220" y="314" font-size="7" fill="var(--fig-text)">MTTR ↓30%</text>
       <text x="220" y="326" font-size="7" fill="var(--fig-text)">告警准确率 &gt;80%</text>
     </svg>
-    <figcaption>
-      治理的顺序很重要：先砍成本建立信任，再定规范防反弹，最后才谈「用数据回答业务问题」。<br />
-      每阶段都要有量化目标，否则无法证明有效、很快会失去支持。
-    </figcaption>
+    <figcaption>先砍成本建立信任，再定规范防反弹，最后才谈用数据回答业务问题</figcaption>
   </figure>
 </template>

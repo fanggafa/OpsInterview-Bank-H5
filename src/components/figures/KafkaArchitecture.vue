@@ -84,6 +84,6 @@
       <rect x="6" y="270" width="328" height="24" rx="4" fill="#e5484d" opacity=".1" />
       <text x="14" y="286" font-size="7.5" fill="#e5484d">副本数决定安全性：replication-factor=3 挂 1 台不丢；=1 就真丢了</text>
     </svg>
-    <figcaption>Producer → Broker 集群（Topic 拆多个 Partition，各有 Leader+Follower）→ Consumer Group 组内瓜分分区；分区既是并行单位也是有序边界，下方由 ZooKeeper/KRaft 负责元数据</figcaption>
+    <figcaption>分区既是并行单位也是有序边界；元数据交给 ZooKeeper 或 KRaft</figcaption>
   </figure>
 </template>

@@ -36,6 +36,6 @@
 
       <text x="6" y="236" font-size="7.5" fill="var(--fig-muted)">常见解法：装 python3 或用 raw 模块先引导、ansible_python_interpreter 指定路径</text>
     </svg>
-    <figcaption>UNREACHABLE 是连接/解释器层问题，区别于任务 FAILED；顺序查网络端口、认证、Python 缺失、become 提权，用 -vvv 看真实命令</figcaption>
+    <figcaption>UNREACHABLE 是连接或解释器层问题，区别于任务 FAILED；用 -vvv 看</figcaption>
   </figure>
 </template>

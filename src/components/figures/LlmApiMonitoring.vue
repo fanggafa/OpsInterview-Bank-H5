@@ -36,6 +36,6 @@
 
       <text x="6" y="242" font-size="7.5" fill="var(--fig-muted)">告警分派：① 给值班、② 给成本与容量、③ 给效果负责人</text>
     </svg>
-    <figcaption>三层：基础可用性（状态码/延迟/探活）；AI 特有（token、TTFT、tokens/s、上下文分布、截断）；质量层（解析失败率、拒答率、抽检与漂移）</figcaption>
+    <figcaption>三层：可用性、AI 特有指标（token/TTFT/截断）、质量层（解析与拒答）</figcaption>
   </figure>
 </template>

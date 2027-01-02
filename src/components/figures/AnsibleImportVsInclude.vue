@@ -45,6 +45,6 @@
 
       <text x="6" y="252" font-size="7.5" fill="var(--fig-muted)">性能：import 在解析时一次性展开，任务多时比 include 略快</text>
     </svg>
-    <figcaption>import_tasks 在解析时静态展开、tags 可控；include_tasks 运行时动态加载、可用变量决定文件，但 tags 抓不到内部任务</figcaption>
+    <figcaption>import 静态展开、tags 可控；include 运行时加载，tags 抓不到内部</figcaption>
   </figure>
 </template>

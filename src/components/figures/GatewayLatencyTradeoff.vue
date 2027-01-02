@@ -72,9 +72,6 @@
       <text x="6" y="314" font-size="8" font-weight="700" fill="var(--fig-node-c)">让网关自身可靠：多实例跨 AZ · 无状态可重启 · 配置热加载 · 独立监控 · 降级预案</text>
       <text x="6" y="330" font-size="7.5" fill="var(--fig-muted)">网关 SLO 应比业务更高（如业务 99.9% → 网关 99.99%），因为它影响所有业务</text>
     </svg>
-    <figcaption>
-      网关的 2ms 是固定开销，相对真实接口耗时通常只占 1–3%；<br />
-      而它把「N 份分散的鉴权/限流实现」收敛成 1 份 —— 故障概率下降，影响面上升但可控。
-    </figcaption>
+    <figcaption>2ms 固定开销通常只占接口耗时 1~3%，换来 N 份鉴权实现收敛成 1 份</figcaption>
   </figure>
 </template>

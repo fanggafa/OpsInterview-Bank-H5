@@ -162,6 +162,6 @@
 
       <text x="6" y="315" font-size="7.5" fill="var(--fig-muted)">★ = 运维最高频的 5 个状态；只背 11 个名字就算没答</text>
     </svg>
-    <figcaption>建立阶段两端只差一格（SYN_SENT 对 SYN_RECEIVED）；TIME_WAIT 在主动关闭方（保 ACK 送达 + 旧报文消散，堆积会耗尽端口），CLOSE_WAIT 在被动关闭方，堆积就是应用没调 close() 的代码 bug</figcaption>
+    <figcaption>两端只差一格；TIME_WAIT 在主动方、CLOSE_WAIT 在被动方，后者堆积是没调 close()</figcaption>
   </figure>
 </template>

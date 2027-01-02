@@ -69,9 +69,6 @@
       <text x="13" y="330" font-size="7" fill="var(--fig-text)">predict_linear(node_filesystem_avail_bytes[6h], 4*3600) &lt; 0</text>
       <text x="13" y="342" font-size="7" font-weight="700" fill="var(--fig-node-c)">「当前用了 80%」没用，要问「按这个趋势多久写满」</text>
     </svg>
-    <figcaption>
-      指标看 series 与内存、日志看字节、链路看 Span —— 三类分开算再取峰值。<br />
-      容量预警用 predict_linear 做趋势外推，比静态水位阈值有用得多。
-    </figcaption>
+    <figcaption>三类数据分开算再取峰值；预警用 predict_linear 做趋势外推</figcaption>
   </figure>
 </template>

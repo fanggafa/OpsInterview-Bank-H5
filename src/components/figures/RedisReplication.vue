@@ -102,6 +102,6 @@
       <text x="14" y="337" font-size="7.5" fill="var(--fig-text)">主从复制≠高可用，主挂了不会自动切，要哨兵或集群</text>
       <text x="14" y="348" font-size="7" fill="var(--fig-muted)">大流量实例把 repl-backlog-size 调到 64MB 级</text>
     </svg>
-    <figcaption>首次同步必然全量（BGSAVE 出 RDB + 缓冲区补差），之后靠命令传播；断线时 offset 还在 backlog 窗口内就只补增量，滚出窗口就得整份重来</figcaption>
+    <figcaption>首次必然全量，之后靠命令传播；offset 还在 backlog 内就只补增量</figcaption>
   </figure>
 </template>

@@ -41,6 +41,6 @@
 
       <text x="6" y="246" font-size="7.5" fill="var(--fig-muted)">注意：默认所有 job 都是「允许失败」以外的必过项 —— allow_failure 要显式配</text>
     </svg>
-    <figcaption>stages 定顺序、job 属 stage、rules 决定运行；复用靠 include/extends/隐藏 job；最大坑是 rules 不匹配导致 job 静默不跑</figcaption>
+    <figcaption>stages 定顺序、job 属 stage、rules 定运行；最大坑是 rules 不匹配静默不跑</figcaption>
   </figure>
 </template>

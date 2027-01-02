@@ -54,6 +54,6 @@
 
       <text x="6" y="256" font-size="7.5" fill="var(--fig-muted)">微调不是万用钥匙：它擅长塑造习惯，不擅长存放事实</text>
     </svg>
-    <figcaption>提示词管格式、RAG 管知识、微调管风格；知识常变或只是事实不准时别微调，按「提示词 → RAG → 微调」由便宜到贵判断</figcaption>
+    <figcaption>提示词管格式、RAG 管知识、微调管风格；按成本由低到高依次判断</figcaption>
   </figure>
 </template>

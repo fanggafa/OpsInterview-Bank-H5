@@ -7,7 +7,7 @@
  *
  * ## 为什么是「异步组件」
  *
- * 这里共 444 张图。早先是 379 条**同步** `import`，Rollup 会把它们
+ * 这里共 453 张图。早先是 379 条**同步** `import`，Rollup 会把它们
  * 全部塞进同一个共享 chunk —— 实测产出 `gestures-*.js` **1293.9 KB**，
  * 占全部 JS（1522 KB）的 **85%**，而且被首屏同步依赖：
  * 用户只想看一道题，却要先下完 379 个 SVG。
@@ -26,6 +26,42 @@
  */
 import { defineAsyncComponent } from 'vue'
 
+const ProcMemoryGrowthTriage = defineAsyncComponent({
+  loader: () => import('./ProcMemoryGrowthTriage.vue'),
+  suspensible: false,
+})
+const DiskIoTriage = defineAsyncComponent({
+  loader: () => import('./DiskIoTriage.vue'),
+  suspensible: false,
+})
+const FreeUsedVsAvailable = defineAsyncComponent({
+  loader: () => import('./FreeUsedVsAvailable.vue'),
+  suspensible: false,
+})
+const NginxErrorLogKeys = defineAsyncComponent({
+  loader: () => import('./NginxErrorLogKeys.vue'),
+  suspensible: false,
+})
+const NginxRequestPhases = defineAsyncComponent({
+  loader: () => import('./NginxRequestPhases.vue'),
+  suspensible: false,
+})
+const VlanSameCross = defineAsyncComponent({
+  loader: () => import('./VlanSameCross.vue'),
+  suspensible: false,
+})
+const EgressBandwidthImpact = defineAsyncComponent({
+  loader: () => import('./EgressBandwidthImpact.vue'),
+  suspensible: false,
+})
+const GrafanaRolePractices = defineAsyncComponent({
+  loader: () => import('./GrafanaRolePractices.vue'),
+  suspensible: false,
+})
+const LogScanStructure = defineAsyncComponent({
+  loader: () => import('./LogScanStructure.vue'),
+  suspensible: false,
+})
 const VectorDbSelectionFramework = defineAsyncComponent({
   loader: () => import('./VectorDbSelectionFramework.vue'),
   suspensible: false,
@@ -1804,6 +1840,15 @@ const LowImpactBugDecision = defineAsyncComponent({
 })
 
 export const FIGURES = {
+  'proc-memory-growth-triage': ProcMemoryGrowthTriage,
+  'disk-io-triage': DiskIoTriage,
+  'free-used-vs-available': FreeUsedVsAvailable,
+  'nginx-error-log-keys': NginxErrorLogKeys,
+  'nginx-request-phases': NginxRequestPhases,
+  'vlan-same-cross': VlanSameCross,
+  'egress-bandwidth-impact': EgressBandwidthImpact,
+  'grafana-role-practices': GrafanaRolePractices,
+  'log-scan-structure': LogScanStructure,
   'vector-db-selection-framework': VectorDbSelectionFramework,
   'elk-to-ch-loki': ElkToChLoki,
   'db-selection-flow': DbSelectionFlow,

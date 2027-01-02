@@ -98,6 +98,6 @@
       <text x="6" y="292" font-size="7.5" fill="var(--fig-muted)">消息积压在哪一层？在 Queue（Exchange 不存储消息）</text>
       <text x="6" y="306" font-size="7" fill="#e5484d">集群共享元数据，但消息体只在其中一个节点上</text>
     </svg>
-    <figcaption>Producer → Exchange（四类型）→ Binding → Queue → Consumer；Exchange 是关键中间层（一条消息可按规则分发到多队列），vhost 做逻辑隔离，集群默认不保证高可用</figcaption>
+    <figcaption>Exchange 是最关键的中间层：一条消息可按规则分发到多个队列</figcaption>
   </figure>
 </template>

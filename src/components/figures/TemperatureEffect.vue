@@ -52,6 +52,6 @@
 
       <text x="6" y="250" font-size="7.5" fill="var(--fig-muted)">想让它更懂：换更强模型或给足材料，而不是拧温度旋钮</text>
     </svg>
-    <figcaption>温度只缩放 logits：低温把概率差放大到几乎必选最高（稳但死板），高温抹平差距（活但易编）；两者都不改变模型能力上限</figcaption>
+    <figcaption>温度只缩放 logits：低温趋稳、高温趋活；都不改变模型能力上限</figcaption>
   </figure>
 </template>

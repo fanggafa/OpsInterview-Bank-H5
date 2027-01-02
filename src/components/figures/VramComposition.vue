@@ -31,6 +31,6 @@
       <text x="6" y="200" font-size="7.5" fill="var(--fig-muted)">顺序有讲究：先免费开关，再量化/换引擎，最后才加卡换模型</text>
       <text x="6" y="212" font-size="7.5" fill="var(--fig-muted)">OOM 先看 KV Cache：把并发与上下文压下来，往往立刻缓解</text>
     </svg>
-    <figcaption>显存三块：权重（参数量×精度）基本固定，KV Cache 随上下文×并发线性增长，激活随 batch；解法按代价排序：砍上下文、降并发、量化、分页引擎、张量并行、换小模型</figcaption>
+    <figcaption>权重固定，KV Cache 随上下文与并发涨，激活随 batch；解法按代价排序</figcaption>
   </figure>
 </template>

@@ -36,6 +36,6 @@
 
       <text x="6" y="234" font-size="7.5" fill="var(--fig-muted)">复杂中间件（MySQL 主从/Redis 集群）建议用 Operator，别只写 StatefulSet</text>
     </svg>
-    <figcaption>StatefulSet 三件套：稳定网络标识（Headless + 固定名）、独立 PVC、有序启停；有序不等于数据复制，需应用层或 Operator</figcaption>
+    <figcaption>三件套：稳定网络标识、独立 PVC、有序启停；有序不等于帮你复制数据</figcaption>
   </figure>
 </template>

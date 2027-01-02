@@ -35,6 +35,6 @@
 
       <text x="6" y="230" font-size="7.5" fill="var(--fig-muted)">注意：扩容有延迟（启动+预热），要配合排队/限流避免雪崩</text>
     </svg>
-    <figcaption>HPA 按指标算副本并更新 replicas；CPU 百分比相对 requests，没设 requests 就不工作；只解决副本数，需配 Autoscaler</figcaption>
+    <figcaption>HPA 只调副本数；CPU 百分比相对 requests，没设 requests 就不工作</figcaption>
   </figure>
 </template>

@@ -35,6 +35,6 @@
 
       <text x="6" y="240" font-size="7.5" fill="var(--fig-muted)">技巧：kubectl create deployment --dry-run=client -o yaml 生成骨架再改</text>
     </svg>
-    <figcaption>Deployment YAML 三层：元数据、期望状态（replicas/selector/strategy）、Pod 模板；最易错是 selector 与 labels 不匹配</figcaption>
+    <figcaption>三层：元数据、期望状态、Pod 模板；最易错是 selector 与 labels 不匹配</figcaption>
   </figure>
 </template>

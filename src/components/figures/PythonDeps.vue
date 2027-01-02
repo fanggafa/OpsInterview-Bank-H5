@@ -44,6 +44,6 @@
 
       <text x="6" y="234" font-size="7.5" fill="var(--fig-muted)">实践：声明写 pyproject，锁定文件进版本库；安装时必须用锁定文件</text>
     </svg>
-    <figcaption>requirements 是扁平清单、pyproject 是工程元数据；生产关键是把「声明」与「锁定（含 hash）」分开，传递依赖也要锁</figcaption>
+    <figcaption>requirements 是清单、pyproject 是元数据；生产要把声明与锁定分开</figcaption>
   </figure>
 </template>

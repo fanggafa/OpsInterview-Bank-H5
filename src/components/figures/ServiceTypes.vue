@@ -35,6 +35,6 @@
 
       <text x="6" y="230" font-size="7.5" fill="var(--fig-muted)">最高频故障：get endpoints 为空（selector 没选中 Pod 或 Pod 未 Ready）</text>
     </svg>
-    <figcaption>Service 提供稳定 IP、DNS 与负载均衡，解决 Pod 易变；四种类型 ClusterIP/NodePort/LoadBalancer/ExternalName 按场景选</figcaption>
+    <figcaption>Service 给稳定 IP 与负载均衡；四种类型按「要不要外网」与「要不要自建」选</figcaption>
   </figure>
 </template>

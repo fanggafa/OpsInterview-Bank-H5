@@ -90,9 +90,6 @@
       <text x="182" y="304" font-size="7.5" font-weight="700" fill="var(--fig-node-c)">48 小时内完成</text>
       <text x="182" y="317" font-size="7" fill="var(--fig-text)">时间线还原 + 改进项（有 owner 和日期）</text>
     </svg>
-    <figcaption>
-      故障处置的核心是「止损 &gt; 定位」：先让用户能用，再找为什么坏。<br />
-      三件事最容易被跳过 —— 定级（决定叫醒谁）、同步（避免反复打扰）、复盘（防止重演）。
-    </figcaption>
+    <figcaption>止损优先于定位：先让用户能用，再找为什么坏</figcaption>
   </figure>
 </template>

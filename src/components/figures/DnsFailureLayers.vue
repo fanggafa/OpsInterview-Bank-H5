@@ -37,6 +37,6 @@
       <text x="6" y="250" font-size="7.5" fill="var(--fig-muted)">关键分辨：权威能查到但递归 NXDOMAIN → 递归缓存了负结果，等 TTL 或刷新</text>
       <text x="6" y="262" font-size="7.5" fill="var(--fig-muted)">容器里还有第四层：CoreDNS / ndots:5 导致的多后缀查询</text>
     </svg>
-    <figcaption>DNS 失败按「本机配置 → 递归服务器 → 权威服务器」三层验证，配合状态码（NXDOMAIN/SERVFAIL/REFUSED）直接分流</figcaption>
+    <figcaption>按「本机 → 递归 → 权威」三层验，配合 NXDOMAIN / SERVFAIL 直接分流</figcaption>
   </figure>
 </template>

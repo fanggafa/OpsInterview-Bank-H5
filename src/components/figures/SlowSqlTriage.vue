@@ -36,6 +36,6 @@
 
       <text x="6" y="248" font-size="7.5" fill="var(--fig-muted)">注意：加索引会拖慢写入与占空间 —— 优化是权衡，不是「索引越多越好」</text>
     </svg>
-    <figcaption>五步定位：确认是否偶发、EXPLAIN 看计划、看实际耗时分布、排查锁与IO等待、验证优化；原因多为索引失效与统计信息过期</figcaption>
+    <figcaption>五步：确认是否偶发、EXPLAIN、耗时分布、锁与 IO、验证；多为索引失效</figcaption>
   </figure>
 </template>

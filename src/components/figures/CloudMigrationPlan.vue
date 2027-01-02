@@ -37,6 +37,6 @@
       <rect x="6" y="218" width="328" height="16" rx="3" fill="var(--fig-node-a)" opacity=".1" />
       <text x="14" y="230" font-size="7.5" fill="var(--fig-text)">验收：迁移后监控、备份、审计、权限全部接上，而不是「能跑就行」</text>
     </svg>
-    <figcaption>四阶段：资产依赖盘点、选型与试点、按风险分批迁移（无状态→有状态→核心）、灰度切换再优化；易翻车在网络/数据/带宽/老系统</figcaption>
+    <figcaption>四阶段：盘点、试点、按风险分批（无状态→有状态→核心）、灰度切换</figcaption>
   </figure>
 </template>

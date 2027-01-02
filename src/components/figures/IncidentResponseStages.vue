@@ -106,9 +106,6 @@
       <text x="14" y="333" font-size="7.5" font-weight="700" fill="var(--fig-node-c)">贯穿全流程的一条原则：止损优先于定位根因</text>
       <text x="14" y="345" font-size="7" fill="var(--fig-text)">先让用户能用（回滚/切流/降级），再花时间查为什么坏</text>
     </svg>
-    <figcaption>
-      五阶段各自的产出物：故障单 → 影响面+IC → 操作记录 → 恢复确认 → 有 owner 的行动项。<br />
-      两个最常见的断点：定级后没指定负责人、恢复后没人推动复盘。
-    </figcaption>
+    <figcaption>五阶段的产出物：故障单 → 影响面 → 操作记录 → 恢复确认 → 行动项</figcaption>
   </figure>
 </template>

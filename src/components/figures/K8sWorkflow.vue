@@ -36,6 +36,6 @@
 
       <text x="6" y="250" font-size="7.5" fill="var(--fig-muted)">这条链路是后面所有 Pod 排查题的骨架</text>
     </svg>
-    <figcaption>提交 YAML 只写进 etcd，之后由控制器生成 ReplicaSet/Pod、调度器选节点、kubelet 落地；Pending 卡在调度、ContainerCreating 卡在落地</figcaption>
+    <figcaption>YAML 只写进 etcd，之后控制器建 Pod、调度器选节点、kubelet 落地</figcaption>
   </figure>
 </template>

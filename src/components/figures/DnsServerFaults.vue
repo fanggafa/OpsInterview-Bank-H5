@@ -38,6 +38,6 @@
       <rect x="6" y="218" width="328" height="18" rx="3" fill="var(--fig-node-a)" opacity=".1" />
       <text x="14" y="231" font-size="7.5" fill="var(--fig-text)">注意：DNSSEC 验证失败也会表现成 SERVFAIL，排查时别漏这项</text>
     </svg>
-    <figcaption>四类故障：服务未起、配置错、上游不通、缓存/TTL；先看客户端现象（超时/SERVFAIL/NXDOMAIN）再按服务端到客户端查</figcaption>
+    <figcaption>四类：服务未起、配置错、上游不通、缓存与 TTL；先看客户端现象分流</figcaption>
   </figure>
 </template>

@@ -37,6 +37,6 @@
 
       <text x="6" y="232" font-size="7.5" fill="var(--fig-muted)">口诀：CPU 密集 → 进程；I/O 密集 → 线程或协程</text>
     </svg>
-    <figcaption>线程适 I/O（等 I/O 释放 GIL）、进程适 CPU（绕开 GIL）、协程适高并发 I/O；最常错在多线程做计算与协程里调同步库</figcaption>
+    <figcaption>线程适 I/O、进程适 CPU、协程适高并发；最常错在协程里调同步库</figcaption>
   </figure>
 </template>

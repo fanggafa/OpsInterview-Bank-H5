@@ -78,9 +78,6 @@
       <text x="6" y="347" font-size="7.5" fill="var(--fig-text)">✗ 周末停机一次性全切 —— 出问题没有回滚余地</text>
       <text x="6" y="360" font-size="7.5" fill="var(--fig-text)">✗ 回退方案没演练 —— DNS TTL 60s 让回退比故障更久</text>
     </svg>
-    <figcaption>
-      迁移的关键不是「一次切完」，而是每阶段都保留可回退的旧路径；<br />
-      灰度顺序按影响面从小到大，回退能力必须在切流前就验证过。
-    </figcaption>
+    <figcaption>关键不是一次切完，而是每阶段都留着可回退的旧路径且先验证过</figcaption>
   </figure>
 </template>

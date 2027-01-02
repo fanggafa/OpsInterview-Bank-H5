@@ -38,6 +38,6 @@
       <rect x="6" y="226" width="328" height="20" rx="4" fill="var(--fig-node-a)" opacity=".1" />
       <text x="14" y="240" font-size="7.5" fill="var(--fig-text)">迁移经验：同步代码量大 → 先用线程池；新写的高并发服务 → 直接上 asyncio</text>
     </svg>
-    <figcaption>进程真并行适合 CPU 密集、线程适合同步代码的 I/O 场景、协程适合高并发 I/O；各自的坑：fork/线程上限/阻塞事件循环</figcaption>
+    <figcaption>进程真并行、线程适合 I/O、协程适合高并发；各自的坑不同，别混用</figcaption>
   </figure>
 </template>

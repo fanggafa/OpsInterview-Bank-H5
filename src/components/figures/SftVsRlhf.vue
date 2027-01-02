@@ -51,6 +51,6 @@
 
       <text x="6" y="258" font-size="7.5" fill="var(--fig-muted)">没有 SFT 直接做 RLHF，几乎不可能收敛</text>
     </svg>
-    <figcaption>预训练学语言、SFT 用「问题-理想回答」示范教它听话、RLHF 用多回答的人工排序训奖励再优化；前者抄答案，后者按偏好打分</figcaption>
+    <figcaption>预训练学语言，SFT 抄示范，RLHF 按偏好排序训奖励；一个抄答案，一个打分数</figcaption>
   </figure>
 </template>
