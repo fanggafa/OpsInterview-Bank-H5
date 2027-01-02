@@ -161,6 +161,7 @@ describe('复习赛 · 每日一刷', () => {
   it('复习赛不显示题目顺序与练习方式切换（这批题是抽出来的）', async () => {
     const { wrapper } = await mountPractice({ review: 'dailyDrill' })
     expect(wrapper.find('.ptop__seg').exists()).toBe(false)
+    expect(wrapper.find('.ptop__type').exists()).toBe(false)
     expect(wrapper.find('.practice__mode-btn').exists()).toBe(false)
   })
 

@@ -2233,9 +2233,9 @@ onBeforeUnmount(() => {
 /**
  * 顶栏分段控件的选项：顺序 / 随机（决定队列顺序）。
  *
- * 题型（选择/简答）**不在这里** —— 那是右侧那个做题/背题按钮的事：
- * 做题模式只出选择题、背题模式只出简答题。两者是不同维度，
- * 各有各的控件，不能互换位置。
+ * 题型（选择/简答）**不在这里** —— 它是专项模式顶栏右侧的 `TYPE_MODE_OPTIONS`：
+ * 写进同一个 `studyMode`（practice=选择、memorize=简答）。
+ * 两者是不同维度，各有各的控件，不能互换位置。
  */
 const modeOptions = computed(() =>
   PRACTICE_MODES.filter((m) => m !== 'wrong').map((m) => ({
@@ -2243,6 +2243,18 @@ const modeOptions = computed(() =>
     label: m === 'random' ? '随机' : '顺序',
   }))
 )
+
+/**
+ * 专项模式顶栏的题型切换：选择 ↔ 简答。
+ *
+ * 普通做题 / 背题模式在上一页已经选定了题型，题卡页不再提供切换；
+ * 只有专项模式在同一个分类里还保留「选择题 / 简答题」两种刷法，
+ * 由这组按钮切换（值仍是 `studyMode`，与队列构建同一口径）。
+ */
+const TYPE_MODE_OPTIONS = [
+  { value: 'practice', label: '选择' },
+  { value: 'memorize', label: '简答' },
+]
 
 /** 练习模式选项（刷题 / 背题），带说明文案 */
 const studyModeOptions = computed(() =>
@@ -2328,7 +2340,7 @@ const pickGroupInfo = computed(
  * 展开的那个分组里的分类（带题量）。
  *
  * 题量显示的是**该分类全部题**，不按题型拆：专项模式进去之后
- * 还能在做题/背题之间切，选之前不需要先决定刷哪种。
+ * 还能在「选择 / 简答」之间切，选之前不需要先决定刷哪种。
  */
 const groupCategoryOptions = computed(() => {
   const info = pickGroupInfo.value
@@ -2790,7 +2802,7 @@ const emptyDesc = computed(() => {
     <!--
       刷题中的紧凑顶栏（44px）。
 
-      布局：左「返回」· 中进度 + 进度条 · 右模式切换；题目顺序做成中段的分段胶囊。
+      布局：左「返回」· 中进度 + 进度条 · 右「顺序胶囊」；专项模式右侧另有「选择 / 简答」题型切换。
       返回 = 回到「选择练习方式」页（不是回题库，也不是退出 App）。
       复习赛没有选择页，返回直接回首页，顶栏也换成标题 + 进度（不需要顺序切换）。
     -->
@@ -2830,8 +2842,13 @@ const emptyDesc = computed(() => {
         </div>
       </div>
 
-      <!-- 题目顺序：分段胶囊（当前项高亮）。复习赛不显示 -->
-      <div v-if="!isReview" class="ptop__seg" role="radiogroup" aria-label="题目顺序">
+      <!-- 题目顺序：整体一个圆角胶囊，中间分割（外框沿用旧版模式切换按钮的圆角外观）。复习赛不显示 -->
+      <div
+        v-if="!isReview"
+        class="ptop__seg"
+        role="radiogroup"
+        aria-label="题目顺序"
+      >
         <button
           v-for="opt in modeOptions"
           :key="opt.value"
@@ -2845,34 +2862,35 @@ const emptyDesc = computed(() => {
         </button>
       </div>
 
-      <!-- 模式切换：点一下切到另一种练习方式（做题↔背题，即选择↔简答）。复习赛不显示 -->
-      <button
-        v-if="!isReview"
-        class="practice__mode-btn practice__mode-btn--compact"
-        :class="`practice__mode-btn--${studyMode}`"
-        :aria-label="`当前${STUDY_MODE_LABEL[studyMode]}，点击切换`"
-        :title="`点击切换到${STUDY_MODE_LABEL[studyMode === 'practice' ? 'memorize' : 'practice']}`"
-        @click="switchStudyMode(studyMode === 'practice' ? 'memorize' : 'practice')"
+      <!--
+        专项模式：题型切换（选择 / 简答）。
+        普通做题 / 背题模式在上一页已选定题型，这里不再放切换按钮；
+        只有专项模式还在同一个分类里保留两种题型，才需要这组开关。
+        复习赛是抽出来的一场卷，不显示。
+      -->
+      <div
+        v-if="isSpecial && !isReview"
+        class="ptop__seg ptop__type"
+        role="radiogroup"
+        aria-label="题型"
       >
-        <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true">
-          <path
-            v-if="studyMode === 'practice'"
-            d="M13 3 5 14h5l-1 7 8-11h-5l1-7z"
-            fill="currentColor"
-          />
-          <path
-            v-else
-            d="M4 5.5A1.5 1.5 0 0 1 5.5 4H10v16H5.5A1.5 1.5 0 0 1 4 18.5v-13zM14 4h4.5A1.5 1.5 0 0 1 20 5.5v13a1.5 1.5 0 0 1-1.5 1.5H14V4z"
-            fill="currentColor"
-          />
-        </svg>
-        <span class="practice__mode-text">{{ STUDY_MODE_LABEL[studyMode] }}</span>
-      </button>
+        <button
+          v-for="opt in TYPE_MODE_OPTIONS"
+          :key="opt.value"
+          class="ptop__seg-item"
+          :class="{ 'ptop__seg-item--on': studyMode === opt.value }"
+          role="radio"
+          :aria-checked="studyMode === opt.value"
+          @click="switchStudyMode(opt.value)"
+        >
+          {{ opt.label }}
+        </button>
+      </div>
 
       <!--
         每日一刷的倒计时：放在顶栏**最右端**。
         它是「限时」这件事的唯一提示，需要一眼能看到；
-        复习赛本身没有顺序胶囊和模式切换，右侧正好留出位置。
+        复习赛本身没有顺序胶囊和题型切换，右侧正好留出位置。
         剩余 ≤1 分钟转告警色。
       -->
       <span
@@ -2946,7 +2964,7 @@ const emptyDesc = computed(() => {
         </span>
         <span class="picker__body">
           <span class="picker__name">专项模式</span>
-          <span class="picker__desc">只刷一个分类 · 顺序随机自选 · 做题背题自选</span>
+          <span class="picker__desc">只刷一个分类 · 顺序随机自选 · 选择简答自选</span>
         </span>
       </button>
 
@@ -3662,50 +3680,6 @@ const emptyDesc = computed(() => {
   border-radius: 50%;
 }
 
-/**
- * 右上角的模式切换按钮。
- *
- * 早期版本做得太小（30px 高、细边框），用户反馈「确实有点小」——
- * 看不出它是可点的，更像一个状态标签。现在：
- * - 高度 38px（接近 44px 的触控建议下限，且不与页头 52px 冲突）
- * - 有实色底 + 主色文字，视觉上明确是「按钮」
- * - 左侧带模式图标（闪电 / 书本），一眼看出当前在哪种模式
- */
-.practice__mode-btn {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  height: 38px;
-  padding: 0 12px 0 13px;
-  border-radius: 19px;
-  border: 1px solid transparent;
-  font-size: 13px;
-  font-weight: 600;
-  white-space: nowrap;
-  transition: transform 0.12s ease;
-}
-.practice__mode-btn:active {
-  transform: scale(0.96);
-}
-/* 做题模式：主色（靛蓝） */
-.practice__mode-btn--practice {
-  color: var(--c-primary);
-  background: var(--c-primary-weak);
-  border-color: color-mix(in srgb, var(--c-primary) 32%, transparent);
-}
-/* 背题模式：青色，与刷题明确区分 */
-.practice__mode-btn--memorize {
-  color: var(--c-tag-teal, #0d9488);
-  background: rgba(13, 148, 136, 0.12);
-  border-color: rgba(13, 148, 136, 0.3);
-}
-.practice__mode-text {
-  font-weight: 600;
-}
-.practice__mode-chev {
-  opacity: 0.75;
-}
-
 /* ---------- 选择页（进入刷题前的两个居中按钮） ---------- */
 .picker {
   flex: 1;
@@ -4046,11 +4020,11 @@ const emptyDesc = computed(() => {
 /**
  * 刷题中的紧凑顶栏（48px）。
  *
- * 布局：左返回 · 中进度 · 右「顺序胶囊 + 模式切换」。
+ * 布局：左返回 · 中进度 · 右「顺序胶囊」（专项模式另有「选择 / 简答」题型切换）。
  *
  * 设计取舍（第一版被反馈「太丑」后重做）：
  * - 返回用箭头（←）而不是 ✕：✕ 暗示「关闭/丢弃」，而这里是「退回上一阶段」
- * - 顺序不再是裸文字，做成有底色的分段胶囊，与模式按钮同一套视觉语言
+ * - 顺序不再是裸文字，做成有底色的分段胶囊，与题型切换同一套视觉语言
  * - 进度「第 17 / 1430 题」+ 细进度条合并成一块，不再挤成两行
  * - 顶栏底色与页面一致、底部一条 1px 分隔线，边界清晰不显脏
  */
@@ -4128,7 +4102,7 @@ const emptyDesc = computed(() => {
 /**
  * 复习赛的顶栏标题。
  *
- * 复习赛没有顺序/模式切换，中间换成「每日复习 · 第 3/25 题」这种标题 + 进度。
+ * 复习赛没有顺序/题型切换，中间换成「每日复习 · 第 3/25 题」这种标题 + 进度。
  * 标题用 13px 600，比进度文字重一档，让它成为这一行的视觉主体。
  */
 .ptop__review-title {
@@ -4195,36 +4169,59 @@ const emptyDesc = computed(() => {
   transition: width 0.3s ease;
 }
 
-/* 题目顺序：分段胶囊（有底色，当前项高亮） */
+/*
+ * 顶栏分段切换：整体一个圆角胶囊，中间分割（用户：「还是顺序|随机 一整个，分割开
+ * 但是外框改成那种圆角的」）。
+ *
+ * 「顺序 / 随机」与专项模式的「选择 / 简答」共用 .ptop__seg：
+ * - 整体一个全圆角胶囊（外框沿用旧版「模式切换」按钮的圆角外观，30px 高、999px 圆角）
+ * - 配色还原为原来的分段胶囊：卡片底 + 细边框、未选中灰色文字、选中段实心主色 + 白字
+ * - 内部两段用 2px 间隙分割
+ */
 .ptop__seg {
   flex-shrink: 0;
   display: flex;
-  padding: 2px;
+  align-items: center;
   gap: 2px;
-  border-radius: 10px;
+  height: 30px;
+  padding: 2px;
+  border-radius: 999px;
   background: var(--c-card);
   border: 1px solid var(--c-border);
 }
 .ptop__seg-item {
-  height: 26px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 24px;
   padding: 0 10px;
-  border-radius: 8px;
+  border-radius: 999px;
+  border: 0;
+  background: transparent;
   font-size: 12px;
+  font-weight: 500;
   color: var(--c-text-3);
   white-space: nowrap;
+  transition: transform 0.12s ease, background 0.12s ease, color 0.12s ease;
+}
+.ptop__seg-item:active {
+  transform: scale(0.96);
 }
 .ptop__seg-item--on {
   color: #fff;
   background: var(--c-primary);
-  font-weight: 500;
 }
-
-/* 紧凑模式按钮：与顶栏同高 */
-.practice__mode-btn--compact {
-  height: 30px;
-  padding: 0 11px;
-  font-size: 12px;
-  gap: 4px;
+/* 窄屏（≤380px）两组分段同时在场时收紧内边距与顶栏间距，给中间的进度文字留位置 */
+@media (max-width: 380px) {
+  .ptop {
+    gap: 8px;
+  }
+  .ptop__seg-item {
+    padding: 0 8px;
+  }
+  .ptop__type .ptop__seg-item {
+    padding: 0 7px;
+  }
 }
 
 /* ---------- 退出确认框里的两个小指标 ---------- */
@@ -4999,7 +4996,7 @@ const emptyDesc = computed(() => {
 /**
  * 单个题号。
  *
- * 尺寸：宽 30px、高 30px —— 与 `.ptop__seg-item` 的 26px 接近但不小于它。
+ * 尺寸：宽 30px、高 30px —— 与顶栏 `.ptop__seg` 同高。
  * 30px 是「一行 25 格横滑」与「手指点得准」的折中：
  * 再窄（24px）会连点两格，再宽则一屏只能看到十几格、翻找变慢。
  *
