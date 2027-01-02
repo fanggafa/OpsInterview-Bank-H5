@@ -889,6 +889,35 @@ PostgreSQL 3 + 国产数据库 3 = 53 张**（全部是 7.5 / 8px，无 7px，�
 **剩余 419 张**（含 7px 的 154 张）按分类分批继续，每批走同一套：机械替换 →
 `check:figures` + `audit:figures --section=…` → 截图抽查 → 小 PR。
 
+#### 2027-01-02 存量图字号抬升 · 第 2 批 55 张（7 个分类，仍不含 7px）
+
+范围：DNS 3 + iptables/firewalld 6 + CI/CD 9 + Git/GitLab 5 + 自动化与配置管理 8 +
+日志与ELK 14 + 安全与跳板机 10 = **55 张**，全部为 7.5 / 8px（无 7px）。
+机械替换 7.5 / 8 → 8.5px **654 处**。
+
+| 项 | 数值 |
+|---|---:|
+| 本批图数 | 55 |
+| 机械替换 | 654 处 |
+| 静态守卫 `check:figures` 报溢出 | 16 张 / 19 处 |
+| 渲染审计补出压框（在画布内但压出卡片） | +2 张（DeployStrategies、ZeroTrustVsPerimeter） |
+| 手工收尾 | 18 张 |
+| 改后渲染审计（7 个分类共 76 张 · 1306 段文字） | 五类问题全 0，本批 55 张最低字号 8.5px |
+
+手工收尾的 18 张（只改字号、空格/措辞压缩与必要的高度/拆行，技术点与语义保留）：
+
+- `AnsibleUnreachable`、`CiPipelineStages`、`ConfigMgmtSelection`、`EsOomTriage`、
+  `GitBranchStrategies`、`GitlabComponents`、`GitStash`、`IncidentResponseOrder`、
+  `K8sNodeIptables`、`LogAlertOptions`、`LogHistoryMissing`、`MergeVsRebase`、
+  `TerraformVsAnsible`：末行或卡内长行去多余空格、压缩措辞到 340 画布 / 卡片内。
+- `EsShardDesign`：末行拆两行，viewBox 274 → 286。
+- `IptablesOrder`：错误顺序的两条命令拆两行，整块下移 10px，卡片 30 → 40 高，viewBox 248 → 258。
+- `SqlInjection`：SQL 拼接代码与「→ 输入 …」解释拆两行，整块下移 12px，卡片 34 → 46 高，viewBox 246 → 258。
+- `DeployStrategies`：「怎么选」卡片 46 → 58 高，末行不再压出底边且留出底部内边距。
+- `ZeroTrustVsPerimeter`：三个支柱行去掉全角空格缩进到卡片内。
+
+**剩余 364 张**（其中含 7px 的 154 张）继续按分类分批，流程同上。
+
 ---
 
 ## 九、这份文档怎么用

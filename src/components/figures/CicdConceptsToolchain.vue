@@ -14,21 +14,21 @@
 
       <rect x="6" y="22" width="104" height="78" rx="4" fill="var(--fig-node-a)" opacity=".12" />
       <text x="14" y="36" font-size="8.5" font-weight="700" fill="var(--fig-node-a)">CI 持续集成</text>
-      <text x="14" y="50" font-size="8" fill="var(--fig-text)">每次提交自动</text>
-      <text x="14" y="62" font-size="8" fill="var(--fig-text)">构建 + 测试</text>
-      <text x="14" y="74" font-size="8" fill="var(--fig-text)">→ 快速反馈</text>
+      <text x="14" y="50" font-size="8.5" fill="var(--fig-text)">每次提交自动</text>
+      <text x="14" y="62" font-size="8.5" fill="var(--fig-text)">构建 + 测试</text>
+      <text x="14" y="74" font-size="8.5" fill="var(--fig-text)">→ 快速反馈</text>
 
       <rect x="118" y="22" width="104" height="78" rx="4" fill="var(--fig-node-b)" opacity=".12" />
       <text x="126" y="36" font-size="8.5" font-weight="700" fill="var(--fig-node-b)">CD 持续交付</text>
-      <text x="126" y="50" font-size="8" fill="var(--fig-text)">自动产出制品</text>
-      <text x="126" y="62" font-size="8" fill="var(--fig-text)">并部署到预发</text>
-      <text x="126" y="74" font-size="8" fill="var(--fig-text)">人工点发布</text>
+      <text x="126" y="50" font-size="8.5" fill="var(--fig-text)">自动产出制品</text>
+      <text x="126" y="62" font-size="8.5" fill="var(--fig-text)">并部署到预发</text>
+      <text x="126" y="74" font-size="8.5" fill="var(--fig-text)">人工点发布</text>
 
       <rect x="230" y="22" width="104" height="78" rx="4" fill="var(--fig-node-c)" opacity=".12" />
       <text x="238" y="36" font-size="8.5" font-weight="700" fill="var(--fig-node-c)">CD 持续部署</text>
-      <text x="238" y="50" font-size="8" fill="var(--fig-text)">验证通过后</text>
-      <text x="238" y="62" font-size="8" fill="var(--fig-text)">自动上生产</text>
-      <text x="238" y="74" font-size="8" fill="var(--fig-text)">无需人工（要求高）</text>
+      <text x="238" y="50" font-size="8.5" fill="var(--fig-text)">验证通过后</text>
+      <text x="238" y="62" font-size="8.5" fill="var(--fig-text)">自动上生产</text>
+      <text x="238" y="74" font-size="8.5" fill="var(--fig-text)">无需人工（要求高）</text>
 
       <text x="6" y="120" font-size="9.5" font-weight="700" fill="var(--fig-node-c)">典型流水线阶段：从代码到生产</text>
       <text x="6" y="136" font-size="8.5" fill="var(--fig-text)">lint → 单测 → 构建镜像 → 镜像扫描 → 推制品库</text>

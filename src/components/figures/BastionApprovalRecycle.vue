@@ -14,29 +14,29 @@
 
       <text x="6" y="32" font-size="8.5" font-weight="700" fill="var(--fig-node-a)">四种授权模式：默认有效期授权，高风险走审批制</text>
       <rect x="6" y="38" width="328" height="56" rx="5" fill="var(--fig-node-a)" opacity=".1" />
-      <text x="14" y="52" font-size="7.5" fill="var(--fig-text)">长期授权：永久有效 —— 仅极少数核心岗位</text>
-      <text x="14" y="65" font-size="7.5" fill="var(--fig-text)">有效期授权：指定起止时间 —— 推荐，最常用</text>
-      <text x="14" y="78" font-size="7.5" fill="var(--fig-text)">临时授权：申请后 N 小时内有效 —— 故障处理、临时任务</text>
-      <text x="14" y="91" font-size="7.5" fill="var(--fig-text)">审批制：申请 → 审批 → 限时生效 —— 高风险主机</text>
+      <text x="14" y="52" font-size="8.5" fill="var(--fig-text)">长期授权：永久有效 —— 仅极少数核心岗位</text>
+      <text x="14" y="65" font-size="8.5" fill="var(--fig-text)">有效期授权：指定起止时间 —— 推荐，最常用</text>
+      <text x="14" y="78" font-size="8.5" fill="var(--fig-text)">临时授权：申请后 N 小时内有效 —— 故障处理、临时任务</text>
+      <text x="14" y="91" font-size="8.5" fill="var(--fig-text)">审批制：申请 → 审批 → 限时生效 —— 高风险主机</text>
 
       <text x="6" y="120" font-size="8.5" font-weight="700" fill="var(--fig-node-b)">落地三件事：按组授权 + 命令过滤 + 会话审计</text>
       <rect x="6" y="126" width="328" height="56" rx="5" fill="var(--fig-node-b)" opacity=".1" />
-      <text x="14" y="140" font-size="7.5" fill="var(--fig-text)">用户 → 用户组 → 资产 → 资产组：权限授给「用户组 + 资产组」</text>
-      <text x="14" y="153" font-size="7.5" fill="var(--fig-text)">命令过滤：rm -rf / mkfs / dd / DROP DATABASE → 拒绝 / 二次确认 / 仅记录</text>
-      <text x="14" y="166" font-size="7.5" fill="var(--fig-text)">先「观察模式」跑两周再切拒绝，否则会拦正常运维</text>
-      <text x="14" y="179" font-size="7.5" fill="var(--fig-text)">会话审计：全量录像可回放 + 命令记录 + 文件上传下载记录</text>
+      <text x="14" y="140" font-size="8.5" fill="var(--fig-text)">用户 → 用户组 → 资产 → 资产组：权限授给「用户组 + 资产组」</text>
+      <text x="14" y="153" font-size="8.5" fill="var(--fig-text)">命令过滤：rm -rf / mkfs / dd / DROP DATABASE → 拒绝 / 二次确认 / 仅记录</text>
+      <text x="14" y="166" font-size="8.5" fill="var(--fig-text)">先「观察模式」跑两周再切拒绝，否则会拦正常运维</text>
+      <text x="14" y="179" font-size="8.5" fill="var(--fig-text)">会话审计：全量录像可回放 + 命令记录 + 文件上传下载记录</text>
 
       <text x="6" y="208" font-size="8.5" font-weight="700" fill="#e5484d">即时回收：四个场景的动作</text>
       <rect x="6" y="214" width="328" height="58" rx="5" fill="#e5484d" opacity=".08" />
-      <text x="14" y="228" font-size="7.5" fill="var(--fig-text)">离职：禁用账号 → 冻结所有授权 → 检查并删除其 SSH 公钥</text>
-      <text x="14" y="241" font-size="7.5" fill="var(--fig-text)">项目结束：批量回收相关资产组授权　｜　临时授权到期：系统自动失效</text>
-      <text x="14" y="254" font-size="7.5" fill="var(--fig-text)">疑似入侵：立即禁用 + 强制登出所有会话 + 轮转凭据</text>
-      <text x="14" y="267" font-size="7.5" fill="var(--fig-text)">禁用了账号但在线会话仍在 —— 「断开所有会话」必须用</text>
+      <text x="14" y="228" font-size="8.5" fill="var(--fig-text)">离职：禁用账号 → 冻结所有授权 → 检查并删除其 SSH 公钥</text>
+      <text x="14" y="241" font-size="8.5" fill="var(--fig-text)">项目结束：批量回收相关资产组授权　｜　临时授权到期：系统自动失效</text>
+      <text x="14" y="254" font-size="8.5" fill="var(--fig-text)">疑似入侵：立即禁用 + 强制登出所有会话 + 轮转凭据</text>
+      <text x="14" y="267" font-size="8.5" fill="var(--fig-text)">禁用了账号但在线会话仍在 —— 「断开所有会话」必须用</text>
 
       <text x="6" y="296" font-size="8.5" font-weight="700" fill="var(--fig-node-c)">定期审计四件事：第 4 条最重要</text>
       <rect x="6" y="302" width="328" height="40" rx="5" fill="var(--fig-node-c)" opacity=".1" />
-      <text x="14" y="316" font-size="7.5" fill="var(--fig-text)">导出 prod 权限清单人工 review · 禁用 90 天未登录账号 · 查未回收的临时授权</text>
-      <text x="14" y="329" font-size="7.5" fill="var(--fig-text)">从普通办公网机器尝试直连生产 SSH —— 应该连不上，否则审计全失效</text>
+      <text x="14" y="316" font-size="8.5" fill="var(--fig-text)">导出 prod 权限清单人工 review · 禁用 90 天未登录账号 · 查未回收的临时授权</text>
+      <text x="14" y="329" font-size="8.5" fill="var(--fig-text)">从普通办公网机器尝试直连生产 SSH —— 应该连不上，否则审计全失效</text>
     </svg>
     <figcaption>按需申请、到期自动失效：离职删 SSH 公钥、可疑账号强制登出并轮转凭据，定期验证无法绕过堡垒机</figcaption>
   </figure>

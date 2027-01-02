@@ -21,11 +21,11 @@
 
       <rect x="6" y="24" width="154" height="34" rx="4" fill="var(--fig-node-a)" opacity=".12" />
       <text x="83" y="39" font-size="8.5" font-weight="700" text-anchor="middle" fill="var(--fig-node-a)">配置 .tf：要一台 aws_instance</text>
-      <text x="83" y="51" font-size="8" text-anchor="middle" fill="var(--fig-text)">名字：web</text>
+      <text x="83" y="51" font-size="8.5" text-anchor="middle" fill="var(--fig-text)">名字：web</text>
       <path d="M160 41 H180" stroke="var(--fig-muted)" stroke-width="1.4" fill="none" marker-end="url(#arr-6508)" />
       <rect x="180" y="24" width="154" height="34" rx="4" fill="var(--fig-node-b)" opacity=".12" />
       <text x="257" y="39" font-size="8.5" font-weight="700" text-anchor="middle" fill="var(--fig-node-b)">state：我管着 i-0abc123</text>
-      <text x="257" y="51" font-size="8" text-anchor="middle" fill="var(--fig-text)">真实资源 ID + 全部属性</text>
+      <text x="257" y="51" font-size="8.5" text-anchor="middle" fill="var(--fig-text)">真实资源 ID + 全部属性</text>
 
       <text x="6" y="72" font-size="8.5" fill="var(--fig-text)">没有 state → 不知道哪些资源归自己管 → plan 每次都想重新创建</text>
 

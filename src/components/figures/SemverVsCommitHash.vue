@@ -15,13 +15,13 @@
       <text x="6" y="32" font-size="9.5" font-weight="700" fill="var(--fig-node-a)">语义化版本 SemVer：MAJOR.MINOR.PATCH</text>
       <rect x="6" y="38" width="104" height="34" rx="4" fill="var(--fig-node-a)" opacity=".12" />
       <text x="14" y="52" font-size="8.5" font-weight="700" fill="var(--fig-node-a)">MAJOR</text>
-      <text x="14" y="64" font-size="8" fill="var(--fig-text)">不兼容的 API 变更</text>
+      <text x="14" y="64" font-size="8.5" fill="var(--fig-text)">不兼容的 API 变更</text>
       <rect x="118" y="38" width="104" height="34" rx="4" fill="var(--fig-node-a)" opacity=".12" />
       <text x="126" y="52" font-size="8.5" font-weight="700" fill="var(--fig-node-a)">MINOR</text>
-      <text x="126" y="64" font-size="8" fill="var(--fig-text)">向下兼容的新功能</text>
+      <text x="126" y="64" font-size="8.5" fill="var(--fig-text)">向下兼容的新功能</text>
       <rect x="230" y="38" width="104" height="34" rx="4" fill="var(--fig-node-a)" opacity=".12" />
       <text x="238" y="52" font-size="8.5" font-weight="700" fill="var(--fig-node-a)">PATCH</text>
-      <text x="238" y="64" font-size="8" fill="var(--fig-text)">向下兼容的 bug 修复</text>
+      <text x="238" y="64" font-size="8.5" fill="var(--fig-text)">向下兼容的 bug 修复</text>
 
       <rect x="6" y="78" width="328" height="24" rx="4" fill="var(--fig-node-a)" opacity=".08" />
       <text x="14" y="93" font-size="8.5" fill="var(--fig-text)">预发布：2.5.0-rc.1 候选 · 2.5.0-beta.3 内测 · SNAPSHOT 快照（不进生产）</text>

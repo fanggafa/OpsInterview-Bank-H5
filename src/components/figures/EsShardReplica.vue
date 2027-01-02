@@ -21,7 +21,7 @@
       <text x="81" y="54" text-anchor="middle" font-size="8.5" fill="var(--fig-node-c)" font-weight="700">R1</text>
       <rect x="14" y="66" width="42" height="18" rx="3" fill="none" stroke="var(--fig-node-b)" stroke-width="1.3" stroke-dasharray="3 2" />
       <text x="35" y="78" text-anchor="middle" font-size="8.5" fill="var(--fig-node-b)" font-weight="700">R2</text>
-      <text x="14" y="100" font-size="7.5" fill="var(--fig-muted)">共 3 个分片</text>
+      <text x="14" y="100" font-size="8.5" fill="var(--fig-muted)">共 3 个分片</text>
 
       <!-- 节点2 -->
       <rect x="118" y="20" width="104" height="92" rx="7" fill="var(--fig-node-c)" opacity=".07" />
@@ -33,7 +33,7 @@
       <text x="193" y="54" text-anchor="middle" font-size="8.5" fill="var(--fig-node-a)" font-weight="700">R0</text>
       <rect x="126" y="66" width="42" height="18" rx="3" fill="none" stroke="var(--fig-node-b)" stroke-width="1.3" stroke-dasharray="3 2" />
       <text x="147" y="78" text-anchor="middle" font-size="8.5" fill="var(--fig-node-b)" font-weight="700">R2</text>
-      <text x="126" y="100" font-size="7.5" fill="var(--fig-muted)">共 3 个分片</text>
+      <text x="126" y="100" font-size="8.5" fill="var(--fig-muted)">共 3 个分片</text>
 
       <!-- 节点3 -->
       <rect x="230" y="20" width="104" height="92" rx="7" fill="var(--fig-node-b)" opacity=".07" />
@@ -45,7 +45,7 @@
       <text x="305" y="54" text-anchor="middle" font-size="8.5" fill="var(--fig-node-a)" font-weight="700">R0</text>
       <rect x="238" y="66" width="42" height="18" rx="3" fill="none" stroke="var(--fig-node-c)" stroke-width="1.3" stroke-dasharray="3 2" />
       <text x="259" y="78" text-anchor="middle" font-size="8.5" fill="var(--fig-node-c)" font-weight="700">R1</text>
-      <text x="238" y="100" font-size="7.5" fill="var(--fig-muted)">共 3 个分片</text>
+      <text x="238" y="100" font-size="8.5" fill="var(--fig-muted)">共 3 个分片</text>
 
       <!-- 状态说明 -->
       <text x="6" y="132" font-size="9.5" font-weight="700" fill="var(--fig-node-c)">green</text>
@@ -60,8 +60,8 @@
 
       <rect x="6" y="190" width="328" height="42" rx="7" fill="var(--fig-node-a)" opacity=".09" />
       <text x="16" y="204" font-size="8.5" font-weight="700" fill="var(--fig-node-a)">关键约束</text>
-      <text x="16" y="217" font-size="8" fill="var(--fig-text)">主分片数创建后不可改 → 日志按天滚动索引，分片固定 3-5 个；副本数可随时改</text>
-      <text x="16" y="228" font-size="8" fill="var(--fig-muted)">单分片建议 20-30GB；单节点分片数控制在「20 × 堆GB数」以内</text>
+      <text x="16" y="217" font-size="8.5" fill="var(--fig-text)">主分片数创建后不可改 → 日志按天滚动索引，分片固定 3-5 个；副本数可随时改</text>
+      <text x="16" y="228" font-size="8.5" fill="var(--fig-muted)">单分片建议 20-30GB；单节点分片数控制在「20 × 堆GB数」以内</text>
     </svg>
     <figcaption>副作用最小的排查入口：GET _cluster/allocation/explain 会直接说明分片为何没分配</figcaption>
   </figure>
