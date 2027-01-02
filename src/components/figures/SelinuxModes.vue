@@ -13,31 +13,31 @@
       <text x="6" y="12" font-size="9.5" fill="var(--fig-muted)">它在 rwx 之外再加一层「标签」校验，所以权限对也可能被拒</text>
 
       <rect x="6" y="20" width="328" height="30" rx="4" fill="#e5484d" opacity=".1" />
-      <text x="14" y="33" font-size="8" font-weight="700" fill="#e5484d">enforcing —— 强制执行</text>
-      <text x="14" y="45" font-size="7.5" fill="var(--fig-text)">违规操作被拒绝并记入 audit 日志（生产通常用这个）</text>
+      <text x="14" y="33" font-size="8.5" font-weight="700" fill="#e5484d">enforcing —— 强制执行</text>
+      <text x="14" y="45" font-size="8.5" fill="var(--fig-text)">违规操作被拒绝并记入 audit 日志（生产通常用这个）</text>
 
       <rect x="6" y="54" width="328" height="30" rx="4" fill="var(--fig-node-b)" opacity=".1" />
-      <text x="14" y="67" font-size="8" font-weight="700" fill="var(--fig-node-b)">permissive —— 只记录不拦截</text>
-      <text x="14" y="79" font-size="7.5" fill="var(--fig-text)">违规仍会执行，但写日志；<tspan font-weight="700">排障时临时切它来验证</tspan></text>
+      <text x="14" y="67" font-size="8.5" font-weight="700" fill="var(--fig-node-b)">permissive —— 只记录不拦截</text>
+      <text x="14" y="79" font-size="8.5" fill="var(--fig-text)">违规仍会执行，但写日志；<tspan font-weight="700">排障时临时切它来验证</tspan></text>
 
       <rect x="6" y="88" width="328" height="26" rx="4" fill="var(--fig-node-c)" opacity=".1" />
-      <text x="14" y="104" font-size="7.5" fill="var(--fig-text)">disabled —— 完全关闭（需重启或改 grub 参数；不建议生产关闭）</text>
+      <text x="14" y="104" font-size="8.5" fill="var(--fig-text)">disabled —— 完全关闭（需重启或改 grub 参数；不建议生产关闭）</text>
 
       <!-- 排查 -->
       <rect x="6" y="118" width="328" height="52" rx="5" fill="var(--fig-node-d)" opacity=".12" />
       <text x="14" y="131" font-size="8.5" font-weight="700" fill="var(--fig-node-d)">「莫名被拒」的排查顺序</text>
-      <text x="14" y="144" font-size="7.5" fill="var(--fig-text)">① getenforce 看是否 enforcing ② 查 audit 日志：ausearch -m AVC -ts recent</text>
-      <text x="14" y="156" font-size="7.5" fill="var(--fig-text)">③ 用 audit2why / audit2allow 看原因与修复建议</text>
-      <text x="14" y="168" font-size="7.5" fill="var(--fig-node-c)">④ 改标签（chcon/semanage fcontext）或用 setsebool 开对应布尔值</text>
+      <text x="14" y="144" font-size="8.5" fill="var(--fig-text)">① getenforce 看是否 enforcing ② 查 audit 日志：ausearch -m AVC -ts recent</text>
+      <text x="14" y="156" font-size="8.5" fill="var(--fig-text)">③ 用 audit2why / audit2allow 看原因与修复建议</text>
+      <text x="14" y="168" font-size="8.5" fill="var(--fig-node-c)">④ 改标签（chcon/semanage fcontext）或用 setsebool 开对应布尔值</text>
 
       <rect x="6" y="186" width="328" height="30" rx="4" fill="var(--fig-node-a)" opacity=".1" />
-      <text x="14" y="199" font-size="8" font-weight="700" fill="var(--fig-node-a)">最常见的四类触发</text>
-      <text x="14" y="211" font-size="7.5" fill="var(--fig-text)">文件标签错（拷贝文件丢了 context）· 监听非标准端口 · 脚本被 deny · 目录权限</text>
+      <text x="14" y="199" font-size="8.5" font-weight="700" fill="var(--fig-node-a)">最常见的四类触发</text>
+      <text x="14" y="211" font-size="8.5" fill="var(--fig-text)">文件标签错（拷贝文件丢了 context）· 监听非标准端口 · 脚本被 deny · 目录权限</text>
 
       <rect x="6" y="218" width="328" height="20" rx="4" fill="#e5484d" opacity=".1" />
-      <text x="14" y="232" font-size="7.5" fill="var(--fig-text)">反模式：一出问题就 setenforce 0 —— 治标不治本且削弱安全</text>
+      <text x="14" y="232" font-size="8.5" fill="var(--fig-text)">反模式：一出问题就 setenforce 0 —— 治标不治本且削弱安全</text>
 
-      <text x="6" y="249" font-size="7.5" fill="var(--fig-muted)">定位：ls -Z 看文件 context；restorecon -Rv 恢复默认标签（拷贝文件后常用）</text>
+      <text x="6" y="249" font-size="8.5" fill="var(--fig-muted)">定位：ls -Z 看文件 context；restorecon -Rv 恢复默认标签（拷贝文件后常用）</text>
     </svg>
     <figcaption>enforcing 拒并记、permissive 只记、disabled 关；被拒先看 AVC 记录</figcaption>
   </figure>

@@ -37,7 +37,7 @@
       <!-- st -->
       <rect x="6" y="128" width="328" height="32" rx="5" fill="#e5484d" opacity=".1" />
       <text x="14" y="143" font-size="9" font-weight="700" fill="#e5484d">st 高</text>
-      <text x="14" y="155" font-size="8" fill="var(--fig-muted)">steal</text>
+      <text x="14" y="155" font-size="8.5" fill="var(--fig-muted)">steal</text>
       <text x="72" y="143" font-size="8.5" fill="var(--fig-text)">被宿主机抢走 → 虚拟化环境专属信号：邻居 VM</text>
       <text x="72" y="155" font-size="8.5" fill="var(--fig-text)">抢 CPU / 宿主机超分过度 / 配额不足</text>
 

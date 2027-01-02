@@ -949,6 +949,36 @@ PostgreSQL 3 + 国产数据库 3 = 53 张**（全部是 7.5 / 8px，无 7px，�
 
 **剩余 315 张**（其中含 7px 的 154 张）继续按分类分批，流程同上。
 
+#### 2027-01-02 存量图字号抬升 · 第 4 批 48 张（7 个分类，仍不含 7px）
+
+范围：Linux基础 14 + Shell脚本 8 + 网络基础 18 + Python 2 + Oracle 1 +
+SQL Server 1 + AIOps 与智能运维 4 = **48 张**，全部为 7.5 / 8px（无 7px）。
+机械替换 7.5 / 8 → 8.5px **615 处**。
+
+| 项 | 数值 |
+|---|---:|
+| 本批图数 | 48 |
+| 机械替换 | 615 处 |
+| 静态守卫 `check:figures` 报溢出 | 5 张 / 11 处（AiopsThreeYearRoadmap 7、BootFlow 1、FlowVsCongestion 1、ProcessStates 1、ZombieVsOrphan 1） |
+| 渲染审计补出压框 | +1 张（KeepaliveVsHeartbeat）；另 BootFlow / FlowVsCongestion 静态估算偏保守、渲染未超，仍按静态结果收短 |
+| 手工收尾 | 6 张 |
+| 改后渲染审计（7 个分类共 79 张 · 1381 段文字） | 五类问题全 0，本批 48 张最低字号 8.5px |
+
+手工收尾的 6 张（只改字号、空格/措辞压缩，技术点、命令、指标语义保留）：
+
+- `AiopsThreeYearRoadmap`：7 行长句去掉数字与符号间多余空格（`覆盖>80%`、`时钟差<100ms`、
+  `service+trace_id`、`准确率15→40%`、`Top3 候选+证据链`、`定位10→5min内·叫醒<1 次/周`、
+  `超85%`、`第6月…第18月…第30月`），所有数字指标保留；viewBox 仍 384。
+- `KeepaliveVsHeartbeat`：去掉「参数：」前缀，只留 `tcp_keepalive_time/intvl/probes`。
+- `ProcessStates`：`awk '$3~/D/'` 去空格、去掉全角空格缩进。
+- `ZombieVsOrphan`：「或处理 SIGCHLD」「应急可杀」→「或 SIGCHLD」「应急杀」。
+- `BootFlow`：「哪个服务最慢」→「哪个最慢」。
+- `FlowVsCongestion`：「每个 RTT 翻倍（指数增长）」→「每 RTT 翻倍（指数）」，ssthresh 保留。
+
+**剩余 267 张** = 含 7px 的 **154 张** + 不含 7px（仍为 7.5/8px）的 **113 张**。后者散在仍有 7px
+的分类里（容器与K8s、存储与备份、虚拟化、监控告警、云与高可用、综合场景题 等），之前按「整个分类
+无 7px」筛批时被一并跳过；下一批起按「单张图是否含 7px」逐张筛，不再按分类。
+
 ---
 
 ## 九、这份文档怎么用
