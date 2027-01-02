@@ -1006,6 +1006,40 @@ SQL Server 1 + AIOps 与智能运维 4 = **48 张**，全部为 7.5 / 8px（无 
 
 **剩余 219 张** = 含 7px 的 154 张 + 不含 7px 的 65 张（容器与K8s 30、综合场景题 35）。
 
+#### 2027-01-02 存量图字号抬升 · 第 6 批 65 张（不含 7px 的收尾批）
+
+范围：容器与K8s 30 + 综合场景题 35 = **65 张**，全部为 7.5 / 8px（无 7px），
+机械替换 7.5 / 8 → 8.5px **745 处**。本批做完后，**全部 318 张不含 7px 的图已抬完**。
+
+| 项 | 数值 |
+|---|---:|
+| 本批图数 | 65 |
+| 机械替换 | 745 处 |
+| 静态守卫 `check:figures` 报溢出 | 11 张 / 12 处（ApiserverHa、ConfigABDifference、DockerSecrets、IncidentFlow、K8sWorkloadTypes、MemoryGrowthDecision×2、MultiRegionLayers、PvPvc、ReplicationLagTriage、RestartTriggers、StatefulsetDeploy） |
+| 渲染审计补出压框 / 半压 | +3 张（K8sMigrationPlan、MicroserviceObservability、MidnightCpuSurge） |
+| 手工收尾 | 14 张 |
+| 改后渲染审计（2 个分类共 118 张 · 2205 段文字） | 五类问题全 0，本批 65 张最低字号 8.5px |
+
+手工收尾的 14 张（只改字号、空格/措辞压缩与必要的高度/拆行，技术点与语义保留）：
+
+- `ApiserverHa`：「读 etcd → 处理 → 写 etcd」去箭头两侧空格。
+- `ConfigABDifference`：「集群中的角色都不一致时」→「集群角色不一致时」。
+- `DockerSecrets`：两条验证命令拆两行、卡片 30 → 42 高，viewBox 248 → 262。
+- `IncidentFlow`：第①步说明拆两行、整块下移 12px（含箭头与后续步骤）、卡片 34 → 46 高，viewBox 240 → 252；
+  ② 左卡「时间点吻合时，回滚是最快的止血」。
+- `K8sMigrationPlan`：「配错会引发反复重启」→「配错会反复重启」。
+- `K8sWorkloadTypes`：口诀去掉「Pod 」前缀（`可互换→Deployment；有身份→StatefulSet；每节点一份→DaemonSet`）。
+- `MemoryGrowthDecision`：工具列 x=56 → 52；第 34 行去空格；「堆 dump 正常但 RSS 一直涨」（去「看着」）。
+- `MicroserviceObservability`：「生产者要写进消息头」→「生产者写进消息头」。
+- `MidnightCpuSurge`：末行注释 273 → 276，viewBox 276 → 280（不再压到上方卡片）。
+- `MultiRegionLayers`：形态行去掉「形态：」前缀。
+- `PvPvc`：访问模式行去全角空格与多余空格（`（NFS/CephFS）`）。
+- `ReplicationLagTriage`：「（线程在做什么）」→「（线程状态）」。
+- `RestartTriggers`：「找触发源：」→「触发源：」；「云厂商自动任务」→「云厂商任务」。
+- `StatefulsetDeploy`：部署步骤③④拆两行、卡片 46 → 58 高、后续两块下移，viewBox 240 → 252。
+
+**剩余 154 张，全部含 7px**（下一批起要同时抬 `7 / 7.5 / 8` 三档字号，溢出与压框会比前六批都多）。
+
 ---
 
 ## 九、这份文档怎么用
