@@ -25,8 +25,8 @@
       <!-- 消费组语义 -->
       <rect x="6" y="114" width="328" height="40" rx="5" fill="var(--fig-node-c)" opacity=".1" />
       <text x="14" y="127" font-size="8.5" font-weight="700" fill="var(--fig-node-c)">消费组的关键语义</text>
-      <text x="14" y="140" font-size="8.5" fill="var(--fig-text)">同组：分区被组内成员瓜分（一条消息只被消费一次）</text>
-      <text x="14" y="152" font-size="8.5" fill="var(--fig-text)">不同组：每个组都收到全量 → 这就是「广播」的实现方式</text>
+<text x="14" y="138" font-size="8.5" fill="var(--fig-text)">同组：分区被组内成员瓜分（一条消息只被消费一次）</text>
+<text x="14" y="148" font-size="8.5" fill="var(--fig-text)">不同组：每个组都收到全量 → 这就是「广播」的实现方式</text>
 
       <rect x="6" y="162" width="328" height="30" rx="4" fill="var(--fig-node-d)" opacity=".1" />
       <text x="14" y="175" font-size="8.5" font-weight="700" fill="var(--fig-node-d)">为什么「多对一」不会乱序</text>
@@ -35,7 +35,7 @@
       <rect x="6" y="200" width="328" height="18" rx="3" fill="var(--fig-node-a)" opacity=".1" />
       <text x="14" y="213" font-size="8.5" fill="var(--fig-text)">顺序消费前提：同 key 落同分区 + 该分区单线程消费</text>
 
-      <text x="6" y="226" font-size="8.5" fill="var(--fig-muted)">正确扩容顺序：先扩分区数，再扩消费者（反过来无效）</text>
+<text x="6" y="228" font-size="8.5" fill="var(--fig-muted)">正确扩容顺序：先扩分区数，再扩消费者（反过来无效）</text>
     </svg>
     <figcaption>消费者少于/等于/多于分区三种关系；多于分区会空转，扩容要先加分区再加消费者；同组分摊、不同组各拿全量</figcaption>
   </figure>

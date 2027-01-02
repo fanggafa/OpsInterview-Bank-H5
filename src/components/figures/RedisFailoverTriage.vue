@@ -36,7 +36,7 @@
       <rect x="6" y="228" width="328" height="24" rx="4" fill="var(--fig-node-b)" opacity=".1" />
       <text x="14" y="244" font-size="8.5" fill="var(--fig-text)">易混点：READONLY 是「连错库」，不是「没权限」——别去查 ACL</text>
 
-      <text x="6" y="260" font-size="8.5" fill="var(--fig-muted)">收官建议：客户端要有「切主后重连/重读拓扑」能力，否则每次切换都会疼一次</text>
+<text x="6" y="262" font-size="8.5" fill="var(--fig-muted)">收官建议：客户端要有「切主后重连/重读拓扑」能力，否则每次切换都会疼一次</text>
     </svg>
     <figcaption>切换后先分两条线：报错多是连错角色（READONLY/MOVED），丢数据是异步复制窗口内的写</figcaption>
   </figure>

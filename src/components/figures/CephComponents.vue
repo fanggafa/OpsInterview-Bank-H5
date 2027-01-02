@@ -16,13 +16,13 @@
       <text x="14" y="33" font-size="8.5" font-weight="700" fill="var(--fig-node-a)">MON（Monitor）—— 集群地图</text>
       <text x="14" y="46" font-size="8.5" fill="var(--fig-text)">维护集群状态：OSD 映射、PG 映射、CRUSH 规则</text>
       <text x="14" y="58" font-size="8.5" fill="var(--fig-text)">通常 3 个（奇数），用 Paxos 达成一致；挂了集群会失去「地图」</text>
-      <text x="14" y="70" font-size="8.5" fill="var(--fig-node-c)">不存业务数据，但它是「决定数据放哪」的大脑</text>
+<text x="14" y="68" font-size="8.5" fill="var(--fig-node-c)">不存业务数据，但它是「决定数据放哪」的大脑</text>
 
       <rect x="6" y="78" width="328" height="52" rx="5" fill="var(--fig-node-b)" opacity=".1" />
       <text x="14" y="91" font-size="8.5" font-weight="700" fill="var(--fig-node-b)">OSD（Object Storage Daemon）—— 数据与副本</text>
       <text x="14" y="104" font-size="8.5" fill="var(--fig-text)">每块盘一个 OSD，负责实际读写与副本复制</text>
       <text x="14" y="116" font-size="8.5" fill="var(--fig-text)">数据按 CRUSH 算法分布；副本数由规则决定（如 3 副本）</text>
-      <text x="14" y="128" font-size="8.5" fill="var(--fig-node-c)">数量最多、最吃 IO；OSD 掉线会触发数据重平衡</text>
+<text x="14" y="126" font-size="8.5" fill="var(--fig-node-c)">数量最多、最吃 IO；OSD 掉线会触发数据重平衡</text>
 
       <rect x="6" y="136" width="328" height="46" rx="5" fill="var(--fig-node-c)" opacity=".1" />
       <text x="14" y="149" font-size="8.5" font-weight="700" fill="var(--fig-node-c)">MDS（Metadata Server）—— 只有 CephFS 需要</text>

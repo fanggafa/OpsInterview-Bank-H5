@@ -38,7 +38,7 @@
       <text x="14" y="199" font-size="8.5" fill="var(--fig-text)">① 排除已下线、响应慢的从库</text>
       <text x="14" y="211" font-size="8.5" fill="var(--fig-text)">② 选 slave-priority 最高的</text>
       <text x="14" y="223" font-size="8.5" fill="var(--fig-text)">③ 优先级相同选复制偏移量最大的（数据最新）</text>
-      <text x="14" y="235" font-size="8.5" fill="var(--fig-text)">④ 再相同，选 runid 最小的</text>
+<text x="14" y="234" font-size="8.5" fill="var(--fig-text)">④ 再相同，选 runid 最小的</text>
 
       <text x="6" y="256" font-size="8.5" fill="#e5484d">哨兵要奇数且 ≥ 3，否则网络分区时两边各自选出主库</text>
       <text x="6" y="270" font-size="8.5" fill="var(--fig-muted)">只有主库做客观下线判断 —— 从库故障只记主观，不触发切换</text>

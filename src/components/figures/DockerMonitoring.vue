@@ -24,9 +24,9 @@
 
       <rect x="6" y="122" width="328" height="50" rx="5" fill="var(--fig-node-c)" opacity=".1" />
       <text x="14" y="135" font-size="8.5" font-weight="700" fill="var(--fig-node-c)">四个优化方向</text>
-      <text x="14" y="148" font-size="8.5" fill="var(--fig-text)">CPU 打满 → 找热点进程（pidstat/pstack）+ 限流</text>
-      <text x="14" y="160" font-size="8.5" fill="var(--fig-text)">内存接近 limit → 调堆参数（MaxRAMPercentage）+ 修泄漏</text>
-      <text x="14" y="172" font-size="8.5" fill="var(--fig-text)">IO 慢 → 查是否共享盘/存储驱动；网络慢 → 查 NAT 开销</text>
+      <text x="14" y="146" font-size="8.5" fill="var(--fig-text)">CPU 打满 → 找热点进程（pidstat/pstack）+ 限流</text>
+      <text x="14" y="157" font-size="8.5" fill="var(--fig-text)">内存接近 limit → 调堆参数（MaxRAMPercentage）+ 修泄漏</text>
+      <text x="14" y="168" font-size="8.5" fill="var(--fig-text)">IO 慢 → 查是否共享盘/存储驱动；网络慢 → 查 NAT 开销</text>
 
       <rect x="6" y="180" width="328" height="41" rx="4" fill="var(--fig-node-d)" opacity=".1" />
       <text x="14" y="193" font-size="8.5" font-weight="700" fill="var(--fig-node-d)">两个容器特有的坑</text>

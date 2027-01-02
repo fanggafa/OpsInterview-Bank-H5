@@ -12,8 +12,8 @@
       <text x="6" y="12" font-size="9.5" fill="var(--fig-muted)">两个正交能力：副本集保可用，分片保扩展</text>
 
       <!-- 副本集 -->
-      <rect x="6" y="20" width="158" height="96" rx="7" fill="var(--fig-node-a)" opacity=".07" />
-      <rect x="6" y="20" width="158" height="96" rx="7" fill="none" stroke="var(--fig-node-a)" stroke-width="1.3" />
+<rect x="6" y="20" width="160" height="96" rx="7" fill="var(--fig-node-a)" opacity=".07" />
+<rect x="6" y="20" width="160" height="96" rx="7" fill="none" stroke="var(--fig-node-a)" stroke-width="1.3" />
       <text x="14" y="36" font-size="9.5" font-weight="700" fill="var(--fig-node-a)">副本集（Replica Set）</text>
 
       <rect x="14" y="44" width="140" height="18" rx="4" fill="var(--fig-chip-c)" />

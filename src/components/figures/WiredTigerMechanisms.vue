@@ -36,8 +36,8 @@
       <!-- 关键指标 -->
       <rect x="6" y="160" width="328" height="40" rx="5" fill="var(--fig-node-a)" opacity=".1" />
       <text x="14" y="173" font-size="8.5" font-weight="700" fill="var(--fig-node-a)">两个必看指标（都在 db.serverStatus().wiredTiger.cache）</text>
-      <text x="14" y="186" font-size="8.5" fill="var(--fig-text)">dirty bytes：已改未刷盘的页 → 超阈值触发强制驱逐，写入延迟尖峰</text>
-      <text x="14" y="197" font-size="8.5" fill="var(--fig-text)">cache used：接近上限说明热数据集超出缓存，需要加内存或改访问模式</text>
+<text x="14" y="185" font-size="8.5" fill="var(--fig-text)">dirty bytes：已改未刷盘的页 → 超阈值触发强制驱逐，写入延迟尖峰</text>
+<text x="14" y="196" font-size="8.5" fill="var(--fig-text)">cache used：接近上限说明热数据集超出缓存，需要加内存或改访问模式</text>
 
       <!-- 结论 -->
       <rect x="6" y="208" width="328" height="34" rx="5" fill="var(--fig-node-c)" opacity=".1" />

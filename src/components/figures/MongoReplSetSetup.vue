@@ -25,7 +25,7 @@
       <text x="14" y="132" font-size="8.5" fill="var(--fig-text)"><tspan font-weight="700">④ 初始化</tspan>　rs.initiate() 在一台上执行，成员用副本集内部地址</text>
 
       <rect x="6" y="148" width="328" height="26" rx="4" fill="var(--fig-node-a)" opacity=".1" />
-      <text x="14" y="164" font-size="8.5" fill="var(--fig-text)"><tspan font-weight="700">⑤ 验证</tspan>　rs.status() 看 PRIMARY/SECONDARY；写读测试；模拟 kill 主节点看切换</text>
+<text x="14" y="164" font-size="8.5" fill="var(--fig-text)"><tspan font-weight="700">⑤ 验证</tspan>　rs.status() 看 PRIMARY/SECONDARY；写读测试；kill 主节点看切换</text>
 
       <rect x="6" y="180" width="328" height="26" rx="4" fill="var(--fig-node-b)" opacity=".1" />
       <text x="14" y="196" font-size="8.5" fill="var(--fig-text)"><tspan font-weight="700">⑥ 监控与备份</tspan>　监控复制延迟/oplog 窗口；备份用 mongodump 或快照</text>

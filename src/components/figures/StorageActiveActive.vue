@@ -29,9 +29,9 @@
       <!-- 关键难点 -->
       <rect x="6" y="100" width="328" height="52" rx="5" fill="#e5484d" opacity=".1" />
       <text x="14" y="113" font-size="8.5" font-weight="700" fill="#e5484d">双活的三个难点</text>
-      <text x="14" y="126" font-size="8.5" fill="var(--fig-text)">① 写冲突：两边同时写同一块数据 → 需要「同一时刻只有一个写者」或锁</text>
-      <text x="14" y="138" font-size="8.5" fill="var(--fig-text)">② 脑裂：链路断了两边都以为自己是主 → 必须有仲裁（第三站点）</text>
-      <text x="14" y="150" font-size="8.5" fill="var(--fig-text)">③ 链路质量：两机房间的延迟会直接放大到业务延迟</text>
+<text x="14" y="124" font-size="8.5" fill="var(--fig-text)">① 写冲突：两边同时写同一块数据 → 需要「同一时刻只有一个写者」或锁</text>
+<text x="14" y="136" font-size="8.5" fill="var(--fig-text)">② 脑裂：链路断了两边都以为自己是主 → 必须有仲裁（第三站点）</text>
+<text x="14" y="148" font-size="8.5" fill="var(--fig-text)">③ 链路质量：两机房间的延迟会直接放大到业务延迟</text>
 
       <rect x="6" y="162" width="328" height="34" rx="4" fill="var(--fig-node-c)" opacity=".1" />
       <text x="14" y="175" font-size="8.5" font-weight="700" fill="var(--fig-node-c)">判断「是不是真双活」</text>

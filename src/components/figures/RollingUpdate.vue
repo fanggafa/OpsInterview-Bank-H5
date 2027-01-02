@@ -35,7 +35,7 @@
       <text x="14" y="209" font-size="8.5" font-weight="700" fill="var(--fig-node-a)">排查三件套</text>
       <text x="14" y="221" font-size="8.5" fill="var(--fig-text)">rollout status 看进度 · rollout history 看版本 · describe rs 看新 Pod</text>
 
-      <text x="6" y="234" font-size="8.5" fill="var(--fig-muted)">回滚：rollout undo（本质是把旧 RS 重新扩容，所以旧 RS 被清理就无法回滚）</text>
+<text x="6" y="236" font-size="8.5" fill="var(--fig-muted)">回滚：rollout undo（本质是把旧 RS 重新扩容，所以旧 RS 被清理就无法回滚）</text>
     </svg>
     <figcaption>滚动升级三步：建新 RS、按 maxSurge/maxUnavailable 替换、旧 RS 保留供回滚；卡住多为新 Pod 探针不过</figcaption>
   </figure>

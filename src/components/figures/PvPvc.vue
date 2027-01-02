@@ -33,7 +33,7 @@
       <text x="14" y="209" font-size="8.5" font-weight="700" fill="#e5484d">为什么要有这层抽象</text>
       <text x="14" y="221" font-size="8.5" fill="var(--fig-text)">应用不关心底层实现，换存储不用改应用；管理员与开发者职责分离</text>
 
-      <text x="6" y="234" font-size="8.5" fill="var(--fig-muted)">注意：RWO 是「单节点」不是「单 Pod」—— 同节点的多个 Pod 可以共用</text>
+<text x="6" y="236" font-size="8.5" fill="var(--fig-muted)">注意：RWO 是「单节点」不是「单 Pod」—— 同节点的多个 Pod 可以共用</text>
     </svg>
     <figcaption>PV 是集群级存储实体、PVC 是命名空间级申请，Pod 只挂 PVC；访问模式 RWO/ROX/RWX 决定能否多节点共享</figcaption>
   </figure>

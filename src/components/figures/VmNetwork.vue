@@ -24,9 +24,9 @@
       <!-- 排查路径 -->
       <rect x="6" y="110" width="328" height="52" rx="5" fill="var(--fig-node-d)" opacity=".1" />
       <text x="14" y="123" font-size="8.5" font-weight="700" fill="var(--fig-node-d)">排查顺序（从近到远）</text>
-      <text x="14" y="136" font-size="8.5" fill="var(--fig-text)">① VM 内：ip addr / ip route 是否有地址与默认路由</text>
-      <text x="14" y="148" font-size="8.5" fill="var(--fig-text)">② 虚拟网络：网卡是否插上（connected）、端口组/安全组是否正确</text>
-      <text x="14" y="160" font-size="8.5" fill="var(--fig-node-c)">③ 宿主：虚拟交换机、物理网卡、上行链路　④ 外部：路由/防火墙/NAT 映射</text>
+<text x="14" y="135" font-size="8.5" fill="var(--fig-text)">① VM 内：ip addr / ip route 是否有地址与默认路由</text>
+<text x="14" y="146" font-size="8.5" fill="var(--fig-text)">② 虚拟网络：网卡是否插上（connected）、端口组/安全组是否正确</text>
+<text x="14" y="156" font-size="8.5" fill="var(--fig-node-c)">③ 宿主：虚拟交换机、物理网卡、上行链路　④ 外部：路由/防火墙/NAT 映射</text>
 
       <rect x="6" y="176" width="328" height="32" rx="4" fill="#e5484d" opacity=".1" />
       <text x="14" y="189" font-size="8.5" font-weight="700" fill="#e5484d">最常见四个原因</text>

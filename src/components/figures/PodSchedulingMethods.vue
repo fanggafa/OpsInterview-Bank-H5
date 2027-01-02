@@ -35,7 +35,7 @@
       <rect x="6" y="194" width="328" height="28" rx="4" fill="#e5484d" opacity=".1" />
       <text x="14" y="212" font-size="8.5" fill="var(--fig-text)">生产建议：用 nodeSelector/亲和性，别写 nodeName（节点下线就废）</text>
 
-      <text x="6" y="230" font-size="8.5" fill="var(--fig-muted)">调不过去的常见原因：节点有污点、资源不足、标签写错、节点 NotReady</text>
+<text x="6" y="232" font-size="8.5" fill="var(--fig-muted)">调不过去的常见原因：节点有污点、资源不足、标签写错、节点 NotReady</text>
     </svg>
     <figcaption>五种方法：nodeName（绕过调度器）、nodeSelector（精确匹配）、亲和性（表达式/软约束）、污点容忍、Pod 反亲和</figcaption>
   </figure>

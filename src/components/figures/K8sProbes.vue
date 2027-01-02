@@ -15,21 +15,21 @@
 
       <rect x="6" y="20" width="328" height="52" rx="5" fill="var(--fig-node-a)" opacity=".1" />
       <text x="14" y="33" font-size="8.5" font-weight="700" fill="var(--fig-node-a)">startupProbe：起来了吗？</text>
-      <text x="14" y="46" font-size="8.5" fill="var(--fig-text)">成功之前，liveness 与 readiness 都不生效</text>
-      <text x="14" y="58" font-size="8.5" fill="var(--fig-text)">作用：给慢启动应用（如 JVM 预热）更长的宽限，避免被误杀</text>
-      <text x="14" y="70" font-size="8.5" fill="var(--fig-node-c)">失败后果：容器被重启</text>
+      <text x="14" y="44" font-size="8.5" fill="var(--fig-text)">成功之前，liveness 与 readiness 都不生效</text>
+      <text x="14" y="56" font-size="8.5" fill="var(--fig-text)">作用：给慢启动应用（如 JVM 预热）更长的宽限，避免被误杀</text>
+      <text x="14" y="68" font-size="8.5" fill="var(--fig-node-c)">失败后果：容器被重启</text>
 
       <rect x="6" y="78" width="328" height="52" rx="5" fill="var(--fig-node-b)" opacity=".12" />
       <text x="14" y="91" font-size="8.5" font-weight="700" fill="var(--fig-node-b)">readinessProbe：能接流量吗？</text>
-      <text x="14" y="104" font-size="8.5" fill="var(--fig-text)">失败时不重启，只把 Pod 从 Service 的 Endpoints 摘掉</text>
-      <text x="14" y="116" font-size="8.5" fill="var(--fig-text)">作用：依赖未就绪/过载时「暂时不接流量」，恢复后自动加回</text>
-      <text x="14" y="128" font-size="8.5" fill="var(--fig-node-c)">失败后果：不接流量（但容器继续跑）</text>
+      <text x="14" y="102" font-size="8.5" fill="var(--fig-text)">失败时不重启，只把 Pod 从 Service 的 Endpoints 摘掉</text>
+      <text x="14" y="114" font-size="8.5" fill="var(--fig-text)">作用：依赖未就绪/过载时「暂时不接流量」，恢复后自动加回</text>
+      <text x="14" y="126" font-size="8.5" fill="var(--fig-node-c)">失败后果：不接流量（但容器继续跑）</text>
 
       <rect x="6" y="136" width="328" height="52" rx="5" fill="#e5484d" opacity=".1" />
       <text x="14" y="149" font-size="8.5" font-weight="700" fill="#e5484d">livenessProbe：还活着吗？</text>
-      <text x="14" y="162" font-size="8.5" fill="var(--fig-text)">失败达阈值 → kubelet 重启容器（相信「重启能恢复」）</text>
-      <text x="14" y="174" font-size="8.5" fill="var(--fig-text)">慎用：把「依赖慢」写进 liveness 会导致级联重启风暴</text>
-      <text x="14" y="186" font-size="8.5" fill="var(--fig-node-c)">失败后果：容器被重启（可能反复 CrashLoop）</text>
+      <text x="14" y="160" font-size="8.5" fill="var(--fig-text)">失败达阈值 → kubelet 重启容器（相信「重启能恢复」）</text>
+      <text x="14" y="172" font-size="8.5" fill="var(--fig-text)">慎用：把「依赖慢」写进 liveness 会导致级联重启风暴</text>
+      <text x="14" y="184" font-size="8.5" fill="var(--fig-node-c)">失败后果：容器被重启（可能反复 CrashLoop）</text>
 
       <!-- 常见误用 -->
       <rect x="6" y="198" width="328" height="34" rx="5" fill="var(--fig-node-d)" opacity=".1" />

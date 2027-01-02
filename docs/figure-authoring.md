@@ -264,7 +264,7 @@ npm run audit:figures -- --json=audit.json         # 另存明细
 
 **严格判据（2027-01-02 第 8 批起）**：留白与净空按 canvas `measureText` 的
 `actualBoundingBoxAscent/Descent` 算真实墨迹框，不用含整行行高的 bbox（否则会把正常排版误报成贴边）。
-全库历史图当时有 158 张不达标，登记在 `scripts/figure-audit/strict-baseline.json` 的 `tight` 基线里（第 9 批清理 23 张、第 10 批清理 19 张、第 11 批清理 5 张、排版收尾第 1 批清理 31 张后余 80 张），
+全库历史图当时有 158 张不达标，登记在 `scripts/figure-audit/strict-baseline.json` 的 `tight` 基线里（第 9 批清理 23 张、第 10 批清理 19 张、第 11 批清理 5 张、排版收尾第 1 批清理 31 张、第 2 批清理 26 张后余 54 张），
 **只减不增**：新图或改动过的图不得新增命中，修掉一张就从基线移除一张。
 全库审计对基线内的旧图打印「另有基线内存量 N 张，不阻断」，基线外一旦出现即失败。
 

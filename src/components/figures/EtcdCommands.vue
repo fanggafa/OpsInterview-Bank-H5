@@ -34,7 +34,7 @@
       <text x="14" y="209" font-size="8.5" font-weight="700" fill="#e5484d">最危险的运维项</text>
       <text x="14" y="221" font-size="8.5" fill="var(--fig-text)">dbSize 达到配额（默认 2GB）→ NOSPACE 告警 → 集群变只读</text>
 
-      <text x="6" y="232" font-size="8.5" fill="var(--fig-muted)">etcd 慢会表现为「所有 kubectl 操作变慢」—— 排查整体卡顿的关键切入点</text>
+      <text x="6" y="235" font-size="8.5" fill="var(--fig-muted)">etcd 慢会表现为「所有 kubectl 操作变慢」—— 排查整体卡顿的关键切入点</text>
     </svg>
     <figcaption>四个命令看健康/成员/端点状态/备份；重点看 isLeader、raftIndex 差、dbSize；dbSize 触配额会让集群变只读</figcaption>
   </figure>
