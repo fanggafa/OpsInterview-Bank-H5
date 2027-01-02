@@ -23,63 +23,63 @@
 
       <!-- 核心链条（左列） -->
       <rect x="6" y="20" width="168" height="20" rx="3" fill="var(--fig-node-a)" opacity=".12" />
-      <text x="14" y="33.5" font-size="7.5" font-weight="700" fill="var(--fig-node-a)">① 同一条业务事件带同一 key</text>
+      <text x="14" y="33.5" font-size="8.5" font-weight="700" fill="var(--fig-node-a)">① 同一条业务事件带同一 key</text>
 
       <path d="M28 41 V47" stroke="var(--fig-muted)" stroke-width="1.1" fill="none" marker-end="url(#arrDown)" />
 
       <rect x="6" y="48" width="168" height="20" rx="3" fill="var(--fig-node-a)" opacity=".12" />
-      <text x="14" y="61.5" font-size="7.5" font-weight="700" fill="var(--fig-node-a)">② key 哈希 → 落在同一 partition</text>
+      <text x="14" y="61.5" font-size="8.5" font-weight="700" fill="var(--fig-node-a)">② key 哈希 → 落在同一 partition</text>
 
       <path d="M28 69 V75" stroke="var(--fig-muted)" stroke-width="1.1" fill="none" marker-end="url(#arrDown)" />
 
       <rect x="6" y="76" width="168" height="20" rx="3" fill="var(--fig-node-b)" opacity=".12" />
-      <text x="14" y="89.5" font-size="7.5" font-weight="700" fill="var(--fig-node-b)">③ 该分区只分给组内一个消费者</text>
+      <text x="14" y="89.5" font-size="8.5" font-weight="700" fill="var(--fig-node-b)">③ 该分区只分给组内一个消费者</text>
 
       <path d="M28 97 V103" stroke="var(--fig-muted)" stroke-width="1.1" fill="none" marker-end="url(#arrDown)" />
 
       <rect x="6" y="104" width="168" height="20" rx="3" fill="var(--fig-node-c)" opacity=".12" />
-      <text x="14" y="117.5" font-size="7.5" font-weight="700" fill="var(--fig-node-c)">④ 单线程按 offset 串行处理</text>
+      <text x="14" y="117.5" font-size="8.5" font-weight="700" fill="var(--fig-node-c)">④ 单线程按 offset 串行处理</text>
 
       <path d="M28 125 V131" stroke="var(--fig-muted)" stroke-width="1.1" fill="none" marker-end="url(#arrDown)" />
 
       <rect x="6" y="132" width="168" height="20" rx="3" fill="var(--fig-node-d)" opacity=".12" />
-      <text x="14" y="145.5" font-size="7.5" font-weight="700" fill="var(--fig-node-d)">⑤ 同一实体的事件严格有序</text>
+      <text x="14" y="145.5" font-size="8.5" font-weight="700" fill="var(--fig-node-d)">⑤ 同一实体的事件严格有序</text>
 
       <!-- 三个破坏点（右列） -->
-      <text x="186" y="26" font-size="8" font-weight="700" fill="#e5484d">三个破坏顺序的坑</text>
+      <text x="186" y="26" font-size="8.5" font-weight="700" fill="#e5484d">三个破坏顺序的坑</text>
 
-      <rect x="186" y="34" width="148" height="34" rx="3" fill="#e5484d" opacity=".12" />
-      <text x="192" y="45" font-size="7.5" font-weight="700" fill="#e5484d">① 改分区数</text>
-      <text x="192" y="56" font-size="7" fill="var(--fig-text)">key 哈希落点变了，可能进新分区</text>
-      <text x="192" y="65" font-size="7" fill="var(--fig-muted)">历史消息与新消息就此分家</text>
+      <rect x="186" y="34" width="148" height="38" rx="3" fill="#e5484d" opacity=".12" />
+      <text x="192" y="45" font-size="8.5" font-weight="700" fill="#e5484d">① 改分区数</text>
+      <text x="192" y="55" font-size="8.5" fill="var(--fig-text)">key 哈希落点变了，可能进新分区</text>
+      <text x="192" y="65" font-size="8.5" fill="var(--fig-muted)">历史消息与新消息就此分家</text>
 
-      <rect x="186" y="72" width="148" height="34" rx="3" fill="#e5484d" opacity=".12" />
-      <text x="192" y="83" font-size="7.5" font-weight="700" fill="#e5484d">② 消费端多线程</text>
-      <text x="192" y="94" font-size="7" fill="var(--fig-text)">同一分区被并发处理，先后失控</text>
-      <text x="192" y="103" font-size="7" fill="var(--fig-muted)">提交乱序还可能重复消费</text>
+      <rect x="186" y="76" width="148" height="38" rx="3" fill="#e5484d" opacity=".12" />
+      <text x="192" y="87" font-size="8.5" font-weight="700" fill="#e5484d">② 消费端多线程</text>
+      <text x="192" y="97" font-size="8.5" fill="var(--fig-text)">同一分区被并发处理，先后失控</text>
+      <text x="192" y="107" font-size="8.5" fill="var(--fig-muted)">提交乱序还可能重复消费</text>
 
-      <rect x="186" y="110" width="148" height="34" rx="3" fill="#e5484d" opacity=".12" />
-      <text x="192" y="121" font-size="7.5" font-weight="700" fill="#e5484d">③ 丢线程池异步</text>
-      <text x="192" y="132" font-size="7" fill="var(--fig-text)">取到手就交出去，完成顺序看调度</text>
-      <text x="192" y="141" font-size="7" fill="var(--fig-muted)">链条在最后一步断掉</text>
+      <rect x="186" y="118" width="148" height="38" rx="3" fill="#e5484d" opacity=".12" />
+      <text x="192" y="129" font-size="8.5" font-weight="700" fill="#e5484d">③ 丢线程池异步</text>
+      <text x="192" y="139" font-size="8.5" fill="var(--fig-text)">取到手就交出去，完成顺序看调度</text>
+      <text x="192" y="149" font-size="8.5" fill="var(--fig-muted)">链条在最后一步断掉</text>
 
-      <text x="186" y="156" font-size="7.5" fill="#e5484d">①最隐蔽：扩了分区顺序悄悄断</text>
-      <text x="186" y="168" font-size="7.5" fill="var(--fig-muted)">要做有序就别中途扩分区</text>
-      <text x="186" y="180" font-size="7.5" fill="var(--fig-muted)">已扩则迁移期按新落点重排队</text>
+      <text x="186" y="172" font-size="8.5" fill="#e5484d">①最隐蔽：扩了分区顺序悄悄断</text>
+      <text x="186" y="184" font-size="8.5" fill="var(--fig-muted)">要做有序就别中途扩分区</text>
+      <text x="186" y="196" font-size="8.5" fill="var(--fig-muted)">已扩则迁移期按新落点重排队</text>
 
       <!-- 必须有序 -->
       <rect x="6" y="160" width="168" height="56" rx="4" fill="var(--fig-node-c)" opacity=".12" />
-      <text x="14" y="172" font-size="8" font-weight="700" fill="var(--fig-node-c)">必须有序（倒序会算错）</text>
-      <text x="14" y="185" font-size="7.5" fill="var(--fig-text)">订单状态流转：创建 → 支付 → 发货</text>
-      <text x="14" y="197" font-size="7.5" fill="var(--fig-text)">账户余额加减顺序影响结果</text>
-      <text x="14" y="209" font-size="7.5" fill="var(--fig-text)">CDC 按 binlog 重放、库存扣减</text>
+      <text x="14" y="172" font-size="8.5" font-weight="700" fill="var(--fig-node-c)">必须有序（倒序会算错）</text>
+      <text x="14" y="185" font-size="8.5" fill="var(--fig-text)">订单状态流转：创建 → 支付 → 发货</text>
+      <text x="14" y="197" font-size="8.5" fill="var(--fig-text)">账户余额加减顺序影响结果</text>
+      <text x="14" y="209" font-size="8.5" fill="var(--fig-text)">CDC 按 binlog 重放、库存扣减</text>
 
       <!-- 不需要有序 -->
       <rect x="6" y="222" width="168" height="32" rx="4" fill="var(--fig-node-d)" opacity=".12" />
-      <text x="14" y="233" font-size="8" font-weight="700" fill="var(--fig-node-d)">不需要有序（吞吐优先）</text>
-      <text x="14" y="246" font-size="7.5" fill="var(--fig-text)">日志采集、埋点统计、通知推送</text>
+      <text x="14" y="233" font-size="8.5" font-weight="700" fill="var(--fig-node-d)">不需要有序（吞吐优先）</text>
+      <text x="14" y="246" font-size="8.5" fill="var(--fig-text)">日志采集、埋点统计、通知推送</text>
 
-      <text x="6" y="260" font-size="7.5" fill="var(--fig-muted)">折中：按业务键分区，不同实体并行、同一实体串行</text>
+      <text x="6" y="264" font-size="8.5" fill="var(--fig-muted)">折中：按业务键分区，不同实体并行、同一实体串行</text>
     </svg>
     <figcaption>同 key → 同分区 → 单消费者 → 串行才有序；改分区数或多线程都会破</figcaption>
   </figure>
