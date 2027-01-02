@@ -536,7 +536,7 @@ function toggleFavorite(e) {
    */
   margin-left: auto;
   color: var(--c-text-3);
-  background: var(--c-bg);
+  background: var(--glass-bg-strong);
 }
 .qcard__status--know {
   color: var(--c-success);

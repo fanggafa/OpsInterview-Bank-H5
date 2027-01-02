@@ -1481,7 +1481,8 @@ const emptyDesc = computed(() => {
   justify-content: center;
   color: var(--c-text-3);
   border-radius: 50%;
-  background: var(--c-bg);
+  background: var(--glass-bg-strong);
+  box-shadow: inset 0 1px 0 var(--glass-highlight);
 }
 
 /* ==================== 过滤总面板（分类 + 四项筛选） ==================== */
@@ -1573,9 +1574,13 @@ const emptyDesc = computed(() => {
   width: 100%;
   height: 38px;
   padding: 0 10px;
-  background: var(--c-card);
-  border: 1px solid var(--c-border);
+  /* 液态玻璃：半透明底 + 背景模糊 + 上沿高光 + 柔和投影，强度跟随 --glass-* 等级 */
+  background: var(--glass-bg);
+  border: 1px solid var(--glass-border);
   border-radius: 10px;
+  box-shadow: var(--glass-shadow), inset 0 1px 0 var(--glass-highlight);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
   text-align: left;
   font-size: 13px;
   color: var(--c-text-2);
@@ -1619,7 +1624,7 @@ const emptyDesc = computed(() => {
   transition: background 0.15s ease;
 }
 .search__toggle:active {
-  background: var(--c-bg);
+  background: var(--glass-bg-strong);
 }
 
 /* 箭头：展开时翻转 180° */
@@ -1649,11 +1654,20 @@ const emptyDesc = computed(() => {
  */
 .fbar__body {
   padding: 10px 12px 12px;
-  background: var(--c-card);
-  border: 1px solid var(--c-border);
+  background: var(--glass-bg);
+  border: 1px solid var(--glass-border);
   border-top: none;
   border-bottom-left-radius: 10px;
   border-bottom-right-radius: 10px;
+  box-shadow: var(--glass-shadow), inset 0 1px 0 var(--glass-highlight);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .fbar__head,
+  .fbar__body {
+    background: var(--c-card);
+  }
 }
 
 /**
@@ -1916,12 +1930,14 @@ const emptyDesc = computed(() => {
   min-width: 0;
   height: 44px;
   padding: 0 4px;
-  /* 卡片底 + 自上而下的极淡主题色渐变，给白卡一点呼吸感；不支持渐变时回落为纯卡片底 */
-  background-color: var(--c-card);
+  /* 玻璃底（随强度档位变化）+ 自上而下的极淡主题色渐变；不支持渐变时回落为纯玻璃底 */
+  background-color: var(--glass-bg-strong);
   background-image: linear-gradient(180deg, transparent 0%, var(--fbar-cell-tint) 100%);
-  border: 1px solid var(--c-border);
+  border: 1px solid var(--glass-border);
   border-radius: 14px;
   box-shadow: var(--fbar-cell-shadow), inset 0 1px 0 var(--fbar-cell-shine);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
   text-align: center;
   transition:
     transform 0.15s ease,
@@ -2101,9 +2117,11 @@ const emptyDesc = computed(() => {
  * 动作类（「←」返回、「重置」）用虚线描边 + 主色，和实线描边的可选筛选项区分开。
  */
 .fbar__body .chip {
-  background-color: var(--c-card);
+  background-color: var(--glass-bg-strong);
   background-image: linear-gradient(180deg, transparent 0%, var(--fbar-cell-tint) 100%);
   box-shadow: var(--fbar-cell-shadow), inset 0 1px 0 var(--fbar-cell-shine);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
   transition:
     background 0.15s ease,
     border-color 0.15s ease,

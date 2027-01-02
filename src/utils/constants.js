@@ -674,6 +674,24 @@ export const THEMES = ['light', 'dark', 'system']
 
 export const DEFAULT_THEME = 'system'
 
+/**
+ * 液态玻璃强度枚举：通透 | 标准 | 厚重。
+ *
+ * 2027-01 用户要求「液态玻璃的强弱可以在设置里做一个等级切换，分几个级别」。
+ * 只改 `--glass-*` 变量（模糊半径 / 透明度 / 描边 / 高光 / 投影），
+ * 不动任何布局尺寸；`standard` 与改版前的玻璃观感一致。
+ */
+export const GLASS_LEVELS = ['soft', 'standard', 'strong']
+
+export const DEFAULT_GLASS = 'standard'
+
+/** 玻璃强度展示文案 */
+export const GLASS_LABEL = {
+  soft: '通透',
+  standard: '标准',
+  strong: '厚重',
+}
+
 /** localStorage key（统一 oi_ 前缀） */
 export const STORAGE_KEYS = {
   RECORDS: 'oi_records',

@@ -749,7 +749,7 @@ describe('收藏页 · 分类汇总 → 明细', () => {
     const cat = src.match(/^\.cat\s*\{[^}]*\}/m)
     expect(cat, `${view} 里找不到 .cat 规则`).toBeTruthy()
     expect(cat[0]).toMatch(/border-radius:/)
-    expect(cat[0]).toMatch(/border:\s*1px solid var\(--c-border\)/)
+    expect(cat[0]).toMatch(/border:\s*1px solid var\(--glass-border\)/)
     expect(cat[0]).toMatch(/border-left:\s*3px solid var\(--cat-color/)
     expect(cat[0]).toMatch(/box-shadow:/)
 

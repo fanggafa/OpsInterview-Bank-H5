@@ -91,16 +91,20 @@ const stateLabel = computed(() => ({
   min-height: 44px;
   padding: 10px 12px;
   text-align: left;
-  background: var(--c-bg);
-  border: 1px solid var(--c-border);
+  /* 液态玻璃选项：半透明底 + 背景模糊 + 上沿高光 + 柔和投影 */
+  background: var(--glass-bg);
+  border: 1px solid var(--glass-border);
   border-radius: var(--radius-sm);
+  box-shadow: var(--glass-shadow), inset 0 1px 0 var(--glass-highlight);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
   font-size: 14px;
   line-height: 1.5;
   color: var(--c-text);
-  transition: border-color 0.15s ease, background-color 0.15s ease;
+  transition: border-color 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease;
 }
 .option:active:not(:disabled) {
-  background: var(--c-primary-weak);
+  background: color-mix(in srgb, var(--c-primary) 14%, var(--glass-bg));
 }
 .option:disabled {
   cursor: default;
@@ -109,24 +113,31 @@ const stateLabel = computed(() => ({
 /* 选中态（未判定） */
 .option--selected {
   border-color: var(--c-primary);
-  background: var(--c-primary-weak);
+  background: color-mix(in srgb, var(--c-primary) 16%, var(--glass-bg));
+  box-shadow: 0 2px 10px color-mix(in srgb, var(--c-primary) 26%, transparent),
+    inset 0 1px 0 var(--glass-highlight);
 }
 
 /* 判定后 */
 .option--correct {
   border-color: var(--c-success);
-  background: var(--c-success-weak);
+  background: color-mix(in srgb, var(--c-success) 18%, var(--glass-bg));
 }
 .option--wrong {
   border-color: var(--c-danger);
-  background: var(--c-danger-weak);
+  background: color-mix(in srgb, var(--c-danger) 16%, var(--glass-bg));
 }
 .option--missed {
   border-color: var(--c-warning);
-  background: rgba(250, 173, 20, 0.1);
+  background: color-mix(in srgb, var(--c-warning) 14%, var(--glass-bg));
 }
 :root[data-theme='dark'] .option--missed {
-  background: rgba(255, 197, 61, 0.14);
+  background: color-mix(in srgb, var(--c-warning) 18%, var(--glass-bg));
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .option {
+    background: var(--c-card);
+  }
 }
 
 /* 左侧标记 */

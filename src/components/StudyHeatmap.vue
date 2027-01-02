@@ -650,7 +650,11 @@ const weekdayRows = computed(() =>
   gap: 2px;
   padding: 2px;
   border-radius: 6px;
-  background: var(--c-primary-weak);
+  /* 分段轨道走玻璃：主色淡染 + 玻璃底 + inset 边缘 / 高光 + 模糊 */
+  background: color-mix(in srgb, var(--c-primary) 12%, var(--glass-bg));
+  box-shadow: inset 0 0 0 1px var(--glass-border), inset 0 1px 0 var(--glass-highlight);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
   /* 标题换行时按钮留在右侧，不被拉伸 */
   margin-left: auto;
 }

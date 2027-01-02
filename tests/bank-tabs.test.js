@@ -1052,8 +1052,8 @@ describe('筛选布局 · 视觉规范（v8）', () => {
      */
     const cell = SRC.match(/\.fbar__cell\s*\{([^}]*)\}/)
     expect(cell).toBeTruthy()
-    expect(cell[1], '格子底色应与卡片同源，不再是灰块').toContain('var(--c-card)')
-    expect(cell[1], '格子要有 chip 那样的细边框').toMatch(/border:\s*1px solid var\(--c-border\)/)
+    expect(cell[1], '格子底色应与玻璃材质同源，不再是灰块').toContain('var(--glass-bg-strong)')
+    expect(cell[1], '格子要有 chip 那样的细边框').toMatch(/border:\s*1px solid var\(--glass-border\)/)
     expect(cell[1], '格子要用药丸圆角').toMatch(/border-radius:\s*14px/)
     expect(cell[1], '格子不该再有灰底').not.toContain('var(--c-code-bg)')
 
@@ -1181,7 +1181,8 @@ describe('筛选面板视觉美化 · 只动观感不动尺寸（2027-01）', ()
     expect(cell).toBeTruthy()
     expect(cell[1]).toMatch(/height:\s*44px/)
     expect(cell[1]).toMatch(/border-radius:\s*14px/)
-    expect(cell[1]).toMatch(/border:\s*1px solid var\(--c-border\)/)
+    expect(cell[1]).toMatch(/background-color:\s*var\(--glass-bg-strong\)/)
+    expect(cell[1]).toMatch(/border:\s*1px solid var\(--glass-border\)/)
     expect(cell[1]).toMatch(/background-image:\s*linear-gradient\(180deg, transparent 0%, var\(--fbar-cell-tint\) 100%\)/)
     expect(cell[1]).toMatch(/box-shadow:\s*var\(--fbar-cell-shadow\), inset 0 1px 0 var\(--fbar-cell-shine\)/)
     // 选中态：实心主色还在，加的是高光渐变与光晕
@@ -1226,7 +1227,7 @@ describe('筛选面板视觉美化 · 只动观感不动尺寸（2027-01）', ()
 
   it('二级分类与四组精选项用同一套轻卡片材质：渐变底 + 投影；选中态实心主色 + 光晕', () => {
     const chip = SRC.match(/\.fbar__body \.chip\s*\{([^}]*)\}/)
-    expect(chip[1]).toMatch(/background-color:\s*var\(--c-card\)/)
+    expect(chip[1]).toMatch(/background-color:\s*var\(--glass-bg-strong\)/)
     expect(chip[1]).toMatch(/background-image:\s*linear-gradient\(180deg, transparent 0%, var\(--fbar-cell-tint\) 100%\)/)
     expect(chip[1]).toMatch(/box-shadow:\s*var\(--fbar-cell-shadow\), inset 0 1px 0 var\(--fbar-cell-shine\)/)
     const active = SRC.match(/\.fbar__body \.chip--active\s*\{([^}]*)\}/)

@@ -71,12 +71,20 @@ onBeforeUnmount(() => {
   align-items: center;
   justify-content: center;
   color: var(--c-primary);
-  background: var(--c-card);
-  border: 1px solid var(--c-border);
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
+  /* 悬浮回到顶部：小圆玻璃按钮 */
+  background: var(--glass-bg-strong);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-shadow), inset 0 1px 0 var(--glass-highlight);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
 }
 .totop:active {
   background: var(--c-primary-weak);
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .totop {
+    background: var(--c-card);
+  }
 }
 
 .totop-enter-active,

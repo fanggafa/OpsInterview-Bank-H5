@@ -523,6 +523,10 @@ const statusLine = computed(() => {
   width: 34px;
   height: 34px;
   border-radius: 50%;
+  background: rgba(255, 255, 255, 0.14);
+  box-shadow: inset 0 0 0 1px var(--glass-border), inset 0 1px 0 var(--glass-highlight);
+  -webkit-backdrop-filter: blur(calc(var(--glass-blur) * 0.25)) saturate(var(--glass-bar-saturate));
+  backdrop-filter: blur(calc(var(--glass-blur) * 0.25)) saturate(var(--glass-bar-saturate));
   color: rgba(255, 255, 255, 0.82);
   transition: background 0.15s, color 0.15s;
 }
@@ -539,7 +543,9 @@ const statusLine = computed(() => {
   padding: 16px;
   border-radius: var(--radius);
   background: var(--grad-hero);
-  box-shadow: var(--shadow-lift);
+  /* 渐变个人卡叠一圈随档位变化的玻璃边缘与上沿高光（inset 不占尺寸） */
+  box-shadow: var(--shadow-lift), inset 0 0 0 1px var(--glass-border),
+    inset 0 1px 0 var(--glass-highlight);
   color: #fff;
 }
 .profile__top {
@@ -557,6 +563,9 @@ const statusLine = computed(() => {
   justify-content: center;
   background: rgba(255, 255, 255, 0.2);
   border: 1px solid rgba(255, 255, 255, 0.32);
+  box-shadow: inset 0 1px 0 var(--glass-highlight);
+  -webkit-backdrop-filter: blur(calc(var(--glass-blur) * 0.2)) saturate(var(--glass-bar-saturate));
+  backdrop-filter: blur(calc(var(--glass-blur) * 0.2)) saturate(var(--glass-bar-saturate));
 }
 .profile__name {
   margin: 0;
@@ -1031,7 +1040,7 @@ const statusLine = computed(() => {
   border-bottom: none;
 }
 .row:active {
-  background: var(--c-bg);
+  background: var(--glass-bg-strong);
 }
 .row--static {
   cursor: default;
@@ -1111,4 +1120,3 @@ const statusLine = computed(() => {
 
 /* ---------- 轻提示 ---------- */
 </style>
-

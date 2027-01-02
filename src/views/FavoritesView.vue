@@ -408,10 +408,13 @@ watch(detailMeta, (m) => {
  */
 .domain--open {
   margin-bottom: 8px;
-  border: 1px solid var(--c-border);
+  border: 1px solid var(--glass-border);
   border-radius: var(--radius);
-  background: var(--c-card);
-  box-shadow: var(--shadow-card);
+  /* 展开态域容器：玻璃卡片（半透明底 + 模糊 + 上沿高光 + 柔和投影） */
+  background: var(--glass-bg);
+  box-shadow: var(--glass-shadow), inset 0 1px 0 var(--glass-highlight);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
   overflow: hidden;
 }
 .domain--open .cat--domain {
@@ -469,16 +472,25 @@ watch(detailMeta, (m) => {
   gap: 5px;
   padding: 9px 5px 9px 9px;
   border-radius: var(--radius);
-  border: 1px solid var(--c-border);
+  border: 1px solid var(--glass-border);
   border-left: 3px solid var(--cat-color, var(--c-primary));
-  background: var(--c-card);
-  box-shadow: var(--shadow-card);
+  /* 分类卡片：与题库 / 错题本同一套液态玻璃 */
+  background: var(--glass-bg);
+  box-shadow: var(--glass-shadow), inset 0 1px 0 var(--glass-highlight);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
   cursor: pointer;
 }
 
 /* 按下时整格给一层底色，补上「这里有反应」的确认（与卡片外框共存） */
 .cat:active {
-  background: var(--c-bg);
+  background: var(--glass-bg-strong);
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .domain--open,
+  .cat {
+    background: var(--c-card);
+  }
 }
 
 /**
@@ -556,8 +568,8 @@ watch(detailMeta, (m) => {
   justify-content: center;
   padding: 0 4px;
   border-radius: var(--cat-pill-h);
-  background: var(--c-bg);
-  background: color-mix(in srgb, var(--cat-color, var(--c-primary)) 14%, var(--c-card));
+  background: var(--glass-bg-strong);
+  background: color-mix(in srgb, var(--cat-color, var(--c-primary)) 14%, var(--glass-bg));
   color: var(--cat-color, var(--c-primary));
   /* 与分类名一致，两边视觉重量对齐 */
   font-size: 12.5px;
@@ -614,7 +626,11 @@ watch(detailMeta, (m) => {
   margin: 12px auto 16px;
   padding: 6px 12px;
   border-radius: 999px;
-  background: var(--c-bg);
+  /* 统计胶囊也走玻璃：半透明底 + 内描边 + 上沿高光，用 inset 阴影不占尺寸 */
+  background: var(--glass-bg);
+  box-shadow: inset 0 0 0 1px var(--glass-border), inset 0 1px 0 var(--glass-highlight);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
   font-size: 13px;
   color: var(--c-text-2);
   line-height: 1;

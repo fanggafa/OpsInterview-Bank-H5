@@ -235,6 +235,35 @@ describe('SettingsView 设置页', () => {
     expect(wrapper.findAll('.confirm')).toHaveLength(1)
     expect(wrapper.find('.confirm').text()).toContain('收藏')
   })
+
+  it('玻璃质感：主题卡片里有三档分段控件，点击写入 oi_settings.glass 并更新 html[data-glass]', async () => {
+    const { wrapper } = await mountSettings()
+    const seg = wrapper.find('.seg[aria-label="玻璃质感"]')
+    expect(seg.exists()).toBe(true)
+    const buttons = seg.findAll('.seg__item')
+    expect(buttons.map((b) => b.text())).toEqual(['通透', '标准', '厚重'])
+    // 默认标准
+    expect(buttons[1].classes()).toContain('seg__item--on')
+
+    await buttons[2].trigger('click')
+    await flushPromises()
+    let saved = JSON.parse(localStorage.getItem('oi_settings'))
+    expect(saved.glass).toBe('strong')
+    expect(document.documentElement.dataset.glass).toBe('strong')
+
+    // 切主题不会把玻璃档位冲掉
+    await wrapper.findAll('.seg')[0].findAll('.seg__item')[0].trigger('click')
+    await flushPromises()
+    saved = JSON.parse(localStorage.getItem('oi_settings'))
+    expect(saved.theme).toBe('light')
+    expect(saved.glass).toBe('strong')
+
+    // 点回标准
+    await wrapper.find('.seg[aria-label="玻璃质感"]').findAll('.seg__item')[1].trigger('click')
+    await flushPromises()
+    expect(JSON.parse(localStorage.getItem('oi_settings')).glass).toBe('standard')
+    expect(document.documentElement.dataset.glass).toBe('standard')
+  })
 })
 
 describe('QuestionView 边界', () => {

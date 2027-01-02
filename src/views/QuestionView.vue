@@ -750,7 +750,11 @@ const statusText = computed(() => {
    */
   margin-top: 12px;
   padding: 10px 12px;
-  background: var(--c-bg);
+  /* 解析小卡：玻璃底 + inset 边缘 / 高光（不占尺寸），随档位变化 */
+  background: var(--glass-bg);
+  box-shadow: inset 0 0 0 1px var(--glass-border), inset 0 1px 0 var(--glass-highlight);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
   border-radius: var(--radius-sm);
 }
 .explain__label {
@@ -769,7 +773,12 @@ const statusText = computed(() => {
   min-height: 44px;
   margin-top: 14px;
   padding: 10px 12px;
-  background: var(--c-bg);
+  /* 折叠答案按钮：玻璃底 + 上沿高光 + 背景模糊 */
+  background: var(--glass-bg);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-shadow), inset 0 1px 0 var(--glass-highlight);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
   border-radius: var(--radius-sm);
   font-size: 14px;
   font-weight: 500;
@@ -796,15 +805,22 @@ const statusText = computed(() => {
   gap: 10px;
   margin: 14px -12px 0;
   padding: 10px 12px calc(10px + env(safe-area-inset-bottom, 0px));
-  background: var(--c-bg);
-  border-top: 1px solid var(--c-border);
+  /* 吸底自评栏：与刷题页操作栏同一套玻璃条材质 */
+  background: var(--glass-bar-bg);
+  border-top: 1px solid var(--glass-border);
+  box-shadow: var(--glass-shadow), inset 0 1px 0 var(--glass-highlight);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-bar-saturate));
+  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-bar-saturate));
 }
 .actions__btn {
   flex: 1;
   font-size: 15px;
   font-weight: 600;
-  border: 1px solid var(--c-border);
-  background: var(--c-card);
+  border: 1px solid var(--glass-border);
+  background: var(--glass-bg);
+  box-shadow: inset 0 1px 0 var(--glass-highlight);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
 }
 .actions__btn--unknown {
   color: var(--c-danger);
@@ -819,6 +835,15 @@ const statusText = computed(() => {
 .actions__btn--know.actions__btn--on {
   background: var(--c-success-weak);
   border-color: var(--c-success);
+}
+
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .answer-toggle {
+    background: var(--c-card);
+  }
+  .actions {
+    background: var(--c-bg);
+  }
 }
 
 /**

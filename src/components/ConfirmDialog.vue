@@ -185,8 +185,8 @@ onBeforeUnmount(() => {
    * 加一层轻微模糊，让下层明确退后：不是靠加深遮罩（那会把弹窗衬得发黑），
    * 而是让它失焦。`backdrop-filter` 不被支持时退回纯半透明，行为不变。
    */
-  backdrop-filter: blur(2px);
-  -webkit-backdrop-filter: blur(2px);
+  backdrop-filter: blur(calc(var(--glass-blur) * 0.1));
+  -webkit-backdrop-filter: blur(calc(var(--glass-blur) * 0.1));
   animation: confirmFadeIn 0.16s ease-out;
 }
 @keyframes confirmFadeIn {
@@ -204,10 +204,20 @@ onBeforeUnmount(() => {
   max-width: 300px;
   padding: 0 20px 18px;
   border-radius: 16px;
-  background: var(--c-card);
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.28);
+  /* 液态玻璃弹窗：厚玻璃底（--glass-bg-strong）+ 背景模糊 + 上沿高光 + 投影 */
+  background: var(--glass-bg-strong);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-shadow), 0 12px 32px rgba(0, 0, 0, 0.28),
+    inset 0 1px 0 var(--glass-highlight);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
   text-align: center;
   animation: confirmPop 0.18s ease-out;
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .confirm-box {
+    background: var(--c-card);
+  }
 }
 @keyframes confirmPop {
   from {

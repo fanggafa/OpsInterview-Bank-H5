@@ -106,7 +106,9 @@ const items = computed(() => TAB_ITEMS)
   display: flex;
   border-radius: 16px;
   background: var(--glass-bar-bg);
-  box-shadow: var(--glass-shadow);
+  /* 与页头同一套：投影 + inset 玻璃边缘 + 上沿高光，全部随档位变化 */
+  box-shadow: var(--glass-shadow), inset 0 0 0 1px var(--glass-border),
+    inset 0 1px 0 var(--glass-highlight);
   -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-bar-saturate));
   backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-bar-saturate));
   z-index: 20;
