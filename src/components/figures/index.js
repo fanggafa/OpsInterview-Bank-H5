@@ -7,7 +7,7 @@
  *
  * ## 为什么是「异步组件」
  *
- * 这里共 472 张图。早先是 379 条**同步** `import`，Rollup 会把它们
+ * 这里共 483 张图。早先是 379 条**同步** `import`，Rollup 会把它们
  * 全部塞进同一个共享 chunk —— 实测产出 `gestures-*.js` **1293.9 KB**，
  * 占全部 JS（1522 KB）的 **85%**，而且被首屏同步依赖：
  * 用户只想看一道题，却要先下完 379 个 SVG。
@@ -26,6 +26,50 @@
  */
 import { defineAsyncComponent } from 'vue'
 
+const RegistryDownFallback = defineAsyncComponent({
+  loader: () => import('./RegistryDownFallback.vue'),
+  suspensible: false,
+})
+const DiscoveryReliabilityFactors = defineAsyncComponent({
+  loader: () => import('./DiscoveryReliabilityFactors.vue'),
+  suspensible: false,
+})
+const GatewayLargeUpload = defineAsyncComponent({
+  loader: () => import('./GatewayLargeUpload.vue'),
+  suspensible: false,
+})
+const ProxySelectionTree = defineAsyncComponent({
+  loader: () => import('./ProxySelectionTree.vue'),
+  suspensible: false,
+})
+const AiopsThreeYearRoadmap = defineAsyncComponent({
+  loader: () => import('./AiopsThreeYearRoadmap.vue'),
+  suspensible: false,
+})
+const EsYellowRedTriage = defineAsyncComponent({
+  loader: () => import('./EsYellowRedTriage.vue'),
+  suspensible: false,
+})
+const FilebeatAtLeastOnce = defineAsyncComponent({
+  loader: () => import('./FilebeatAtLeastOnce.vue'),
+  suspensible: false,
+})
+const K8sLogStdoutFlow = defineAsyncComponent({
+  loader: () => import('./K8sLogStdoutFlow.vue'),
+  suspensible: false,
+})
+const KafkaRetentionDisk = defineAsyncComponent({
+  loader: () => import('./KafkaRetentionDisk.vue'),
+  suspensible: false,
+})
+const BastionApprovalRecycle = defineAsyncComponent({
+  loader: () => import('./BastionApprovalRecycle.vue'),
+  suspensible: false,
+})
+const PythonCronCost = defineAsyncComponent({
+  loader: () => import('./PythonCronCost.vue'),
+  suspensible: false,
+})
 const OpenVsClosedModel = defineAsyncComponent({
   loader: () => import('./OpenVsClosedModel.vue'),
   suspensible: false,
@@ -1916,6 +1960,17 @@ const LowImpactBugDecision = defineAsyncComponent({
 })
 
 export const FIGURES = {
+  'registry-down-fallback': RegistryDownFallback,
+  'discovery-reliability-factors': DiscoveryReliabilityFactors,
+  'gateway-large-upload': GatewayLargeUpload,
+  'proxy-selection-tree': ProxySelectionTree,
+  'aiops-three-year-roadmap': AiopsThreeYearRoadmap,
+  'es-yellow-red-triage': EsYellowRedTriage,
+  'filebeat-at-least-once': FilebeatAtLeastOnce,
+  'k8s-log-stdout-flow': K8sLogStdoutFlow,
+  'kafka-retention-disk': KafkaRetentionDisk,
+  'bastion-approval-recycle': BastionApprovalRecycle,
+  'python-cron-cost': PythonCronCost,
   'open-vs-closed-model': OpenVsClosedModel,
   'inference-prefill-decode': InferenceBottleneckStages,
   'llm-cost-cache-routing': LlmCostCacheRouting,
