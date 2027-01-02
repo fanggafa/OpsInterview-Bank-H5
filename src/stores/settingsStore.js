@@ -1,6 +1,12 @@
 import { defineStore } from 'pinia'
 import { computed, ref, watch } from 'vue'
-import { DEFAULT_THEME, STORAGE_KEYS, THEMES } from '@/utils/constants'
+import {
+  DEFAULT_GLASS,
+  DEFAULT_THEME,
+  GLASS_LEVELS,
+  STORAGE_KEYS,
+  THEMES,
+} from '@/utils/constants'
 import { readJSON, writeJSON } from '@/utils/storage'
 
 /**
@@ -16,6 +22,7 @@ const isValidSettings = (v) =>
 export const useSettingsStore = defineStore('settings', () => {
   const settings = readJSON(STORAGE_KEYS.SETTINGS, { theme: DEFAULT_THEME }, isValidSettings)
   const theme = ref(THEMES.includes(settings?.theme) ? settings.theme : DEFAULT_THEME)
+  const glass = ref(GLASS_LEVELS.includes(settings?.glass) ? settings.glass : DEFAULT_GLASS)
 
   /** 系统是否偏好深色 */
   const systemDark = ref(getSystemDark())
@@ -37,6 +44,7 @@ export const useSettingsStore = defineStore('settings', () => {
     if (typeof document === 'undefined') return
     const root = document.documentElement
     root.dataset.theme = resolvedTheme.value
+    root.dataset.glass = glass.value
     const meta = document.querySelector('meta[name="theme-color"]')
     if (meta) meta.setAttribute('content', META_THEME_COLOR[resolvedTheme.value])
   }
@@ -44,7 +52,13 @@ export const useSettingsStore = defineStore('settings', () => {
   function setTheme(next) {
     if (!THEMES.includes(next)) return
     theme.value = next
-    writeJSON(STORAGE_KEYS.SETTINGS, { theme: next })
+    writeJSON(STORAGE_KEYS.SETTINGS, { theme: next, glass: glass.value })
+  }
+
+  function setGlass(next) {
+    if (!GLASS_LEVELS.includes(next)) return
+    glass.value = next
+    writeJSON(STORAGE_KEYS.SETTINGS, { theme: theme.value, glass: next })
   }
 
   /** 在 system 三态间循环：light → dark → system */
@@ -70,13 +84,16 @@ export const useSettingsStore = defineStore('settings', () => {
   }
 
   watch(resolvedTheme, applyTheme)
+  watch(glass, applyTheme)
 
   return {
     theme,
+    glass,
     resolvedTheme,
     isDark,
     systemDark,
     setTheme,
+    setGlass,
     cycleTheme,
     init,
   }

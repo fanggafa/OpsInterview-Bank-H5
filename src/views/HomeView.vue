@@ -563,7 +563,9 @@ function openDaily() {
   padding: 16px 16px 14px;
   border-radius: 16px;
   background: var(--grad-hero);
-  box-shadow: var(--shadow-lift);
+  /* 渐变主卡叠一圈随档位变化的玻璃边缘与上沿高光（inset 不占尺寸） */
+  box-shadow: var(--shadow-lift), inset 0 0 0 1px var(--glass-border),
+    inset 0 1px 0 var(--glass-highlight);
   color: #fff;
 }
 /* 右上角光晕 */
@@ -644,7 +646,9 @@ function openDaily() {
   color: #fff;
   border-radius: 50%;
   background: rgba(255, 255, 255, 0.16);
-  backdrop-filter: blur(4px);
+  box-shadow: inset 0 0 0 1px var(--glass-border), inset 0 1px 0 var(--glass-highlight);
+  -webkit-backdrop-filter: blur(calc(var(--glass-blur) * 0.25)) saturate(var(--glass-bar-saturate));
+  backdrop-filter: blur(calc(var(--glass-blur) * 0.25)) saturate(var(--glass-bar-saturate));
 }
 .hero__btn:active {
   background: rgba(255, 255, 255, 0.28);
@@ -659,7 +663,9 @@ function openDaily() {
   padding: 11px 12px;
   border-radius: 12px;
   background: rgba(255, 255, 255, 0.14);
-  backdrop-filter: blur(6px);
+  box-shadow: inset 0 0 0 1px var(--glass-border), inset 0 1px 0 var(--glass-highlight);
+  -webkit-backdrop-filter: blur(calc(var(--glass-blur) * 0.3)) saturate(var(--glass-bar-saturate));
+  backdrop-filter: blur(calc(var(--glass-blur) * 0.3)) saturate(var(--glass-bar-saturate));
 }
 .hero__ring {
   /* 环形内孔用「实心白」而非白色半透明：

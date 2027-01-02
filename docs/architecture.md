@@ -899,6 +899,72 @@ studyStore（records / favorites / progress）→ localStorage
 > 只给 webkit 写法，Firefox 会退回粗默认滚动条；只给标准属性，
 > 老内核（微信常见）不生效。
 
+### 玻璃强度三档（2027-01）
+
+设置页「外观」卡片里新增「玻璃质感」分段：**通透（soft）/ 标准（standard）/ 厚重（strong）**，
+默认 `standard`，与改版前的观感完全一致。选择写入 `oi_settings.glass`，
+由 `settingsStore` 同步到 `<html data-glass="...">`（与 `data-theme` 同一个 `applyTheme()`）。
+
+| 档位 | blur | saturate（卡片 / 条状） | 浅色底 | 深色底 |
+|---|---|---|---|---|
+| soft 通透 | 8px | 150% / 110% | `rgba(255,255,255,.24)` | `rgba(255,255,255,.035)` |
+| standard | 20px | 190% / 130% | `rgba(255,255,255,.42)`（`:root` 原值） | `rgba(255,255,255,.08)`（深色原值） |
+| strong 厚重 | 40px | 240% / 170% | `rgba(255,255,255,.68)` | `rgba(32,36,48,.74)`（深色厚玻璃，不是白底） |
+
+> **只覆盖 `--glass-*` 变量（厚重档额外抬一档文字灰阶），不动任何尺寸。** `soft` / `strong` 的浅色块是 `:root[data-glass='…']`，
+> 深色块是 `:root[data-theme='dark'][data-glass='…']`（(0,3,0) 压过深色原值 (0,2,0)），
+> 全部放在深色主题块**之后**。`standard` 不写覆盖块，直接沿用 `:root` / 深色原值。
+>
+> **三档必须肉眼可分辨。** 2027-01-03 用户反馈「几个等级差距还是不够明显」后拉开：
+> blur 8 / 20 / 40px（相邻 ≥ 2 倍）、saturate 150 / 190 / 240%、浅色底透明度 .24 / .42 / .68、
+> 描边与投影同步加重；`tests/cssVars.test.js` 会守住这些档差。
+>
+> **厚重档的对比度（用户反馈「浓郁这个等级，字都有点看不清了」）。** 两条修法：
+> ①深色厚重档**不再靠提高白色透明度**提亮（那会把白字底冲灰），改为深色半透明底
+> `rgba(32,36,48,.74)` / `-strong` `rgba(42,47,61,.86)`，模糊与饱和度仍然最高；
+> ②厚重档把次级文字 token 加深（浅色 `--c-text-2: #454d5c`、`--c-text-3: #5f6877`）/ 提亮
+> （深色 `--c-text-2: #ccd3de`、`--c-text-3: #b6bfcc`）一档。
+> `tests/cssVars.test.js` 用 WCAG 公式对「文字 token 叠在厚重档玻璃底（`-bg` 与 `-bg-strong`）上」
+> 算对比度，浅 / 深两套都要求 ≥ 4.5:1（实测主文字 ≥ 7:1），防回归。
+
+**补全玻璃化的表面**（2027-01 审计，原先仍是实色 `--c-card` / `--c-bg`）：
+
+| 区域 | 选择器 | 材质 |
+|---|---|---|
+| 全局按钮 | `.btn--plain` / `.btn--ghost` | `--glass-bg` + 模糊 + 上沿高光；`--ghost` 用 inset 阴影画描边，不加 border（避免尺寸 +2px） |
+| 全局 chip | `.chip`（未选中） | `--glass-bg` + 模糊 + 高光；选中态仍是实心主色 |
+| 题库筛选面板 | `.fbar__head` / `.fbar__body` / `.fbar__cell` / `.fbar__body .chip` | 玻璃底 + 模糊；格子与 chip 用 `--glass-bg-strong` 叠加极淡主题色渐变 |
+| 选项 | `ChoiceOptions.vue` 的 `.option` | `--glass-bg` + 模糊；选中 / 正确 / 错误用 `color-mix(语义色, --glass-bg)` 保留半透明感 |
+| 选择练习方式 | `.picker__btn` / `.picker__resume` | 玻璃卡片；主入口用 `color-mix(--c-primary, --glass-bg)` |
+| 弹窗 | `ConfirmDialog` 的 `.confirm-box`、`PracticeView` 的 `.catbox`、`.catmask` | `--glass-bg-strong` + 模糊 + 高光；遮罩加 `blur(2px)` |
+| 吸底栏 | 分页 `.pager--fixed`、详情页 `.actions` | `--glass-bar-bg` + `--glass-bar-saturate`，与 AppHeader / TabBar 同款 |
+| 其他 | `UpdateBanner`、`BackToTop`、`Pagination .pager__nav`、`ProfileView` 输入框与按钮、错题本 / 收藏的分类卡与展开域、统计胶囊、刷题页 `actions__btn` / `actions__paper-prev` / `qstrip__cell`、详情页 `.answer-toggle` | 统一走 `--glass-*` |
+
+> **每个补玻璃的表面都要有 `@supports not (backdrop-filter…)` 降级回 `--c-card` / `--c-bg`**，
+> 并且深色下不要用实色底（沿用 `--glass-*` 自动随主题切换）。
+> 例外（保持实色）：`.ans-table` / 答案表格 / 代码块等**阅读内容区**，以及 `Ring` 的内孔
+> `--ring-hole-bg`、`ChoiceOptions .option__flag` 小徽标 —— 这些位置需要稳定对比度，不参与玻璃化。
+
+**第三轮全局审查（2027-01-03，用户：「还是有地方没应用到玻璃的风格，比如每个页面的页头」「有很多卡片和按钮，我看着也没应用到玻璃的感觉」「得确定玻璃质感是全局切换的」）**：
+
+- **页头 / 底栏 / 刷题顶栏 / 吸底操作栏**（`.header`、`.tabbar`、`.ptop`、两处 `.actions`）：原先只有 `--glass-shadow`，
+  没有玻璃边缘与高光，切档位时只能看出投影深浅。现在统一补 `inset 0 0 0 1px var(--glass-border)` +
+  `inset 0 1px 0 var(--glass-highlight)`（inset 不占尺寸；通栏吸底栏保留 `border-top` 的 `--glass-border`）。
+- **其余补玻璃的表面**：答案卡 `.answer__body`（`--glass-bg-strong` + 模糊 + 高光，降级回 `--c-answer-bg`）、
+  解析小卡（详情页与刷题页的 `.explain`，`--glass-bg` + inset 边缘 / 高光）、「看答案」胶囊 `.qcard-p__toggle`
+  （`color-mix(--c-primary 12%, --glass-bg)`）、热力图半年切换 `.heatmap__switch`、列表行尾箭头 `NavChevron .nav-chev`、
+  题库清空按钮 `.search__clear` 与箭头按下态、分类数量胶囊 `.cat__count`（`color-mix(分类色 14%, --glass-bg)`）、
+  退出确认统计格 `.exit-stat`、全屏看图工具条 `.ans-zoom__bar` 与引用块 `.ans-quote`、更新遮罩 `.upd` 与进度条 `.upd__bar`、
+  刷题顶栏分段 `.ptop__seg`；`ChoiceOptions .option__flag` 保留实色小徽标。
+- **渐变主卡**（首页 `.hero`、我的页 `.profile`）：不改渐变底，只叠一圈随档位变化的 inset 玻璃边缘与高光；
+  卡内小玻璃块（`.hero__btn` / `.hero__stats` / `.profile__action` / `.profile__avatar`）的模糊改为
+  `calc(var(--glass-blur) * 系数)`，不再写死 `blur(4px)` / `blur(6px)`。
+- **遮罩模糊**（`ConfirmDialog .confirm-mask`、`PracticeView .catmask`）同样改为 `calc(var(--glass-blur) * 0.1)`。
+- **守卫**：`tests/cssVars.test.js` 新增「全局玻璃守卫」三条——① 页头 / 底栏 / 顶栏 / 吸底栏必须含 `--glass-*`、
+  inset 玻璃边、上沿高光、`blur(var(--glass-blur))`；② 卡片 / 按钮选择器必须引用 `--glass-*`，且全仓生效规则里
+  不许出现写死像素的 `backdrop-filter`；③ 生效规则里的 `--c-card` / `--c-bg` 只允许白名单（`body`、`.ans-table-wrap`、
+  `.ans-zoom`、`.bar-row__track`、`.option__flag`、`.weak-item__track` / `.dim-item__track` 进度条轨道）。
+
 ### 题库筛选面板：轻卡片材质（2027-01）
 
 题库筛选面板（`BankView.vue` 的 `.fbar`）的 9 个知识域格子、二级分类与四组精选项共用同一套

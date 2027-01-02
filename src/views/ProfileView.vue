@@ -313,9 +313,10 @@ const emailLooksWrong = computed(() => {
 .field__input {
   width: 100%;
   padding: 10px 12px;
-  border: 1px solid var(--c-border);
+  border: 1px solid var(--glass-border);
   border-radius: 10px;
-  background: var(--c-card);
+  background: var(--glass-bg);
+  box-shadow: inset 0 1px 0 var(--glass-highlight);
   color: var(--c-text);
   font-size: 14px;
   font-family: inherit;
@@ -356,15 +357,24 @@ const emailLooksWrong = computed(() => {
 .action {
   width: 100%;
   padding: 11px;
-  border: 1px solid var(--c-border);
+  border: 1px solid var(--glass-border);
   border-radius: 10px;
-  background: transparent;
+  background: var(--glass-bg);
+  box-shadow: var(--glass-shadow), inset 0 1px 0 var(--glass-highlight);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
   color: var(--c-text-2);
   font-size: 13.5px;
   font-family: inherit;
 }
 .action:active {
-  background: var(--c-bg);
+  background: var(--glass-bg-strong);
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .field__input,
+  .action {
+    background: var(--c-card);
+  }
 }
 /*
  * 「清空资料」用危险色描边而不是填充：这是个不可逆动作，

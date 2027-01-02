@@ -127,8 +127,12 @@ function next() {
   z-index: 12;
   margin: 10px -12px 0;
   padding: 8px 12px calc(8px + env(safe-area-inset-bottom, 0px));
-  background: var(--c-bg);
-  border-top: 1px solid var(--c-border);
+  /* 吸底翻页栏：与顶栏 / TabBar 同一套玻璃条材质 */
+  background: var(--glass-bar-bg);
+  border-top: 1px solid var(--glass-border);
+  box-shadow: var(--glass-shadow), inset 0 1px 0 var(--glass-highlight);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-bar-saturate));
+  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-bar-saturate));
 }
 
 .pager__bar {
@@ -144,8 +148,11 @@ function next() {
   border-radius: var(--radius-sm);
   font-size: 12.5px;
   color: var(--c-primary);
-  background: var(--c-card);
-  border: 1px solid var(--c-border);
+  background: var(--glass-bg);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-shadow), inset 0 1px 0 var(--glass-highlight);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
 }
 .pager__nav:disabled {
   color: var(--c-text-3);
@@ -154,6 +161,14 @@ function next() {
 }
 .pager__nav:not(:disabled):active {
   background: var(--c-primary-weak);
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .pager--fixed {
+    background: var(--c-bg);
+  }
+  .pager__nav {
+    background: var(--c-card);
+  }
 }
 
 .pager__pages {

@@ -118,14 +118,21 @@ function onClick() {
   margin: 0 0 12px;
   padding: 10px 12px;
   border-radius: 14px;
-  background: var(--c-card);
-  border: 1px solid var(--c-border);
-  box-shadow: 0 2px 10px rgba(16, 19, 26, 0.06);
+  background: var(--glass-bg);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-shadow), inset 0 1px 0 var(--glass-highlight);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
 }
 
 .upbanner--ready {
   border-color: var(--c-primary);
   box-shadow: 0 2px 14px var(--c-primary-weak);
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .upbanner {
+    background: var(--c-card);
+  }
 }
 
 .upbanner__icon {

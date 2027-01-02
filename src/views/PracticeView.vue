@@ -3709,9 +3709,12 @@ const emptyDesc = computed(() => {
   gap: 13px;
   padding: 17px 18px;
   border-radius: 14px;
-  border: 1.5px solid var(--c-border);
-  background: var(--c-card);
-  box-shadow: var(--shadow-card);
+  border: 1.5px solid var(--glass-border);
+  /* 选择练习方式的三个入口：玻璃卡片按钮 */
+  background: var(--glass-bg);
+  box-shadow: var(--glass-shadow), inset 0 1px 0 var(--glass-highlight);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
   text-align: left;
   transition: transform 0.14s ease, border-color 0.14s ease;
 }
@@ -3720,7 +3723,7 @@ const emptyDesc = computed(() => {
 }
 .picker__btn--practice {
   border-color: var(--c-primary);
-  background: var(--c-primary-weak);
+  background: color-mix(in srgb, var(--c-primary) 14%, var(--glass-bg));
 }
 .picker__icon {
   flex-shrink: 0;
@@ -3739,7 +3742,7 @@ const emptyDesc = computed(() => {
   background: var(--grad-teal);
 }
 .picker__btn--special {
-  border-color: var(--c-border);
+  border-color: var(--glass-border);
 }
 .picker__icon--special {
   background: var(--grad-amber);
@@ -3763,8 +3766,9 @@ const emptyDesc = computed(() => {
   margin: 12px 0 0;
   padding: 8px 14px;
   border-radius: 20px;
-  background: var(--c-card);
-  border: 1px solid var(--c-border);
+  background: var(--glass-bg);
+  border: 1px solid var(--glass-border);
+  box-shadow: inset 0 1px 0 var(--glass-highlight);
   font-size: 11px;
   line-height: 1.6;
   text-align: center;
@@ -3790,6 +3794,8 @@ const emptyDesc = computed(() => {
      配合下方 12px 字号，32 个分类名全部完整显示。 */
   padding: 14px;
   background: rgba(0, 0, 0, 0.5);
+  -webkit-backdrop-filter: blur(calc(var(--glass-blur) * 0.1)) saturate(var(--glass-bar-saturate));
+  backdrop-filter: blur(calc(var(--glass-blur) * 0.1)) saturate(var(--glass-bar-saturate));
   animation: exitFadeIn 0.16s ease-out;
 }
 .catbox {
@@ -3800,8 +3806,13 @@ const emptyDesc = computed(() => {
   /* 留出上下边距，弹窗永远不顶到屏幕边缘 */
   max-height: calc(100vh - 80px);
   border-radius: 16px;
-  background: var(--c-card);
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.28);
+  /* 专项分类弹窗：厚玻璃底 + 背景模糊 + 上沿高光 */
+  background: var(--glass-bg-strong);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-shadow), 0 12px 32px rgba(0, 0, 0, 0.28),
+    inset 0 1px 0 var(--glass-highlight);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
   animation: exitPop 0.18s ease-out;
   overflow: hidden;
 }
@@ -3884,10 +3895,10 @@ const emptyDesc = computed(() => {
   padding: 0 8px;
   border-radius: 12px;
   /* 左边一道分类色相，与题库页的分类标记同源，扫一眼就能定位 */
-  border: 1px solid var(--c-border);
+  border: 1px solid var(--glass-border);
   border-left: 3px solid var(--chip-hue, var(--c-primary));
-  background: var(--c-card);
-  box-shadow: var(--shadow-card);
+  background: var(--glass-bg-strong);
+  box-shadow: var(--glass-shadow), inset 0 1px 0 var(--glass-highlight);
   text-align: left;
   transition: transform 0.14s ease, border-color 0.14s ease, background 0.14s ease;
 }
@@ -4051,7 +4062,9 @@ const emptyDesc = computed(() => {
   padding: 0 12px;
   border-radius: 16px;
   background: var(--glass-bar-bg);
-  box-shadow: var(--glass-shadow);
+  /* 与 AppHeader / TabBar 同一套：投影 + inset 玻璃边缘 + 上沿高光，全部随档位变化 */
+  box-shadow: var(--glass-shadow), inset 0 0 0 1px var(--glass-border),
+    inset 0 1px 0 var(--glass-highlight);
   -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-bar-saturate));
   backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-bar-saturate));
 }
@@ -4186,8 +4199,12 @@ const emptyDesc = computed(() => {
   height: 30px;
   padding: 2px;
   border-radius: 999px;
-  background: var(--c-card);
-  border: 1px solid var(--c-border);
+  /* 与全局 chip / 分段一致：玻璃底 + 玻璃描边 + 上沿高光 + 模糊，随玻璃档位变化 */
+  background: var(--glass-bg-strong);
+  border: 1px solid var(--glass-border);
+  box-shadow: inset 0 1px 0 var(--glass-highlight);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
 }
 .ptop__seg-item {
   display: inline-flex;
@@ -4239,7 +4256,10 @@ const emptyDesc = computed(() => {
   flex: 1;
   padding: 9px 6px;
   border-radius: 10px;
-  background: var(--c-bg);
+  background: var(--glass-bg);
+  box-shadow: inset 0 0 0 1px var(--glass-border), inset 0 1px 0 var(--glass-highlight);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
   display: flex;
   flex-direction: column;
   gap: 3px;
@@ -4383,7 +4403,7 @@ const emptyDesc = computed(() => {
   color: var(--c-text-3);
 }
 .qcard-p__fav:active {
-  background: var(--c-bg);
+  background: var(--glass-bg-strong);
 }
 .qcard-p__fav--on {
   color: var(--c-warning);
@@ -4553,7 +4573,11 @@ const emptyDesc = computed(() => {
   padding: 0 9px 0 11px;
   border-radius: 14px;
   border: 1px solid color-mix(in srgb, var(--c-primary) 30%, transparent);
-  background: var(--c-primary-weak);
+  /* 主色淡染的玻璃胶囊：底色跟 --glass-bg 走，边缘高光跟 --glass-highlight 走 */
+  background: color-mix(in srgb, var(--c-primary) 12%, var(--glass-bg));
+  box-shadow: inset 0 1px 0 var(--glass-highlight);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
   font-size: 12px;
   font-weight: 500;
   color: var(--c-primary);
@@ -4641,7 +4665,11 @@ const emptyDesc = computed(() => {
 .explain {
   margin-top: 8px;
   padding: 10px;
-  background: var(--c-bg);
+  /* 解析小卡：玻璃底 + inset 边缘 / 高光（不占尺寸），随档位变化 */
+  background: var(--glass-bg);
+  box-shadow: inset 0 0 0 1px var(--glass-border), inset 0 1px 0 var(--glass-highlight);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
   border-radius: var(--radius-sm);
 }
 .explain__label {
@@ -4668,7 +4696,8 @@ const emptyDesc = computed(() => {
   padding: 8px 12px calc(8px + env(safe-area-inset-bottom, 0px));
   border-radius: 16px;
   background: var(--glass-bar-bg);
-  box-shadow: var(--glass-shadow);
+  box-shadow: var(--glass-shadow), inset 0 0 0 1px var(--glass-border),
+    inset 0 1px 0 var(--glass-highlight);
   -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-bar-saturate));
   backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-bar-saturate));
 }
@@ -4676,8 +4705,11 @@ const emptyDesc = computed(() => {
   flex: 1;
   font-size: 15px;
   font-weight: 600;
-  border: 1px solid var(--c-border);
-  background: var(--c-card);
+  border: 1px solid var(--glass-border);
+  background: var(--glass-bg);
+  box-shadow: inset 0 1px 0 var(--glass-highlight);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
 }
 .actions__btn--unknown {
   color: var(--c-danger);
@@ -4728,8 +4760,11 @@ const emptyDesc = computed(() => {
   font-size: 15px;
   font-weight: 600;
   color: var(--c-text);
-  background: var(--c-card);
-  border: 1px solid var(--c-border);
+  background: var(--glass-bg);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-shadow), inset 0 1px 0 var(--glass-highlight);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
 }
 .actions__paper-prev:active,
 .actions__paper-next:active {
@@ -4743,7 +4778,7 @@ const emptyDesc = computed(() => {
 }
 .actions__paper-prev:disabled:active,
 .actions__paper-next:disabled:active {
-  background: var(--c-card);
+  background: var(--glass-bg);
 }
 /*
  * 题号条这一行：左边是横滑的格子区，右边钉着「交卷」。
@@ -5010,14 +5045,25 @@ const emptyDesc = computed(() => {
   height: 30px;
   padding: 0 6px;
   border-radius: 9px;
-  border: 1px solid var(--c-border);
-  background: var(--c-card);
+  border: 1px solid var(--glass-border);
+  background: var(--glass-bg);
+  box-shadow: inset 0 1px 0 var(--glass-highlight);
   color: var(--c-text-3);
   font-size: 12.5px;
   font-weight: 500;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
   transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .picker__btn,
+  .picker__resume,
+  .catbox,
+  .actions__paper-prev,
+  .actions__paper-next {
+    background: var(--c-card);
+  }
 }
 
 /*

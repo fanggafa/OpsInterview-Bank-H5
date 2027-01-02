@@ -113,7 +113,9 @@ function goBack() {
   padding: 0 8px;
   border-radius: 16px;
   background: var(--glass-bar-bg);
-  box-shadow: var(--glass-shadow);
+  /* 玻璃边缘用 inset 画：不占尺寸，且边缘 / 高光都随 --glass-* 档位全局变化 */
+  box-shadow: var(--glass-shadow), inset 0 0 0 1px var(--glass-border),
+    inset 0 1px 0 var(--glass-highlight);
   -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-bar-saturate));
   backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-bar-saturate));
 }

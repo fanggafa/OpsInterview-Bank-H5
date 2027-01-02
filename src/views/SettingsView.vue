@@ -5,6 +5,8 @@ import AppHeader from '@/components/AppHeader.vue'
 import { useSettingsStore } from '@/stores/settingsStore'
 import {
   THEMES,
+  GLASS_LEVELS,
+  GLASS_LABEL,
   STORAGE_KEYS,
   CATEGORIES,
 } from '@/utils/constants'
@@ -35,6 +37,15 @@ const bank = useBankStore()
 
 const THEME_LABEL = { light: '浅色', dark: '深色', system: '跟随系统' }
 const themeOptions = computed(() => THEMES.map((t) => ({ value: t, label: THEME_LABEL[t] })))
+
+/** 液态玻璃强度：通透 / 标准 / 厚重（2027-01 加，写在主题卡片里） */
+const glassOptions = computed(() => GLASS_LEVELS.map((g) => ({ value: g, label: GLASS_LABEL[g] })))
+const GLASS_DESC = {
+  soft: '通透 · 几乎不挡背景，更轻薄',
+  standard: '标准 · 默认的液态玻璃',
+  strong: '厚重 · 磨砂更浓、边界更沉稳',
+}
+const glassDesc = computed(() => GLASS_DESC[settings.glass] || GLASS_DESC.standard)
 
 // ---------- 页内二次确认（替代 window.confirm） ----------
 /**
@@ -403,6 +414,40 @@ const guideOpen = ref(false)
           </button>
         </div>
       </div>
+
+      <!-- 玻璃质感：和主题同属外观，放在同一张卡片里 -->
+      <div class="row row--stack">
+        <div class="row__main">
+          <span class="row__icon row__icon--teal" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="17" height="17">
+              <path
+                d="M12 3.5c3.2 4 5.5 6.8 5.5 9.9a5.5 5.5 0 0 1-11 0c0-3.1 2.3-5.9 5.5-9.9z"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.7"
+                stroke-linejoin="round"
+              />
+            </svg>
+          </span>
+          <div class="row__text">
+            <span class="row__title">玻璃质感</span>
+            <span class="row__desc">{{ glassDesc }}</span>
+          </div>
+        </div>
+        <div class="seg" role="radiogroup" aria-label="玻璃质感">
+          <button
+            v-for="opt in glassOptions"
+            :key="opt.value"
+            class="seg__item"
+            :class="{ 'seg__item--on': settings.glass === opt.value }"
+            role="radio"
+            :aria-checked="settings.glass === opt.value"
+            @click="settings.setGlass(opt.value)"
+          >
+            {{ opt.label }}
+          </button>
+        </div>
+      </div>
     </div>
 
     <!-- 数据管理 -->
@@ -627,7 +672,7 @@ const guideOpen = ref(false)
   border-bottom: none;
 }
 .row:active {
-  background: var(--c-bg);
+  background: var(--glass-bg-strong);
 }
 .row--static {
   cursor: default;
@@ -849,7 +894,11 @@ const guideOpen = ref(false)
   padding: 3px;
   gap: 3px;
   border-radius: 9px;
-  background: var(--c-bg);
+  /* 轨道也走玻璃：半透明底 + 内高光 + 背景模糊；用 inset 阴影画边，不占尺寸 */
+  background: var(--glass-bg);
+  box-shadow: inset 0 0 0 1px var(--glass-border), inset 0 1px 0 var(--glass-highlight);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
 }
 .seg__item {
   flex: 1;
@@ -863,6 +912,8 @@ const guideOpen = ref(false)
   background: var(--c-primary);
   color: #fff;
   font-weight: 500;
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--c-primary) 35%, transparent),
+    inset 0 1px 0 rgba(255, 255, 255, 0.28);
 }
 
 .confirm {

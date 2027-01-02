@@ -61,6 +61,11 @@ defineProps({
   justify-content: center;
   border-radius: 50%;
   background: var(--c-primary-weak);
+  /* 叠一层玻璃底并随档位变化；保留 --c-primary-weak 作为不支持 color-mix 时的兜底 */
+  background: color-mix(in srgb, var(--c-primary) 12%, var(--glass-bg));
+  box-shadow: inset 0 1px 0 var(--glass-highlight);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
   color: var(--c-primary);
 }
 </style>

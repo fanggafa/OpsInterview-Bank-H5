@@ -67,9 +67,9 @@ onMounted(() => {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: var(--c-bg);
-  -webkit-backdrop-filter: blur(4px);
-  backdrop-filter: blur(4px);
+  background: color-mix(in srgb, var(--c-bg) 78%, transparent);
+  -webkit-backdrop-filter: blur(calc(var(--glass-blur) * 0.35)) saturate(var(--glass-bar-saturate));
+  backdrop-filter: blur(calc(var(--glass-blur) * 0.35)) saturate(var(--glass-bar-saturate));
 }
 
 .upd__box {
@@ -81,7 +81,7 @@ onMounted(() => {
   border-radius: 20px;
   background: var(--glass-bar-bg);
   border: 1px solid var(--glass-border);
-  box-shadow: var(--glass-shadow);
+  box-shadow: var(--glass-shadow), inset 0 1px 0 var(--glass-highlight);
   -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-bar-saturate));
   backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-bar-saturate));
   min-width: 200px;
@@ -142,7 +142,7 @@ onMounted(() => {
   height: 3px;
   margin-top: 4px;
   border-radius: 999px;
-  background: var(--c-bg);
+  background: var(--glass-bg-strong);
   overflow: hidden;
 }
 .upd__bar-fill {

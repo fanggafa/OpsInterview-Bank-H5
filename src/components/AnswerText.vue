@@ -561,9 +561,11 @@ onBeforeUnmount(() => {
   margin: 0;
   padding: 8px 11px;
   border-left: 3px solid var(--c-border);
-  background: var(--c-bg);
+  background: var(--glass-bg);
   border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
   color: var(--c-text-2);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
 }
 .ans-hr {
   margin: 2px 0;
@@ -637,7 +639,11 @@ onBeforeUnmount(() => {
   height: 50px;
   padding: 0 8px 0 14px;
   border-bottom: 1px solid var(--c-border);
-  background: var(--c-card);
+  /* 全屏看图工具条：与页头 / 底栏同一套玻璃条 */
+  background: var(--glass-bar-bg);
+  box-shadow: inset 0 1px 0 var(--glass-highlight);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-bar-saturate));
+  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-bar-saturate));
 }
 .ans-zoom__tip {
   font-size: 13px;
@@ -663,7 +669,7 @@ onBeforeUnmount(() => {
   color: var(--c-text-2);
 }
 .ans-zoom__close:active {
-  background: var(--c-bg);
+  background: var(--glass-bg-strong);
 }
 .ans-zoom__canvas {
   flex: 1;

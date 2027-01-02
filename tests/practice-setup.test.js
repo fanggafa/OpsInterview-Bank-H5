@@ -431,7 +431,7 @@ describe('刷题页 · 进入后的紧凑顶栏', () => {
     expect(router.currentRoute.value.query.studyMode).toBe('practice')
   })
 
-  it('切换胶囊：全圆角外框 + 中间分割，配色沿用原来的分段胶囊（白卡底 / 细边框 / 灰字 / 选中实心主色）', () => {
+  it('切换胶囊：全圆角外框 + 中间分割，配色沿用原来的分段胶囊（玻璃底 / 细边框 / 灰字 / 选中实心主色）', () => {
     const src = readFileSync(resolve(process.cwd(), 'src/views/PracticeView.vue'), 'utf8')
     // 旧的独立模式按钮已删除
     expect(src).not.toMatch(/\.practice__mode-btn\s*\{/)
@@ -439,9 +439,10 @@ describe('刷题页 · 进入后的紧凑顶栏', () => {
     expect(block).toBeTruthy()
     expect(block).toMatch(/height:\s*30px/)
     expect(block).toMatch(/border-radius:\s*999px/)
-    // 外框配色还原：卡片底 + 细边框（不做模式主题色）
-    expect(block).toMatch(/background:\s*var\(--c-card\)/)
-    expect(block).toMatch(/border:\s*1px solid var\(--c-border\)/)
+    // 外框走全局玻璃：玻璃底 + 玻璃描边 + 模糊（随玻璃档位切换），不做模式主题色
+    expect(block).toMatch(/background:\s*var\(--glass-bg-strong\)/)
+    expect(block).toMatch(/border:\s*1px solid var\(--glass-border\)/)
+    expect(block).toMatch(/backdrop-filter:\s*blur\(var\(--glass-blur\)\)/)
     const itemBlock = src.slice(src.indexOf('.ptop__seg-item {'), src.indexOf('.ptop__seg-item:active'))
     expect(itemBlock).toMatch(/border-radius:\s*999px/)
     expect(itemBlock).toMatch(/font-size:\s*12px/)
