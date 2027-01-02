@@ -1,13 +1,13 @@
 # 插图注册表（figures registry）
 
-> 共 **472 张**插图，按**实际挂载的题目分类**分组。
+> 共 **483 张**插图，按**实际挂载的题目分类**分组。
 > 新增插图后请在此表追加一行、并把上面汇总表和分类标题的数字一起改掉。
 > 三处数字必须一致（汇总表合计 = 各分类明细行数 = 实际 `.vue` 文件数），
 > `npm run check:registry-counts` 会校验，不一致即失败。
 >
 > **本表 32 节 ≠ 题库 37 个分类**：本表按「图挂在哪」分节，共用同一批图的分类并成了一节 ——
 > `容器与K8s` 含 Docker + Kubernetes，`综合场景题` 含 综合场景题 + 可观测性 +
-> SRE 与故障管理 + 网关与服务发现（后三者的 15 张图都在这一节）。
+> SRE 与故障管理 + 网关与服务发现（后三者的 18 张图都在这一节）。
 > 因此 32 节实际覆盖 **36 个**有图的分类；只剩**平台工程（30 题）**尚无插图。
 > 见 [figure-authoring](figure-authoring.md)。
 >
@@ -27,33 +27,33 @@
 | DNS | 7 |
 | iptables/firewalld | 8 |
 | Nginx | 13 |
-| LVS/HAProxy | 9 |
+| LVS/HAProxy | 10 |
 | Tomcat/JVM | 14 |
 | MySQL | 11 |
 | Redis | 13 |
 | MongoDB | 12 |
-| 消息队列 | 16 |
+| 消息队列 | 17 |
 | 容器与K8s | 55 |
 | 存储与备份 | 17 |
 | 虚拟化 | 15 |
 | CI/CD | 12 |
 | Git/GitLab | 9 |
 | 监控告警 | 16 |
-| 日志与ELK | 13 |
+| 日志与ELK | 16 |
 | 自动化与配置管理 | 12 |
-| 安全与跳板机 | 11 |
+| 安全与跳板机 | 12 |
 | 云与高可用 | 19 |
-| Python | 7 |
+| Python | 8 |
 | AI与大模型 | 28 |
-| 综合场景题 | 60 |
+| 综合场景题 | 63 |
 | 数据库综合 | 10 |
 | PostgreSQL | 3 |
 | Oracle | 3 |
 | SQL Server | 2 |
 | 国产数据库 | 3 |
-| AIOps 与智能运维 | 6 |
+| AIOps 与智能运维 | 7 |
 | Go 语言 | 9 |
-| **合计** | **472** |
+| **合计** | **483** |
 
 ---
 
@@ -177,10 +177,11 @@
 | `nginx-request-phases` | 请求链路与 phase 顺序；ACCESS 在 CONTENT 之前 | 题 2103 |
 
 
-## LVS/HAProxy（9 张）
+## LVS/HAProxy（10 张）
 
 | id | 内容 | 用在哪 |
 |---|---|---|
+| `proxy-selection-tree` | Nginx / HAProxy / LVS 差异对照 + 决策树 + 常见组合 | 题 2536 |
 | `lvs-modes` | LVS 四种转发模式对比 | 题 1601 |
 | `lvs-forward-modes` | LVS 的 NAT / DR / TUN 三种模式 | 题 1610 |
 | `lvs-three-layers` | LVS + Keepalived + Nginx 三层职责 | 题 1621 |
@@ -263,10 +264,11 @@
 | `mongo-replset-setup` | MongoDB 副本集搭建六步 | 题 2033 |
 | `mongodb-cold-hot-tier` | 归档三步（含 compact）+ 冷热分离；降副本与换盘为何不可取 | 题 3606 |
 
-## 消息队列（16 张）
+## 消息队列（17 张）
 
 | id | 内容 | 用在哪 |
 |---|---|---|
+| `kafka-retention-disk` | retention.ms 为主 + bytes 兜底；副本 / compaction / 扩容为何不对 | 题 4124 |
 | `mq-comparison` | Kafka / RabbitMQ / RocketMQ 选型 | 题 2200 |
 | `kafka-isr-mechanism` | Kafka ISR 机制与 min.insync.replicas | 题 2204 |
 | `mq-backlog-triage` | 消息积压：能力不足 vs 被卡住 | 题 2208 |
@@ -439,10 +441,13 @@
 | `monitor-triage-path` | 用监控定位故障的五步 | 题 5020 |
 | `grafana-role-practices` | Grafana 只做查询与展示；七条实践 + 三个常见坑 | 题 11115 |
 
-## 日志与ELK（13 张）
+## 日志与ELK（16 张）
 
 | id | 内容 | 用在哪 |
 |---|---|---|
+| `es-yellow-red-triage` | yellow 四原因（磁盘水位头号）、排查三命令、red 处置顺序 | 题 6004 |
+| `filebeat-at-least-once` | 先发后记 offset；四种丢数据原因与重复处理、自监控 | 题 6007 |
+| `k8s-log-stdout-flow` | stdout 采集链路、runtime 轮转与多行两个坑、何时写文件 | 题 6020 |
 | `es-shard-replica` | ES 分片副本分布与 green/yellow/red | 题 3003 |
 | `es-thread-pool-triage` | ES 拒绝按线程池分流 | 题 3005 |
 | `es-query-vs-filter` | query 与 filter 的算分与缓存 | 题 3006 |
@@ -474,10 +479,11 @@
 | `ansible-unreachable` | Ansible UNREACHABLE 排查 | 题 3223 |
 | `opsdev-vs-ops` | 运维开发与传统运维 | 题 3240 |
 
-## 安全与跳板机（11 张）
+## 安全与跳板机（12 张）
 
 | id | 内容 | 用在哪 |
 |---|---|---|
+| `bastion-approval-recycle` | 四种授权模式、按组授权与命令过滤、即时回收四场景 | 题 11515 |
 | `hardening-checklist` | 公网 Linux 加固四层清单 | 题 61 |
 | `incident-response-order` | 入侵应急：隔离→取证→清除 | 题 62 |
 | `least-privilege-layers` | 最小权限的四层落地 | 题 63 |
@@ -514,10 +520,11 @@
 | `vpc-why-and-components` | VPC 解决三件事、不能直挂公网的三原因、四组件 | 题 7136 |
 | `db-cloud-sync-phases` | 库同步到 RDS 三阶段 + 七步切换；延迟归零不能省 | 题 7137 |
 
-## Python（7 张）
+## Python（8 张）
 
 | id | 内容 | 用在哪 |
 |---|---|---|
+| `python-cron-cost` | 利用率 33% 的账、按量 / 定时启停 / 弹性任务三方案 | 题 12567 |
 | `python-gil` | GIL 与线程/进程的取舍 | 题 5602 |
 | `python-concurrency` | 进程/线程/协程选型 | 题 5603 |
 | `python-memory-leak` | 内存泄漏：tracemalloc/objgraph | 题 5604 |
@@ -559,10 +566,13 @@
 | `prompt-injection-defense` | 直接/间接注入与防御层次 | 题 5836 |
 | `data-masking-flow` | 脱敏四方式与四个插入位置 | 题 5838 |
 
-## 综合场景题（60 张）
+## 综合场景题（63 张）
 
 | id | 内容 | 用在哪 |
 |---|---|---|
+| `registry-down-fallback` | 注册中心不可用的影响面、客户端缓存生命线、降级四招 | 题 15019 |
+| `discovery-reliability-factors` | 服务发现不可靠三因素（A/B/C）与优雅下线；D 为何错 | 题 15028 |
+| `gateway-large-upload` | 大文件过网关三配置（1MB 限制 / 缓冲 / 超时）与预签名直传 | 题 15033 |
 | `incident-flow` | 故障处理五步（止血优先于定位） | 题 70 |
 | `slow-service-layers` | 「服务慢」的四层分流排查 | 题 112 |
 | `wait-not-compute-tree` | 「资源不高却超时」的五个等待点排查树 | 题 67 |
@@ -670,10 +680,11 @@
 | `lsm-compaction` | 只追加不覆写 → 合并同时回收旧版本并降读放大 | 题 19018 |
 | `ob-vs-tidb-scale` | OB 调租户 Unit 额度、TiDB 等 PD 搬 Region | 题 19037 |
 
-## AIOps 与智能运维（6 张）
+## AIOps 与智能运维（7 张）
 
 | id | 内容 | 用在哪 |
 |---|---|---|
+| `aiops-three-year-roadmap` | 三年路线：看见 → 判断 → 行动；每年目标、交付与衡量 | 题 15549 |
 | `anomaly-by-metric-shape` | 五类指标形态与对应算法；形态决定算法而非反着来 | 题 15514 |
 | `log-intelligence-pipeline` | 采集后分三路：热存储、模板聚类、实时检测 | 题 15521 |
 | `rca-three-level-funnel` | 3000 → 3 的三级流水线：聚合 → 关联 → 排序 | 题 15528 |
