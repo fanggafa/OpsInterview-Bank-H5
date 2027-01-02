@@ -14,41 +14,42 @@
 
       <text x="6" y="32" font-size="8.5" font-weight="700" fill="var(--fig-node-a)">①~⑥ 从源码到内网部署（生产只认 release tag + 校验和）</text>
       <rect x="6" y="38" width="328" height="150" rx="5" fill="var(--fig-node-a)" opacity=".08" />
-      <text x="14" y="54" font-size="8" font-weight="700" fill="var(--fig-node-a)">① 固定版本</text>
-      <text x="86" y="54" font-size="7.5" fill="var(--fig-text)">checkout v3.5.15（release tag，不用 main）+ verify-tag</text>
-      <text x="14" y="78" font-size="8" font-weight="700" fill="var(--fig-node-a)">② 处理依赖</text>
-      <text x="86" y="78" font-size="7.5" fill="var(--fig-text)">vendor 离线或自建 GOPROXY；看 go.mod 的 go 版本要求</text>
-      <text x="14" y="102" font-size="8" font-weight="700" fill="var(--fig-node-a)">③ 编译产物</text>
-      <text x="86" y="102" font-size="7.5" fill="var(--fig-text)">CGO_ENABLED=0；跨平台 GOOS/GOARCH；-s -w + -X 注入版本</text>
-      <text x="14" y="126" font-size="8" font-weight="700" fill="var(--fig-node-a)">④ 验证产物</text>
-      <text x="86" y="126" font-size="7.5" fill="var(--fig-text)">file 确认 statically linked；./etcd --version 核对版本与 SHA</text>
-      <text x="14" y="150" font-size="8" font-weight="700" fill="var(--fig-node-a)">⑤ 构建镜像</text>
-      <text x="86" y="150" font-size="7.5" fill="var(--fig-text)">多阶段：golang 编译 → distroless:nonroot（非 root）</text>
-      <text x="14" y="174" font-size="8" font-weight="700" fill="var(--fig-node-a)">⑥ 配置部署</text>
-      <text x="86" y="174" font-size="7.5" fill="var(--fig-text)">挂持久卷、奇数节点 3/5/7、2379/2380 双向通；探针 + 优雅退出</text>
+      <text x="14" y="54" font-size="8.5" font-weight="700" fill="var(--fig-node-a)">① 固定版本</text>
+      <text x="80" y="54" font-size="8.5" fill="var(--fig-text)">checkout v3.5.15（release tag，不用 main）+ verify-tag</text>
+      <text x="14" y="78" font-size="8.5" font-weight="700" fill="var(--fig-node-a)">② 处理依赖</text>
+      <text x="80" y="78" font-size="8.5" fill="var(--fig-text)">vendor 离线或自建 GOPROXY；看 go.mod 的 go 版本要求</text>
+      <text x="14" y="102" font-size="8.5" font-weight="700" fill="var(--fig-node-a)">③ 编译产物</text>
+      <text x="80" y="102" font-size="8.5" fill="var(--fig-text)">CGO_ENABLED=0；跨平台 GOOS/GOARCH；-s -w -X 写版本</text>
+      <text x="14" y="126" font-size="8.5" font-weight="700" fill="var(--fig-node-a)">④ 验证产物</text>
+      <text x="80" y="126" font-size="8.5" fill="var(--fig-text)">file 确认 statically linked；./etcd --version 核对版本与 SHA</text>
+      <text x="14" y="150" font-size="8.5" font-weight="700" fill="var(--fig-node-a)">⑤ 构建镜像</text>
+      <text x="80" y="150" font-size="8.5" fill="var(--fig-text)">多阶段：golang 编译 → distroless:nonroot（非 root）</text>
+      <text x="14" y="174" font-size="8.5" font-weight="700" fill="var(--fig-node-a)">⑥ 配置部署</text>
+      <text x="80" y="174" font-size="8.5" fill="var(--fig-text)">挂持久卷、奇数节点3/5/7、2379/2380 双向通；探针+优雅退出</text>
 
       <text x="6" y="208" font-size="8.5" font-weight="700" fill="var(--fig-node-b)">运维必做三件事</text>
       <rect x="6" y="214" width="104" height="44" rx="4" fill="var(--fig-node-b)" opacity=".12" />
-      <text x="14" y="227" font-size="8" font-weight="700" fill="var(--fig-node-b)">① 版本可追溯</text>
-      <text x="14" y="240" font-size="7.5" fill="var(--fig-text)">注入 version 到日志 / 指标</text>
-      <text x="14" y="252" font-size="7.5" fill="var(--fig-text)">线上跑哪个版本一眼看到</text>
+      <text x="14" y="227" font-size="8.5" font-weight="700" fill="var(--fig-node-b)">① 版本可追溯</text>
+      <text x="14" y="240" font-size="8.5" fill="var(--fig-text)">version 注入日志/指标</text>
+      <text x="14" y="252" font-size="8.5" fill="var(--fig-text)">线上跑哪个版本一眼看到</text>
       <rect x="118" y="214" width="104" height="44" rx="4" fill="var(--fig-node-b)" opacity=".12" />
-      <text x="126" y="227" font-size="8" font-weight="700" fill="var(--fig-node-b)">② 配置外置</text>
-      <text x="126" y="240" font-size="7.5" fill="var(--fig-text)">配置文件 / 环境变量</text>
-      <text x="126" y="252" font-size="7.5" fill="var(--fig-text)">覆盖默认值，镜像可复用</text>
+      <text x="126" y="227" font-size="8.5" font-weight="700" fill="var(--fig-node-b)">② 配置外置</text>
+      <text x="126" y="240" font-size="8.5" fill="var(--fig-text)">配置文件 / 环境变量</text>
+      <text x="126" y="252" font-size="8.5" fill="var(--fig-text)">覆盖默认值，镜像可复用</text>
       <rect x="230" y="214" width="104" height="44" rx="4" fill="var(--fig-node-b)" opacity=".12" />
-      <text x="238" y="227" font-size="8" font-weight="700" fill="var(--fig-node-b)">③ 备份策略</text>
-      <text x="238" y="240" font-size="7.5" fill="var(--fig-text)">etcdctl snapshot save</text>
-      <text x="238" y="252" font-size="7.5" fill="var(--fig-text)">定期 + 异地 + 演练恢复</text>
+      <text x="238" y="227" font-size="8.5" font-weight="700" fill="var(--fig-node-b)">③ 备份策略</text>
+      <text x="238" y="240" font-size="8.5" fill="var(--fig-text)">etcdctl snapshot save</text>
+      <text x="238" y="252" font-size="8.5" fill="var(--fig-text)">定期 + 异地 + 演练恢复</text>
 
       <text x="6" y="280" font-size="8.5" font-weight="700" fill="#e5484d">常见坑</text>
-      <rect x="6" y="286" width="328" height="50" rx="5" fill="#e5484d" opacity=".08" />
-      <text x="14" y="300" font-size="7.5" fill="var(--fig-text)">CGO → 容器启动失败 → CGO_ENABLED=0；没固定版本 → 不同人编出不同二进制</text>
-      <text x="14" y="313" font-size="7.5" fill="var(--fig-text)">依赖公网 → vendor / 内网 proxy；缺 CA 证书 → x509；时区差 8h → 拷 zoneinfo / 设 TZ</text>
-      <text x="14" y="326" font-size="7.5" fill="var(--fig-text)">以 root 运行 → 安全扫描不过 → 用 distroless:nonroot</text>
+      <rect x="6" y="286" width="328" height="64" rx="5" fill="#e5484d" opacity=".08" />
+      <text x="14" y="300" font-size="8.5" fill="var(--fig-text)">CGO → 容器启动失败 → CGO_ENABLED=0；没固定版本 → 不同人编出不同二进制</text>
+      <text x="14" y="313" font-size="8.5" fill="var(--fig-text)">依赖公网 → vendor / 内网 proxy；缺 CA 证书 → x509；</text>
+      <text x="14" y="326" font-size="8.5" fill="var(--fig-text)">时区差 8h → 拷 zoneinfo / 设 TZ</text>
+      <text x="14" y="339" font-size="8.5" fill="var(--fig-text)">以 root 运行 → 安全扫描不过 → 用 distroless:nonroot</text>
 
-      <text x="6" y="354" font-size="7.5" fill="var(--fig-muted)">验收：静态链接 · --version 正确 · 容器启动无报错 · 探针正常</text>
-      <text x="6" y="367" font-size="7.5" fill="var(--fig-muted)">数据目录持久化 · 非 root（UID 65532）· SIGTERM 能优雅退出</text>
+      <text x="6" y="364" font-size="8.5" fill="var(--fig-muted)">验收：静态链接 · --version 正确 · 容器启动无报错 · 探针正常</text>
+      <text x="6" y="377" font-size="8.5" fill="var(--fig-muted)">数据目录持久化 · 非 root（UID 65532）· SIGTERM 能优雅退出</text>
     </svg>
     <figcaption>固定 release tag、CGO_ENABLED=0 静态编译、多阶段镜像；版本注入与备份让线上可追溯可恢复</figcaption>
   </figure>

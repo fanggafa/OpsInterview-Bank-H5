@@ -1,7 +1,7 @@
 {
   "name": "ops-interview-h5",
   "private": true,
-  "version": "1.13.15",
+  "version": "1.13.16",
   "type": "module",
   "description": "运维面试题库 H5 应用（OpsInterview Bank）",
   "scripts": {
@@ -20,6 +20,7 @@
     "check:figure-placement": "node scripts/check-figure-placement.mjs",
     "check:figure-caption": "node scripts/check-figure-caption.mjs",
     "check:registry-counts": "node scripts/check-registry-counts.mjs",
+    "audit:figures": "node scripts/audit-figure-render.mjs",
     "split:data": "node scripts/split-data.mjs",
     "next-version": "node scripts/next-version.mjs"
   },

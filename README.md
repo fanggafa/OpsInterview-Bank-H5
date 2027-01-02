@@ -39,6 +39,7 @@ npm run dev          # http://127.0.0.1:5273
 | `npm run check:figure-caption` | 图注行数检查（不超过 2 行） |
 | `npm run check:figure-placement` | 插图挂载检查（图是否被正确引用） |
 | `npm run check:registry-counts` | 插图注册表计数校验（汇总表 = 分类标题 = 表体 = 实际文件数） |
+| `npm run audit:figures` | 插图渲染期审计（真实 bbox 压框 / 重叠 / 对比度；需 Playwright Chromium，不进 verify） |
 | **`npm run verify`** | **提交前跑这个**：编码 + 题库 + 插图 + 测试 + 构建 全流程 |
 
 环境要求：Node.js ≥ 18。

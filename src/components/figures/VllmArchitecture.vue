@@ -15,24 +15,24 @@
       <text x="6" y="12" font-size="9.5" fill="var(--fig-muted)">vLLM = 把 KV Cache 当内存分页管 + 请求像流水线一样进出</text>
 
       <rect x="6" y="22" width="328" height="52" rx="4" fill="#e5484d" opacity=".1" />
-      <text x="14" y="35" font-size="8" font-weight="700" fill="#e5484d">朴素推理：两个浪费</text>
-      <text x="14" y="48" font-size="7.5" fill="var(--fig-text)">① 按最大长度预占连续显存 → 实际只用了两三成，其余全闲着</text>
-      <text x="14" y="61" font-size="7.5" fill="var(--fig-text)">② 静态 batch：整批等最慢那条结束才放新请求进来，GPU 常空转</text>
+      <text x="14" y="35" font-size="8.5" font-weight="700" fill="#e5484d">朴素推理：两个浪费</text>
+      <text x="14" y="48" font-size="8.5" fill="var(--fig-text)">① 按最大长度预占连续显存 → 实际只用了两三成，其余全闲着</text>
+      <text x="14" y="61" font-size="8.5" fill="var(--fig-text)">② 静态 batch：整批等最慢那条结束才放新请求进来，GPU 常空转</text>
 
       <rect x="6" y="80" width="328" height="64" rx="4" fill="var(--fig-node-a)" opacity=".12" />
       <text x="14" y="93" font-size="8.5" font-weight="700" fill="var(--fig-node-a)">招式一：PagedAttention —— KV Cache 分页管理</text>
-      <text x="14" y="106" font-size="7.5" fill="var(--fig-text)">KV 切成固定大小的 block，用到哪块才给哪块，不要求连续</text>
-      <text x="14" y="119" font-size="7.5" fill="var(--fig-text)">碎片几乎消失；相同前缀还能共享 block（多轮对话省显存）</text>
-      <text x="14" y="132" font-size="7.5" fill="var(--fig-text)">显存利用率从三四成拉到接近满，同样的卡能扛更多并发</text>
+      <text x="14" y="106" font-size="8.5" fill="var(--fig-text)">KV 切成固定大小的 block，用到哪块才给哪块，不要求连续</text>
+      <text x="14" y="119" font-size="8.5" fill="var(--fig-text)">碎片几乎消失；相同前缀还能共享 block（多轮对话省显存）</text>
+      <text x="14" y="132" font-size="8.5" fill="var(--fig-text)">显存利用率从三四成拉到接近满，同样的卡能扛更多并发</text>
 
       <rect x="6" y="150" width="328" height="58" rx="4" fill="var(--fig-node-b)" opacity=".1" />
       <text x="14" y="163" font-size="8.5" font-weight="700" fill="var(--fig-node-b)">招式二：连续批处理（continuous batching）</text>
-      <text x="14" y="176" font-size="7.5" fill="var(--fig-text)">每生成一步都重新组 batch：谁结束了谁退出，空位立刻补新请求</text>
-      <text x="14" y="189" font-size="7.5" fill="var(--fig-text)">不再等最长的那条；长尾请求不再拖住所有人</text>
-      <text x="14" y="202" font-size="7.5" fill="var(--fig-text)">短请求延迟明显下降，整体吞吐随并发线性抬升</text>
+      <text x="14" y="176" font-size="8.5" fill="var(--fig-text)">每生成一步都重新组 batch：谁结束了谁退出，空位立刻补新请求</text>
+      <text x="14" y="189" font-size="8.5" fill="var(--fig-text)">不再等最长的那条；长尾请求不再拖住所有人</text>
+      <text x="14" y="202" font-size="8.5" fill="var(--fig-text)">短请求延迟明显下降，整体吞吐随并发线性抬升</text>
 
       <rect x="6" y="214" width="328" height="26" rx="4" fill="var(--fig-node-d)" opacity=".12" />
-      <text x="14" y="231" font-size="7.5" fill="var(--fig-node-d)">两者叠加，常见结果是同卡吞吐提升数倍，而单请求质量不变</text>
+      <text x="14" y="231" font-size="8.5" fill="var(--fig-node-d)">两者叠加，常见结果是同卡吞吐提升数倍，而单请求质量不变</text>
     </svg>
     <figcaption>PagedAttention 消碎片且可共享前缀，连续批处理让请求逐步进出 batch</figcaption>
   </figure>
