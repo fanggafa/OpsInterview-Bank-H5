@@ -1,6 +1,6 @@
 # 插图注册表（figures registry）
 
-> 共 **464 张**插图，按**实际挂载的题目分类**分组。
+> 共 **472 张**插图，按**实际挂载的题目分类**分组。
 > 新增插图后请在此表追加一行、并把上面汇总表和分类标题的数字一起改掉。
 > 三处数字必须一致（汇总表合计 = 各分类明细行数 = 实际 `.vue` 文件数），
 > `npm run check:registry-counts` 会校验，不一致即失败。
@@ -44,7 +44,7 @@
 | 安全与跳板机 | 11 |
 | 云与高可用 | 19 |
 | Python | 7 |
-| AI与大模型 | 24 |
+| AI与大模型 | 28 |
 | 综合场景题 | 60 |
 | 数据库综合 | 10 |
 | PostgreSQL | 3 |
@@ -52,8 +52,8 @@
 | SQL Server | 2 |
 | 国产数据库 | 3 |
 | AIOps 与智能运维 | 6 |
-| Go 语言 | 5 |
-| **合计** | **464** |
+| Go 语言 | 9 |
+| **合计** | **472** |
 
 ---
 
@@ -526,10 +526,14 @@
 | `python-containers` | list/dict/set 复杂度 | 题 5605 |
 | `python-concurrency-modes` | 线程/进程/协程选型 | 题 5610 |
 
-## AI与大模型（24 张）
+## AI与大模型（28 张）
 
 | id | 内容 | 用在哪 |
 |---|---|---|
+| `open-vs-closed-model` | 开源 vs 闭源对比、选型四问与场景取舍 | 题 13007 |
+| `inference-prefill-decode` | prefill 算力 vs decode 显存带宽；四瓶颈与五手段 | 题 13024 |
+| `llm-cost-cache-routing` | 语义缓存 + 模型分级路由；B/D/C 为何次优 | 题 13091 |
+| `llm-eval-regression` | 评测集分层建法、三种评分与回归流程 | 题 13100 |
 | `llm-vs-ml` | LLM 与传统 ML 四维度对比 | 题 5800 |
 | `token-billing` | Token 计费与输入/输出价差 | 题 5801 |
 | `rag-pipeline` | RAG 离线建库与在线检索链路 | 题 5802 |
@@ -677,10 +681,14 @@
 | `auto-remediation-flow` | 前置检查 / 速率限制 / 失败熔断三道闸门 | 题 15543 |
 | `aiops-eval-framework` | 五维评估（数据接入占 60%）+ PoC / 影子 / 灰度三步验证 | 题 15537 |
 
-## Go 语言（5 张）
+## Go 语言（9 张）
 
 | id | 内容 | 用在哪 |
 |---|---|---|
+| `go-json-pitfalls` | encoding/json 四坑：int64 精度、time、omitempty、map key | 题 16037 |
+| `go-build-internal-flow` | Go 组件内网编译部署六步、运维三件事与常见坑 | 题 16041 |
+| `go-k8s-resource-tuning` | Go 服务 request/limit、GOMAXPROCS、GOMEMLIMIT 与五个错配 | 题 16044 |
+| `go-init-order` | init 执行顺序、三个错误选项与适用场景 | 题 16045 |
 | `go-timeout-triage` | 偶发超时按形态分三类，再按序查四种 profile | 题 16007 |
 | `go-high-latency-low-cpu` | 延迟高 CPU 低只剩「等 / GC / 调度」三条路 | 题 16040 |
 | `go-maxprocs-container` | 默认读宿主机核数 → P 数虚高 → 线程暴涨 + CFS 限流 | 题 16042 |
