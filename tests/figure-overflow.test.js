@@ -54,4 +54,23 @@ describe('插图排版约束', () => {
     }
     expect(tooSmall).toEqual([])
   })
+
+  it('新图字号不低于 8.5px（存量基线只减不增）', () => {
+    const baseline = JSON.parse(
+      readFileSync(resolve(process.cwd(), 'scripts/figure-audit/strict-baseline.json'), 'utf8'),
+    )
+    const legacy = new Set(baseline.legacyFont || [])
+    const minFont = new Map()
+    for (const f of files) {
+      const src = readFileSync(resolve(process.cwd(), FIGDIR, f), 'utf8')
+      const sizes = [...src.matchAll(/font-size="([\d.]+)"/g)].map((m) => Number(m[1]))
+      if (sizes.length) minFont.set(f, Math.min(...sizes))
+    }
+    const tooSmall = [...minFont]
+      .filter(([f, min]) => min < 8.5 && !legacy.has(f))
+      .map(([f, min]) => `${f}: ${min}px`)
+    expect(tooSmall).toEqual([])
+    const stale = [...legacy].filter((f) => !minFont.has(f) || minFont.get(f) >= 8.5)
+    expect(stale).toEqual([])
+  })
 })

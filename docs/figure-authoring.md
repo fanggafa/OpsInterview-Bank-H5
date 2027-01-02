@@ -230,10 +230,12 @@
 | 项 | 要求 |
 |---|---|
 | `viewBox` | **`0 0 340 H`**，宽度固定 340，高度按内容计算 |
-| **字号** | **最小 7px** 是存量图下限；**2027-01-02 起新图正文 8.5px 起**（标题 9~9.5，图内大标题 10）；存量图从 2027-01-02 起分批抬到 8.5px（试点 53 + 第 2 批 55 + 第 3 批 49 + 第 4 批 48 + 第 5 批 48 + 第 6 批 65 + 第 7 批 33，共 351 张，见 roadmap §8.7） |
+| **字号** | **最小 7px** 是存量图下限；**2027-01-02 起新图正文 8.5px 起**（标题 9~9.5，图内大标题 10）；存量图从 2027-01-02 起分批抬到 8.5px（试点 53 + 第 2 批 55 + 第 3 批 49 + 第 4 批 48 + 第 5 批 48 + 第 6 批 65 + 第 7 批 33 + 第 8 批 37，共 388 张，见 roadmap §8.7）。`tests/figure-overflow.test.js` 守住新图 ≥8.5px：未抬字号的存量图登记在 `scripts/figure-audit/strict-baseline.json` 的 `legacyFont` 基线里，只减不增 |
 | 元素越界 | 所有元素 `x+w ≤ 340`，`y+h ≤ H` |
 | 文字重叠 | 两段文字纵向间隔 > 3px 且横向重叠 > 6px 视为重叠，**必须避免** |
-| 行距 | 相邻文字行距 ≥ 字号 × 1.05 |
+| 行距 | 静态 `check:figure-sfc`：相邻文字行距 ≥ 字号 × 1.05；渲染审计 `audit:figures`：**同一卡片内相邻文字行基线间距 ≥ 字号 × 1.15**（8.5px 字号下 9px 不合格、10px 合格） |
+| **卡片留白** | 渲染审计：卡片内文字**真实墨迹**到卡片底边 ≥2px、到左右边 ≥1.5px |
+| **图形净空** | 渲染审计：文字与其它图形上下净空 ≥1px（不压边、不贴边） |
 | 合法标签 | 只用合法 SVG 标签，`<text>` 必须 `</text>` 闭合 |
 | SFC 完整性 | 只允许 `<script setup>` + `<template>` 两个块；自带样式时**最多 1 个** `<style scoped>`，且最后一个顶层块之后不能再有任何内容（Windows 上不一定报错，CI 会崩） |
 | **`<path>` 线条** | **必须带 `fill="none"`** —— 否则折线会被自动闭合填充成黑色块 |
@@ -247,7 +249,8 @@
 两段文字互叠，也查不出 CSS 变量失效导致的黑底黑字。
 `npm run audit:figures` 起一个临时 Vite 服务把全部图挂进单页，Playwright 在 390 视口、
 浅色 / 深色两套主题下读真实 `getBoundingClientRect` 与 `getComputedStyle`，逐张判：
-文字超出画布 / 压出卡片 / 互相重叠 / 半压或被遮挡 / 对比度 < 2.0。
+文字超出画布 / 压出卡片 / 互相重叠 / 半压或被遮挡 / 对比度 < 2.0，
+以及三项严格判据：卡片留白不足 / 卡内行距过紧 / 与其它图形净空不足。
 
 ```bash
 npm run audit:figures                              # 全库 489 张，约 25 秒
@@ -258,6 +261,12 @@ npm run audit:figures -- --json=audit.json         # 另存明细
 
 它需要本机有 Playwright Chromium，所以**不放进 `verify` / CI**；改图或抬字号后单独跑，
 退出码非 0 即有问题。对比度只把 < 2.0 记为失败，2.0~4.5 仅作提示（既有插图风格）。
+
+**严格判据（2027-01-02 第 8 批起）**：留白与净空按 canvas `measureText` 的
+`actualBoundingBoxAscent/Descent` 算真实墨迹框，不用含整行行高的 bbox（否则会把正常排版误报成贴边）。
+全库历史图当时有 158 张不达标，登记在 `scripts/figure-audit/strict-baseline.json` 的 `tight` 基线里，
+**只减不增**：新图或改动过的图不得新增命中，修掉一张就从基线移除一张。
+全库审计对基线内的旧图打印「另有基线内存量 N 张，不阻断」，基线外一旦出现即失败。
 
 ## 颜色（禁止写死颜色）
 
@@ -324,6 +333,9 @@ npm run audit:figures -- --json=audit.json         # 另存明细
    - 开头的**汇总表**里该分类 +1、`| **合计** |` +1
    - 该分类的**标题** `## 分类名（N 张）` 的 N +1
 5. 跑 `npm run check:figures && npm run check:figure-sfc && npm run check:figure-caption && npm run check:registry-counts`
+   （新图正文不得低于 8.5px，`tests/figure-overflow.test.js` 会拦住写成 7px 的新图）
+6. 跑 `npm run audit:figures -- <你的组件名>`，必须 **0 问题**（含贴边、行距、净空、对比度）；
+   新图不得加入 `scripts/figure-audit/strict-baseline.json`
 
 **id 只允许小写字母、数字和连字符**（正则 `[a-z0-9-]+`）。
 写错或未注册的 id 会原样显示成文本，不会注入任何 HTML。
