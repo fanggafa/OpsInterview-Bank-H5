@@ -18,8 +18,8 @@
         <rect x="40" y="38" width="30" height="16" rx="3" fill="var(--fig-node-c)" opacity=".85" />
         <rect x="74" y="38" width="30" height="16" rx="3" fill="var(--fig-node-c)" opacity=".85" />
         <rect x="108" y="38" width="30" height="16" rx="3" fill="var(--fig-chip-b)" />
-        <text x="123" y="49" text-anchor="middle" font-size="7" fill="#fff">new</text>
-        <text x="146" y="49" font-size="8" fill="var(--fig-muted)">总量 4，可用 ≥4</text>
+        <text x="123" y="49" text-anchor="middle" font-size="8.5" fill="#fff">new</text>
+        <text x="146" y="49" font-size="8.5" fill="var(--fig-muted)">总量 4，可用 ≥4</text>
       </g>
 
       <!-- 阶段2 -->
@@ -28,9 +28,9 @@
         <rect x="40" y="76" width="30" height="16" rx="3" fill="var(--fig-node-c)" opacity=".85" />
         <rect x="74" y="76" width="30" height="16" rx="3" fill="var(--fig-node-c)" opacity=".85" />
         <rect x="108" y="76" width="30" height="16" rx="3" fill="var(--fig-node-b)" opacity=".9" />
-        <rect x="6" y="76" width="30" height="16" rx="3" fill="none" stroke="var(--fig-muted)" stroke-width="1" stroke-dasharray="2 2" />
-        <text x="21" y="87" text-anchor="middle" font-size="7" fill="var(--fig-muted)">终止中</text>
-        <text x="146" y="87" font-size="8" fill="var(--fig-muted)">先加后减 → 可用数不下降</text>
+        <rect x="6" y="76" width="32" height="16" rx="3" fill="none" stroke="var(--fig-muted)" stroke-width="1" stroke-dasharray="2 2" />
+        <text x="22" y="87" text-anchor="middle" font-size="8.5" fill="var(--fig-muted)">终止中</text>
+        <text x="146" y="87" font-size="8.5" fill="var(--fig-muted)">先加后减 → 可用数不下降</text>
       </g>
 
       <!-- 阶段3 -->
@@ -40,7 +40,7 @@
         <rect x="40" y="114" width="30" height="16" rx="3" fill="var(--fig-node-b)" opacity=".9" />
         <rect x="74" y="114" width="30" height="16" rx="3" fill="var(--fig-node-b)" opacity=".9" />
         <rect x="108" y="114" width="30" height="16" rx="3" fill="var(--fig-node-b)" opacity=".9" />
-        <text x="146" y="125" font-size="8" fill="var(--fig-node-c)">完成；任何时刻都有可用 Pod</text>
+        <text x="146" y="125" font-size="8.5" fill="var(--fig-node-c)">完成；任何时刻都有可用 Pod</text>
       </g>
 
       <!-- 探针对比 -->
@@ -57,8 +57,8 @@
       <text x="16" y="206" font-size="8.5" font-weight="700" fill="var(--fig-node-b)">startupProbe</text>
       <text x="100" y="206" font-size="8.5" fill="var(--fig-text)">启动期用它，成功后才启用上面两个（治「启动慢被误杀」）</text>
 
-      <text x="16" y="222" font-size="8" fill="#e5484d">✗ 只配 liveness 不配 readiness → 应用假死时 Pod 仍是 Running，</text>
-      <text x="16" y="234" font-size="8" fill="#e5484d">流量继续打进来 → 502</text>
+      <text x="16" y="222" font-size="8.5" fill="#e5484d">✗ 只配 liveness 不配 readiness → 应用假死时 Pod 仍是 Running，</text>
+      <text x="16" y="234" font-size="8.5" fill="#e5484d">流量继续打进来 → 502</text>
     </svg>
     <figcaption>零停机的关键：readinessProbe 查业务路径、maxUnavailable 设 0、preStop 里 sleep 等摘流生效</figcaption>
   </figure>
