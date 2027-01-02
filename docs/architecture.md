@@ -899,6 +899,23 @@ studyStore（records / favorites / progress）→ localStorage
 > 只给 webkit 写法，Firefox 会退回粗默认滚动条；只给标准属性，
 > 老内核（微信常见）不生效。
 
+### 题库筛选面板：轻卡片材质（2027-01）
+
+题库筛选面板（`BankView.vue` 的 `.fbar`）的 9 个知识域格子、二级分类与四组精选项共用同一套
+**轻卡片材质**：卡片底 + 极淡主题色渐变（`--fbar-cell-tint`）+ 上沿内高光（`--fbar-cell-shine`）
++ 柔和投影（`--fbar-cell-shadow`）；选中态实心主色 + 光晕（`--fbar-cell-glow`）。
+装饰变量浅 / 深各一套，挂在 `.fbar` 上，不改全局 token。
+
+> **只动观感，不动尺寸。** 用户明确说过「一定不要动尺寸高度排版，这是之前优化了很久才定下的」：
+> 格子 44px 高 / 14px 圆角、chip `.chip--sm` 27px 高 / 0 9px 内边距 / 11.5px 字号 / 13px 圆角、
+> 标签 42px、`.fbar` 一级 203px / 二级 443px 都是定稿值，`tests/bank-tabs.test.js` 里
+> 「筛选面板视觉美化」一组会拦住往美化规则里加尺寸声明。
+>
+> 两个坑：①「重置」的选择器必须是 `.fbar__body .fbar__wrap .chip--reset`，只写
+> `.fbar__body .chip--reset` 会被 `.fbar__wrap .chip:not(.chip--active)` 的灰字压掉；
+> ②组名加粗 + `letter-spacing: -0.2px` 在 390 / 360 / 375 / 430 下都不截断，但 320 屏原本就会
+> 截断「自动化与配置管理」「iptables/firewalld」，美化前后一致（不是本次引入的回归）。
+
 ## 安全设计
 
 **全程不使用 `v-html`**：
