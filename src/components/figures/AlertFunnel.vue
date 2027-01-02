@@ -18,7 +18,7 @@
       <!-- 层2 -->
       <rect x="46" y="50" width="248" height="26" rx="4" fill="var(--fig-node-a)" opacity=".24" />
       <text x="54" y="67" font-size="8" fill="var(--fig-text)">② 超过阈值的（已过滤掉绝大部分）</text>
-      <text x="238" y="67" font-size="7" fill="var(--fig-muted)">← 靠 for 持续时长收敛</text>
+      <text x="218" y="67" font-size="7" fill="var(--fig-muted)">← 靠 for 持续时长收敛</text>
 
       <!-- 层3 抑制 -->
       <rect x="66" y="80" width="208" height="26" rx="4" fill="var(--fig-node-b)" opacity=".3" />
@@ -35,12 +35,12 @@
       <text x="124" y="185" font-size="8" fill="var(--fig-text)">⑤ 分级：P1电话/P3邮件</text>
 
       <!-- 层6 -->
-      <rect x="136" y="198" width="68" height="24" rx="4" fill="#e5484d" opacity=".55" />
+      <rect x="136" y="198" width="68" height="24" rx="4" fill="var(--fig-chip-danger)" />
       <text x="170" y="214" text-anchor="middle" font-size="8" fill="#fff" font-weight="600">叫醒人</text>
 
-      <text x="212" y="190" font-size="7.5" fill="var(--fig-node-d)">每条都要有 Runbook</text>
-      <text x="212" y="202" font-size="7.5" fill="var(--fig-muted)">「只能看看、什么也做不了」</text>
-      <text x="212" y="213" font-size="7.5" fill="var(--fig-muted)">→ 该进看板，不该进告警</text>
+      <text x="230" y="190" font-size="7.5" fill="var(--fig-node-d)">每条都要有 Runbook</text>
+      <text x="230" y="202" font-size="7.5" fill="var(--fig-muted)">「只能看看、什么也做不了」</text>
+      <text x="230" y="213" font-size="7.5" fill="var(--fig-muted)">→ 该进看板，不该进告警</text>
 
       <text x="6" y="232" font-size="7.5" fill="var(--fig-muted)">没有这个漏斗的典型后果：告警风暴 → 全员静音 → 真故障被淹没</text>
     </svg>

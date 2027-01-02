@@ -15,12 +15,12 @@
       <text x="6" y="12" font-size="9.5" fill="var(--fig-muted)">单主库是唯一写入点 → 双活必须分阶段，不能一步到位</text>
 
       <!-- 两个层次 -->
-      <rect x="6" y="20" width="160" height="34" rx="5" fill="var(--fig-node-a)" opacity=".12" />
+      <rect x="6" y="20" width="160" height="39" rx="5" fill="var(--fig-node-a)" opacity=".12" />
       <text x="14" y="33" font-size="8.5" font-weight="700" fill="var(--fig-node-a)">应用双活</text>
       <text x="14" y="45" font-size="8" fill="var(--fig-text)">两机房都跑应用、都能接流量</text>
       <text x="14" y="55" font-size="8" fill="var(--fig-node-c)">单主库可以支持 ✓</text>
 
-      <rect x="174" y="20" width="160" height="34" rx="5" fill="#e5484d" opacity=".12" />
+      <rect x="174" y="20" width="160" height="39" rx="5" fill="#e5484d" opacity=".12" />
       <text x="182" y="33" font-size="8.5" font-weight="700" fill="#e5484d">数据双活</text>
       <text x="182" y="45" font-size="8" fill="var(--fig-text)">两机房都能读写</text>
       <text x="182" y="55" font-size="8" fill="#e5484d">需改造单主库 ✗</text>

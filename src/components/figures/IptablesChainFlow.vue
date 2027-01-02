@@ -26,8 +26,8 @@
         <!-- PREROUTING 蓝 -->
         <rect x="74" y="82" width="70" height="40" rx="8" fill="var(--fig-node-a)" opacity=".14" />
         <rect x="74" y="82" width="70" height="40" rx="8" fill="none" stroke="var(--fig-node-a)" stroke-width="1.6" />
-        <text x="109" y="99" text-anchor="middle" font-weight="700" fill="var(--fig-node-a)">PREROUTING</text>
-        <text x="109" y="113" text-anchor="middle" font-size="9" fill="var(--fig-muted)">改目标地址 DNAT</text>
+        <text x="109" y="99" text-anchor="middle" font-size="9.5" font-weight="700" fill="var(--fig-node-a)">PREROUTING</text>
+        <text x="109" y="113" text-anchor="middle" font-size="8.5" fill="var(--fig-muted)">DNAT 改目标</text>
 
         <!-- 路由判断 -->
         <circle cx="184" cy="102" r="15" fill="var(--fig-node-d)" opacity=".18" />
@@ -51,8 +51,8 @@
 
         <!-- POSTROUTING 绿 -->
         <path d="M270 78 L270 188" stroke="var(--fig-muted)" stroke-width="1.4" fill="none" stroke-dasharray="4 3" marker-end="url(#arrow)" />
-        <rect x="222" y="188" width="96" height="22" rx="8" fill="var(--fig-node-c)" opacity=".2" />
-        <text x="270" y="203" text-anchor="middle" font-size="9.5" font-weight="700" fill="var(--fig-node-c)">
+        <rect x="210" y="188" width="120" height="22" rx="8" fill="var(--fig-node-c)" opacity=".2" />
+        <text x="270" y="203" text-anchor="middle" font-size="9" font-weight="700" fill="var(--fig-node-c)">
           POSTROUTING（SNAT）
         </text>
 

@@ -17,11 +17,11 @@
       <text x="14" y="46" font-size="7.5" fill="var(--fig-text)">① 采集指标（CPU/内存需 metrics-server；QPS 等需 Prometheus Adapter）</text>
       <text x="14" y="58" font-size="7.5" fill="var(--fig-text)">② 计算：期望副本 = 当前 × (当前指标 / 目标) ③ 更新 replicas ④ 冷却窗口</text>
 
-      <rect x="6" y="72" width="328" height="46" rx="5" fill="#e5484d" opacity=".12" />
-      <text x="14" y="85" font-size="8.5" font-weight="700" fill="#e5484d">最关键前提（最易漏）</text>
-      <text x="14" y="98" font-size="7.5" fill="var(--fig-text)">CPU 百分比是相对 **requests** 计算的</text>
-      <text x="14" y="110" font-size="7.5" fill="var(--fig-text)">没设 requests → 无基准 → HPA 完全无法工作</text>
-      <text x="14" y="122" font-size="7" fill="var(--fig-node-c)">这是「配了 HPA 却不生效」的第一大原因</text>
+      <rect x="6" y="72" width="328" height="48" rx="5" fill="#e5484d" opacity=".12" />
+      <text x="14" y="84" font-size="8.5" font-weight="700" fill="#e5484d">最关键前提（最易漏）</text>
+      <text x="14" y="96" font-size="7.5" fill="var(--fig-text)">CPU 百分比是相对 <tspan font-weight="700">requests</tspan> 计算的</text>
+      <text x="14" y="107" font-size="7.5" fill="var(--fig-text)">没设 requests → 无基准 → HPA 完全无法工作</text>
+      <text x="14" y="118" font-size="7" fill="var(--fig-node-c)">这是「配了 HPA 却不生效」的第一大原因</text>
 
       <rect x="6" y="126" width="328" height="52" rx="5" fill="var(--fig-node-b)" opacity=".1" />
       <text x="14" y="139" font-size="8.5" font-weight="700" fill="var(--fig-node-b)">五个常见问题</text>

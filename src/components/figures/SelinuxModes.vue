@@ -9,7 +9,7 @@
 
 <template>
   <figure class="fig">
-    <svg viewBox="0 0 340 246" role="img" aria-label="SELinux 三种模式 enforcing、permissive、disabled；排查被拒要看 audit 日志并生成策略">
+    <svg viewBox="0 0 340 253" role="img" aria-label="SELinux 三种模式 enforcing、permissive、disabled；排查被拒要看 audit 日志并生成策略">
       <text x="6" y="12" font-size="9.5" fill="var(--fig-muted)">它在 rwx 之外再加一层「标签」校验，所以权限对也可能被拒</text>
 
       <rect x="6" y="20" width="328" height="30" rx="4" fill="#e5484d" opacity=".1" />
@@ -18,7 +18,7 @@
 
       <rect x="6" y="54" width="328" height="30" rx="4" fill="var(--fig-node-b)" opacity=".1" />
       <text x="14" y="67" font-size="8" font-weight="700" fill="var(--fig-node-b)">permissive —— 只记录不拦截</text>
-      <text x="14" y="79" font-size="7.5" fill="var(--fig-text)">违规仍会执行，但写日志；**排障时临时切它来验证**</text>
+      <text x="14" y="79" font-size="7.5" fill="var(--fig-text)">违规仍会执行，但写日志；<tspan font-weight="700">排障时临时切它来验证</tspan></text>
 
       <rect x="6" y="88" width="328" height="26" rx="4" fill="var(--fig-node-c)" opacity=".1" />
       <text x="14" y="104" font-size="7.5" fill="var(--fig-text)">disabled —— 完全关闭（需重启或改 grub 参数；不建议生产关闭）</text>
@@ -37,7 +37,7 @@
       <rect x="6" y="218" width="328" height="20" rx="4" fill="#e5484d" opacity=".1" />
       <text x="14" y="232" font-size="7.5" fill="var(--fig-text)">反模式：一出问题就 setenforce 0 —— 治标不治本且削弱安全</text>
 
-      <text x="6" y="242" font-size="7.5" fill="var(--fig-muted)">定位：ls -Z 看文件 context；restorecon -Rv 恢复默认标签（拷贝文件后常用）</text>
+      <text x="6" y="249" font-size="7.5" fill="var(--fig-muted)">定位：ls -Z 看文件 context；restorecon -Rv 恢复默认标签（拷贝文件后常用）</text>
     </svg>
     <figcaption>enforcing 拒并记、permissive 只记、disabled 关；被拒先看 AVC 记录</figcaption>
   </figure>

@@ -41,19 +41,14 @@ const ROOT_CSS = 'src/assets/styles.css'
 /**
  * 已知的、暂时没修的缺失变量。
  *
- * `--fig-card` / `--fig-node-card` / `--fig-c-text` 应当由
- * `styles.css` 的 `--fig-*` 色板提供（那里已有 `--fig-bg` / `--fig-stroke`
- * / `--fig-node-a..d` / `--fig-text` / `--fig-muted`），但这三个漏了。
- *
- * 影响：图解里用它们画的矩形/文字，在浅色和深色下都**取不到颜色**，
- * SVG 的 `fill` 解析失败时退成黑色或透明 —— 具体是「一块突兀的黑」
- * 还是「什么都没有」取决于属性类型，反正都不是设计想要的。
- *
- * 这次先**如实记录**而不是顺手补：补变量会改变 6 个图解的视觉，
- * 属于「内容/视觉」改动，应当单独一次提交并逐一目视确认，
- * 不该混在「岗位方向专题」这个功能 PR 里偷偷改掉别人的图。
+ * 历史：`--fig-card` / `--fig-node-card` / `--fig-c-text` 曾在这里挂了很久 ——
+ * 它们应当由 `styles.css` 的 `--fig-*` 色板提供但漏了，导致图解里的矩形/文字
+ * 取不到颜色（黑底或黑字）。2027-01-02 渲染审计把三处全部修掉：
+ * `--fig-card` 补了定义（浅色 `#ffffff` / 深色 `#1e2533`），
+ * `--fig-node-card` 的引用改为 `var(--fig-card)`，`--fig-c-text` 改回 `var(--fig-text)`。
+ * 现在名单为空，下方用例会拦住「以后又有人往名单里塞东西但不清理」的回归。
  */
-const KNOWN_OPEN = new Set(['--fig-card', '--fig-node-card', '--fig-c-text'])
+const KNOWN_OPEN = new Set()
 
 function collect(dir, ext, out = []) {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {

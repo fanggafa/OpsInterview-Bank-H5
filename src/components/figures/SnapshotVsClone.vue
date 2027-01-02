@@ -36,7 +36,7 @@
 
       <rect x="6" y="168" width="328" height="34" rx="4" fill="var(--fig-node-c)" opacity=".1" />
       <text x="14" y="181" font-size="8" font-weight="700" fill="var(--fig-node-c)">正确用法</text>
-      <text x="14" y="193" font-size="7.5" fill="var(--fig-text)">变更前打快照（快速回滚）· 备份要克隆或导出到**不同存储/异地**</text>
+      <text x="14" y="193" font-size="7.5" fill="var(--fig-text)">变更前打快照（快速回滚）· 备份要克隆或导出到<tspan font-weight="700">不同存储/异地</tspan></text>
 
       <rect x="6" y="210" width="328" height="20" rx="4" fill="var(--fig-node-d)" opacity=".1" />
       <text x="14" y="224" font-size="7.5" fill="var(--fig-text)">注意：快照链越长回滚越慢（要合并增量），定期整理</text>

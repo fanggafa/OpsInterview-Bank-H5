@@ -9,7 +9,7 @@
 
 <template>
   <figure class="fig">
-    <svg viewBox="0 0 340 258" role="img" aria-label="宿主机负载低但 VM 卡的四类原因：CPU 就绪时间、内存超分与气球、存储延迟、硬件与降频">
+    <svg viewBox="0 0 340 265" role="img" aria-label="宿主机负载低但 VM 卡的四类原因：CPU 就绪时间、内存超分与气球、存储延迟、硬件与降频">
       <text x="6" y="12" font-size="9.5" fill="var(--fig-muted)">「CPU 占用不高」是典型误导 —— 真正指标常被忽略</text>
 
       <rect x="6" y="20" width="328" height="34" rx="4" fill="var(--fig-node-a)" opacity=".12" />
@@ -37,7 +37,7 @@
       <rect x="6" y="226" width="328" height="20" rx="4" fill="#e5484d" opacity=".1" />
       <text x="14" y="240" font-size="7.5" fill="var(--fig-text)">反模式：直接给 VM 加 CPU —— 超分越严重，反而更卡</text>
 
-      <text x="6" y="250" font-size="7.5" fill="var(--fig-muted)">改进：控制超分比例、给关键 VM 预留资源（reservation）、隔离高 IO 业务</text>
+      <text x="6" y="257" font-size="7.5" fill="var(--fig-muted)">改进：控制超分比例、给关键 VM 预留资源（reservation）、隔离高 IO 业务</text>
     </svg>
     <figcaption>宿主 CPU 低但 VM 卡，常见于 CPU 就绪时间/steal、内存超分与气球、共享存储延迟、硬件降频；加 CPU 往往更糟</figcaption>
   </figure>

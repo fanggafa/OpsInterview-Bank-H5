@@ -34,7 +34,7 @@
       <!-- 卡住原因 -->
       <rect x="6" y="140" width="328" height="52" rx="5" fill="#e5484d" opacity=".1" />
       <text x="14" y="153" font-size="8.5" font-weight="700" fill="#e5484d">卡住的五类原因（按频率）</text>
-      <text x="14" y="166" font-size="7.5" fill="var(--fig-text)">① 等锁（死锁）② **等 I/O 无超时**（最常见：requests 不设 timeout 会永久等）</text>
+      <text x="14" y="166" font-size="7.5" fill="var(--fig-text)">① 等锁（死锁）② <tspan font-weight="700">等 I/O 无超时</tspan>（最常见：requests 不设 timeout 会永久等）</text>
       <text x="14" y="178" font-size="7.5" fill="var(--fig-text)">③ 事件循环被同步调用阻塞　④ GIL 争抢　⑤ GC 停顿</text>
       <text x="14" y="190" font-size="7" fill="var(--fig-node-c)">排查顺序：先看栈停在什么调用上，再对号入座</text>
 

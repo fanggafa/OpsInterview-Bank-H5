@@ -20,7 +20,7 @@
 
       <rect x="6" y="80" width="328" height="30" rx="4" fill="#e5484d" opacity=".12" />
       <text x="14" y="93" font-size="7.5" font-weight="700" fill="#e5484d">D　不可中断睡眠（重点）</text>
-      <text x="14" y="105" font-size="7.5" fill="var(--fig-text)">卡在内核 I/O（磁盘/NFS）中，**不响应任何信号** → kill -9 也无效</text>
+      <text x="14" y="105" font-size="7.5" fill="var(--fig-text)">卡在内核 I/O（磁盘/NFS）中，<tspan font-weight="700">不响应任何信号</tspan> → kill -9 也无效</text>
 
       <rect x="6" y="114" width="328" height="26" rx="4" fill="var(--fig-node-c)" opacity=".1" />
       <text x="14" y="130" font-size="7.5" fill="var(--fig-text)"><tspan font-weight="700" fill="var(--fig-node-c)">T</tspan>　暂停/被跟踪（收到了 SIGSTOP 或调试中）；用 SIGCONT 恢复</text>

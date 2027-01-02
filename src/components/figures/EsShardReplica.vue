@@ -15,7 +15,7 @@
       <rect x="6" y="20" width="104" height="92" rx="7" fill="var(--fig-node-a)" opacity=".07" />
       <rect x="6" y="20" width="104" height="92" rx="7" fill="none" stroke="var(--fig-node-a)" stroke-width="1.3" />
       <text x="14" y="35" font-size="9" font-weight="700" fill="var(--fig-node-a)">Node 1</text>
-      <rect x="14" y="42" width="42" height="18" rx="3" fill="var(--fig-node-a)" opacity=".9" />
+      <rect x="14" y="42" width="42" height="18" rx="3" fill="var(--fig-chip-a)" />
       <text x="35" y="54" text-anchor="middle" font-size="8.5" fill="#fff" font-weight="700">P0</text>
       <rect x="60" y="42" width="42" height="18" rx="3" fill="none" stroke="var(--fig-node-c)" stroke-width="1.3" stroke-dasharray="3 2" />
       <text x="81" y="54" text-anchor="middle" font-size="8.5" fill="var(--fig-node-c)" font-weight="700">R1</text>
@@ -27,7 +27,7 @@
       <rect x="118" y="20" width="104" height="92" rx="7" fill="var(--fig-node-c)" opacity=".07" />
       <rect x="118" y="20" width="104" height="92" rx="7" fill="none" stroke="var(--fig-node-c)" stroke-width="1.3" />
       <text x="126" y="35" font-size="9" font-weight="700" fill="var(--fig-node-c)">Node 2</text>
-      <rect x="126" y="42" width="42" height="18" rx="3" fill="var(--fig-node-c)" opacity=".9" />
+      <rect x="126" y="42" width="42" height="18" rx="3" fill="var(--fig-chip-c)" />
       <text x="147" y="54" text-anchor="middle" font-size="8.5" fill="#fff" font-weight="700">P1</text>
       <rect x="172" y="42" width="42" height="18" rx="3" fill="none" stroke="var(--fig-node-a)" stroke-width="1.3" stroke-dasharray="3 2" />
       <text x="193" y="54" text-anchor="middle" font-size="8.5" fill="var(--fig-node-a)" font-weight="700">R0</text>
@@ -39,7 +39,7 @@
       <rect x="230" y="20" width="104" height="92" rx="7" fill="var(--fig-node-b)" opacity=".07" />
       <rect x="230" y="20" width="104" height="92" rx="7" fill="none" stroke="var(--fig-node-b)" stroke-width="1.3" />
       <text x="238" y="35" font-size="9" font-weight="700" fill="var(--fig-node-b)">Node 3</text>
-      <rect x="238" y="42" width="42" height="18" rx="3" fill="var(--fig-node-b)" opacity=".9" />
+      <rect x="238" y="42" width="42" height="18" rx="3" fill="var(--fig-chip-b)" />
       <text x="259" y="54" text-anchor="middle" font-size="8.5" fill="#fff" font-weight="700">P2</text>
       <rect x="284" y="42" width="42" height="18" rx="3" fill="none" stroke="var(--fig-node-a)" stroke-width="1.3" stroke-dasharray="3 2" />
       <text x="305" y="54" text-anchor="middle" font-size="8.5" fill="var(--fig-node-a)" font-weight="700">R0</text>

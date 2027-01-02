@@ -41,7 +41,7 @@
       <rect x="6" y="184" width="328" height="56" rx="7" fill="none" stroke="#e5484d" stroke-width="1.3" />
       <text x="16" y="200" font-size="9.5" font-weight="700" fill="#e5484d">只做第 ① 层的典型盲区</text>
       <text x="16" y="215" font-size="8.5" fill="var(--fig-text)">CPU 40%、内存 50%、磁盘 60% —— 一切正常，但用户在下单时报 500</text>
-      <text x="16" y="229" font-size="8.5" fill="var(--fig-muted)">原因可能是：连接池被打满、下游超时、慢查询堆积 —— 这些都不体现在资源指标里</text>
+      <text x="16" y="229" font-size="8.5" fill="var(--fig-muted)">原因：连接池被打满、下游超时、慢查询堆积 —— 这些都不体现在资源指标里</text>
 
       <!-- 告警分层 -->
       <text x="6" y="256" font-size="9.5" font-weight="700" fill="var(--fig-text)">告警要分层收口</text>

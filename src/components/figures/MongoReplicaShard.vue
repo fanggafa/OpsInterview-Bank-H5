@@ -16,7 +16,7 @@
       <rect x="6" y="20" width="158" height="96" rx="7" fill="none" stroke="var(--fig-node-a)" stroke-width="1.3" />
       <text x="14" y="36" font-size="9.5" font-weight="700" fill="var(--fig-node-a)">副本集（Replica Set）</text>
 
-      <rect x="14" y="44" width="140" height="18" rx="4" fill="var(--fig-node-c)" opacity=".85" />
+      <rect x="14" y="44" width="140" height="18" rx="4" fill="var(--fig-chip-c)" />
       <text x="84" y="56" text-anchor="middle" font-size="8.5" fill="#fff" font-weight="600">Primary（唯一可写）</text>
 
       <rect x="14" y="66" width="66" height="18" rx="4" fill="var(--fig-card)" stroke="var(--fig-node-a)" stroke-width="1.1" />
@@ -32,7 +32,7 @@
       <rect x="176" y="20" width="158" height="96" rx="7" fill="none" stroke="var(--fig-node-b)" stroke-width="1.3" />
       <text x="184" y="36" font-size="9.5" font-weight="700" fill="var(--fig-node-b)">分片集群（Sharded）</text>
 
-      <rect x="184" y="44" width="142" height="16" rx="4" fill="var(--fig-node-b)" opacity=".8" />
+      <rect x="184" y="44" width="142" height="16" rx="4" fill="var(--fig-chip-b)" />
       <text x="255" y="55" text-anchor="middle" font-size="8" fill="#fff" font-weight="600">mongos（路由）</text>
 
       <rect x="184" y="64" width="44" height="16" rx="3" fill="var(--fig-card)" stroke="var(--fig-node-b)" stroke-width="1" />

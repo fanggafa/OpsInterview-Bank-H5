@@ -9,7 +9,7 @@
 
 <template>
   <figure class="fig">
-    <svg viewBox="0 0 340 248" role="img" aria-label="Tracing 概念：trace 是整条请求、span 是其中一段，靠 trace_id 与父子关系串联">
+    <svg viewBox="0 0 340 255" role="img" aria-label="Tracing 概念：trace 是整条请求、span 是其中一段，靠 trace_id 与父子关系串联">
       <text x="6" y="12" font-size="9.5" fill="var(--fig-muted)">trace = 一次请求的全景；span = 其中一段（有起止时间与父子关系）</text>
 
       <rect x="6" y="20" width="328" height="28" rx="4" fill="var(--fig-node-a)" opacity=".12" />
@@ -35,7 +35,7 @@
       <rect x="6" y="218" width="328" height="18" rx="3" fill="var(--fig-node-a)" opacity=".1" />
       <text x="14" y="231" font-size="7.5" fill="var(--fig-text)">标准协议：OpenTelemetry（OTLP）；厂商方案多兼容它，便于迁移</text>
 
-      <text x="6" y="240" font-size="7.5" fill="var(--fig-muted)">注意：span 太多会放大开销与存储 —— 只记关键环节，别每个函数都打点</text>
+      <text x="6" y="247" font-size="7.5" fill="var(--fig-muted)">注意：span 太多会放大开销与存储 —— 只记关键环节，别每个函数都打点</text>
     </svg>
     <figcaption>trace 是整条请求、span 是其中一段，靠 trace_id 与父子关系串联；落地关键在透传、采样（尤其尾部采样）与存储</figcaption>
   </figure>

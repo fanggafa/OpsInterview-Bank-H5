@@ -9,7 +9,7 @@
 
 <template>
   <figure class="fig">
-    <svg viewBox="0 0 340 270" role="img" aria-label="幻觉的成因与按有效性排序的缓解手段">
+    <svg viewBox="0 0 340 277" role="img" aria-label="幻觉的成因与按有效性排序的缓解手段">
       <text x="6" y="12" font-size="9.5" fill="var(--fig-muted)">幻觉：流畅地编，是训练目标决定的，不是偶发 bug</text>
 
       <rect x="6" y="22" width="328" height="52" rx="5" fill="#e5484d" opacity=".12" />
@@ -37,7 +37,7 @@
       <rect x="6" y="230" width="328" height="24" rx="4" fill="#e5484d" opacity=".1" />
       <text x="14" y="243" font-size="7.5" fill="var(--fig-text)">⑤ 降低期望：它会错，关键结论必须人来复核</text>
 
-      <text x="6" y="258" font-size="7.5" fill="var(--fig-muted)">顺序别搞反：先给事实，再谈提示词技巧</text>
+      <text x="6" y="265" font-size="7.5" fill="var(--fig-muted)">顺序别搞反：先给事实，再谈提示词技巧</text>
     </svg>
     <figcaption>先给外部事实（RAG + 引用），再降温、加校验、人工复核 —— 顺序不能反</figcaption>
   </figure>

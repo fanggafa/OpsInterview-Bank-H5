@@ -31,9 +31,10 @@
       <rect x="138" y="20" width="94" height="66" rx="7" fill="var(--fig-node-b)" opacity=".09" />
       <rect x="138" y="20" width="94" height="66" rx="7" fill="none" stroke="var(--fig-node-b)" stroke-width="1.3" />
       <text x="146" y="35" font-size="9.5" font-weight="700" fill="var(--fig-node-b)">② Broker / ISR</text>
-      <text x="146" y="50" font-size="8" fill="var(--fig-node-d)">丢：副本未同步就切换</text>
-      <text x="146" y="63" font-size="8" fill="var(--fig-node-d)">丢：默认不 fsync 就应答</text>
-      <text x="146" y="78" font-size="8" fill="var(--fig-node-c)">防：min.insync + unclean 关闭</text>
+      <text x="146" y="49" font-size="8" fill="var(--fig-node-d)">丢：副本未同步就切换</text>
+      <text x="146" y="61" font-size="8" fill="var(--fig-node-d)">丢：未 fsync 就应答</text>
+      <text x="146" y="72" font-size="7.5" fill="var(--fig-node-c)">防：min.insync</text>
+      <text x="146" y="83" font-size="7.5" fill="var(--fig-node-c)">+ unclean 关闭</text>
 
       <path d="M234 53 L266 53" stroke="var(--fig-node-a)" stroke-width="1.7" marker-end="url(#arrMq)" />
 

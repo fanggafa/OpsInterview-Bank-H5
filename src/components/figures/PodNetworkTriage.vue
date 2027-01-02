@@ -10,7 +10,7 @@
 
 <template>
   <figure class="fig">
-    <svg viewBox="0 0 340 248" role="img" aria-label="Pod 网络排查分层：Pod 内、同节点、跨节点、Service、被策略拦">
+    <svg viewBox="0 0 340 255" role="img" aria-label="Pod 网络排查分层：Pod 内、同节点、跨节点、Service、被策略拦">
       <text x="6" y="12" font-size="9.5" fill="var(--fig-muted)">用「同节点通不通」做分水岭</text>
 
       <rect x="6" y="22" width="328" height="30" rx="4" fill="var(--fig-node-a)" opacity=".12" />
@@ -33,7 +33,7 @@
       <text x="14" y="217" font-size="8" font-weight="700" fill="var(--fig-node-a)">最高频三个原因</text>
       <text x="14" y="229" font-size="7.5" fill="var(--fig-text)">防火墙拦 VXLAN(8472) · Pod CIDR 与宿主网段重叠 · CNI 未就绪</text>
 
-      <text x="6" y="240" font-size="7.5" fill="var(--fig-muted)">抓包：宿主 tcpdump -i any port 8472 看隧道包有没有发出</text>
+      <text x="6" y="247" font-size="7.5" fill="var(--fig-muted)">抓包：宿主 tcpdump -i any port 8472 看隧道包有没有发出</text>
     </svg>
     <figcaption>五层：Pod 内、同节点、跨节点隧道、Endpoints、NetworkPolicy；跨节点查 CNI</figcaption>
   </figure>

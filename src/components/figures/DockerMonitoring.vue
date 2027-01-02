@@ -28,7 +28,7 @@
       <text x="14" y="160" font-size="7.5" fill="var(--fig-text)">内存接近 limit → 调堆参数（MaxRAMPercentage）+ 修泄漏</text>
       <text x="14" y="172" font-size="7.5" fill="var(--fig-text)">IO 慢 → 查是否共享盘/存储驱动；网络慢 → 查 NAT 开销</text>
 
-      <rect x="6" y="180" width="328" height="34" rx="4" fill="var(--fig-node-d)" opacity=".1" />
+      <rect x="6" y="180" width="328" height="41" rx="4" fill="var(--fig-node-d)" opacity=".1" />
       <text x="14" y="193" font-size="8" font-weight="700" fill="var(--fig-node-d)">两个容器特有的坑</text>
       <text x="14" y="205" font-size="7.5" fill="var(--fig-text)">① CPU limits 会导致 throttle（查 cpu.stat 的 throttled）</text>
       <text x="14" y="217" font-size="7.5" fill="var(--fig-text)">② --network host 可减少 NAT 开销，但牺牲隔离</text>

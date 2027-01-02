@@ -18,7 +18,7 @@
 
       <rect x="6" y="54" width="328" height="30" rx="4" fill="var(--fig-node-b)" opacity=".1" />
       <text x="14" y="67" font-size="8" font-weight="700" fill="var(--fig-node-b)">② systemd 服务级：LimitNOFILE=</text>
-      <text x="14" y="79" font-size="7.5" fill="var(--fig-text)">服务启动时由 systemd 设定 → 改 limits.conf 对它**无效**</text>
+      <text x="14" y="79" font-size="7.5" fill="var(--fig-text)">服务启动时由 systemd 设定 → 改 limits.conf 对它<tspan font-weight="700">无效</tspan></text>
 
       <rect x="6" y="88" width="328" height="30" rx="4" fill="var(--fig-node-c)" opacity=".1" />
       <text x="14" y="101" font-size="8" font-weight="700" fill="var(--fig-node-c)">③ 会话级：/etc/security/limits.conf</text>

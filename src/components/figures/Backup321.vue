@@ -11,26 +11,26 @@
       <text x="6" y="12" font-size="9.5" fill="var(--fig-muted)">3 份副本 · 2 种介质 · 1 份异地</text>
 
       <!-- 3 份 -->
-      <rect x="6" y="20" width="46" height="20" rx="4" fill="var(--fig-node-a)" opacity=".85" />
+      <rect x="6" y="20" width="46" height="20" rx="4" fill="var(--fig-chip-a)" />
       <text x="29" y="34" text-anchor="middle" font-size="8.5" fill="#fff" font-weight="600">生产</text>
-      <rect x="56" y="20" width="46" height="20" rx="4" fill="var(--fig-node-a)" opacity=".65" />
+      <rect x="56" y="20" width="46" height="20" rx="4" fill="var(--fig-chip-a)" />
       <text x="79" y="34" text-anchor="middle" font-size="8.5" fill="#fff" font-weight="600">备份A</text>
-      <rect x="106" y="20" width="46" height="20" rx="4" fill="var(--fig-node-a)" opacity=".45" />
+      <rect x="106" y="20" width="46" height="20" rx="4" fill="var(--fig-chip-a)" />
       <text x="129" y="34" text-anchor="middle" font-size="8.5" fill="#fff" font-weight="600">备份B</text>
       <text x="158" y="34" font-size="8.5" font-weight="700" fill="var(--fig-node-a)">① 三份</text>
 
       <!-- 2 种介质 -->
-      <rect x="6" y="50" width="72" height="20" rx="4" fill="var(--fig-node-c)" opacity=".82" />
+      <rect x="6" y="50" width="72" height="20" rx="4" fill="var(--fig-chip-c)" />
       <text x="42" y="64" text-anchor="middle" font-size="8.5" fill="#fff" font-weight="600">块存储快照</text>
-      <rect x="82" y="50" width="72" height="20" rx="4" fill="var(--fig-node-c)" opacity=".55" />
+      <rect x="82" y="50" width="72" height="20" rx="4" fill="var(--fig-chip-c)" />
       <text x="118" y="64" text-anchor="middle" font-size="8.5" fill="#fff" font-weight="600">逻辑导出</text>
       <text x="158" y="64" font-size="8.5" font-weight="700" fill="var(--fig-node-c)">② 两介质</text>
 
       <!-- 1 份异地 -->
-      <rect x="6" y="80" width="72" height="20" rx="4" fill="var(--fig-node-b)" opacity=".85" />
+      <rect x="6" y="80" width="72" height="20" rx="4" fill="var(--fig-chip-b)" />
       <text x="42" y="94" text-anchor="middle" font-size="8.5" fill="#fff" font-weight="600">本地区域</text>
       <path d="M84 90 L108 90" stroke="var(--fig-node-b)" stroke-width="1.6" stroke-dasharray="3 2" />
-      <rect x="112" y="80" width="72" height="20" rx="4" fill="var(--fig-node-b)" opacity=".55" />
+      <rect x="112" y="80" width="72" height="20" rx="4" fill="var(--fig-chip-b)" />
       <text x="148" y="94" text-anchor="middle" font-size="8.5" fill="#fff" font-weight="600">异地/对象存</text>
       <text x="192" y="94" font-size="8.5" font-weight="700" fill="var(--fig-node-b)">③ 一异地</text>
 

@@ -23,7 +23,7 @@
       <rect x="6" y="20" width="118" height="86" rx="8" fill="none" stroke="var(--fig-node-a)" stroke-width="1.5" />
       <text x="16" y="36" font-size="10" font-weight="700" fill="var(--fig-node-a)">主库 Master</text>
 
-      <rect x="16" y="44" width="96" height="20" rx="4" fill="var(--fig-node-a)" opacity=".86" />
+      <rect x="16" y="44" width="96" height="20" rx="4" fill="var(--fig-chip-a)" />
       <text x="64" y="58" text-anchor="middle" font-size="9" fill="#fff" font-weight="600">binlog</text>
       <text x="16" y="76" font-size="8.5" fill="var(--fig-muted)">① 提交时写 binlog</text>
 
@@ -40,7 +40,7 @@
       <rect x="192" y="20" width="142" height="86" rx="8" fill="none" stroke="var(--fig-node-c)" stroke-width="1.5" />
       <text x="202" y="36" font-size="10" font-weight="700" fill="var(--fig-node-c)">从库 Slave</text>
 
-      <rect x="202" y="44" width="58" height="20" rx="4" fill="var(--fig-node-c)" opacity=".86" />
+      <rect x="202" y="44" width="58" height="20" rx="4" fill="var(--fig-chip-c)" />
       <text x="231" y="58" text-anchor="middle" font-size="8.5" fill="#fff" font-weight="600">IO 线程</text>
 
       <path d="M262 54 L280 54" stroke="var(--fig-node-c)" stroke-width="1.6" marker-end="url(#arrRepl2)" />
@@ -48,7 +48,7 @@
       <rect x="284" y="44" width="42" height="20" rx="4" fill="var(--fig-card)" stroke="var(--fig-node-c)" stroke-width="1.2" />
       <text x="305" y="57" text-anchor="middle" font-size="7.5" fill="var(--fig-node-c)" font-weight="600">relay log</text>
 
-      <rect x="202" y="72" width="58" height="18" rx="4" fill="var(--fig-node-b)" opacity=".86" />
+      <rect x="202" y="72" width="58" height="18" rx="4" fill="var(--fig-chip-b)" />
       <text x="231" y="84" text-anchor="middle" font-size="8.5" fill="#fff" font-weight="600">SQL 线程</text>
       <text x="266" y="84" font-size="8.5" fill="var(--fig-text)">③ 重放</text>
 

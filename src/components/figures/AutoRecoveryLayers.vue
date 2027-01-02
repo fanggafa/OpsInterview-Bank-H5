@@ -29,7 +29,7 @@
       <text x="14" y="159" font-size="7.5" fill="var(--fig-text)">已退出容器、终态 Pod、孤儿对象按规则回收（避免堆积）</text>
 
       <!-- 关键澄清 -->
-      <rect x="6" y="176" width="328" height="46" rx="5" fill="#e5484d" opacity=".1" />
+      <rect x="6" y="176" width="328" height="52" rx="5" fill="#e5484d" opacity=".1" />
       <text x="14" y="189" font-size="8.5" font-weight="700" fill="#e5484d">最重要的是这层分工（面试常考）</text>
       <text x="14" y="202" font-size="7.5" fill="var(--fig-text)">容器崩了 → kubelet 重启容器；Pod 被删/节点挂 → 控制器建新 Pod</text>
       <text x="14" y="214" font-size="7.5" fill="var(--fig-text)">应用假死（进程在但不响应）→ 只有探针能发现并重启</text>

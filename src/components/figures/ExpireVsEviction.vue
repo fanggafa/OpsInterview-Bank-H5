@@ -36,7 +36,7 @@
 
       <rect x="6" y="170" width="328" height="34" rx="4" fill="#e5484d" opacity=".1" />
       <text x="14" y="183" font-size="8" font-weight="700" fill="#e5484d">最常见的生产事故</text>
-      <text x="14" y="195" font-size="7.5" fill="var(--fig-text)">默认 noeviction → 内存满后**写入全部报错**，但读还能用（容易被误判成「偶发」）</text>
+      <text x="14" y="195" font-size="7.5" fill="var(--fig-text)">默认 noeviction → 内存满后<tspan font-weight="700">写入全部报错</tspan>，但读还能用（容易被误判成「偶发」）</text>
 
       <rect x="6" y="212" width="328" height="20" rx="4" fill="var(--fig-node-d)" opacity=".1" />
       <text x="14" y="226" font-size="7.5" fill="var(--fig-text)">建议：纯缓存用 allkeys-lru；有持久数据要评估 maxmemory 与实例隔离</text>

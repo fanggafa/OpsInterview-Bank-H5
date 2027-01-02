@@ -29,11 +29,11 @@
       <text x="14" y="147" font-size="7.5" fill="var(--fig-text)">RTO 接近 0，成本最高；要解决数据双向同步与写冲突</text>
 
       <!-- 怎么定目标 -->
-      <rect x="6" y="158" width="328" height="48" rx="5" fill="#e5484d" opacity=".1" />
+      <rect x="6" y="158" width="328" height="53" rx="5" fill="#e5484d" opacity=".1" />
       <text x="14" y="171" font-size="8.5" font-weight="700" fill="#e5484d">RTO/RPO 怎么定（按业务分级）</text>
       <text x="14" y="184" font-size="7.5" fill="var(--fig-text)">按「业务停 1 小时损失多大」定 RTO；按「能丢多少数据」定 RPO</text>
       <text x="14" y="196" font-size="7.5" fill="var(--fig-text)">核心交易（RPO≈0、RTO 分钟级）与内部系统（RTO 天级）不该用同一档</text>
-      <text x="14" y="208" font-size="7" fill="var(--fig-node-c)">别给所有业务都上双活 —— 成本会翻好几倍</text>
+      <text x="14" y="207" font-size="7" fill="var(--fig-node-c)">别给所有业务都上双活 —— 成本会翻好几倍</text>
 
       <rect x="6" y="214" width="328" height="18" rx="3" fill="var(--fig-node-a)" opacity=".1" />
       <text x="14" y="227" font-size="7.5" fill="var(--fig-text)">验证：定期真切换演练，实测 RTO（不演练等于没有容灾）</text>

@@ -9,7 +9,7 @@
 
 <template>
   <figure class="fig">
-    <svg viewBox="0 0 340 272" role="img" aria-label="联合索引最左前缀：a 可单独用、ab 可用、abc 可用、跳列失效；范围条件会让后面的列失效">
+    <svg viewBox="0 0 340 279" role="img" aria-label="联合索引最左前缀：a 可单独用、ab 可用、abc 可用、跳列失效；范围条件会让后面的列失效">
       <text x="6" y="12" font-size="9.5" fill="var(--fig-muted)">最左前缀 = 从最左列开始「连续」使用，不是要求书写顺序一致</text>
 
       <!-- 索引结构 -->
@@ -42,7 +42,7 @@
       <rect x="6" y="234" width="328" height="24" rx="4" fill="var(--fig-node-c)" opacity=".12" />
       <text x="14" y="250" font-size="7.5" fill="var(--fig-node-c)">修法：调整索引列顺序（等值列在前、范围列在后），或把范围列放最后</text>
 
-      <text x="6" y="262" font-size="7.5" fill="var(--fig-muted)">验证：EXPLAIN 看 key_len —— 它能告诉你实际用了索引的几列</text>
+      <text x="6" y="269" font-size="7.5" fill="var(--fig-muted)">验证：EXPLAIN 看 key_len —— 它能告诉你实际用了索引的几列</text>
     </svg>
     <figcaption>最左前缀要求从 a 开始连续使用；跳过 a 完全失效，中间出现范围条件会让后面的列失效</figcaption>
   </figure>

@@ -14,29 +14,29 @@
       <!-- 物理核 -->
       <text x="6" y="30" font-size="8.5" font-weight="700" fill="var(--fig-node-a)">物理机 4 核</text>
       <g>
-        <rect x="6" y="36" width="34" height="18" rx="3" fill="var(--fig-node-a)" opacity=".8" />
+        <rect x="6" y="36" width="34" height="18" rx="3" fill="var(--fig-chip-a)" />
         <text x="23" y="49" text-anchor="middle" font-size="7.5" fill="#fff">Core0</text>
-        <rect x="44" y="36" width="34" height="18" rx="3" fill="var(--fig-node-a)" opacity=".8" />
+        <rect x="44" y="36" width="34" height="18" rx="3" fill="var(--fig-chip-a)" />
         <text x="61" y="49" text-anchor="middle" font-size="7.5" fill="#fff">Core1</text>
-        <rect x="82" y="36" width="34" height="18" rx="3" fill="var(--fig-node-a)" opacity=".8" />
+        <rect x="82" y="36" width="34" height="18" rx="3" fill="var(--fig-chip-a)" />
         <text x="99" y="49" text-anchor="middle" font-size="7.5" fill="#fff">Core2</text>
-        <rect x="120" y="36" width="34" height="18" rx="3" fill="var(--fig-node-a)" opacity=".8" />
+        <rect x="120" y="36" width="34" height="18" rx="3" fill="var(--fig-chip-a)" />
         <text x="137" y="49" text-anchor="middle" font-size="7.5" fill="#fff">Core3</text>
       </g>
 
       <text x="6" y="70" font-size="8.5" font-weight="700" fill="var(--fig-node-b)">分配出去的 8 个 vCPU（超分 1:2）</text>
       <g>
-        <rect x="6" y="76" width="26" height="16" rx="3" fill="var(--fig-node-b)" opacity=".55" />
+        <rect x="6" y="76" width="26" height="16" rx="3" fill="var(--fig-chip-b)" />
         <text x="19" y="88" text-anchor="middle" font-size="7" fill="#fff">VM1-1</text>
-        <rect x="36" y="76" width="26" height="16" rx="3" fill="var(--fig-node-b)" opacity=".55" />
+        <rect x="36" y="76" width="26" height="16" rx="3" fill="var(--fig-chip-b)" />
         <text x="49" y="88" text-anchor="middle" font-size="7" fill="#fff">VM1-2</text>
-        <rect x="66" y="76" width="26" height="16" rx="3" fill="var(--fig-node-c)" opacity=".55" />
+        <rect x="66" y="76" width="26" height="16" rx="3" fill="var(--fig-chip-c)" />
         <text x="79" y="88" text-anchor="middle" font-size="7" fill="#fff">VM2-1</text>
-        <rect x="96" y="76" width="26" height="16" rx="3" fill="var(--fig-node-c)" opacity=".55" />
+        <rect x="96" y="76" width="26" height="16" rx="3" fill="var(--fig-chip-c)" />
         <text x="109" y="88" text-anchor="middle" font-size="7" fill="#fff">VM2-2</text>
-        <rect x="126" y="76" width="26" height="16" rx="3" fill="var(--fig-node-d)" opacity=".55" />
+        <rect x="126" y="76" width="26" height="16" rx="3" fill="var(--fig-chip-d)" />
         <text x="139" y="88" text-anchor="middle" font-size="7" fill="#fff">VM3-1</text>
-        <rect x="156" y="76" width="26" height="16" rx="3" fill="var(--fig-node-d)" opacity=".55" />
+        <rect x="156" y="76" width="26" height="16" rx="3" fill="var(--fig-chip-d)" />
         <text x="169" y="88" text-anchor="middle" font-size="7" fill="#fff">VM3-2</text>
       </g>
 

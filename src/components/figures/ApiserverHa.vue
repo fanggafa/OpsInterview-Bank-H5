@@ -25,8 +25,8 @@
       <!-- 对比 -->
       <rect x="6" y="118" width="328" height="44" rx="5" fill="#e5484d" opacity=".1" />
       <text x="14" y="131" font-size="8.5" font-weight="700" fill="#e5484d">与 controller-manager/scheduler 的关键差别</text>
-      <text x="14" y="144" font-size="7.5" fill="var(--fig-text)">apiserver 多副本**都干活**（只读多写共享后端）</text>
-      <text x="14" y="156" font-size="7.5" fill="var(--fig-text)">controller-manager/scheduler 会做决策 → 靠**选主**只让 leader 干活</text>
+      <text x="14" y="144" font-size="7.5" fill="var(--fig-text)">apiserver 多副本<tspan font-weight="700">都干活</tspan>（只读多写共享后端）</text>
+      <text x="14" y="156" font-size="7.5" fill="var(--fig-text)">controller-manager/scheduler 会做决策 → 靠<tspan font-weight="700">选主</tspan>只让 leader 干活</text>
 
       <rect x="6" y="166" width="328" height="30" rx="4" fill="var(--fig-node-d)" opacity=".1" />
       <text x="14" y="179" font-size="8" font-weight="700" fill="var(--fig-node-d)">最常见配置错误</text>

@@ -15,7 +15,7 @@
       <rect x="6" y="20" width="328" height="42" rx="5" fill="var(--fig-node-a)" opacity=".12" />
       <text x="14" y="33" font-size="8.5" font-weight="700" fill="var(--fig-node-a)">rm 实际做了三件事</text>
       <text x="14" y="46" font-size="7.5" fill="var(--fig-text)">① 删目录项（名字不见了）② inode 链接计数归零 → 标记空闲</text>
-      <text x="14" y="58" font-size="7.5" fill="var(--fig-text)">③ 数据块标记为「可复用」—— **但内容没有被清零**</text>
+      <text x="14" y="58" font-size="7.5" fill="var(--fig-text)">③ 数据块标记为「可复用」—— <tspan font-weight="700">但内容没有被清零</tspan></text>
 
       <rect x="6" y="70" width="328" height="42" rx="5" fill="#e5484d" opacity=".1" />
       <text x="14" y="83" font-size="8.5" font-weight="700" fill="#e5484d">能不能救回来，只看一件事：有没有被覆盖</text>

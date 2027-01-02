@@ -31,7 +31,7 @@
       <text x="182" y="106" font-size="7" fill="var(--fig-node-c)">适合：交易/财务/关系复杂</text>
 
       <!-- 选型 -->
-      <rect x="6" y="116" width="328" height="48" rx="5" fill="var(--fig-node-c)" opacity=".1" />
+      <rect x="6" y="116" width="328" height="54" rx="5" fill="var(--fig-node-c)" opacity=".1" />
       <text x="14" y="129" font-size="8.5" font-weight="700" fill="var(--fig-node-c)">选型三问</text>
       <text x="14" y="142" font-size="7.5" fill="var(--fig-text)">① 数据结构是否每行不同、以后会频繁加字段？是 → MongoDB</text>
       <text x="14" y="154" font-size="7.5" fill="var(--fig-text)">② 是否需要强事务/多表强关联？是 → MySQL</text>

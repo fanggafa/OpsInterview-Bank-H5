@@ -29,7 +29,7 @@
       <text x="14" y="147" font-size="7.5" fill="var(--fig-text)">Istio VirtualService 按权重/匹配规则，支持按用户分桶</text>
 
       <!-- 必须配套 -->
-      <rect x="6" y="158" width="328" height="46" rx="5" fill="#e5484d" opacity=".1" />
+      <rect x="6" y="158" width="328" height="52" rx="5" fill="#e5484d" opacity=".1" />
       <text x="14" y="171" font-size="8.5" font-weight="700" fill="#e5484d">灰度必须配套两件事</text>
       <text x="14" y="184" font-size="7.5" fill="var(--fig-text)">① 指标对比：灰度组与基线组的错误率/延迟要能分别看</text>
       <text x="14" y="196" font-size="7.5" fill="var(--fig-text)">② 快速回滚：把权重调回 0，而不是「重新发布一次」</text>

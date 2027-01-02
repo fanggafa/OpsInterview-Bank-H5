@@ -4,11 +4,11 @@
  * 用「颜色由暖到冷」表达优先级由高到低，一眼看出顺序。
  */
 const LEVELS = [
-  { no: '1', mark: '=', label: '精确匹配', code: 'location = /api { }', note: '命中即终止', color: 'var(--fig-node-d)' },
-  { no: '2', mark: '^~', label: '前缀匹配（不再查正则）', code: 'location ^~ /static/', note: '跳过正则', color: 'var(--fig-node-c)' },
-  { no: '3', mark: '~ / ~*', label: '正则匹配', code: 'location ~ \\.php$', note: '按书写顺序第一个', color: 'var(--fig-node-a)' },
-  { no: '4', mark: '前缀', label: '普通前缀匹配', code: 'location /api/', note: '取最长前缀', color: 'var(--fig-node-b)' },
-  { no: '5', mark: '/', label: '兜底', code: '所有未命中的请求', note: '最后兜底', color: 'var(--fig-muted)' },
+  { no: '1', mark: '=', label: '精确匹配', code: 'location = /api { }', note: '命中即终止', color: 'var(--fig-node-d)', chip: 'var(--fig-chip-d)' },
+  { no: '2', mark: '^~', label: '前缀匹配（不再查正则）', code: 'location ^~ /static/', note: '跳过正则', color: 'var(--fig-node-c)', chip: 'var(--fig-chip-c)' },
+  { no: '3', mark: '~ / ~*', label: '正则匹配', code: 'location ~ \\.php$', note: '按书写顺序第一个', color: 'var(--fig-node-a)', chip: 'var(--fig-chip-a)' },
+  { no: '4', mark: '前缀', label: '普通前缀匹配', code: 'location /api/', note: '取最长前缀', color: 'var(--fig-node-b)', chip: 'var(--fig-chip-b)' },
+  { no: '5', mark: '/', label: '兜底', code: '所有未命中的请求', note: '最后兜底', color: 'var(--fig-muted)', chip: 'var(--fig-muted)' },
 ]
 </script>
 
@@ -19,7 +19,7 @@ const LEVELS = [
 
       <g v-for="(lv, i) in LEVELS" :key="lv.no">
         <!-- 左侧序号块：颜色表达优先级 -->
-        <rect :x="8" :y="24 + i * 32" width="30" height="26" rx="7" :fill="lv.color" :opacity="i === 4 ? '.35' : '.95'" />
+        <rect :x="8" :y="24 + i * 32" width="30" height="26" rx="7" :fill="i === 4 ? lv.color : lv.chip" :opacity="i === 4 ? '.35' : '1'" />
         <text
           :x="23"
           :y="41 + i * 32"
@@ -38,7 +38,7 @@ const LEVELS = [
           {{ lv.mark }}
         </text>
         <text :x="104" :y="41 + i * 32" font-size="10" fill="var(--fig-text)">{{ lv.label }}</text>
-        <text :x="248" :y="41 + i * 32" font-size="9" fill="var(--fig-muted)">{{ lv.note }}</text>
+        <text :x="330 - i * 26" :y="41 + i * 32" text-anchor="end" font-size="9" fill="var(--fig-muted)">{{ lv.note }}</text>
       </g>
 
       <!-- 结论条 -->

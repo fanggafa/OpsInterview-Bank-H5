@@ -14,7 +14,7 @@
       <rect x="6" y="20" width="160" height="86" rx="7" fill="var(--fig-node-a)" opacity=".08" />
       <rect x="6" y="20" width="160" height="86" rx="7" fill="none" stroke="var(--fig-node-a)" stroke-width="1.4" />
       <text x="14" y="36" font-size="9.5" font-weight="700" fill="var(--fig-node-a)">RDB · 快照</text>
-      <text x="14" y="52" font-size="8" fill="var(--fig-text)">按条件 fork 子进程，把全量数据写成快照文件</text>
+      <text x="14" y="52" font-size="8" fill="var(--fig-text)">按条件 fork 子进程写全量数据快照</text>
       <text x="14" y="66" font-size="8" fill="var(--fig-node-c)">✓ 文件小、恢复快（适合备份/迁移）</text>
       <text x="14" y="80" font-size="8" fill="var(--fig-node-d)">✗ 会丢「最后一次快照之后」的数据</text>
       <text x="14" y="94" font-size="8" fill="var(--fig-node-d)">✗ fork 时内存翻倍风险（大实例）</text>
