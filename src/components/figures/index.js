@@ -7,7 +7,7 @@
  *
  * ## 为什么是「异步组件」
  *
- * 这里共 464 张图。早先是 379 条**同步** `import`，Rollup 会把它们
+ * 这里共 472 张图。早先是 379 条**同步** `import`，Rollup 会把它们
  * 全部塞进同一个共享 chunk —— 实测产出 `gestures-*.js` **1293.9 KB**，
  * 占全部 JS（1522 KB）的 **85%**，而且被首屏同步依赖：
  * 用户只想看一道题，却要先下完 379 个 SVG。
@@ -26,6 +26,38 @@
  */
 import { defineAsyncComponent } from 'vue'
 
+const OpenVsClosedModel = defineAsyncComponent({
+  loader: () => import('./OpenVsClosedModel.vue'),
+  suspensible: false,
+})
+const InferenceBottleneckStages = defineAsyncComponent({
+  loader: () => import('./InferenceBottleneckStages.vue'),
+  suspensible: false,
+})
+const LlmCostCacheRouting = defineAsyncComponent({
+  loader: () => import('./LlmCostCacheRouting.vue'),
+  suspensible: false,
+})
+const LlmEvalRegression = defineAsyncComponent({
+  loader: () => import('./LlmEvalRegression.vue'),
+  suspensible: false,
+})
+const GoJsonPitfalls = defineAsyncComponent({
+  loader: () => import('./GoJsonPitfalls.vue'),
+  suspensible: false,
+})
+const GoBuildInternalFlow = defineAsyncComponent({
+  loader: () => import('./GoBuildInternalFlow.vue'),
+  suspensible: false,
+})
+const GoK8sResourcesTuning = defineAsyncComponent({
+  loader: () => import('./GoK8sResourcesTuning.vue'),
+  suspensible: false,
+})
+const GoInitOrder = defineAsyncComponent({
+  loader: () => import('./GoInitOrder.vue'),
+  suspensible: false,
+})
 const CicdReleaseFlow = defineAsyncComponent({
   loader: () => import('./CicdReleaseFlow.vue'),
   suspensible: false,
@@ -1884,6 +1916,14 @@ const LowImpactBugDecision = defineAsyncComponent({
 })
 
 export const FIGURES = {
+  'open-vs-closed-model': OpenVsClosedModel,
+  'inference-prefill-decode': InferenceBottleneckStages,
+  'llm-cost-cache-routing': LlmCostCacheRouting,
+  'llm-eval-regression': LlmEvalRegression,
+  'go-json-pitfalls': GoJsonPitfalls,
+  'go-build-internal-flow': GoBuildInternalFlow,
+  'go-k8s-resource-tuning': GoK8sResourcesTuning,
+  'go-init-order': GoInitOrder,
   'cicd-release-flow': CicdReleaseFlow,
   'k8s-upgrade-migration': K8sUpgradeMigration,
   'hpa-lag-triage': HpaLagTriage,

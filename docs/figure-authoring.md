@@ -8,7 +8,26 @@
 部分简答题的参考答案里带**内联 SVG 图解**，用来表达流程、链路、优先级对比这类
 文字难说清的内容。
 
-**当前共 464 张，挂在 37 个分类中的 36 个上。** 只剩 **平台工程（30 题）** 还没有图。
+**当前共 472 张，挂在 37 个分类中的 36 个上。** 只剩 **平台工程（30 题）** 还没有图。
+
+> **2027-01-02 第十批：§8.6 存量欠账第 8 批（+8 张，AI 与 Go）**
+>
+> AI 与大模型 4 张：开源 vs 闭源选型（按数据边界、成本、能力、定制四问展开）、
+> 推理瓶颈（prefill 吃算力、decode 吃显存带宽，先看 TTFT 与 tokens/s 分流）、
+> 语义缓存 + 模型分级路由（月 5000 万次调用账单 15 万的账，并逐个说明 B/D/C 为何次优）、
+> 评测集与回归（真实流量分层建集、三种评分、上线流程）。
+> Go 4 张：encoding/json 四坑（int64 精度、time 格式、omitempty 吞零值、map key 不 panic）、
+> 开源组件内网编译部署六步、K8s 里 Go 服务的 request/limit 与 GOMAXPROCS/GOMEMLIMIT、init 顺序与三个错误选项。
+>
+> **与已有图的四处邻近关系，差异写在这里**：
+> - `vllm-architecture`（题 5820）讲 PagedAttention 与连续批处理两个机制；
+>   `inference-prefill-decode`（题 13024）讲两阶段瓶颈怎么判、先看哪个指标
+> - `token-cost-breakdown`（题 5834）讲 token 成本公式；
+>   `llm-cost-cache-routing`（题 13091）讲请求级降本：语义缓存 + 模型分级路由
+> - `k8s-resources-qos` 讲 requests/limits 与 QoS 等级；`go-maxprocs-container` 讲默认读宿主机核数；
+>   `go-k8s-resource-tuning`（题 16044）讲 Go 服务怎么定数值、GOMEMLIMIT 与五个常见错配
+> - `finetune-vs-rag`（题 5811）讲提示词 / RAG / 微调的分工；
+>   `open-vs-closed-model`（题 13007）讲开源与闭源在部署与数据边界上的选型
 
 > **2027-01-02 第九批：§8.6 存量欠账第 7 批（+11 张，交付链路）**
 >
