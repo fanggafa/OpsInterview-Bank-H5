@@ -230,7 +230,7 @@
 | 项 | 要求 |
 |---|---|
 | `viewBox` | **`0 0 340 H`**，宽度固定 340，高度按内容计算 |
-| **字号** | **最小 7px** 是存量图下限；**2027-01-02 起新图正文 8.5px 起**（标题 9~9.5，图内大标题 10）；存量图从 2027-01-02 起分批抬到 8.5px（试点 53 + 第 2 批 55 + 第 3 批 49 + 第 4 批 48 + 第 5 批 48 + 第 6 批 65 + 第 7 批 33 + 第 8 批 37，共 388 张，见 roadmap §8.7）。`tests/figure-overflow.test.js` 守住新图 ≥8.5px：未抬字号的存量图登记在 `scripts/figure-audit/strict-baseline.json` 的 `legacyFont` 基线里，只减不增 |
+| **字号** | **最小 7px** 是存量图下限；**2027-01-02 起新图正文 8.5px 起**（标题 9~9.5，图内大标题 10）；存量图从 2027-01-02 起分批抬到 8.5px（试点 53 + 第 2 批 55 + 第 3 批 49 + 第 4 批 48 + 第 5 批 48 + 第 6 批 65 + 第 7 批 33 + 第 8 批 37 + 第 9 批 33，共 421 张，见 roadmap §8.7）。`tests/figure-overflow.test.js` 守住新图 ≥8.5px：未抬字号的存量图登记在 `scripts/figure-audit/strict-baseline.json` 的 `legacyFont` 基线里，只减不增 |
 | 元素越界 | 所有元素 `x+w ≤ 340`，`y+h ≤ H` |
 | 文字重叠 | 两段文字纵向间隔 > 3px 且横向重叠 > 6px 视为重叠，**必须避免** |
 | 行距 | 静态 `check:figure-sfc`：相邻文字行距 ≥ 字号 × 1.05；渲染审计 `audit:figures`：**同一卡片内相邻文字行基线间距 ≥ 字号 × 1.15**（8.5px 字号下 9px 不合格、10px 合格） |
@@ -264,7 +264,7 @@ npm run audit:figures -- --json=audit.json         # 另存明细
 
 **严格判据（2027-01-02 第 8 批起）**：留白与净空按 canvas `measureText` 的
 `actualBoundingBoxAscent/Descent` 算真实墨迹框，不用含整行行高的 bbox（否则会把正常排版误报成贴边）。
-全库历史图当时有 158 张不达标，登记在 `scripts/figure-audit/strict-baseline.json` 的 `tight` 基线里，
+全库历史图当时有 158 张不达标，登记在 `scripts/figure-audit/strict-baseline.json` 的 `tight` 基线里（第 9 批清理 23 张后余 135 张），
 **只减不增**：新图或改动过的图不得新增命中，修掉一张就从基线移除一张。
 全库审计对基线内的旧图打印「另有基线内存量 N 张，不阻断」，基线外一旦出现即失败。
 
