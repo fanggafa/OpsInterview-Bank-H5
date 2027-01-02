@@ -45,8 +45,8 @@
 
       <!-- 告警分层 -->
       <text x="6" y="256" font-size="9.5" font-weight="700" fill="var(--fig-text)">告警要分层收口</text>
-      <text x="6" y="270" font-size="8" fill="var(--fig-muted)">资源告警 → 运维；应用/业务告警 → 值班；同一异常的多个指标要「抑制」去重</text>
-      <text x="6" y="282" font-size="8" fill="var(--fig-node-c)">原则：一条告警必须对应一个可执行的动作（Runbook），否则就是噪音</text>
+      <text x="6" y="270" font-size="8.5" fill="var(--fig-muted)">资源告警 → 运维；应用/业务告警 → 值班；同一异常的多个指标要「抑制」去重</text>
+      <text x="6" y="282" font-size="8.5" fill="var(--fig-node-c)">原则：一条告警必须对应一个可执行的动作（Runbook），否则就是噪音</text>
     </svg>
     <figcaption>「资源指标全绿但业务失败」是监控体系最常见的失效模式——必须有业务层指标兜底</figcaption>
   </figure>
