@@ -310,22 +310,29 @@ describe('刷题页 · 进入后的紧凑顶栏', () => {
     expect(wrapper.find('.ptop').exists()).toBe(true)
   })
 
-  it('题目顺序做成顶栏里的分段胶囊，不再单独占一行', async () => {
+  it('题目顺序做成顶栏里整体一个圆角胶囊（中间分割），不再单独占一行', async () => {
     const { wrapper } = await mountPractice()
     await pick(wrapper, '做题模式')
 
-    const seg = wrapper.find('.ptop__seg')
+    const seg = wrapper.find('.ptop__seg[aria-label="题目顺序"]')
     expect(seg.exists()).toBe(true)
     expect(seg.attributes('role')).toBe('radiogroup')
     const items = seg.findAll('.ptop__seg-item')
     expect(items.map((o) => o.text())).toEqual(['顺序', '随机'])
   })
 
-  it('练习方式仍收在右上角一个按钮', async () => {
-    const { wrapper } = await mountPractice()
-    await pick(wrapper, '做题模式')
-    expect(wrapper.find('.ptop .practice__mode-btn').exists()).toBe(true)
-  })
+  it.each(['做题模式', '背题模式'])(
+    '%s：顶栏不再有右上角模式切换按钮（也没有题型切换）',
+    async (label) => {
+      const { wrapper } = await mountPractice()
+      await pick(wrapper, label)
+      expect(wrapper.find('.ptop').exists()).toBe(true)
+      // 旧的「做题模式 / 背题模式」切换按钮已移除
+      expect(wrapper.find('.ptop .practice__mode-btn').exists()).toBe(false)
+      // 普通模式在上一页已选定题型，顶栏不再提供「选择 / 简答」切换
+      expect(wrapper.find('.ptop [aria-label="题型"]').exists()).toBe(false)
+    }
+  )
 
   it('顶栏带「返回」按钮、进度文字与进度条', async () => {
     const { wrapper } = await mountPractice()
@@ -383,38 +390,66 @@ describe('刷题页 · 进入后的紧凑顶栏', () => {
     expect(wrapper.find('.ptop').exists()).toBe(false)
   })
 
-  it('点右上角模式按钮会切到另一种练习方式', async () => {
-    const { wrapper } = await mountPractice()
-    await pick(wrapper, '做题模式')
-    expect(wrapper.text()).toContain('第 1 / 2 题')
-    expect(wrapper.find('.practice__mode-btn').text()).toContain('做题模式')
+  it('专项模式：顶栏右侧是「选择 / 简答」整体胶囊，默认选中选择', async () => {
+    const { wrapper } = await mountPractice({ special: '1', category: 'MySQL', started: '1' })
+    const type = wrapper.find('.ptop__seg[aria-label="题型"]')
+    expect(type.exists()).toBe(true)
+    expect(type.attributes('role')).toBe('radiogroup')
+    const items = type.findAll('.ptop__seg-item')
+    expect(items.map((o) => o.text())).toEqual(['选择', '简答'])
+    expect(items[0].classes()).toContain('ptop__seg-item--on')
+    expect(items[1].classes()).not.toContain('ptop__seg-item--on')
+    // 旧的「做题模式 / 背题模式」单按钮不再出现
+    expect(wrapper.find('.practice__mode-btn').exists()).toBe(false)
+  })
 
-    await wrapper.find('.practice__mode-btn').trigger('click')
+  it('专项模式：点「简答」切到简答题队列（只留简答题、studyMode=memorize）', async () => {
+    const { wrapper, router } = await mountPractice({ special: '1', category: 'MySQL', started: '1' })
+    // MySQL 选择题为单选 1 道（夹具），简答 1 道
+    expect(wrapper.findAll('.option').length).toBeGreaterThan(0)
+
+    const items = wrapper.find('.ptop__seg[aria-label="题型"]').findAll('.ptop__seg-item')
+    await items[1].trigger('click') // 简答
     await flushPromises()
     await wrapper.vm.$nextTick()
 
-    // 切到背题模式：只剩简答题，按钮文案也跟着变
-    expect(wrapper.find('.practice__mode-btn').text()).toContain('背题模式')
-    expect(wrapper.text()).toContain('第 1 / 2 题')
+    const nextSeg = wrapper.find('.ptop__seg[aria-label="题型"]')
+    const next = nextSeg.findAll('.ptop__seg-item')
+    expect(next[1].classes()).toContain('ptop__seg-item--on')
+    expect(next[0].classes()).not.toContain('ptop__seg-item--on')
+    expect(wrapper.findAll('.option')).toHaveLength(0)
+    expect(wrapper.find('.qcard-p').exists()).toBe(true)
+    expect(router.currentRoute.value.query.studyMode).toBe('memorize')
+    expect(router.currentRoute.value.query.special).toBe('1')
+    expect(router.currentRoute.value.query.category).toBe('MySQL')
+
+    // 再点回「选择」：回到选择题队列
+    await next[0].trigger('click')
+    await flushPromises()
+    await wrapper.vm.$nextTick()
+    expect(wrapper.findAll('.option').length).toBeGreaterThan(0)
+    expect(router.currentRoute.value.query.studyMode).toBe('practice')
   })
 
-  it('模式按钮足够大（用户反馈「有点小」，不再是个小标签）', () => {
+  it('切换胶囊：全圆角外框 + 中间分割，配色沿用原来的分段胶囊（白卡底 / 细边框 / 灰字 / 选中实心主色）', () => {
     const src = readFileSync(resolve(process.cwd(), 'src/views/PracticeView.vue'), 'utf8')
-    const block = src.slice(src.indexOf('.practice__mode-btn {'), src.indexOf('.practice__mode-btn:active'))
-
-    const height = block.match(/height:\s*(\d+)px/)
-    expect(height).toBeTruthy()
-    expect(Number(height[1])).toBeGreaterThanOrEqual(36)
-
-    const fontSize = block.match(/font-size:\s*([\d.]+)px/)
-    expect(fontSize).toBeTruthy()
-    expect(Number(fontSize[1])).toBeGreaterThanOrEqual(13)
-  })
-
-  it('两种模式有不同配色（一眼区分当前模式）', () => {
-    const src = readFileSync(resolve(process.cwd(), 'src/views/PracticeView.vue'), 'utf8')
-    expect(src).toMatch(/\.practice__mode-btn--practice/)
-    expect(src).toMatch(/\.practice__mode-btn--memorize/)
+    // 旧的独立模式按钮已删除
+    expect(src).not.toMatch(/\.practice__mode-btn\s*\{/)
+    const block = src.slice(src.indexOf('.ptop__seg {'), src.indexOf('.ptop__seg-item {'))
+    expect(block).toBeTruthy()
+    expect(block).toMatch(/height:\s*30px/)
+    expect(block).toMatch(/border-radius:\s*999px/)
+    // 外框配色还原：卡片底 + 细边框（不做模式主题色）
+    expect(block).toMatch(/background:\s*var\(--c-card\)/)
+    expect(block).toMatch(/border:\s*1px solid var\(--c-border\)/)
+    const itemBlock = src.slice(src.indexOf('.ptop__seg-item {'), src.indexOf('.ptop__seg-item:active'))
+    expect(itemBlock).toMatch(/border-radius:\s*999px/)
+    expect(itemBlock).toMatch(/font-size:\s*12px/)
+    expect(itemBlock).toMatch(/color:\s*var\(--c-text-3\)/)
+    // 选中段：实心主色 + 白字
+    expect(src).toMatch(/\.ptop__seg-item--on\s*\{[^}]*color:\s*#fff[^}]*background:\s*var\(--c-primary\)/)
+    // 模式主题色类已移除，颜色不随做题 / 背题切换
+    expect(src).not.toMatch(/\.ptop__seg--memorize/)
   })
 
   it('收藏按钮做题模式和背题模式都有（2026-12 起不再只限简答题）', async () => {
@@ -453,7 +488,7 @@ describe('刷题页 · 进入后的紧凑顶栏', () => {
     await pick(wrapper, '做题模式')
 
     // 默认已是 random，所以先切到「顺序」再切回「随机」，两次都要写进 query
-    const items = wrapper.findAll('.ptop__seg-item')
+    const items = wrapper.findAll('.ptop__seg[aria-label="题目顺序"] .ptop__seg-item')
     await items[0].trigger('click') // 顺序
     await flushPromises()
     expect(router.currentRoute.value.query.mode).toBe('sequential')

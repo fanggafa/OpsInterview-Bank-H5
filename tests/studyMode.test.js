@@ -227,8 +227,12 @@ describe('刷题页练习方式（源码级约束）', () => {
     expect(markup).toMatch(/STUDY_MODE_LABEL\.memorize/)
   })
 
-  it('刷题中练习方式收进右上角一个切换按钮（不再占一行）', () => {
-    expect(markup).toMatch(/practice__mode-btn/)
+  it('普通刷题顶栏不再放模式切换按钮；专项模式才有「选择 / 简答」切换', () => {
+    // 旧的独立模式按钮已移除（普通做题 / 背题在上一页选定题型）
+    expect(markup).not.toMatch(/practice__mode-btn/)
+    // 专项模式顶栏的分段切换保留，走同一个 studyMode
+    expect(markup).toMatch(/aria-label="题型"/)
+    expect(markup).toMatch(/TYPE_MODE_OPTIONS/)
     // 题卡页不再有整行的练习方式 radiogroup
     expect(markup).not.toMatch(/aria-label="练习方式"/)
   })
