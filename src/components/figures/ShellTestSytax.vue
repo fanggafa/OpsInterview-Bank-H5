@@ -14,29 +14,29 @@
 
       <rect x="6" y="20" width="328" height="42" rx="5" fill="var(--fig-node-a)" opacity=".1" />
       <text x="14" y="33" font-size="8.5" font-weight="700" fill="var(--fig-node-a)">[ ... ]（POSIX test）</text>
-      <text x="14" y="46" font-size="7.5" fill="var(--fig-text)">最兼容（sh/dash 都支持）；变量必须加引号否则报错</text>
-      <text x="14" y="58" font-size="7.5" fill="var(--fig-node-c)">不支持 &amp;&amp; / || 在里面，要用 -a / -o</text>
+      <text x="14" y="46" font-size="8.5" fill="var(--fig-text)">最兼容（sh/dash 都支持）；变量必须加引号否则报错</text>
+      <text x="14" y="58" font-size="8.5" fill="var(--fig-node-c)">不支持 &amp;&amp; / || 在里面，要用 -a / -o</text>
 
       <rect x="6" y="66" width="328" height="42" rx="5" fill="var(--fig-node-b)" opacity=".12" />
       <text x="14" y="79" font-size="8.5" font-weight="700" fill="var(--fig-node-b)">[[ ... ]]（bash/ksh 增强）</text>
-      <text x="14" y="92" font-size="7.5" fill="var(--fig-text)">支持 &amp;&amp; || 、模式匹配、正则 =~，变量不加引号也安全</text>
-      <text x="14" y="104" font-size="7.5" fill="var(--fig-node-c)">注意：脚本若写 #!/bin/sh 可能不支持</text>
+      <text x="14" y="92" font-size="8.5" fill="var(--fig-text)">支持 &amp;&amp; || 、模式匹配、正则 =~，变量不加引号也安全</text>
+      <text x="14" y="104" font-size="8.5" fill="var(--fig-node-c)">注意：脚本若写 #!/bin/sh 可能不支持</text>
 
       <rect x="6" y="112" width="328" height="42" rx="5" fill="var(--fig-node-c)" opacity=".1" />
       <text x="14" y="125" font-size="8.5" font-weight="700" fill="var(--fig-node-c)">(( ... ))（算术求值）</text>
-      <text x="14" y="138" font-size="7.5" fill="var(--fig-text)">纯数学运算：(( i &lt; 10 )) 可直接用于 if</text>
-      <text x="14" y="150" font-size="7.5" fill="var(--fig-node-c)">支持 ++/+=/- 等运算符，性能也比 expr 好</text>
+      <text x="14" y="138" font-size="8.5" fill="var(--fig-text)">纯数学运算：(( i &lt; 10 )) 可直接用于 if</text>
+      <text x="14" y="150" font-size="8.5" fill="var(--fig-node-c)">支持 ++/+=/- 等运算符，性能也比 expr 好</text>
 
       <!-- 选择 -->
       <rect x="6" y="162" width="328" height="44" rx="5" fill="var(--fig-node-d)" opacity=".1" />
       <text x="14" y="175" font-size="8.5" font-weight="700" fill="var(--fig-node-d)">怎么选</text>
-      <text x="14" y="188" font-size="7.5" fill="var(--fig-text)">要可移植（sh/dash）→ 用 [ ] 并严格加引号</text>
-      <text x="14" y="200" font-size="7.5" fill="var(--fig-text)">确定是 bash 且要复杂条件 → 用 [[ ]]；数字比较 → 用 (( ))</text>
+      <text x="14" y="188" font-size="8.5" fill="var(--fig-text)">要可移植（sh/dash）→ 用 [ ] 并严格加引号</text>
+      <text x="14" y="200" font-size="8.5" fill="var(--fig-text)">确定是 bash 且要复杂条件 → 用 [[ ]]；数字比较 → 用 (( ))</text>
 
       <rect x="6" y="212" width="328" height="24" rx="4" fill="#e5484d" opacity=".1" />
-      <text x="14" y="228" font-size="7.5" fill="var(--fig-text)">经典坑：`[ $var = x ]` 在 var 为空时报 unary operator expected</text>
+      <text x="14" y="228" font-size="8.5" fill="var(--fig-text)">经典坑：`[ $var = x ]` 在 var 为空时报 unary operator expected</text>
 
-      <text x="6" y="246" font-size="7.5" fill="var(--fig-muted)">提示：shellcheck 会直接提示这三种用法的常见错误，强烈建议接入 CI</text>
+      <text x="6" y="246" font-size="8.5" fill="var(--fig-muted)">提示：shellcheck 会直接提示这三种用法的常见错误，强烈建议接入 CI</text>
     </svg>
     <figcaption>[ ] 最兼容但需加引号、[[ ]] 支持逻辑与正则但不一定可移植、(( )) 专用于算术</figcaption>
   </figure>
