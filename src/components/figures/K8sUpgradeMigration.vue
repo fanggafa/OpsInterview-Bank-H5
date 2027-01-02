@@ -42,30 +42,30 @@
 
       <rect x="6" y="198" width="100" height="34" rx="4" fill="var(--fig-node-c)" opacity=".1" />
       <text x="12" y="212" font-size="8.5" font-weight="700" fill="var(--fig-node-c)">① 建新集群</text>
-      <text x="12" y="225" font-size="8" fill="var(--fig-text)">目标版本 + 运行时</text>
+      <text x="12" y="225" font-size="8.5" fill="var(--fig-text)">目标版本 + 运行时</text>
 
       <rect x="120" y="198" width="100" height="34" rx="4" fill="var(--fig-node-c)" opacity=".1" />
       <text x="126" y="212" font-size="8.5" font-weight="700" fill="var(--fig-node-c)">② 验基础能力</text>
-      <text x="126" y="225" font-size="8" fill="var(--fig-text)">网络/存储/监控/权限</text>
+      <text x="126" y="225" font-size="8.5" fill="var(--fig-text)">网络/存储/监控/权限</text>
 
       <rect x="234" y="198" width="100" height="34" rx="4" fill="var(--fig-node-c)" opacity=".1" />
       <text x="240" y="212" font-size="8.5" font-weight="700" fill="var(--fig-node-c)">③ 搬无状态</text>
-      <text x="240" y="225" font-size="8" fill="var(--fig-text)">先验证没问题</text>
+      <text x="240" y="225" font-size="8.5" fill="var(--fig-text)">先验证没问题</text>
 
       <path d="M106 215 H120" stroke="var(--fig-muted)" stroke-width="1.2" fill="none" marker-end="url(#arr-10160)" />
       <path d="M220 215 H234" stroke="var(--fig-muted)" stroke-width="1.2" fill="none" marker-end="url(#arr-10160)" />
 
       <rect x="6" y="240" width="100" height="34" rx="4" fill="var(--fig-node-c)" opacity=".1" />
       <text x="12" y="254" font-size="8.5" font-weight="700" fill="var(--fig-node-c)">④ 搬有状态</text>
-      <text x="12" y="267" font-size="8" fill="var(--fig-text)">最关键，见下方存储</text>
+      <text x="12" y="267" font-size="8.5" fill="var(--fig-text)">最关键，见下方存储</text>
 
       <rect x="120" y="240" width="100" height="34" rx="4" fill="var(--fig-node-c)" opacity=".1" />
       <text x="126" y="254" font-size="8.5" font-weight="700" fill="var(--fig-node-c)">⑤ 灰度切流量</text>
-      <text x="126" y="267" font-size="8" fill="var(--fig-text)">按比例 / 按租户</text>
+      <text x="126" y="267" font-size="8.5" fill="var(--fig-text)">按比例 / 按租户</text>
 
       <rect x="234" y="240" width="100" height="34" rx="4" fill="var(--fig-node-c)" opacity=".1" />
       <text x="240" y="254" font-size="8.5" font-weight="700" fill="var(--fig-node-c)">⑥ 下线旧集群</text>
-      <text x="240" y="267" font-size="8" fill="var(--fig-text)">观察稳定之后</text>
+      <text x="240" y="267" font-size="8.5" fill="var(--fig-text)">观察稳定之后</text>
 
       <path d="M106 257 H120" stroke="var(--fig-muted)" stroke-width="1.2" fill="none" marker-end="url(#arr-10160)" />
       <path d="M220 257 H234" stroke="var(--fig-muted)" stroke-width="1.2" fill="none" marker-end="url(#arr-10160)" />
