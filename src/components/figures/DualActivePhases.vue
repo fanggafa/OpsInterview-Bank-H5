@@ -26,21 +26,21 @@
       <text x="182" y="55" font-size="8.5" fill="#e5484d">需改造单主库 ✗</text>
 
       <!-- 阶段1 -->
-      <rect x="6" y="62" width="328" height="54" rx="6" fill="var(--fig-node-b)" opacity=".08" />
+      <rect x="6" y="62" width="328" height="56" rx="6" fill="var(--fig-node-b)" opacity=".08" />
       <text x="14" y="76" font-size="9" font-weight="700" fill="var(--fig-node-b)">阶段 1：应用双活 + 读分流（最容易、收益最大）</text>
       <text x="14" y="89" font-size="8.5" fill="var(--fig-text)">机房 A：应用集群 + 主库　　机房 B：应用集群 + 从库（只读）</text>
       <text x="14" y="101" font-size="8.5" fill="var(--fig-text)">读请求走本机房从库，写请求回 A 机房主库</text>
       <text x="14" y="113" font-size="8.5" fill="var(--fig-node-c)">要点：读写分离 + 延迟容忍度评估（延迟大时读回主）</text>
 
       <!-- 阶段2 -->
-      <rect x="6" y="122" width="328" height="54" rx="6" fill="var(--fig-node-c)" opacity=".08" />
+      <rect x="6" y="122" width="328" height="56" rx="6" fill="var(--fig-node-c)" opacity=".08" />
       <text x="14" y="136" font-size="9" font-weight="700" fill="var(--fig-node-c)">阶段 2：写切换预案（把「A 挂了怎么办」变成可执行）</text>
       <text x="14" y="149" font-size="8.5" fill="var(--fig-text)">主库故障 → 提升 B 机房从库为主，应用写切到 B</text>
       <text x="14" y="161" font-size="8.5" fill="var(--fig-text)">要点：切换前校验复制位置（防丢数据）+ 防脑裂</text>
       <text x="14" y="173" font-size="8.5" fill="var(--fig-node-c)">演练：每季度真切换一次，记录 RTO 与数据差</text>
 
       <!-- 阶段3 -->
-      <rect x="6" y="182" width="328" height="54" rx="6" fill="var(--fig-node-d)" opacity=".08" />
+      <rect x="6" y="182" width="328" height="56" rx="6" fill="var(--fig-node-d)" opacity=".08" />
       <text x="14" y="196" font-size="9" font-weight="700" fill="var(--fig-node-d)">阶段 3：数据双活（改造单主库）</text>
       <text x="14" y="209" font-size="8.5" fill="var(--fig-text)">方案：主主同步（有冲突）/ 单元化分片（按用户切）/ 分布式库</text>
       <text x="14" y="221" font-size="8.5" fill="var(--fig-text)">代价：一致性模型变了，业务要改造「写冲突」处理</text>

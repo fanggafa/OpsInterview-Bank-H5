@@ -43,7 +43,7 @@
 
       <text x="6" y="280" font-size="8.5" font-weight="700" fill="#e5484d">常见坑</text>
       <rect x="6" y="286" width="328" height="64" rx="5" fill="#e5484d" opacity=".08" />
-      <text x="14" y="300" font-size="8.5" fill="var(--fig-text)">CGO → 容器启动失败 → CGO_ENABLED=0；没固定版本 → 不同人编出不同二进制</text>
+<text x="14" y="300" font-size="8.5" fill="var(--fig-text)">CGO → 启动失败 → CGO_ENABLED=0；没固定版本 → 不同人编出不同二进制</text>
       <text x="14" y="313" font-size="8.5" fill="var(--fig-text)">依赖公网 → vendor / 内网 proxy；缺 CA 证书 → x509；</text>
       <text x="14" y="326" font-size="8.5" fill="var(--fig-text)">时区差 8h → 拷 zoneinfo / 设 TZ</text>
       <text x="14" y="339" font-size="8.5" fill="var(--fig-text)">以 root 运行 → 安全扫描不过 → 用 distroless:nonroot</text>

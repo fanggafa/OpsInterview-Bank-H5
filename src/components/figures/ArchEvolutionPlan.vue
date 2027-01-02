@@ -35,7 +35,7 @@
       <text x="14" y="198" font-size="8.5" fill="var(--fig-text)">③ 不追新：选团队能维护的技术，而不是最新最热</text>
 
       <rect x="6" y="214" width="328" height="16" rx="3" fill="var(--fig-node-a)" opacity=".1" />
-      <text x="14" y="227" font-size="8.5" fill="var(--fig-text)">反面案例：一上来写「全部微服务 + 双活」，但没人力维护 → 半途而废</text>
+      <text x="14" y="225" font-size="8.5" fill="var(--fig-text)">反面案例：一上来写「全部微服务 + 双活」，但没人力维护 → 半途而废</text>
 
       <text x="6" y="230" font-size="8.5" fill="var(--fig-muted)"> </text>
     </svg>

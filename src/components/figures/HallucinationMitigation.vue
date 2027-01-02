@@ -16,7 +16,7 @@
       <text x="14" y="35" font-size="8.5" font-weight="700" fill="#e5484d">成因：它优化的是「像不像人话」，不是「对不对」</text>
       <text x="14" y="47" font-size="8.5" fill="var(--fig-text)">训练目标是最大化下一个 token 概率，编一个也流畅</text>
       <text x="14" y="59" font-size="8.5" fill="var(--fig-text)">知识有截止日期；训练里没人要求它「不确定就说不知道」</text>
-      <text x="14" y="71" font-size="8.5" fill="var(--fig-text)">分布外或细节问题，只能靠猜细节来补全句式</text>
+<text x="14" y="70" font-size="8.5" fill="var(--fig-text)">分布外或细节问题，只能靠猜细节来补全句式</text>
 
       <rect x="6" y="82" width="328" height="18" rx="4" fill="var(--fig-node-a)" opacity=".16" />
       <text x="14" y="94" font-size="8.5" font-weight="700" fill="var(--fig-node-a)">缓解手段（按有效性从高到低）</text>

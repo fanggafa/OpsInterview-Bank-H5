@@ -32,7 +32,7 @@
       <text x="14" y="244" font-size="8.5" fill="var(--fig-text)">Q1 渐进自动化：白名单严格→建议模式→确认执行；五道防线，自愈成功率超85%</text>
       <text x="14" y="257" font-size="8.5" fill="var(--fig-text)">Q2 LLM 助手（只读）：自然语言查日志指标、告警转业务语言、提取行动项</text>
       <text x="14" y="270" font-size="8.5" fill="var(--fig-text)">Q3 容量与成本：容量模型、K8s 装箱率、资源利用率 +20%、观测成本降 30%</text>
-      <text x="14" y="283" font-size="8.5" fill="var(--fig-text)">Q4 体系化：SLO 与错误预算、演练常态化、AIOps 自身监控与 SLO（达标超 95%）</text>
+      <text x="14" y="283" font-size="8.5" fill="var(--fig-text)">Q4 体系化：SLO 与错误预算、演练常态化、AIOps 自身监控与 SLO（达标超95%）</text>
       <text x="14" y="296" font-size="8.5" fill="var(--fig-node-c)">衡量：夜间叫醒少于 0.5 次/周 · 自愈覆盖 30%（低风险）· 定位小于 3min</text>
 
       <text x="6" y="326" font-size="8.5" font-weight="700" fill="#e5484d">贯穿三年的原则与三个最容易失败的时点</text>

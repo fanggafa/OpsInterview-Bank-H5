@@ -1392,6 +1392,49 @@ LVS/HAProxy 3 + Tomcat/JVM 2 + MySQL 2。全部只调 y/卡片高度/卡片宽�
 
 存量基线更新：`tight` 54 → **24 张**（本批 30 张全部移出）；`legacyFont` 仍为 0。
 
+#### 2027-01-02 插图排版收尾 · 第 4 批 24 张（`tight` 基线清零，全部收尾）
+
+最后一批取剩余全部 **24 张**：AI与大模型 8 + 综合场景题 11 + 数据库综合 1 + PostgreSQL 1 +
+AIOps 与智能运维 1 + Go 语言 2。全部只调 y / 卡片与画布高度与个别措辞，字号维持 8.5px。
+
+| 项 | 数值 |
+|---|---:|
+| 本批图数 | 24（`tightCard` 17 + `graze` 10 + `tightLine` 1，去重后 24 张全命中） |
+| 静态守卫 `check:figures` 改前 | 0 处溢出 |
+| 严格判据命中 | 卡片留白 17 / 图形净空 10 / 卡内行距 1（ConfigDriftDecision） |
+| 手工收尾 | 24 张 |
+| 改后渲染审计（6 个分类共 120 张 · 2347 段文字） | 八类问题全 0；6 个分类已无基线内存量 |
+
+逐张改动：
+
+- `AiSlowTriage`：三张耗时卡 40 → 42 高（「回源与网关排队」「最容易漏掉」底留白 1 → 3）。
+- `AiopsThreeYearRoadmap`：第三年 Q4 行「（达标超 95%）」→「（达标超95%）」（右留白 0.5 → 2.2）。
+- `ArchEvolutionPlan`：反面案例行 227 → 225。
+- `ConfigDriftDecision`：三种决策卡片 46 → 48 高，卡内后三行 217/227/236 → 216/226/236（行距 9 → 10，底留白 1 → 3）。
+- `ContextWindowLimits`：预算条 40 → 56 高，四块色条 12 → 16 高、文字 y 49.5、说明行 58 → 64；四张限制卡整体下移 8（68/118 → 76/126）；常见误区卡 170 → 178；一句话条 220 → 228 且高 28 → 30、末行 245 → 253；脚注 258 → 270；viewBox 268 → 280。
+- `DbStackConvergence`：C 卡 40 → 42 高（末行底留白 1 → 3）。
+- `DualActivePhases`：三张阶段卡 54 → 56 高（底留白 1 → 3）。
+- `FixedTimeSlowness`：末行脚注 258 → 262，viewBox 266 → 270（不再贴上修复卡）。
+- `GatewayLargeUpload`：A / B / D 三行 302/315/328 → 300/312/324。
+- `GoBuildInternalFlow`：常见坑首行「CGO → 容器启动失败」→「CGO → 启动失败」（右留白 1.0 → 6.0）。
+- `GoInitOrder`：左右两卡各四行 296/310/323/336 → 294/307/319/331。
+- `HallucinationMitigation`：成因卡末行 71 → 70。
+- `HourlySpikeTriage`：Step 1 / Step 2 两卡内三行各上移 1（33/44/54 → 32/43/53、73/84/94 → 72/83/93）。
+- `IntermittentIssueStrategy`：Step 2 卡末行 145 → 144。
+- `LlmVsMl`：LLM 卡末行 125 → 124。
+- `MemoryGrowthDecision`：末行脚注 272 → 276（不再贴上「关键区分」卡）。
+- `MicroserviceObservability`：断点卡末行 243 → 242；末行脚注 282 → 286，viewBox 288 → 292。
+- `MidnightCpuSurge`：末行脚注 276 → 278，viewBox 280 → 284。
+- `MultiRegionLayers`：末行脚注 276 → 278，viewBox 280 → 284。
+- `PgVacuumMvcc`：回卷卡两行 234/245 → 233/244。
+- `PromptPrinciples`：末行脚注 258 → 262（不再贴上四条硬原则卡）。
+- `SftVsRlhf`：整体行距加 2px：两个 ↓ 60/104 → 63/109；SFT 卡 64 → 66、RLHF 卡 108 → 112；差别条 150 → 154；左右两卡 170 → 174 且卡内四行 +4（182/194/205/216 → 186/198/209/220）；顺序条 234 → 238；末行 267 → 271；viewBox 273 → 278。
+- `TokenBilling`：末行脚注 252 → 254。
+- `VectorEmbedding`：余弦卡三行 147/159/169 → 146/157/167；末行脚注 260 → 264。
+
+存量基线更新：`tight` 24 → **0 张**、`legacyFont` 仍为 **0 张**。
+**插图字号抬升（11 批 472 张）+ 排版收尾（4 批 111 张）全部完成，全库 489 张零基线存量。**
+
 ---
 
 ## 九、这份文档怎么用

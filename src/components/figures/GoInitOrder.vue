@@ -31,15 +31,15 @@
 
       <text x="6" y="276" font-size="8.5" font-weight="700" fill="var(--fig-node-b)">该放什么、不该放什么</text>
       <rect x="6" y="282" width="160" height="56" rx="4" fill="var(--fig-node-a)" opacity=".12" />
-      <text x="14" y="296" font-size="8.5" font-weight="700" fill="var(--fig-node-a)">适合放 init</text>
-      <text x="14" y="310" font-size="8.5" fill="var(--fig-text)">注册驱动：import _ "..."</text>
-      <text x="14" y="323" font-size="8.5" fill="var(--fig-text)">注册 Prometheus 指标</text>
-      <text x="14" y="336" font-size="8.5" fill="var(--fig-text)">构建简单的常量表</text>
+<text x="14" y="294" font-size="8.5" font-weight="700" fill="var(--fig-node-a)">适合放 init</text>
+<text x="14" y="307" font-size="8.5" fill="var(--fig-text)">注册驱动：import _ "..."</text>
+<text x="14" y="319" font-size="8.5" fill="var(--fig-text)">注册 Prometheus 指标</text>
+<text x="14" y="331" font-size="8.5" fill="var(--fig-text)">构建简单的常量表</text>
       <rect x="174" y="282" width="160" height="56" rx="4" fill="#e5484d" opacity=".08" />
-      <text x="182" y="296" font-size="8.5" font-weight="700" fill="#e5484d">不该放 init</text>
-      <text x="182" y="310" font-size="8.5" fill="var(--fig-text)">网络请求、数据库连接、读配置</text>
-      <text x="182" y="323" font-size="8.5" fill="var(--fig-text)">启动 goroutine、任何耗时操作</text>
-      <text x="182" y="336" font-size="8.5" fill="var(--fig-text)">可能失败的操作（该显式返回 error）</text>
+<text x="182" y="294" font-size="8.5" font-weight="700" fill="#e5484d">不该放 init</text>
+<text x="182" y="307" font-size="8.5" fill="var(--fig-text)">网络请求、数据库连接、读配置</text>
+<text x="182" y="319" font-size="8.5" fill="var(--fig-text)">启动 goroutine、任何耗时操作</text>
+<text x="182" y="331" font-size="8.5" fill="var(--fig-text)">可能失败的操作（该显式返回 error）</text>
 
       <text x="6" y="358" font-size="8.5" fill="var(--fig-muted)">陷阱：隐式依赖难测试 · 慢 init 拖慢启动 · 间接依赖检测不到会拿到零值</text>
       <text x="6" y="372" font-size="8.5" fill="var(--fig-muted)">启动即 panic：看栈顶是不是 init（配置缺失、环境变量未设、文件不存在）</text>

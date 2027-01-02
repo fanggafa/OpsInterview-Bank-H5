@@ -33,8 +33,8 @@
       <text x="6" y="214" font-size="8.5" font-weight="700" fill="#e5484d">最危险的后果：事务 ID 回卷</text>
 
       <rect x="6" y="220" width="328" height="28" rx="5" fill="#e5484d" opacity=".1" />
-      <text x="14" y="234" font-size="8.5" fill="var(--fig-text)">长期不 VACUUM → 库会直接拒绝写入</text>
-      <text x="14" y="245" font-size="8.5" fill="#e5484d">database is not accepting commands to avoid wraparound</text>
+<text x="14" y="233" font-size="8.5" fill="var(--fig-text)">长期不 VACUUM → 库会直接拒绝写入</text>
+<text x="14" y="244" font-size="8.5" fill="#e5484d">database is not accepting commands to avoid wraparound</text>
     </svg>
     <figcaption>UPDATE 追加新版本、旧版本留在页里；VACUUM 负责回收空间、更新统计与防回卷</figcaption>
   </figure>

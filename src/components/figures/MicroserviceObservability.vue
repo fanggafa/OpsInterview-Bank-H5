@@ -11,7 +11,7 @@
 
 <template>
   <figure class="fig">
-    <svg viewBox="0 0 340 288" role="img" aria-label="微服务排查能力建设：全链路追踪、统一日志带 trace_id、依赖拓扑与指标，以及 trace_id 容易断的四个位置">
+    <svg viewBox="0 0 340 292" role="img" aria-label="微服务排查能力建设：全链路追踪、统一日志带 trace_id、依赖拓扑与指标，以及 trace_id 容易断的四个位置">
       <text x="6" y="12" font-size="9.5" fill="var(--fig-muted)">一次请求跨多服务 → 「登机器看日志」失效，必须重建可观测性</text>
 
       <!-- 1 追踪 -->
@@ -38,12 +38,12 @@
       <text x="14" y="207" font-size="8.5" font-weight="700" fill="#e5484d">trace_id 最容易断的四个位置（重点排查）</text>
       <text x="14" y="219" font-size="8.5" fill="var(--fig-text)">① 线程池：提交任务时上下文没传（MDC/ThreadLocal 丢失）</text>
       <text x="14" y="231" font-size="8.5" fill="var(--fig-text)">② 异步/定时任务：新线程从零开始，没有父上下文</text>
-      <text x="14" y="243" font-size="8.5" fill="var(--fig-text)">③ MQ：生产者写进消息头，消费者读出来继续传　④ 网关/代理：header 被丢弃</text>
+<text x="14" y="242" font-size="8.5" fill="var(--fig-text)">③ MQ：生产者写进消息头，消费者读出来继续传　④ 网关/代理：header 被丢弃</text>
 
       <rect x="6" y="254" width="328" height="22" rx="4" fill="var(--fig-node-d)" opacity=".12" />
       <text x="14" y="268" font-size="8.5" fill="var(--fig-node-d)">验收：随便挑一次线上请求，能一路串起所有服务与日志，才算真的建成</text>
 
-      <text x="6" y="282" font-size="8.5" fill="var(--fig-muted)">面试要点：主动说「线程池/MQ 会断链路」，这是踩过坑的人才会提到的细节</text>
+<text x="6" y="286" font-size="8.5" fill="var(--fig-muted)">面试要点：主动说「线程池/MQ 会断链路」，这是踩过坑的人才会提到的细节</text>
     </svg>
     <figcaption>微服务排查靠「追踪 + 统一日志 + 拓扑」三件套，重点守住 trace_id 不断</figcaption>
   </figure>

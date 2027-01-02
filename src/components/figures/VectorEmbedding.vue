@@ -43,9 +43,9 @@
 
       <!-- 余弦 -->
       <rect x="6" y="134" width="328" height="38" rx="4" fill="var(--fig-node-d)" opacity=".1" />
-      <text x="14" y="147" font-size="8.5" font-weight="700" fill="var(--fig-node-d)">余弦相似度</text>
-      <text x="14" y="159" font-size="8.5" fill="var(--fig-text)">越接近 1 越相似，接近 0 即无关；只比方向，不比长短</text>
-      <text x="14" y="169" font-size="8.5" fill="var(--fig-muted)">文本长度不同不影响打分，这正是它适合检索的原因</text>
+<text x="14" y="146" font-size="8.5" font-weight="700" fill="var(--fig-node-d)">余弦相似度</text>
+<text x="14" y="157" font-size="8.5" fill="var(--fig-text)">越接近 1 越相似，接近 0 即无关；只比方向，不比长短</text>
+<text x="14" y="167" font-size="8.5" fill="var(--fig-muted)">文本长度不同不影响打分，这正是它适合检索的原因</text>
 
       <!-- 必须同模型 -->
       <rect x="6" y="180" width="328" height="48" rx="5" fill="#e5484d" opacity=".1" />
@@ -56,7 +56,7 @@
       <rect x="6" y="236" width="328" height="18" rx="4" fill="var(--fig-node-a)" opacity=".12" />
       <text x="14" y="248" font-size="8.5" fill="var(--fig-text)">维度、归一化方式、切片规则，也要与建库时保持一致</text>
 
-      <text x="6" y="260" font-size="8.5" fill="var(--fig-muted)">换模型忘了重建：召回明显变差，且极难排查</text>
+<text x="6" y="264" font-size="8.5" fill="var(--fig-muted)">换模型忘了重建：召回明显变差，且极难排查</text>
     </svg>
     <figcaption>Embedding 把语义映射成向量，近义者距离近；余弦只看方向算相似度；查询与库必须同一模型，换模型必须重建索引</figcaption>
   </figure>
