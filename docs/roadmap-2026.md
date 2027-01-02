@@ -738,7 +738,7 @@
 > 跑完拿 P0 + P1 清单对照本节分批表，数字应能对上；
 > 对不上先查是不是有题新增/改写了答案（箭头数会变）。
 
-### 8.7 图解字号：图注为什么看起来像标题（2027-01-02 · 已修一半）
+### 8.7 图解字号：图注为什么看起来像标题（2027-01-02 · 已全部完成）
 
 用户连续几轮反馈「图注的字特别大」。查下来**不是图注太大，是图内正文太小** ——
 这个方向一开始就猜错了，直到把渲染尺寸量出来才看清。
@@ -1212,6 +1212,43 @@ Nginx 5 + LVS/HAProxy 2 + CI/CD 2 + Git/GitLab 3 + 日志与ELK 2 + 自动化与
 
 存量基线更新：`tight` 135 → **116 张**（本批清掉 19 张），`legacyFont` 51 → **28 张**（本批 23 张全部移出）。
 剩余 28 张全部集中在「综合场景题」，均含 7px。
+
+#### 2027-01-02 存量图字号抬升 · 第 11 批 28 张（综合场景题收尾，全部完成）
+
+范围：综合场景题 **28 张**，全部含 7px。机械替换 `7 / 7.5 / 8 → 8.5px` **660 处**
+（7px 430 / 7.5px 178 / 8px 52）。这是最后一批，**472 张存量图全部抬到 8.5px**。
+
+| 项 | 数值 |
+|---|---:|
+| 本批图数 | 28 |
+| 机械替换 | 660 处（7px 430 / 7.5px 178 / 8px 52） |
+| 静态守卫 `check:figures` 报溢出 | 7 张 / 8 处（DeployIncidentTriage×2、GatewayLatencyTradeoff、IncidentResponseTimeline、LogTraceSystem、ObservabilityGovernance、SlowServiceLayers、SreAdoptionLadder） |
+| 渲染审计补出压框 / 半压 / 重叠 | 6 张（DeployIncidentTriage、IncidentResponseTimeline、LogTraceSystem、ObservabilityGovernance、SlowServiceLayers、SreAdoptionLadder；其中 IncidentResponseTimeline、ObservabilityGovernance 有文字重叠） |
+| 严格判据命中 | 卡片留白 12 / 卡内行距 2 / 图形净空 2（含旧判据文件） |
+| 手工收尾 | **15 张**（7 张旧判据 / 静态溢出 + 8 张仅严格判据） |
+| 改后渲染审计（综合场景题共 63 张 · 1372 段文字） | 旧五类全 0；严格三项本批 0 命中；本批最低字号 8.5px |
+
+手工收尾的 15 张（只改字号、留白、换行与必要措辞压缩，技术点与语义保留）：
+
+- `CrossTimezoneIncident`：交接两卡高 66 → 68（「→ 容易重复操作」「下一步计划 + 谁已知情」底留白 1 → 3）。
+- `DbChangeSafety`：三种最常见事故卡高 38 → 42（末行不再贴底）。
+- `DbFailover`：末行配套说明 302 → 304（不再贴上「旧主恢复」卡）。
+- `DeployIncidentTriage`：大量 502 卡高 46 → 58，查因拆两行（50「新实例是否就绪就接流量／readinessProbe 是否配」、61「端口协议是否改／后端是否在重启」），处置行 72；后续三卡整体下移 12（84/136/188），viewBox 234 → 246；5xx 行「日志里的异常类型」→「日志异常类型」。
+- `DistributedLock`：三个必备特性卡高 26 → 28（「互斥 · 防死锁 · 防误删」底留白 1 → 3）。
+- `EventualConsistency`：TCC 的 Try 小卡宽 86 → 90、箭头起点 102 → 104（右侧留白 0.3 → 2.3）。
+- `GatewayLatencyTradeoff`：末行「多实例跨 AZ · 无状态可重启 · …」去掉间隔号两侧空格（静态溢出 2px 消除）。
+- `IncidentResponseTimeline`：「② 看影响面：多少用户、哪个功能、是否影响钱」→「② 看影响面：用户数/功能/是否影响钱」（不再与右侧同步节奏卡重叠）；「① 回滚最近变更（最快，先看有无发布）」→「① 回滚最近变更（先看有无发布）」；「时间线还原 + 改进项（有 owner 和日期）」→「时间线还原 + 改进项（owner/日期）」。
+- `LogTraceSystem`：右侧标签「只聚焦一次请求」→「聚焦单次请求」；四个写入链路卡片第三行 61 → 60（底留白 1 → 2）。
+- `LowImpactBugDecision`：立刻修 / 排期修 / 尽快修 / 先做可绕过四卡高 40/40/40/38 → 42（底留白 0~1 → 2~3）；「1% 是用户数还是订单数？」→「1% 是用户数还是订单？」。
+- `MultiactiveMultiRegion`：① 卡末行 83 → 82；② 卡「多数所谓的「双活」实际就是这个形态」→「多数「双活」实际就是这种形态」（行距 9 → 10、不再贴上卡边），末行 139 → 138；③ 卡末行 195 → 194。
+- `ObservabilityGovernance`：阶段零「三笔账」拆两行（46 成本账 + 使用账 / 56 质量账）；阶段一「日志生产默认」→「日志默认」；阶段一/三右侧量化目标列 x 220 → 230（不再与左侧文字相撞）；「✓ 新问题：…每步转化率和耗时？」→「…的转化率与耗时？」；「三支柱联动（指标→链路→日志一键跳转）」→「（指标→链路→日志）」。
+- `RegistryDownFallback`：预防卡高 42 → 46（末行「定期演练」底留白 0 → 4）。
+- `SlowServiceLayers`：四层卡片高 42 → 44；资源层行「top 看 us/sy/wa/st 分摊；iostat -x 看 await 与 %util；vmstat 看 si/so（是否 swap）」→「top 看 us/sy/wa/st；iostat -x 看 await/%util；vmstat 看 si/so（swap）」。
+- `SreAdoptionLadder`：阶段一「标志：夜间被叫醒 < 1 次/周」→「标志：夜间叫醒 <1次/周」；阶段三「标志：运维工作占比下降，」→「标志：运维工作占比下降」；顶部误区「告警还很吵」→「告警很吵」。
+
+存量基线更新：`tight` 116 → **111 张**（本批清掉 DbChangeSafety、DistributedLock、LowImpactBugDecision、SlowServiceLayers、RegistryDownFallback 共 5 张），
+`legacyFont` 28 → **0 张**。**全库 489 张图正文全部 ≥ 8.5px**，不再有 legacyFont 存量。
+`tight` 基线余 111 张，全部是第 1~7 批已抬字号、按当时标准放行的历史图，后续按需清理。
 
 ---
 
