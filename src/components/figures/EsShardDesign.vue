@@ -42,7 +42,7 @@
       <rect x="6" y="230" width="328" height="26" rx="4" fill="#e5484d" opacity=".1" />
       <text x="14" y="247" font-size="8.5" fill="var(--fig-text)">常见误判：把「分片多」当成「性能好」—— 分片本身就有固定开销</text>
 
-      <text x="6" y="264" font-size="8.5" fill="var(--fig-muted)">排查提示：GET _cat/shards?v 看分片大小与分布；</text>
+<text x="6" y="266" font-size="8.5" fill="var(--fig-muted)">排查提示：GET _cat/shards?v 看分片大小与分布；</text>
       <text x="6" y="276" font-size="8.5" fill="var(--fig-muted)">GET _cluster/health 看副本是否补齐</text>
     </svg>
     <figcaption>分片定并行度且建完不可改、副本保高可用但翻倍空间；按「日增 × 保留 ÷ 节点」倒推分片，单分片 10~50GB</figcaption>

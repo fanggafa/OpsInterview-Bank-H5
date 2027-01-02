@@ -22,9 +22,9 @@
 
       <rect x="6" y="88" width="328" height="52" rx="5" fill="var(--fig-node-c)" opacity=".1" />
       <text x="14" y="101" font-size="8.5" font-weight="700" fill="var(--fig-node-c)">③ 记录：三层手段，越往下越可信</text>
-      <text x="14" y="114" font-size="8.5" fill="var(--fig-text)">基础：命令审计（bash 的 PROMPT_COMMAND / auditd 记录 execve）</text>
-      <text x="14" y="126" font-size="8.5" fill="var(--fig-text)">进阶：会话录屏（堡垒机回放）　更强：内核 auditd + 文件完整性（AIDE）</text>
-      <text x="14" y="138" font-size="8.5" fill="#e5484d">注意：history 可被 `history -c` 清、`HISTFILE=/dev/null` 关，不能作唯一证据</text>
+<text x="14" y="113" font-size="8.5" fill="var(--fig-text)">基础：命令审计（bash 的 PROMPT_COMMAND / auditd 记录 execve）</text>
+<text x="14" y="124" font-size="8.5" fill="var(--fig-text)">进阶：会话录屏（堡垒机回放）　更强：内核 auditd + 文件完整性（AIDE）</text>
+<text x="14" y="135" font-size="8.5" fill="#e5484d">注意：history 可被 `history -c` 清、`HISTFILE=/dev/null` 关，不能作唯一证据</text>
 
       <rect x="6" y="146" width="328" height="30" rx="4" fill="var(--fig-node-d)" opacity=".1" />
       <text x="14" y="159" font-size="8.5" font-weight="700" fill="var(--fig-node-d)">④ 留存：不可篡改</text>

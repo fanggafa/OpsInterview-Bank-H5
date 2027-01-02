@@ -31,9 +31,9 @@
       <!-- 关键差异 -->
       <rect x="6" y="116" width="328" height="52" rx="5" fill="#e5484d" opacity=".1" />
       <text x="14" y="129" font-size="8.5" font-weight="700" fill="#e5484d">最容易忽略的三件事</text>
-      <text x="14" y="142" font-size="8.5" fill="var(--fig-text)">① 应用要能「切主后重连」——否则托管自动切换了你还是报错</text>
-      <text x="14" y="154" font-size="8.5" fill="var(--fig-text)">② 自建方案必须防脑裂（VIP 漂移 + 双主写入会毁数据）</text>
-      <text x="14" y="166" font-size="8.5" fill="#e5484d">③ 切换后的数据一致性要校验（异步复制有 RPO 缺口）</text>
+<text x="14" y="141" font-size="8.5" fill="var(--fig-text)">① 应用要能「切主后重连」——否则托管自动切换了你还是报错</text>
+<text x="14" y="152" font-size="8.5" fill="var(--fig-text)">② 自建方案必须防脑裂（VIP 漂移 + 双主写入会毁数据）</text>
+<text x="14" y="162" font-size="8.5" fill="#e5484d">③ 切换后的数据一致性要校验（异步复制有 RPO 缺口）</text>
 
       <!-- 选择 -->
       <rect x="6" y="176" width="328" height="34" rx="5" fill="var(--fig-node-c)" opacity=".1" />

@@ -35,16 +35,16 @@
 
       <!-- 怎么选 -->
       <rect x="6" y="110" width="328" height="52" rx="5" fill="var(--fig-node-a)" opacity=".1" />
-      <text x="14" y="123" font-size="8.5" font-weight="700" fill="var(--fig-node-a)">判断规则（很简单）</text>
-      <text x="14" y="136" font-size="8.5" fill="var(--fig-text)">需要「按相关度排序」→ 用 query（如全文检索、搜索框）</text>
-      <text x="14" y="148" font-size="8.5" fill="var(--fig-text)">只是「精确筛选」→ 用 filter（如状态、时间范围、ID、标签）</text>
-      <text x="14" y="160" font-size="8.5" fill="var(--fig-node-c)">混合场景：filter 筛范围 + query 打分排序，是标准写法</text>
+<text x="14" y="122" font-size="8.5" font-weight="700" fill="var(--fig-node-a)">判断规则（很简单）</text>
+<text x="14" y="134" font-size="8.5" fill="var(--fig-text)">需要「按相关度排序」→ 用 query（如全文检索、搜索框）</text>
+<text x="14" y="145" font-size="8.5" fill="var(--fig-text)">只是「精确筛选」→ 用 filter（如状态、时间范围、ID、标签）</text>
+<text x="14" y="156" font-size="8.5" fill="var(--fig-node-c)">混合场景：filter 筛范围 + query 打分排序，是标准写法</text>
 
       <!-- 示例 -->
       <rect x="6" y="170" width="328" height="40" rx="4" fill="var(--fig-node-c)" opacity=".1" />
-      <text x="14" y="183" font-size="8.5" font-weight="700" fill="var(--fig-node-c)">推荐结构</text>
-      <text x="14" y="196" font-size="8.5" fill="var(--fig-text)">bool: filter 放「精确条件」，must 放「需要算分的条件」</text>
-      <text x="14" y="207" font-size="8.5" fill="var(--fig-node-c)">这样既能利用 filter cache，又能保留相关性排序</text>
+<text x="14" y="182" font-size="8.5" font-weight="700" fill="var(--fig-node-c)">推荐结构</text>
+<text x="14" y="193" font-size="8.5" fill="var(--fig-text)">bool: filter 放「精确条件」，must 放「需要算分的条件」</text>
+<text x="14" y="204" font-size="8.5" fill="var(--fig-node-c)">这样既能利用 filter cache，又能保留相关性排序</text>
 
       <rect x="6" y="218" width="328" height="20" rx="4" fill="#e5484d" opacity=".1" />
       <text x="14" y="232" font-size="8.5" fill="var(--fig-text)">反模式：把「状态=1」也放进 must → 白白算分、还失去缓存</text>

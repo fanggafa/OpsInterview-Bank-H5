@@ -14,21 +14,21 @@
 
       <rect x="6" y="20" width="160" height="88" rx="5" fill="var(--fig-node-a)" opacity=".12" />
       <text x="14" y="33" font-size="8.5" font-weight="700" fill="var(--fig-node-a)">submodule（指针）</text>
-      <text x="14" y="46" font-size="8.5" fill="var(--fig-text)">本仓库只记「某个 commit」</text>
-      <text x="14" y="58" font-size="8.5" fill="var(--fig-text)">代码仍在独立仓库</text>
-      <text x="14" y="70" font-size="8.5" fill="#e5484d">clone 后要 submodule update</text>
-      <text x="14" y="82" font-size="8.5" fill="#e5484d">协作易踩「忘了同步指针」</text>
-      <text x="14" y="94" font-size="8.5" fill="var(--fig-text)">历史清晰：子仓库独立</text>
-      <text x="14" y="106" font-size="8.5" fill="var(--fig-node-c)">适合：有独立生命周期的组件</text>
+<text x="14" y="44" font-size="8.5" fill="var(--fig-text)">本仓库只记「某个 commit」</text>
+<text x="14" y="56" font-size="8.5" fill="var(--fig-text)">代码仍在独立仓库</text>
+<text x="14" y="68" font-size="8.5" fill="#e5484d">clone 后要 submodule update</text>
+<text x="14" y="80" font-size="8.5" fill="#e5484d">协作易踩「忘了同步指针」</text>
+<text x="14" y="92" font-size="8.5" fill="var(--fig-text)">历史清晰：子仓库独立</text>
+<text x="14" y="103" font-size="8.5" fill="var(--fig-node-c)">适合：有独立生命周期的组件</text>
 
       <rect x="174" y="20" width="160" height="88" rx="5" fill="var(--fig-node-b)" opacity=".12" />
       <text x="182" y="33" font-size="8.5" font-weight="700" fill="var(--fig-node-b)">subtree（复制）</text>
-      <text x="182" y="46" font-size="8.5" fill="var(--fig-text)">代码真被合并进本仓库</text>
-      <text x="182" y="58" font-size="8.5" fill="var(--fig-text)">clone 即可用，无额外步骤</text>
-      <text x="182" y="70" font-size="8.5" fill="var(--fig-node-b)">对使用者最省心</text>
-      <text x="182" y="82" font-size="8.5" fill="#e5484d">提交历史会混入主仓库</text>
-      <text x="182" y="94" font-size="8.5" fill="#e5484d">同步要 subtree pull/push（易冲突）</text>
-      <text x="182" y="106" font-size="8.5" fill="var(--fig-node-c)">适合：第三方库、稳定依赖</text>
+<text x="182" y="44" font-size="8.5" fill="var(--fig-text)">代码真被合并进本仓库</text>
+<text x="182" y="56" font-size="8.5" fill="var(--fig-text)">clone 即可用，无额外步骤</text>
+<text x="182" y="68" font-size="8.5" fill="var(--fig-node-b)">对使用者最省心</text>
+<text x="182" y="80" font-size="8.5" fill="#e5484d">提交历史会混入主仓库</text>
+<text x="182" y="92" font-size="8.5" fill="#e5484d">同步要 subtree pull/push（易冲突）</text>
+<text x="182" y="103" font-size="8.5" fill="var(--fig-node-c)">适合：第三方库、稳定依赖</text>
 
       <!-- 选型 -->
       <rect x="6" y="118" width="328" height="46" rx="5" fill="var(--fig-node-c)" opacity=".1" />
@@ -43,7 +43,7 @@
       <rect x="6" y="214" width="328" height="18" rx="3" fill="var(--fig-node-d)" opacity=".1" />
       <text x="14" y="227" font-size="8.5" fill="var(--fig-text)">CI 写法：先 git submodule update --init --recursive，再构建</text>
 
-      <text x="6" y="240" font-size="8.5" fill="var(--fig-muted)">替代方案：用包管理器（npm/maven/go module）管依赖，比两者都省事</text>
+<text x="6" y="243" font-size="8.5" fill="var(--fig-muted)">替代方案：用包管理器（npm/maven/go module）管依赖，比两者都省事</text>
     </svg>
     <figcaption>submodule 存指针、CI 易漏初始化；subtree 复制代码，clone 即用</figcaption>
   </figure>

@@ -14,8 +14,8 @@
 
       <rect x="6" y="20" width="328" height="40" rx="5" fill="#e5484d" opacity=".12" />
       <text x="14" y="33" font-size="8.5" font-weight="700" fill="#e5484d">① 隔离止损（最先做）</text>
-      <text x="14" y="46" font-size="8.5" fill="var(--fig-text)">从安全组/防火墙切断出向（尤其 4444/5555 等非常用端口与境外 IP）</text>
-      <text x="14" y="58" font-size="8.5" fill="var(--fig-node-c)">保留入向以便取证；必要时整机下线但保留磁盘快照</text>
+<text x="14" y="44" font-size="8.5" fill="var(--fig-text)">从安全组/防火墙切断出向（尤其 4444/5555 等非常用端口与境外 IP）</text>
+<text x="14" y="55" font-size="8.5" fill="var(--fig-node-c)">保留入向以便取证；必要时整机下线但保留磁盘快照</text>
 
       <rect x="6" y="66" width="328" height="66" rx="5" fill="var(--fig-node-a)" opacity=".1" />
       <text x="14" y="79" font-size="8.5" font-weight="700" fill="var(--fig-node-a)">② 初步取证（尽量不改动现场）</text>

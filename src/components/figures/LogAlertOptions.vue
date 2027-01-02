@@ -35,7 +35,7 @@
       <rect x="6" y="218" width="328" height="20" rx="4" fill="var(--fig-node-d)" opacity=".1" />
       <text x="14" y="232" font-size="8.5" fill="var(--fig-text)">注意：日志告警天然「有延迟」（写入+索引后才可查），不适合秒级要求</text>
 
-      <text x="6" y="244" font-size="8.5" fill="var(--fig-muted)">选型：简单少量规则→Watcher；规则多或要成熟值班体系→转指标走 Alertmanager</text>
+<text x="6" y="248" font-size="8.5" fill="var(--fig-muted)">选型：简单少量规则→Watcher；规则多或要成熟值班体系→转指标走 Alertmanager</text>
     </svg>
     <figcaption>Watcher 省组件但耦合 ES 且能力有限；第三方更灵活但多一个服务；把错误转成指标走 Alertmanager 能力最全</figcaption>
   </figure>
