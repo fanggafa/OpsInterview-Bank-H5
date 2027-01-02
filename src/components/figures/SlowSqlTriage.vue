@@ -32,7 +32,7 @@
 
       <rect x="6" y="206" width="328" height="34" rx="4" fill="var(--fig-node-a)" opacity=".1" />
       <text x="14" y="219" font-size="8" font-weight="700" fill="var(--fig-node-a)">优化后必须验证</text>
-      <text x="14" y="231" font-size="7.5" fill="var(--fig-text)">对比优化前后的 rows 与耗时；在**生产数据量级**下验证，别只在小表试</text>
+      <text x="14" y="231" font-size="7.5" fill="var(--fig-text)">对比优化前后的 rows 与耗时；在<tspan font-weight="700">生产数据量级</tspan>下验证，别只在小表试</text>
 
       <text x="6" y="248" font-size="7.5" fill="var(--fig-muted)">注意：加索引会拖慢写入与占空间 —— 优化是权衡，不是「索引越多越好」</text>
     </svg>

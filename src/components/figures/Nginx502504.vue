@@ -18,7 +18,7 @@
       <text x="14" y="58" font-size="7.5" fill="var(--fig-text)">① 后端进程挂了/没启动</text>
       <text x="14" y="70" font-size="7.5" fill="var(--fig-text)">② 端口不通（防火墙/监听地址）</text>
       <text x="14" y="82" font-size="7.5" fill="var(--fig-text)">③ 后端提前关闭连接</text>
-      <text x="14" y="94" font-size="7.5" fill="var(--fig-text)">④ upstream 地址/协议配错（http vs https）</text>
+      <text x="14" y="94" font-size="7.5" fill="var(--fig-text)">④ upstream 地址/协议配错（http/https）</text>
 
       <rect x="174" y="20" width="160" height="86" rx="5" fill="var(--fig-node-c)" opacity=".12" />
       <text x="182" y="33" font-size="8.5" font-weight="700" fill="var(--fig-node-c)">504 Gateway Timeout</text>

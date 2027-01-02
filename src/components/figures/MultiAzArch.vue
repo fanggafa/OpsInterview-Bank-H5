@@ -18,7 +18,7 @@
       <text x="6" y="12" font-size="9.5" fill="var(--fig-muted)">同城双活：任一 AZ 故障，另一个还能服务</text>
 
       <!-- 入口 -->
-      <rect x="112" y="20" width="116" height="20" rx="6" fill="var(--fig-node-b)" opacity=".85" />
+      <rect x="112" y="20" width="116" height="20" rx="6" fill="var(--fig-chip-b)" />
       <text x="170" y="34" text-anchor="middle" font-size="9" fill="#fff" font-weight="600">SLB / 全局流量（跨 AZ）</text>
 
       <path d="M150 42 L86 60" stroke="var(--fig-node-a)" stroke-width="1.6" marker-end="url(#arrAz)" />
@@ -32,7 +32,7 @@
       <rect x="26" y="86" width="126" height="18" rx="4" fill="var(--fig-card)" stroke="var(--fig-node-a)" stroke-width="1.1" />
       <text x="89" y="98" text-anchor="middle" font-size="8.5" fill="var(--fig-text)">应用实例（无状态）</text>
 
-      <rect x="26" y="110" width="126" height="18" rx="4" fill="var(--fig-node-c)" opacity=".8" />
+      <rect x="26" y="110" width="126" height="18" rx="4" fill="var(--fig-chip-c)" />
       <text x="89" y="122" text-anchor="middle" font-size="8.5" fill="#fff" font-weight="600">DB 主（可写）</text>
 
       <rect x="26" y="134" width="126" height="18" rx="4" fill="var(--fig-card)" stroke="var(--fig-node-d)" stroke-width="1.1" stroke-dasharray="3 2" />

@@ -18,7 +18,7 @@
 
       <rect x="6" y="58" width="328" height="40" rx="5" fill="var(--fig-node-a)" opacity=".12" />
       <text x="14" y="71" font-size="8.5" font-weight="700" fill="var(--fig-node-a)">根治：代码层参数化（运维推不动就提工单）</text>
-      <text x="14" y="84" font-size="7.5" fill="var(--fig-text)">预编译参数 / ORM 绑定变量；**绝不**用字符串拼接拼 SQL</text>
+      <text x="14" y="84" font-size="7.5" fill="var(--fig-text)">预编译参数 / ORM 绑定变量；<tspan font-weight="700">绝不</tspan>用字符串拼接拼 SQL</text>
 
       <rect x="6" y="102" width="328" height="52" rx="5" fill="var(--fig-node-b)" opacity=".1" />
       <text x="14" y="115" font-size="8.5" font-weight="700" fill="var(--fig-node-b)">运维侧的四道降损措施</text>
@@ -34,7 +34,7 @@
       <text x="14" y="205" font-size="8" font-weight="700" fill="#e5484d">别做的事</text>
       <text x="14" y="217" font-size="7.5" fill="var(--fig-text)">只靠「过滤关键字」——绕过手法太多（编码/大小写/注释/二次注入）</text>
 
-      <text x="6" y="242" font-size="7.5" fill="var(--fig-muted)">验证：用 sqlmap 对**授权范围内**的测试环境验证，别打生产</text>
+      <text x="6" y="242" font-size="7.5" fill="var(--fig-muted)">验证：用 sqlmap 对<tspan font-weight="700">授权范围内</tspan>的测试环境验证，别打生产</text>
     </svg>
     <figcaption>注入源于拼接，代码层参数化才根治；运维侧靠最小权限、只读账号、WAF、审计降低影响面，过滤关键字不可靠</figcaption>
   </figure>

@@ -14,11 +14,11 @@
       <!-- RAID 0 -->
       <g>
         <text x="6" y="30" font-size="10" font-weight="700" fill="var(--fig-node-a)">RAID 0 · 条带</text>
-        <text x="104" y="30" font-size="9" fill="var(--fig-muted)">利用率100% · 容错0 · 最少2盘</text>
+        <text x="104" y="30" font-size="9" fill="var(--fig-muted)">利用率100% · 容错0</text>
         <rect x="6" y="36" width="42" height="14" rx="3" fill="var(--fig-node-a)" opacity=".75" />
         <rect x="52" y="36" width="42" height="14" rx="3" fill="var(--fig-node-a)" opacity=".75" />
         <rect x="98" y="36" width="42" height="14" rx="3" fill="var(--fig-node-a)" opacity=".75" />
-        <text x="6" y="62" font-size="8.5" fill="var(--fig-muted)">一块坏 = 全丢</text>
+        <text x="6" y="62" font-size="8.5" fill="var(--fig-muted)">一块坏 = 全丢 · 最少 2 盘</text>
       </g>
 
       <!-- RAID 1 -->
@@ -36,11 +36,11 @@
       <g>
         <text x="6" y="130" font-size="10" font-weight="700" fill="var(--fig-node-b)">RAID 5 · 单校验</text>
         <text x="104" y="130" font-size="9" fill="var(--fig-muted)">利用率(N-1)/N · 容1</text>
-        <rect x="6" y="136" width="34" height="14" rx="3" fill="var(--fig-node-b)" opacity=".75" />
-        <rect x="44" y="136" width="34" height="14" rx="3" fill="var(--fig-node-b)" opacity=".75" />
-        <rect x="82" y="136" width="34" height="14" rx="3" fill="var(--fig-node-d)" opacity=".9" />
-        <rect x="120" y="136" width="34" height="14" rx="3" fill="var(--fig-node-b)" opacity=".75" />
-        <text x="140" y="147" font-size="8.5" fill="var(--fig-node-d)">← 校验轮转</text>
+        <rect x="6" y="136" width="30" height="14" rx="3" fill="var(--fig-node-b)" opacity=".75" />
+        <rect x="40" y="136" width="30" height="14" rx="3" fill="var(--fig-node-b)" opacity=".75" />
+        <rect x="74" y="136" width="30" height="14" rx="3" fill="var(--fig-node-d)" opacity=".9" />
+        <rect x="108" y="136" width="30" height="14" rx="3" fill="var(--fig-node-b)" opacity=".75" />
+        <text x="142" y="147" font-size="8.5" fill="var(--fig-node-d)">← 校验轮转</text>
         <text x="6" y="162" font-size="8.5" fill="var(--fig-muted)">重建期再坏一块就全丢（高风险窗口）</text>
       </g>
 

@@ -23,7 +23,7 @@
       <text x="14" y="96" font-size="7.5" fill="var(--fig-text)">3 或 5 节点（奇数利于容错）；3 节点可挂 1、5 节点可挂 2</text>
       <text x="14" y="108" font-size="7.5" fill="#e5484d">必须真备份 —— etcd 丢了等于整个集群的定义没了</text>
 
-      <rect x="6" y="118" width="328" height="46" rx="5" fill="var(--fig-node-c)" opacity=".12" />
+      <rect x="6" y="118" width="328" height="52" rx="5" fill="var(--fig-node-c)" opacity=".12" />
       <text x="14" y="131" font-size="8.5" font-weight="700" fill="var(--fig-node-c)">③ controller-manager / scheduler：选主，只 leader 干活</text>
       <text x="14" y="144" font-size="7.5" fill="var(--fig-text)">它们会「做决策」（创建 Pod、调度 Pod）→ 多副本并行会重复执行</text>
       <text x="14" y="156" font-size="7.5" fill="var(--fig-text)">所以 3 副本靠领导者选举，其余待命，leader 挂了才切换</text>

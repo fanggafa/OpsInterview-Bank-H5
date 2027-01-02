@@ -183,10 +183,19 @@
   --fig-stroke: #c7d2fe;
   --fig-node-a: #3b82f6;
   --fig-node-b: #8b5cf6;
-  --fig-node-c: #14b8a6;
-  --fig-node-d: #f59e0b;
+  /* 2027-01-02：浅色下青/橙当文字对比度不足（<2:1），压深到与色块填充共用；深色主题仍用亮色 */
+  --fig-node-c: #0f766e;
+  --fig-node-d: #b45309;
   --fig-text: #334155;
   --fig-muted: #64748b;
+  /* 卡片内浅底（白底卡片）：此前 --fig-card 未定义，rect 的 fill 失效会渲染成黑底 */
+  --fig-card: #ffffff;
+  /* 白字色块专用底色：比强调色更深，白字对比度 ≥4.5；两套主题共用 */
+  --fig-chip-a: #2563eb;
+  --fig-chip-b: #6d28d9;
+  --fig-chip-c: #0f766e;
+  --fig-chip-d: #b45309;
+  --fig-chip-danger: #b91c1c;
 
   --shadow-card: 0 1px 3px rgba(0, 0, 0, 0.06);
   --shadow-lift: 0 4px 16px rgba(10, 132, 255, 0.14);
@@ -465,6 +474,7 @@
   --fig-node-d: #fbbf24;
   --fig-text: #d6dee8;
   --fig-muted: #94a3b8;
+  --fig-card: #1e2533;
 
   --shadow-card: 0 1px 3px rgba(0, 0, 0, 0.4);
   --shadow-lift: 0 4px 16px rgba(0, 0, 0, 0.5);

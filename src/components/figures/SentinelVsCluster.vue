@@ -12,7 +12,7 @@
     <svg viewBox="0 0 340 244" role="img" aria-label="哨兵模式一主多从加监控，集群模式按 slot 分片且内置故障转移">
       <text x="6" y="12" font-size="9.5" fill="var(--fig-muted)">哨兵保「高可用」，集群保「高可用 + 扩容」</text>
 
-      <rect x="6" y="20" width="160" height="84" rx="5" fill="var(--fig-node-a)" opacity=".12" />
+      <rect x="6" y="20" width="160" height="88" rx="5" fill="var(--fig-node-a)" opacity=".12" />
       <text x="14" y="33" font-size="8.5" font-weight="700" fill="var(--fig-node-a)">哨兵 Sentinel</text>
       <text x="14" y="46" font-size="7.5" fill="var(--fig-text)">一主多从，每个节点全量数据</text>
       <text x="14" y="58" font-size="7.5" fill="var(--fig-text)">3 个哨兵监控 + 投票选新主</text>
@@ -21,7 +21,7 @@
       <text x="14" y="94" font-size="7.5" fill="#e5484d">容量受单机内存限制</text>
       <text x="14" y="104" font-size="7" fill="var(--fig-node-c)">写能力受单主限制</text>
 
-      <rect x="174" y="20" width="160" height="84" rx="5" fill="var(--fig-node-b)" opacity=".12" />
+      <rect x="174" y="20" width="160" height="88" rx="5" fill="var(--fig-node-b)" opacity=".12" />
       <text x="182" y="33" font-size="8.5" font-weight="700" fill="var(--fig-node-b)">集群 Cluster</text>
       <text x="182" y="46" font-size="7.5" fill="var(--fig-text)">数据按 16384 个 slot 分散</text>
       <text x="182" y="58" font-size="7.5" fill="var(--fig-text)">每主带从，内置故障转移</text>
@@ -31,7 +31,7 @@
       <text x="182" y="104" font-size="7" fill="var(--fig-node-c)">最少 3 主 3 从</text>
 
       <!-- 选型 -->
-      <rect x="6" y="112" width="328" height="46" rx="5" fill="var(--fig-node-c)" opacity=".1" />
+      <rect x="6" y="112" width="328" height="52" rx="5" fill="var(--fig-node-c)" opacity=".1" />
       <text x="14" y="125" font-size="8.5" font-weight="700" fill="var(--fig-node-c)">怎么选（看两个数字）</text>
       <text x="14" y="138" font-size="7.5" fill="var(--fig-text)">数据量 &lt; 单机内存、只要高可用 → 哨兵（更简单）</text>
       <text x="14" y="150" font-size="7.5" fill="var(--fig-text)">数据超单机内存 / 写压力大 → 集群</text>

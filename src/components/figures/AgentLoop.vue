@@ -9,7 +9,7 @@
 
 <template>
   <figure class="fig">
-    <svg viewBox="0 0 340 258" role="img" aria-label="单轮问答与 Agent ReAct 循环对比：思考、行动、观察、再思考">
+    <svg viewBox="0 0 340 265" role="img" aria-label="单轮问答与 Agent ReAct 循环对比：思考、行动、观察、再思考">
       <text x="6" y="12" font-size="9.5" fill="var(--fig-muted)">普通调用一问一答；Agent 把模型放进循环里反复决策</text>
 
       <rect x="6" y="22" width="328" height="46" rx="5" fill="var(--fig-node-c)" opacity=".1" />
@@ -36,7 +36,7 @@
       <text x="14" y="225" font-size="7.5" fill="var(--fig-text)">行动带回的是环境真实反馈，不是模型的想象</text>
       <text x="14" y="237" font-size="7.5" fill="var(--fig-text)">所以要设最大轮数，防止死循环烧 token</text>
 
-      <text x="6" y="248" font-size="7.5" fill="var(--fig-muted)">区别一句话：谁决定下一步 —— 人写死，还是模型自己判断</text>
+      <text x="6" y="255" font-size="7.5" fill="var(--fig-muted)">区别一句话：谁决定下一步 —— 人写死，还是模型自己判断</text>
     </svg>
     <figcaption>普通调用一次前向就结束；Agent 循环「思考→行动→观察」直到收敛，要限轮数</figcaption>
   </figure>

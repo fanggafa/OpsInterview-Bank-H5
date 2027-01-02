@@ -21,8 +21,8 @@
       <!-- 元空间 -->
       <rect x="6" y="78" width="164" height="44" rx="6" fill="var(--fig-node-b)" opacity=".1" />
       <rect x="6" y="78" width="164" height="44" rx="6" fill="none" stroke="var(--fig-node-b)" stroke-width="1.3" />
-      <text x="14" y="93" font-size="9.5" font-weight="700" fill="var(--fig-node-b)">元空间（Metaspace）</text>
-      <text x="14" y="107" font-size="8" fill="var(--fig-text)">类元数据、方法、常量池（JDK8+ 取代永久代）</text>
+      <text x="14" y="93" font-size="9.5" font-weight="700" fill="var(--fig-node-b)">元空间（JDK8+ 取代永久代）</text>
+      <text x="14" y="107" font-size="8" fill="var(--fig-text)">类元数据、方法、常量池</text>
       <text x="14" y="118" font-size="8" fill="var(--fig-node-d)">→ Metaspace（动态生成类过多）</text>
 
       <!-- 栈 -->

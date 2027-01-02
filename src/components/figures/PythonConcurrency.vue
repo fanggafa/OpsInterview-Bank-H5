@@ -22,14 +22,14 @@
 
       <rect x="6" y="96" width="328" height="34" rx="4" fill="var(--fig-node-c)" opacity=".1" />
       <text x="14" y="109" font-size="8" font-weight="700" fill="var(--fig-node-c)">协程：单线程内切换、开销极小、并发高</text>
-      <text x="14" y="122" font-size="7.5" fill="var(--fig-text)">KB 级开销 → 几千连接也扛得住；但**一个阻塞调用就会拖住整个事件循环**</text>
+      <text x="14" y="122" font-size="7.5" fill="var(--fig-text)">KB 级开销 → 几千连接也扛得住；但<tspan font-weight="700">一个阻塞调用就会拖住整个事件循环</tspan></text>
 
       <!-- 各自最大的坑 -->
-      <rect x="6" y="134" width="328" height="46" rx="5" fill="#e5484d" opacity=".1" />
-      <text x="14" y="147" font-size="8.5" font-weight="700" fill="#e5484d">三者各自最大的坑</text>
-      <text x="14" y="160" font-size="7.5" fill="var(--fig-text)">进程：容器里大内存 fork 有风险（3.12+ 默认 forkserver 更稳）</text>
-      <text x="14" y="172" font-size="7.5" fill="var(--fig-text)">线程：开太多会「无法创建线程」（栈大小受 ulimit 限制）</text>
-      <text x="14" y="184" font-size="7" fill="var(--fig-node-c)">协程：在协程里用 requests / time.sleep → 全盘变慢（要用 aiohttp/asyncio.sleep）</text>
+      <rect x="6" y="134" width="328" height="48" rx="5" fill="#e5484d" opacity=".1" />
+      <text x="14" y="146" font-size="8.5" font-weight="700" fill="#e5484d">三者各自最大的坑</text>
+      <text x="14" y="158" font-size="7.5" fill="var(--fig-text)">进程：容器里大内存 fork 有风险（3.12+ 默认 forkserver 更稳）</text>
+      <text x="14" y="169" font-size="7.5" fill="var(--fig-text)">线程：开太多会「无法创建线程」（栈大小受 ulimit 限制）</text>
+      <text x="14" y="179" font-size="7" fill="var(--fig-node-c)">协程：在协程里用 requests / time.sleep → 全盘变慢（要用 aiohttp/asyncio.sleep）</text>
 
       <rect x="6" y="188" width="328" height="30" rx="4" fill="var(--fig-node-d)" opacity=".1" />
       <text x="14" y="201" font-size="8" font-weight="700" fill="var(--fig-node-d)">混合场景怎么办</text>

@@ -12,7 +12,7 @@
 <template>
   <figure class="fig">
     <svg viewBox="0 0 340 292" role="img" aria-label="准时重启的排查：先确认重启形式，再分进程退出、Pod 重建、整机重启三路，最后找触发源">
-      <text x="6" y="12" font-size="9.5" fill="var(--fig-muted)">「准时」= 有明确触发源；先分清重启的**形式**，再找触发者</text>
+      <text x="6" y="12" font-size="9.5" fill="var(--fig-muted)">「准时」= 有明确触发源；先分清重启的<tspan font-weight="700">形式</tspan>，再找触发者</text>
 
       <!-- Step 1 判形式 -->
       <rect x="6" y="20" width="328" height="30" rx="5" fill="var(--fig-node-a)" opacity=".1" />

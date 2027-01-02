@@ -17,7 +17,7 @@
         <rect x="6" y="38" width="30" height="16" rx="3" fill="var(--fig-node-c)" opacity=".85" />
         <rect x="40" y="38" width="30" height="16" rx="3" fill="var(--fig-node-c)" opacity=".85" />
         <rect x="74" y="38" width="30" height="16" rx="3" fill="var(--fig-node-c)" opacity=".85" />
-        <rect x="108" y="38" width="30" height="16" rx="3" fill="var(--fig-node-b)" opacity=".9" />
+        <rect x="108" y="38" width="30" height="16" rx="3" fill="var(--fig-chip-b)" />
         <text x="123" y="49" text-anchor="middle" font-size="7" fill="#fff">new</text>
         <text x="146" y="49" font-size="8" fill="var(--fig-muted)">总量 4，可用 ≥4</text>
       </g>

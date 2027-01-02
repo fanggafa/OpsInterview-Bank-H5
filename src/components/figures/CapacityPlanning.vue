@@ -9,7 +9,7 @@
 
 <template>
   <figure class="fig">
-    <svg viewBox="0 0 340 248" role="img" aria-label="容量规划三步：选饱和度指标、趋势外推、设定扩容阈值与预留余量">
+    <svg viewBox="0 0 340 255" role="img" aria-label="容量规划三步：选饱和度指标、趋势外推、设定扩容阈值与预留余量">
       <text x="6" y="12" font-size="9.5" fill="var(--fig-muted)">用「饱和度指标 + 趋势外推」预测，再设定扩容触发线</text>
 
       <rect x="6" y="20" width="328" height="30" rx="4" fill="var(--fig-node-a)" opacity=".12" />
@@ -38,7 +38,7 @@
       <rect x="6" y="218" width="328" height="18" rx="3" fill="var(--fig-node-a)" opacity=".1" />
       <text x="14" y="231" font-size="7.5" fill="var(--fig-text)">验证：用压测确认「单机能扛多少」，别用监控推测极限</text>
 
-      <text x="6" y="240" font-size="7.5" fill="var(--fig-muted)">注意：扩缩容有延迟（拉起/预热/缓存填充），触发线要留出这个时间</text>
+      <text x="6" y="247" font-size="7.5" fill="var(--fig-muted)">注意：扩缩容有延迟（拉起/预热/缓存填充），触发线要留出这个时间</text>
     </svg>
     <figcaption>选饱和度指标、看周月趋势外推、留余量并设 60~70% 触发线；别用日均值规划，要守 N+1 原则</figcaption>
   </figure>

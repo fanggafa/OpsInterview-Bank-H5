@@ -28,7 +28,7 @@
       <text x="14" y="156" font-size="7.5" fill="var(--fig-text)"><tspan font-weight="700">⑤ 权威服务器</tspan>　返回最终记录（A/AAAA/CNAME 等）</text>
 
       <!-- 故障症状对照 -->
-      <rect x="6" y="174" width="328" height="46" rx="5" fill="#e5484d" opacity=".1" />
+      <rect x="6" y="174" width="328" height="52" rx="5" fill="#e5484d" opacity=".1" />
       <text x="14" y="187" font-size="8.5" font-weight="700" fill="#e5484d">症状对照（快速缩小范围）</text>
       <text x="14" y="200" font-size="7.5" fill="var(--fig-text)">超时：到某一级不通或服务没起　NXDOMAIN：域名不存在/权威配置错</text>
       <text x="14" y="212" font-size="7.5" fill="var(--fig-text)">错误地址：缓存旧值、CNAME 配错、或解析到异常节点</text>

@@ -28,7 +28,7 @@
       <text x="14" y="156" font-size="7.5" fill="var(--fig-text)"><tspan font-weight="700">⑤</tspan> 对比基线：和上周同日同时段比，判断「真的异常」还是「正常波动」</text>
 
       <!-- 关键技巧 -->
-      <rect x="6" y="176" width="328" height="46" rx="5" fill="var(--fig-node-b)" opacity=".1" />
+      <rect x="6" y="176" width="328" height="52" rx="5" fill="var(--fig-node-b)" opacity=".1" />
       <text x="14" y="189" font-size="8.5" font-weight="700" fill="var(--fig-node-b)">三个提速技巧</text>
       <text x="14" y="202" font-size="7.5" fill="var(--fig-text)">① 从「用户感知的接口」倒推，而不是从资源指标往外猜</text>
       <text x="14" y="214" font-size="7.5" fill="var(--fig-text)">② 指标与追踪/日志联动（trace_id 一搜直达具体请求）</text>

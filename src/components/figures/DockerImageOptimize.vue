@@ -22,7 +22,7 @@
       <text x="14" y="92" font-size="7.5" fill="var(--fig-text)">每条 RUN 是一层，后一层删除不能缩小前一层</text>
       <text x="14" y="104" font-size="7.5" fill="var(--fig-text)">所以写成 RUN apt-get install ... &amp;&amp; rm -rf /var/lib/apt/lists/*</text>
 
-      <rect x="6" y="112" width="328" height="46" rx="5" fill="var(--fig-node-b)" opacity=".12" />
+      <rect x="6" y="112" width="328" height="52" rx="5" fill="var(--fig-node-b)" opacity=".12" />
       <text x="14" y="125" font-size="8.5" font-weight="700" fill="var(--fig-node-b)">让构建更快（缓存顺序）</text>
       <text x="14" y="138" font-size="7.5" fill="var(--fig-text)">变化少的放前面：先 COPY package.json → RUN npm ci → 最后 COPY 代码</text>
       <text x="14" y="150" font-size="7.5" fill="var(--fig-text)">这样改代码只让最后一层失效，依赖层仍命中缓存</text>

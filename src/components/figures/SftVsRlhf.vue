@@ -11,7 +11,7 @@
 
 <template>
   <figure class="fig">
-    <svg viewBox="0 0 340 264" role="img" aria-label="训练三阶段：预训练学语言、SFT 模仿示范回答、RLHF 按人类偏好排序优化；两者数据形态与优化目标不同">
+    <svg viewBox="0 0 340 273" role="img" aria-label="训练三阶段：预训练学语言、SFT 模仿示范回答、RLHF 按人类偏好排序优化；两者数据形态与优化目标不同">
       <text x="6" y="12" font-size="9.5" fill="var(--fig-muted)">从「会说话」到「听话」到「讨喜」：三段训练各修一种毛病</text>
 
       <rect x="6" y="20" width="328" height="34" rx="4" fill="var(--fig-node-a)" opacity=".12" />
@@ -49,7 +49,7 @@
       <rect x="6" y="234" width="328" height="22" rx="4" fill="var(--fig-node-a)" opacity=".12" />
       <text x="14" y="248" font-size="7.5" fill="var(--fig-text)">顺序：预训练 → SFT → RLHF；SFT 教格式，RLHF 教偏好</text>
 
-      <text x="6" y="258" font-size="7.5" fill="var(--fig-muted)">没有 SFT 直接做 RLHF，几乎不可能收敛</text>
+      <text x="6" y="267" font-size="7.5" fill="var(--fig-muted)">没有 SFT 直接做 RLHF，几乎不可能收敛</text>
     </svg>
     <figcaption>预训练学语言，SFT 抄示范，RLHF 按偏好排序训奖励；一个抄答案，一个打分数</figcaption>
   </figure>

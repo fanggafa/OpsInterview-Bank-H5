@@ -27,7 +27,7 @@
       <text x="182" y="82" font-size="7" fill="var(--fig-node-c)">常用 topologyKey: hostname</text>
 
       <!-- 硬软 -->
-      <rect x="6" y="98" width="328" height="46" rx="5" fill="#e5484d" opacity=".1" />
+      <rect x="6" y="98" width="328" height="52" rx="5" fill="#e5484d" opacity=".1" />
       <text x="14" y="111" font-size="8.5" font-weight="700" fill="#e5484d">硬约束 vs 软约束（名字很长但含义简单）</text>
       <text x="14" y="124" font-size="7.5" fill="var(--fig-text)">required...：不满足就不调度 → Pod 会 Pending（硬）</text>
       <text x="14" y="136" font-size="7.5" fill="var(--fig-text)">preferred...：尽量满足，不满足也调度（软）</text>

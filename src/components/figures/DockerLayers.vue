@@ -8,25 +8,25 @@
 
 <template>
   <figure class="fig">
-    <svg viewBox="0 0 340 226" role="img" aria-label="Docker 镜像分层结构与 Dockerfile 指令顺序对构建缓存的影响">
+    <svg viewBox="0 0 340 276" role="img" aria-label="Docker 镜像分层结构与 Dockerfile 指令顺序对构建缓存的影响">
       <text x="6" y="12" font-size="9.5" fill="var(--fig-muted)">每条指令 = 一层；某一层变了，它之后的层全部要重建</text>
 
       <!-- 分层 -->
       <text x="6" y="32" font-size="8.5" font-weight="700" fill="var(--fig-node-a)">镜像 = 只读层堆叠</text>
 
-      <rect x="6" y="38" width="150" height="17" rx="3" fill="var(--fig-node-c)" opacity=".8" />
+      <rect x="6" y="38" width="150" height="17" rx="3" fill="var(--fig-chip-c)" />
       <text x="14" y="50" font-size="7.5" fill="#fff">COPY 源码与配置</text>
 
-      <rect x="6" y="59" width="150" height="17" rx="3" fill="var(--fig-node-b)" opacity=".8" />
+      <rect x="6" y="59" width="150" height="17" rx="3" fill="var(--fig-chip-b)" />
       <text x="14" y="71" font-size="7.5" fill="#fff">RUN npm ci（装依赖）</text>
 
-      <rect x="6" y="80" width="150" height="17" rx="3" fill="var(--fig-node-a)" opacity=".8" />
+      <rect x="6" y="80" width="150" height="17" rx="3" fill="var(--fig-chip-a)" />
       <text x="14" y="92" font-size="7.5" fill="#fff">FROM node:20-alpine</text>
 
       <text x="6" y="112" font-size="7.5" fill="var(--fig-muted)">底层共享（多个镜像可复用同一基础层）</text>
 
       <!-- 容器层 -->
-      <rect x="6" y="118" width="150" height="17" rx="3" fill="var(--fig-node-d)" opacity=".8" />
+      <rect x="6" y="118" width="150" height="17" rx="3" fill="var(--fig-chip-d)" />
       <text x="14" y="130" font-size="7.5" fill="#fff">容器可写层（运行时）</text>
       <text x="6" y="150" font-size="7" fill="var(--fig-muted)">容器删除后这一层消失，镜像层不变</text>
 
@@ -50,11 +50,11 @@
       <text x="184" y="199" font-size="7" fill="var(--fig-muted)">构建从几分钟降到几十秒</text>
 
       <!-- 另外两点 -->
-      <text x="6" y="170" font-size="8.5" font-weight="700" fill="var(--fig-text)">另外两条实用规则</text>
-      <text x="6" y="184" font-size="7.5" fill="var(--fig-text)">① 合并 RUN：减少层数（用 &amp;&amp; 串联，末尾清理缓存）</text>
-      <text x="6" y="197" font-size="7.5" fill="var(--fig-text)">② 用 .dockerignore 排除 node_modules/.git</text>
-      <text x="6" y="210" font-size="7.5" fill="var(--fig-node-d)">③ 不要把密钥写进镜像（层里永久留存）</text>
-      <text x="6" y="222" font-size="7" fill="var(--fig-muted)">镜像层是不可变的，删掉文件也不会减小镜像体积</text>
+      <text x="6" y="216" font-size="8.5" font-weight="700" fill="var(--fig-text)">另外两条实用规则</text>
+      <text x="6" y="230" font-size="7.5" fill="var(--fig-text)">① 合并 RUN：减少层数（用 &amp;&amp; 串联，末尾清理缓存）</text>
+      <text x="6" y="243" font-size="7.5" fill="var(--fig-text)">② 用 .dockerignore 排除 node_modules/.git</text>
+      <text x="6" y="256" font-size="7.5" fill="var(--fig-node-d)">③ 不要把密钥写进镜像（层里永久留存）</text>
+      <text x="6" y="268" font-size="7" fill="var(--fig-muted)">镜像层是不可变的，删掉文件也不会减小镜像体积</text>
     </svg>
     <figcaption>「先拷依赖清单、再装依赖、最后拷源码」是 Dockerfile 提速的关键</figcaption>
   </figure>

@@ -29,7 +29,7 @@
       <text x="182" y="94" font-size="7" fill="#e5484d">远程 URL 还不会带权限信息</text>
 
       <!-- 为什么 -->
-      <rect x="6" y="116" width="328" height="48" rx="5" fill="#e5484d" opacity=".1" />
+      <rect x="6" y="116" width="328" height="54" rx="5" fill="#e5484d" opacity=".1" />
       <text x="14" y="129" font-size="8.5" font-weight="700" fill="#e5484d">ADD 的两个坑</text>
       <text x="14" y="142" font-size="7.5" fill="var(--fig-text)">① 想把压缩包放进去却「被解压了」—— 结果目录结构和预期不符</text>
       <text x="14" y="154" font-size="7.5" fill="var(--fig-text)">② 用远程 URL 下载：无法校验、缓存失效、构建速度受网络影响</text>

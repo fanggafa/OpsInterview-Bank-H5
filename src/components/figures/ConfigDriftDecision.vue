@@ -12,7 +12,7 @@
 
 <template>
   <figure class="fig">
-    <svg viewBox="0 0 340 278" role="img" aria-label="配置不一致的处置决策：先查为什么不同，评估影响，再决定对齐或保留并纳入文档">
+    <svg viewBox="0 0 340 287" role="img" aria-label="配置不一致的处置决策：先查为什么不同，评估影响，再决定对齐或保留并纳入文档">
       <text x="6" y="12" font-size="9.5" fill="var(--fig-muted)">「一直没出问题」本身就是一条线索，不要急着「统一」</text>
 
       <!-- 关键认知 -->
@@ -59,7 +59,7 @@
       <rect x="6" y="246" width="328" height="22" rx="5" fill="var(--fig-node-b)" opacity=".1" />
       <text x="14" y="260" font-size="8" fill="var(--fig-text)">无论哪种，都要「消除下次的漂移」：配置进版本管理、加基线巡检</text>
 
-      <text x="6" y="270" font-size="7.5" fill="var(--fig-muted)">最差做法：直接手工改成一致，不记录、不验证</text>
+      <text x="6" y="279" font-size="7.5" fill="var(--fig-muted)">最差做法：直接手工改成一致，不记录、不验证</text>
     </svg>
     <figcaption>配置不一致先别急着统一：查清原因、评估参数作用，再在「补齐/以它为基准/保留为例外」里选一个</figcaption>
   </figure>

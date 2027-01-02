@@ -251,11 +251,17 @@
 | `var(--fig-node-d)` | 第 4 类对象 |
 | `var(--fig-text)` | 正文文字 |
 | `var(--fig-muted)` | 次要说明 |
+| `var(--fig-card)` | 卡片内白底（浅色 `#ffffff` / 深色 `#1e2533`），**曾漏定义导致黑底** |
+| `var(--fig-chip-a/b/c/d/danger)` | 白字色块的深色底（两套主题共用，不透明）；白字只配它，别配半透明的 node 色 |
 | `var(--fig-stroke)` | 描边、分隔虚线 |
 | `var(--fig-bg)` | 插图容器渐变背景 |
 | `#e5484d` | **仅**用于「危险/坑」的强调 |
 
 **不要用 `currentColor`** —— 深色主题下全灰看不清。
+**变量必须先定义**：2027-01-02 渲染审计发现 `--fig-card` / `--fig-c-text` 未定义，
+`fill` 失效直接渲染成黑底黑字；写任何 `var(--fig-*)` 前先在 `styles.css` 确认有定义。
+浅色下 `--fig-node-c/d` 已压深（`#0f766e` / `#b45309`），保证当文字用时对比度不低于 2.2。
+图内文字里**不要写 markdown 的 `**粗体**`**（会原样显示），用 `<tspan font-weight="700">`。
 
 底色用法：`<rect ... fill="var(--fig-node-a)" opacity=".12" />`（浅底 + 同色文字）。
 四个节点色在深色主题下会自动提亮（见 `styles.css` 的 `[data-theme='dark']` 段）。

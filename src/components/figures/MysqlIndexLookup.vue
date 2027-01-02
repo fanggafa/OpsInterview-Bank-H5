@@ -46,7 +46,7 @@
       <rect x="6" y="116" width="180" height="40" rx="6" fill="var(--fig-node-d)" opacity=".1" />
       <text x="14" y="131" font-size="8.5" font-weight="700" fill="var(--fig-node-d)">回表（需要两次查找）</text>
       <text x="14" y="145" font-size="7.5" fill="var(--fig-text)">按 name 查到主键 → 再按主键回聚簇索引取整行</text>
-      <text x="14" y="154" font-size="7" fill="var(--fig-muted)">这就是「走二级索引反而更慢」的原因（数据量大时明显）</text>
+      <text x="14" y="154" font-size="7" fill="var(--fig-muted)">这就是「走二级索引反而更慢」的原因（数据量大时）</text>
 
       <!-- 覆盖索引 -->
       <rect x="6" y="164" width="328" height="68" rx="6" fill="var(--fig-node-c)" opacity=".1" />

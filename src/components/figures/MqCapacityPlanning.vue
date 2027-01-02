@@ -9,7 +9,7 @@
 
 <template>
   <figure class="fig">
-    <svg viewBox="0 0 340 252" role="img" aria-label="MQ 容量规划三项：峰值吞吐、堆积容忍、保留期；压测要模拟消费者变慢与故障">
+    <svg viewBox="0 0 340 259" role="img" aria-label="MQ 容量规划三项：峰值吞吐、堆积容忍、保留期；压测要模拟消费者变慢与故障">
       <text x="6" y="12" font-size="9.5" fill="var(--fig-muted)">容量不是「日常够用」，而是「峰值 + 故障时能不能扛」</text>
 
       <rect x="6" y="20" width="328" height="28" rx="4" fill="var(--fig-node-a)" opacity=".12" />
@@ -35,7 +35,7 @@
       <rect x="6" y="218" width="328" height="20" rx="4" fill="var(--fig-node-a)" opacity=".1" />
       <text x="14" y="232" font-size="7.5" fill="var(--fig-text)">关键指标：生产速率、消费速率、堆积深度、磁盘增速、端到端延迟</text>
 
-      <text x="6" y="242" font-size="7.5" fill="var(--fig-muted)">注意：扩容分区后「旧消息仍在旧分区」，容量不会立刻均衡</text>
+      <text x="6" y="249" font-size="7.5" fill="var(--fig-muted)">注意：扩容分区后「旧消息仍在旧分区」，容量不会立刻均衡</text>
     </svg>
     <figcaption>容量看峰值吞吐、堆积容忍、保留期；压测必须覆盖消费者变慢/全挂/单broker故障，只测正常消费等于没测</figcaption>
   </figure>

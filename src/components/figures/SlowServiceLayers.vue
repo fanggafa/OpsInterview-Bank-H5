@@ -16,7 +16,7 @@
       <rect x="6" y="20" width="328" height="42" rx="6" fill="none" stroke="var(--fig-node-a)" stroke-width="1.2" />
       <text x="14" y="36" font-size="8.5" font-weight="700" fill="var(--fig-node-a)">① 资源层：CPU / 内存 / 磁盘 / 网络</text>
       <text x="14" y="50" font-size="7.5" fill="var(--fig-text)">top 看 us/sy/wa/st 分摊；iostat -x 看 await 与 %util；vmstat 看 si/so（是否 swap）</text>
-      <text x="14" y="60" font-size="7" fill="var(--fig-muted)">判断要点：利用率高不一定慢，**排队（饱和度）才是**</text>
+      <text x="14" y="60" font-size="7" fill="var(--fig-muted)">判断要点：利用率高不一定慢，<tspan font-weight="700">排队（饱和度）才是</tspan></text>
 
       <!-- ② 应用层 -->
       <rect x="6" y="66" width="328" height="42" rx="6" fill="var(--fig-node-b)" opacity=".1" />
