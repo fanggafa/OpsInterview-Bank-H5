@@ -15,27 +15,27 @@
       <text x="6" y="32" font-size="8.5" font-weight="700" fill="var(--fig-text)">三个层次（不要混成一份）</text>
 
       <rect x="6" y="38" width="328" height="26" rx="5" fill="var(--fig-node-a)" opacity=".12" />
-      <text x="14" y="55" font-size="7.5" fill="var(--fig-text)">① 访问日志：每个请求一条，用于统计与排查慢请求</text>
+      <text x="14" y="55" font-size="8.5" fill="var(--fig-text)">① 访问日志：每个请求一条，用于统计与排查慢请求</text>
 
       <rect x="6" y="70" width="328" height="26" rx="5" fill="var(--fig-node-b)" opacity=".12" />
-      <text x="14" y="87" font-size="7.5" fill="var(--fig-text)">② 应用日志：业务关键节点与错误，要能看出「哪一步失败」</text>
+      <text x="14" y="87" font-size="8.5" fill="var(--fig-text)">② 应用日志：业务关键节点与错误，要能看出「哪一步失败」</text>
 
       <rect x="6" y="102" width="328" height="26" rx="5" fill="var(--fig-node-c)" opacity=".12" />
-      <text x="14" y="119" font-size="7.5" fill="var(--fig-text)">③ 系统日志：启动、配置加载、健康检查结果</text>
+      <text x="14" y="119" font-size="8.5" fill="var(--fig-text)">③ 系统日志：启动、配置加载、健康检查结果</text>
 
       <text x="6" y="148" font-size="8.5" font-weight="700" fill="var(--fig-text)">格式：结构化 JSON（不是拼接字符串）</text>
 
       <rect x="6" y="154" width="328" height="34" rx="5" fill="var(--fig-node-d)" opacity=".1" />
-      <text x="14" y="168" font-size="7.5" fill="var(--fig-text)">{"level":"INFO","msg":"request done","status":200,</text>
-      <text x="14" y="180" font-size="7.5" fill="var(--fig-text)">"duration_ms":12.5,"trace_id":"abc123"}</text>
+      <text x="14" y="168" font-size="8.5" fill="var(--fig-text)">{"level":"INFO","msg":"request done","status":200,</text>
+      <text x="14" y="180" font-size="8.5" fill="var(--fig-text)">"duration_ms":12.5,"trace_id":"abc123"}</text>
 
       <text x="6" y="206" font-size="8.5" font-weight="700" fill="var(--fig-text)">每条日志都必须有的字段</text>
 
-      <text x="14" y="222" font-size="7.5" fill="var(--fig-text)">time（带时区）/ level / msg —— 三个基础项</text>
-      <text x="14" y="238" font-size="7.5" fill="var(--fig-text)">trace_id / span_id —— 与链路追踪打通的唯一钥匙</text>
-      <text x="14" y="254" font-size="7.5" fill="var(--fig-text)">service / env / instance —— 跨服务聚合与定位实例</text>
+      <text x="14" y="222" font-size="8.5" fill="var(--fig-text)">time（带时区）/ level / msg —— 三个基础项</text>
+      <text x="14" y="238" font-size="8.5" fill="var(--fig-text)">trace_id / span_id —— 与链路追踪打通的唯一钥匙</text>
+      <text x="14" y="254" font-size="8.5" fill="var(--fig-text)">service / env / instance —— 跨服务聚合与定位实例</text>
 
-      <text x="6" y="276" font-size="7.5" fill="#e5484d">没有 trace_id 的日志，在微服务里等于「只有半句话」</text>
+      <text x="6" y="276" font-size="8.5" fill="#e5484d">没有 trace_id 的日志，在微服务里等于「只有半句话」</text>
     </svg>
     <figcaption>三层分开记，统一 JSON，必带 trace_id —— 否则跨服务聚合做不起来</figcaption>
   </figure>

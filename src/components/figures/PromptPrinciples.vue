@@ -13,32 +13,32 @@
       <text x="6" y="12" font-size="9.5" fill="var(--fig-muted)">好提示词 = 把模型要猜的东西，全都写清楚</text>
 
       <rect x="6" y="22" width="328" height="18" rx="4" fill="var(--fig-node-a)" opacity=".16" />
-      <text x="14" y="34" font-size="8" font-weight="700" fill="var(--fig-node-a)">结构化骨架（五块，缺一块就多一分猜测）</text>
+      <text x="14" y="34" font-size="8.5" font-weight="700" fill="var(--fig-node-a)">结构化骨架（五块，缺一块就多一分猜测）</text>
 
       <rect x="6" y="44" width="328" height="24" rx="4" fill="var(--fig-node-a)" opacity=".1" />
-      <text x="14" y="59" font-size="7.5" fill="var(--fig-text)">① 角色：你是谁（专家身份决定用词与判断口径）</text>
+      <text x="14" y="59" font-size="8.5" fill="var(--fig-text)">① 角色：你是谁（专家身份决定用词与判断口径）</text>
 
       <rect x="6" y="72" width="328" height="24" rx="4" fill="var(--fig-node-b)" opacity=".1" />
-      <text x="14" y="87" font-size="7.5" fill="var(--fig-text)">② 任务：要做什么，一件事一条，别堆成大杂烩</text>
+      <text x="14" y="87" font-size="8.5" fill="var(--fig-text)">② 任务：要做什么，一件事一条，别堆成大杂烩</text>
 
       <rect x="6" y="100" width="328" height="24" rx="4" fill="var(--fig-node-c)" opacity=".1" />
-      <text x="14" y="115" font-size="7.5" fill="var(--fig-text)">③ 输入：把资料贴上，并标明这是待处理的数据</text>
+      <text x="14" y="115" font-size="8.5" fill="var(--fig-text)">③ 输入：把资料贴上，并标明这是待处理的数据</text>
 
       <rect x="6" y="128" width="328" height="24" rx="4" fill="var(--fig-node-d)" opacity=".1" />
-      <text x="14" y="143" font-size="7.5" fill="var(--fig-text)">④ 约束：边界与禁区，长度、范围、不许做什么</text>
+      <text x="14" y="143" font-size="8.5" fill="var(--fig-text)">④ 约束：边界与禁区，长度、范围、不许做什么</text>
 
       <rect x="6" y="156" width="328" height="24" rx="4" fill="var(--fig-node-a)" opacity=".1" />
-      <text x="14" y="171" font-size="7.5" fill="var(--fig-text)">⑤ 格式：要 JSON 还是列表，给个样例最省事</text>
+      <text x="14" y="171" font-size="8.5" fill="var(--fig-text)">⑤ 格式：要 JSON 还是列表，给个样例最省事</text>
 
       <rect x="6" y="184" width="328" height="16" rx="4" fill="var(--fig-node-b)" opacity=".16" />
-      <text x="14" y="196" font-size="8" font-weight="700" fill="var(--fig-node-b)">四条硬原则</text>
+      <text x="14" y="196" font-size="8.5" font-weight="700" fill="var(--fig-node-b)">四条硬原则</text>
 
       <rect x="6" y="204" width="328" height="48" rx="4" fill="var(--fig-node-b)" opacity=".1" />
-      <text x="14" y="216" font-size="7.5" fill="var(--fig-text)">其一：给例子（few-shot）比形容词管用得多</text>
-      <text x="14" y="228" font-size="7.5" fill="var(--fig-text)">其二：说清「不知道就说不知道」，不许硬编</text>
-      <text x="14" y="240" font-size="7.5" fill="var(--fig-text)">其三：一步一件事，复杂任务拆成多轮</text>
+      <text x="14" y="216" font-size="8.5" fill="var(--fig-text)">其一：给例子（few-shot）比形容词管用得多</text>
+      <text x="14" y="228" font-size="8.5" fill="var(--fig-text)">其二：说清「不知道就说不知道」，不许硬编</text>
+      <text x="14" y="240" font-size="8.5" fill="var(--fig-text)">其三：一步一件事，复杂任务拆成多轮</text>
 
-      <text x="6" y="258" font-size="7.5" fill="var(--fig-muted)">其四：别用「写得专业点」这类要求，换成可检查的标准</text>
+      <text x="6" y="258" font-size="8.5" fill="var(--fig-muted)">其四：别用「写得专业点」这类要求，换成可检查的标准</text>
     </svg>
     <figcaption>把角色、任务、输入、约束、输出格式五块分开写，用可检验标准替代形容词</figcaption>
   </figure>

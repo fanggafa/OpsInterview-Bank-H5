@@ -856,6 +856,39 @@
 > 不按 WCAG AA 4.5 全库重排；本次只保证不再有「基本看不清」的级别。
 > 字号抬升仍单独处理（台账见上文「剩余欠账」）。
 
+#### 2027-01-02 存量图字号抬升 · 试点 53 张（5 个分类）
+
+先把渲染期审计固化成 `npm run audit:figures`（`scripts/audit-figure-render.mjs` +
+`scripts/figure-audit/harness.{html,js}`，见 [figure-authoring](figure-authoring.md)），
+全库基线 489 张 · 8599 段文字 · 约 24s 跑完：五类问题全部为 0。
+随后选 5 个分类试跑「正文 8.5px 起」：**AI与大模型 28 + 数据库综合 10 + Go 语言 9 +
+PostgreSQL 3 + 国产数据库 3 = 53 张**（全部是 7.5 / 8px，无 7px，改动风险最小）：
+
+| 项 | 数值 |
+|---|---:|
+| 试点图数 | 53 |
+| 机械替换 7.5 / 8 → 8.5px | 721 处 |
+| 静态守卫 `check:figures` 报溢出 | 6 张 / 8 处 |
+| 渲染审计补出压框（在画布内但压出卡片） | +1 张（GoK8sResourcesTuning）/ 2 处 |
+| 手工收尾 | 7 张 |
+| 改后渲染审计（53 张 · 907 段文字） | 五类问题全 0，最低字号 8.5px |
+
+手工收尾的 7 张：
+
+- `GoBuildInternalFlow`：主列 x=86 → 80 腾 6px；第③行缩短为「-s -w -X 写版本」、
+  第⑥行去空格；「version 注入日志/指标」压进小卡片；常见坑卡片 50 → 64 高，
+  原来超 27px 的「依赖公网…时区差」拆两行、验收两行顺移到 364 / 377。
+- `GoInitOrder`：①② 规则行与执行顺序行去掉多余空格（语义不变）。
+- `GoJsonPitfalls`：A 行「9007199254740993→JSON 数字→前端 JSON.parse…」去空格。
+- `GoK8sResourcesTuning`：CPU 卡「设 limit：…」「→ 延迟尖刺，GOMAXPROCS 要匹配」各缩 1~2 字。
+- `InferenceBottleneckStages`：decode 卡「逐token搬权重/KV」去空格。
+- `LlmCostCacheRouting`：末行「长对话累积 · embedding」压到 340 内（原超 18.6px）。
+- `OpenVsClosedModel`：末行改写为「隐性成本：私有化不止买卡——升级、显存调优、并发压测、故障处理人力常被低估」。
+
+产物：`--section=` 可只审一个分类，53 张约 2.4s；截图抽查 7 张浅深两套目视正常。
+**剩余 419 张**（含 7px 的 154 张）按分类分批继续，每批走同一套：机械替换 →
+`check:figures` + `audit:figures --section=…` → 截图抽查 → 小 PR。
+
 ---
 
 ## 九、这份文档怎么用
