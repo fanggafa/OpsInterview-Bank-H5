@@ -33,7 +33,7 @@
       <text x="14" y="255" font-size="8.5" fill="var(--fig-text)">④ 快速恢复：Nacos 至少 3 节点 / Eureka 至少 2 节点、跨可用区</text>
 
       <text x="6" y="286" font-size="8.5" font-weight="700" fill="var(--fig-node-d)">④ 预防：别让降级只停留在纸面</text>
-      <rect x="6" y="292" width="328" height="42" rx="5" fill="var(--fig-node-d)" opacity=".1" />
+<rect x="6" y="292" width="328" height="46" rx="5" fill="var(--fig-node-d)" opacity=".1" />
       <text x="14" y="306" font-size="8.5" fill="var(--fig-text)">客户端：开本地缓存 + 磁盘持久化 + 失效策略可配（可临时延长）</text>
       <text x="14" y="319" font-size="8.5" fill="var(--fig-text)">监控两端：中心节点 / 延迟 / 连接数；客户端最后成功拉取超时告警</text>
       <text x="14" y="332" font-size="8.5" fill="var(--fig-text)">定期演练：停 1 个节点验证无感知；停整个中心验证降级有效</text>
