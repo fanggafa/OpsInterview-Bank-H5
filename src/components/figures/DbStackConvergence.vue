@@ -23,7 +23,7 @@
       <text x="14" y="98" font-size="8.5" font-weight="700" fill="var(--fig-node-b)">B 知识聚焦</text>
       <text x="14" y="112" font-size="8.5" fill="var(--fig-text)">「会一点」和「能扛生产事故」差距巨大，深度只能靠长期积累</text>
 
-      <rect x="6" y="124" width="328" height="40" rx="5" fill="var(--fig-node-c)" opacity=".12" />
+      <rect x="6" y="124" width="328" height="42" rx="5" fill="var(--fig-node-c)" opacity=".12" />
       <text x="14" y="138" font-size="8.5" font-weight="700" fill="var(--fig-node-c)">C 减少同步（最实质）</text>
       <text x="14" y="150" font-size="8.5" fill="var(--fig-text)">MySQL→ES 延迟、双写失败、数仓中断，每条链路都是不一致源</text>
       <text x="14" y="161" font-size="8.5" fill="var(--fig-node-c)">收敛后这些链路直接消失，事故面大幅缩小</text>

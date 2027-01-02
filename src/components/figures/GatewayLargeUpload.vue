@@ -34,9 +34,9 @@
 
       <text x="6" y="282" font-size="8.5" font-weight="700" fill="#e5484d">A / B / D 为什么不对</text>
       <rect x="6" y="288" width="328" height="42" rx="5" fill="#e5484d" opacity=".08" />
-      <text x="14" y="302" font-size="8.5" fill="var(--fig-text)">A 说 chunked 不受大小限制：错，默认配置先拒绝（413）</text>
-      <text x="14" y="315" font-size="8.5" fill="var(--fig-text)">B 说只有带宽问题：不完整，还有大小限制、缓冲、超时</text>
-      <text x="14" y="328" font-size="8.5" fill="var(--fig-text)">D 说网关自动压缩：错，二进制不会压，压缩大文件反而耗 CPU</text>
+<text x="14" y="300" font-size="8.5" fill="var(--fig-text)">A 说 chunked 不受大小限制：错，默认配置先拒绝（413）</text>
+<text x="14" y="312" font-size="8.5" fill="var(--fig-text)">B 说只有带宽问题：不完整，还有大小限制、缓冲、超时</text>
+<text x="14" y="324" font-size="8.5" fill="var(--fig-text)">D 说网关自动压缩：错，二进制不会压，压缩大文件反而耗 CPU</text>
 
       <text x="6" y="342" font-size="8.5" fill="var(--fig-muted)">何时确实要过网关：需安全扫描 / 合规统一入口 / 文件小于 10MB</text>
     </svg>

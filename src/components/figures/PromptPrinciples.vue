@@ -38,7 +38,7 @@
       <text x="14" y="228" font-size="8.5" fill="var(--fig-text)">其二：说清「不知道就说不知道」，不许硬编</text>
       <text x="14" y="240" font-size="8.5" fill="var(--fig-text)">其三：一步一件事，复杂任务拆成多轮</text>
 
-      <text x="6" y="258" font-size="8.5" fill="var(--fig-muted)">其四：别用「写得专业点」这类要求，换成可检查的标准</text>
+<text x="6" y="262" font-size="8.5" fill="var(--fig-muted)">其四：别用「写得专业点」这类要求，换成可检查的标准</text>
     </svg>
     <figcaption>把角色、任务、输入、约束、输出格式五块分开写，用可检验标准替代形容词</figcaption>
   </figure>

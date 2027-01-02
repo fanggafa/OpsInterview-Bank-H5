@@ -37,22 +37,22 @@
       <!-- Step 3 决策 -->
       <text x="6" y="186" font-size="9.5" font-weight="700" fill="var(--fig-text)">③ 三种决策（不是无脑对齐）</text>
 
-      <rect x="6" y="193" width="106" height="46" rx="5" fill="var(--fig-node-a)" opacity=".1" />
+      <rect x="6" y="193" width="106" height="48" rx="5" fill="var(--fig-node-a)" opacity=".1" />
       <text x="12" y="205" font-size="8.5" font-weight="700" fill="var(--fig-node-a)">补齐到这台的配置</text>
-      <text x="12" y="217" font-size="8.5" fill="var(--fig-text)">确认参数确实必要</text>
-      <text x="12" y="227" font-size="8.5" fill="var(--fig-text)">→ 加参数 + 灰度验证</text>
+      <text x="12" y="216" font-size="8.5" fill="var(--fig-text)">确认参数确实必要</text>
+      <text x="12" y="226" font-size="8.5" fill="var(--fig-text)">→ 加参数 + 灰度验证</text>
       <text x="12" y="236" font-size="8.5" fill="var(--fig-node-c)">先小范围，别一次全量</text>
 
-      <rect x="117" y="193" width="106" height="46" rx="5" fill="var(--fig-node-c)" opacity=".12" />
+      <rect x="117" y="193" width="106" height="48" rx="5" fill="var(--fig-node-c)" opacity=".12" />
       <text x="123" y="205" font-size="8.5" font-weight="700" fill="var(--fig-node-c)">把这台当作基准</text>
-      <text x="123" y="217" font-size="8.5" fill="var(--fig-text)">确认少了更好</text>
-      <text x="123" y="227" font-size="8.5" fill="var(--fig-text)">→ 推动所有机器对齐</text>
+      <text x="123" y="216" font-size="8.5" fill="var(--fig-text)">确认少了更好</text>
+      <text x="123" y="226" font-size="8.5" fill="var(--fig-text)">→ 推动所有机器对齐</text>
       <text x="123" y="236" font-size="8.5" fill="var(--fig-node-c)">要有数据支撑</text>
 
-      <rect x="228" y="193" width="106" height="46" rx="5" fill="var(--fig-node-d)" opacity=".1" />
+      <rect x="228" y="193" width="106" height="48" rx="5" fill="var(--fig-node-d)" opacity=".1" />
       <text x="234" y="205" font-size="8.5" font-weight="700" fill="var(--fig-node-d)">保持差异</text>
-      <text x="234" y="217" font-size="8.5" fill="var(--fig-text)">差异有正当理由</text>
-      <text x="234" y="227" font-size="8.5" fill="var(--fig-text)">→ 写进文档与例外清单</text>
+      <text x="234" y="216" font-size="8.5" fill="var(--fig-text)">差异有正当理由</text>
+      <text x="234" y="226" font-size="8.5" fill="var(--fig-text)">→ 写进文档与例外清单</text>
       <text x="234" y="236" font-size="8.5" fill="var(--fig-node-c)">否则下次还会「被统一」</text>
 
       <!-- 收尾 -->

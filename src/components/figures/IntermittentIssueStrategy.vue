@@ -34,7 +34,7 @@
       <text x="16" y="133" font-size="8.5" font-weight="700" fill="var(--fig-node-c)">留现场</text>
       <text x="76" y="133" font-size="8.5" fill="var(--fig-text)">慢请求 trace 全采、异常时自动 dump、保留现场</text>
 
-      <text x="16" y="145" font-size="8.5" fill="var(--fig-muted)">原则：宁可多留证据（事后可删），也不要发生时什么都没有</text>
+<text x="16" y="144" font-size="8.5" fill="var(--fig-muted)">原则：宁可多留证据（事后可删），也不要发生时什么都没有</text>
 
       <!-- Step 3 -->
       <rect x="6" y="154" width="328" height="44" rx="5" fill="var(--fig-node-c)" opacity=".1" />

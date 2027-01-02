@@ -11,7 +11,7 @@
 
 <template>
   <figure class="fig">
-    <svg viewBox="0 0 340 266" role="img" aria-label="固定时间变慢的排查：确认时间规律、对齐时间轴、找出同一时刻的其他事件">
+    <svg viewBox="0 0 340 270" role="img" aria-label="固定时间变慢的排查：确认时间规律、对齐时间轴、找出同一时刻的其他事件">
       <text x="6" y="12" font-size="9.5" fill="var(--fig-muted)">「固定时间」是强线索：那一刻一定有别的事在发生</text>
 
       <rect x="6" y="20" width="328" height="32" rx="5" fill="var(--fig-node-a)" opacity=".1" />
@@ -45,7 +45,7 @@
       <text x="14" y="235" font-size="8.5" fill="var(--fig-text)">验证：临时停掉可疑任务（或改到其他时刻），观察慢请求是否消失</text>
       <text x="14" y="247" font-size="8.5" fill="var(--fig-text)">修复：任务错峰 / 限速 / 拆批 / 独立连接池 / 改到从库执行</text>
 
-      <text x="6" y="258" font-size="8.5" fill="var(--fig-muted)">不要用「扩容」绕过：撞车问题扩容只延缓，错峰才能根治</text>
+      <text x="6" y="262" font-size="8.5" fill="var(--fig-muted)">不要用「扩容」绕过：撞车问题扩容只延缓，错峰才能根治</text>
     </svg>
     <figcaption>固定时间变慢：把时间轴对齐，找「同一时刻撞车的那件事」，然后错峰或隔离资源</figcaption>
   </figure>

@@ -11,7 +11,7 @@
 
 <template>
   <figure class="fig">
-    <svg viewBox="0 0 340 280" role="img" aria-label="凌晨多台机器 CPU 飙高的处置：先止血、再看 us/sy/wa 分流、注意多机关联性、最后复盘">
+    <svg viewBox="0 0 340 284" role="img" aria-label="凌晨多台机器 CPU 飙高的处置：先止血、再看 us/sy/wa 分流、注意多机关联性、最后复盘">
       <text x="6" y="12" font-size="9.5" fill="var(--fig-muted)">两条关键线索：凌晨 3 点 → 定时任务　多台同时 → 共同外部因素</text>
 
       <!-- 阶段 1 止血 -->
@@ -59,7 +59,7 @@
       <text x="14" y="249" font-size="8.5" fill="var(--fig-text)">输出故障报告：时间线 · 影响面 · 根因 · 改进项</text>
       <text x="14" y="261" font-size="8.5" fill="var(--fig-text)">改进：任务错峰 / 加重试退避与限流 / 监控补盲点</text>
 
-      <text x="6" y="276" font-size="8.5" fill="var(--fig-muted)">面试加分：先说「止血」，再说「根因」；主动点出凌晨这个时间线索</text>
+<text x="6" y="278" font-size="8.5" fill="var(--fig-muted)">面试加分：先说「止血」，再说「根因」；主动点出凌晨这个时间线索</text>
     </svg>
     <figcaption>凌晨多机 CPU 飙高：先止血，再按 us/sy/wa 分流，最后别忘「多台同时」的共同因素</figcaption>
   </figure>

@@ -11,7 +11,7 @@
 
 <template>
   <figure class="fig">
-    <svg viewBox="0 0 340 280" role="img" aria-label="异地多活四个层次：流量层、应用层、数据层（单元化是关键）、中间件层">
+    <svg viewBox="0 0 340 284" role="img" aria-label="异地多活四个层次：流量层、应用层、数据层（单元化是关键）、中间件层">
       <text x="6" y="12" font-size="9.5" fill="var(--fig-muted)">难点不是「部署两套」，而是「两边都能写」→ 数据层最难</text>
 
       <!-- 形态对比 -->
@@ -43,7 +43,7 @@
       <rect x="6" y="246" width="328" height="22" rx="5" fill="var(--fig-node-c)" opacity=".12" />
       <text x="14" y="260" font-size="8.5" fill="var(--fig-node-c)">验收标准：单元的写归属可验证 · 故障切换有演练 · 数据一致性有对账</text>
 
-      <text x="6" y="276" font-size="8.5" fill="var(--fig-muted)">面试要点：主动指出「双向同步的冲突」并给出「单元化」这个更优解</text>
+<text x="6" y="278" font-size="8.5" fill="var(--fig-muted)">面试要点：主动指出「双向同步的冲突」并给出「单元化」这个更优解</text>
     </svg>
     <figcaption>异地多活分四层推进，数据层用「单元化」消除写冲突——这是主流可行方案</figcaption>
   </figure>

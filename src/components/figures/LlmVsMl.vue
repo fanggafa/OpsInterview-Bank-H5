@@ -21,7 +21,7 @@
       <text x="14" y="89" font-size="8.5" font-weight="700" fill="var(--fig-node-a)">大语言模型（LLM）</text>
       <text x="14" y="101" font-size="8.5" fill="var(--fig-text)">本质：给前文，预测下一个 token 的概率分布</text>
       <text x="14" y="113" font-size="8.5" fill="var(--fig-text)">输入自然语言 token，一套模型能干所有任务</text>
-      <text x="14" y="125" font-size="8.5" fill="var(--fig-text)">输出靠采样，同样问题两次可能不同答案</text>
+<text x="14" y="124" font-size="8.5" fill="var(--fig-text)">输出靠采样，同样问题两次可能不同答案</text>
 
       <rect x="6" y="132" width="328" height="70" rx="5" fill="var(--fig-node-c)" opacity=".1" />
       <text x="14" y="145" font-size="8.5" font-weight="700" fill="var(--fig-node-c)">四个维度上的差别</text>

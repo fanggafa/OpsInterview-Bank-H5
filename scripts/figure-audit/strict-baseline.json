@@ -1,30 +1,5 @@
 {
   "note": "严格判据的存量基线（只减不增）：tight 是卡片留白/卡内行距/图形净空的存量待清理清单，legacyFont 是尚未抬到 8.5px 的存量图。新图或新改动不得新增；已修掉的请从对应列表移除。见 docs/figure-authoring.md。",
-  "tight": [
-    "AiSlowTriage.vue",
-    "AiopsThreeYearRoadmap.vue",
-    "ArchEvolutionPlan.vue",
-    "ConfigDriftDecision.vue",
-    "ContextWindowLimits.vue",
-    "DbStackConvergence.vue",
-    "DualActivePhases.vue",
-    "FixedTimeSlowness.vue",
-    "GatewayLargeUpload.vue",
-    "GoBuildInternalFlow.vue",
-    "GoInitOrder.vue",
-    "HallucinationMitigation.vue",
-    "HourlySpikeTriage.vue",
-    "IntermittentIssueStrategy.vue",
-    "LlmVsMl.vue",
-    "MemoryGrowthDecision.vue",
-    "MicroserviceObservability.vue",
-    "MidnightCpuSurge.vue",
-    "MultiRegionLayers.vue",
-    "PgVacuumMvcc.vue",
-    "PromptPrinciples.vue",
-    "SftVsRlhf.vue",
-    "TokenBilling.vue",
-    "VectorEmbedding.vue"
-  ],
+  "tight": [],
   "legacyFont": []
 }

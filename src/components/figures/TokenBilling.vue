@@ -33,7 +33,7 @@
       <text x="14" y="225" font-size="8.5" fill="var(--fig-text)">省钱三招：精简 system prompt、限长、少让它复述</text>
       <text x="14" y="237" font-size="8.5" fill="var(--fig-text)">中文常比同义英文更费 token（1 字 ≈ 1~2）</text>
 
-      <text x="6" y="252" font-size="8.5" fill="var(--fig-muted)">记住：输出单价通常是输入的 2~4 倍，长回答最烧钱</text>
+<text x="6" y="254" font-size="8.5" fill="var(--fig-muted)">记住：输出单价通常是输入的 2~4 倍，长回答最烧钱</text>
     </svg>
     <figcaption>Token 按子词切分，中英文开销不同；输入并行计算便宜，输出串行逐 token 生成所以贵 2~4 倍，账单主要被长回答吃掉</figcaption>
   </figure>

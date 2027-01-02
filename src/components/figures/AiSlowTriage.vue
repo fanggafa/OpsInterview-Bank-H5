@@ -13,17 +13,17 @@
     <svg viewBox="0 0 340 214" role="img" aria-label="AI 应用变慢拆成网络、检索、推理三段，并用 TTFT 与 tokens/s 分别定位根因">
       <text x="6" y="12" font-size="9.5" fill="var(--fig-muted)">先把「慢」拆成三段耗时，别一上来就怀疑模型</text>
 
-      <rect x="6" y="22" width="106" height="40" rx="4" fill="var(--fig-node-a)" opacity=".12" />
+      <rect x="6" y="22" width="106" height="42" rx="4" fill="var(--fig-node-a)" opacity=".12" />
       <text x="14" y="34" font-size="8.5" font-weight="700" fill="var(--fig-node-a)">① 网络/网关</text>
       <text x="14" y="47" font-size="8.5" fill="var(--fig-text)">DNS/TLS 握手</text>
       <text x="14" y="59" font-size="8.5" fill="var(--fig-text)">回源与网关排队</text>
 
-      <rect x="117" y="22" width="106" height="40" rx="4" fill="var(--fig-node-b)" opacity=".1" />
+      <rect x="117" y="22" width="106" height="42" rx="4" fill="var(--fig-node-b)" opacity=".1" />
       <text x="125" y="34" font-size="8.5" font-weight="700" fill="var(--fig-node-b)">② 检索 RAG</text>
       <text x="125" y="47" font-size="8.5" fill="var(--fig-text)">向量检索 + 重排</text>
       <text x="125" y="59" font-size="8.5" fill="var(--fig-text)">最容易漏掉</text>
 
-      <rect x="228" y="22" width="106" height="40" rx="4" fill="var(--fig-node-c)" opacity=".1" />
+      <rect x="228" y="22" width="106" height="42" rx="4" fill="var(--fig-node-c)" opacity=".1" />
       <text x="236" y="34" font-size="8.5" font-weight="700" fill="var(--fig-node-c)">③ 模型推理</text>
       <text x="236" y="47" font-size="8.5" fill="var(--fig-text)">排队 + 逐步吐字</text>
       <text x="236" y="59" font-size="8.5" fill="var(--fig-text)">看并发与显存</text>

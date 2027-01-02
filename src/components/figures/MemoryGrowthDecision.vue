@@ -56,7 +56,7 @@
       <text x="14" y="245" font-size="8.5" font-weight="700" fill="var(--fig-node-d)">关键区分：堆 vs 堆外</text>
       <text x="14" y="257" font-size="8.5" fill="var(--fig-text)">堆 dump 正常但 RSS 一直涨 → 查 DirectBuffer、线程栈、mmap、malloc 碎片</text>
 
-      <text x="6" y="272" font-size="8.5" fill="var(--fig-muted)">「重启就好」不能算修复：重启只是把症状推后，必须找到持有者</text>
+<text x="6" y="276" font-size="8.5" fill="var(--fig-muted)">「重启就好」不能算修复：重启只是把症状推后，必须找到持有者</text>
     </svg>
     <figcaption>内存上涨先分「泄漏 vs 缓存」，再按语言抓证据；堆正常但 RSS 涨要查堆外</figcaption>
   </figure>
